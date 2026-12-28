@@ -645,19 +645,71 @@ func _show_container(cid: String, contents: Array) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func take_from_container(cid: String, idx: int) -> void:
+func take_from_container(cid: String, idx: int, count: int = -1, expect_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var st: Dictionary = container_state.get(cid, {})
 	var arr: Array = st.get("items", [])
-	if idx < 0 or idx >= arr.size():
+	var who := _sender()
+	# The list may have changed since the player's screen drew it (another player took something).
+	if idx < 0 or idx >= arr.size() or (expect_id != "" and str(arr[idx]["id"]) != expect_id):
+		_show_container.rpc_id(who, cid, arr)
 		return
 	var s: Dictionary = arr[idx]
-	arr.remove_at(idx)
+	var n: int = int(s["count"]) if count <= 0 else mini(count, int(s["count"]))
+	var dur: int = int(s["dur"])
+	if n < int(s["count"]):
+		s["count"] = int(s["count"]) - n
+	else:
+		arr.remove_at(idx)
 	st["taken_at"] = GameState.abs_hours()
-	var who := _sender()
-	_grant_loot.rpc_id(who, s["id"], s["count"], s["dur"])
+	_grant_loot.rpc_id(who, s["id"], n, dur)
 	_show_container.rpc_id(who, cid, arr)
+
+
+## Take everything that fits in `free` kg (the player's spare carrying weight), optionally one category only.
+@rpc("any_peer", "call_local", "reliable")
+func take_all(cid: String, free: float, cat: String) -> void:
+	if multiplayer.is_server():
+		_do_take_all(_sender(), cid, free, cat)
+
+
+func _do_take_all(who: int, cid: String, free: float, cat: String) -> Dictionary:
+	var st: Dictionary = container_state.get(cid, {})
+	var arr: Array = st.get("items", [])
+	if not ItemDB.CATEGORIES.has(cat):
+		cat = ""
+	var r: Dictionary = ItemDB.take_fitting(arr, clampf(free, 0.0, 200.0), cat)
+	if r["taken"].is_empty():
+		_toast.rpc_id(who, "Too heavy to carry anything more" if int(r["left"]) > 0 else "Nothing to take")
+		return r
+	st["taken_at"] = GameState.abs_hours()
+	_grant_many.rpc_id(who, r["taken"], int(r["left"]))
+	_show_container.rpc_id(who, cid, arr)
+	return r
+
+
+@rpc("authority", "call_local", "reliable")
+func _grant_many(stacks: Array, left: int) -> void:
+	var p := local_player()
+	if p == null:
+		return
+	var total := 0
+	var lost := 0
+	for s in stacks:
+		var n: int = int(s["count"])
+		if int(ItemDB.info(str(s["id"])).get("stack", 1)) > 1 and randf() < 0.06 * p.skills.lvl("survival"):
+			n += 1
+		var added: int = p.inv.add(str(s["id"]), n, int(s["dur"]))
+		total += added
+		if added < n:
+			lost += n - added
+			request_drop.rpc_id(1, str(s["id"]), n - added, int(s["dur"]), p.position)
+	Sfx.play("pickup")
+	var msg := "Took %d item%s" % [total, "" if total == 1 else "s"]
+	if left + lost > 0:
+		msg += ". Too heavy: %d left behind" % (left + lost)
+	p.toast(msg)
 
 
 func _scarcity() -> float:

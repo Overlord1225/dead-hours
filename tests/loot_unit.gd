@@ -71,6 +71,23 @@ func _process(_delta: float) -> bool:
 	st["taken_at"] = 10.0
 	st.erase("pos")
 	check("not due without a position (trunks)", not db.refill_due(st, 1000.0, far))
+	# Categories and take_fitting.
+	for id in db.ITEMS:
+		if not db.CATEGORIES.has(db.category(id)):
+			check("item has a loot category: " + id, false)
+	check("bat is a weapon, bandage medical, ammo is ammo", db.category("bat") == "weapons" and db.category("bandage") == "medical" and db.category("ammo_9mm") == "ammo")
+	var mk := func(id: String, n: int) -> Dictionary: return {"id": id, "count": n, "dur": 0, "t": 0.0}
+	var items: Array = [mk.call("canned_beans", 4), mk.call("pistol", 1), mk.call("bandage", 3)]
+	var r: Dictionary = db.take_fitting(items, 100.0, "")
+	check("take_fitting takes everything when there is room", r["taken"].size() == 3 and items.is_empty() and r["left"] == 0)
+	items = [mk.call("canned_beans", 4), mk.call("pistol", 1), mk.call("bandage", 3)]
+	r = db.take_fitting(items, 100.0, "medical")
+	check("take_fitting honors the category", r["taken"].size() == 1 and r["taken"][0]["id"] == "bandage" and items.size() == 2)
+	r = db.take_fitting(items, 1.2, "")
+	check("take_fitting splits a stack to fit (beans 0.5 kg x 2 = 1.0, pistol 1.0 does not fit after)", r["taken"].size() == 1 and r["taken"][0]["count"] == 2 and r["left"] == 3 and int(items[0]["count"]) == 2)
+	items = [mk.call("pistol", 1)]
+	r = db.take_fitting(items, 0.5, "")
+	check("take_fitting leaves an item that is too heavy", r["taken"].is_empty() and r["left"] == 1 and items.size() == 1)
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

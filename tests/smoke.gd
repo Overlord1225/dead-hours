@@ -118,6 +118,7 @@ func _process(_delta: float) -> bool:
 		5:
 			if player.hud._cont_items.size() >= 0:
 				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
+			_check_take_all()
 			_check_container_refill()
 			player.hud.toggle_panel(false)
 			player.hud.toggle_pause(true)
@@ -365,6 +366,35 @@ class SaveSystemHelper:
 	static func read(path: String) -> Dictionary:
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		return parsed if parsed is Dictionary else {}
+
+
+## Take All and the loot filter against a container with known contents.
+func _check_take_all() -> void:
+	var cid: String = player.hud._cont_id
+	var st: Dictionary = world.container_state.get(cid, {})
+	if st.is_empty():
+		check("take-all test has a container", false)
+		return
+	var mk := func(id: String, n: int, d: int) -> Dictionary: return {"id": id, "count": n, "dur": d, "t": 0.0}
+	st["items"] = [mk.call("canned_beans", 2, 0), mk.call("pistol", 1, 100), mk.call("water_bottle", 1, 0)]
+	player.hud._cont_items = st["items"]
+	player.hud._cont_filter = "weapons"
+	check("filter shows only the chosen category", player.hud._filtered_indices() == [1])
+	player.hud._cont_filter = ""
+	check("no filter shows everything", player.hud._filtered_indices().size() == 3)
+	world.take_from_container(cid, 0, 1, "pistol")  # stale index: slot 0 now holds beans, not a pistol
+	check("a stale take (item moved) takes nothing", st["items"].size() == 3 and int(st["items"][0]["count"]) == 2)
+	var guns: int = player.inv.count_of("pistol")
+	var beans: int = player.inv.count_of("canned_beans")
+	world._do_take_all(1, cid, 100.0, "weapons")
+	check("take all with a filter takes only that category", player.inv.count_of("pistol") == guns + 1 and player.inv.count_of("canned_beans") == beans)
+	check("the rest stays in the container", st["items"].size() == 2)
+	world._do_take_all(1, cid, 0.6, "")
+	check("take all stops at the weight limit and splits a stack", player.inv.count_of("canned_beans") == beans + 1 and st["items"].size() == 2 and int(st["items"][0]["count"]) == 1)
+	world._do_take_all(1, cid, 100.0, "")
+	check("take all with room empties the container", st["items"].is_empty() and player.inv.count_of("water_bottle") >= 1)
+	player.hud._cont_items = st["items"]
+	player.hud._cont_filter = ""
 
 
 ## Container state after a take: refill timer, the 60 m rule, the refill itself and the save round trip.

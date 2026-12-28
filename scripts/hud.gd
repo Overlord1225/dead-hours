@@ -40,6 +40,7 @@ var _cook_box: VBoxContainer
 var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
+var _cont_filter := ""  # "" = all, else an ItemDB category
 var _pause_btn: Button
 var _pause_menu: Control
 var _pause_settings: Control
@@ -389,6 +390,8 @@ func toggle_panel(force = null) -> void:
 
 
 func show_container(cid: String, contents: Array) -> void:
+	if cid != _cont_id:
+		_cont_filter = ""
 	_cont_id = cid
 	_cont_items = contents
 	_cook_source = ""
@@ -515,9 +518,13 @@ func _refresh_bag() -> void:
 	_cont_title.text = "Container" if _cont_id != "" else "Nearby"
 	if _cont_id == "":
 		_cont_box.add_child(_label("Use furniture, a car trunk or a shelf to see what is inside.", 20))
-	elif _cont_items.is_empty():
-		_cont_box.add_child(_label("(empty)", 20))
-	for i in _cont_items.size():
+	else:
+		_build_container_header()
+		if _cont_items.is_empty():
+			_cont_box.add_child(_label("(empty)", 20))
+		elif _filtered_indices().is_empty():
+			_cont_box.add_child(_label("(nothing of that kind)", 20))
+	for i in _filtered_indices():
 		var s: Dictionary = _cont_items[i]
 		var row2 := HBoxContainer.new()
 		var l2 := _label("%s x%d" % [ItemDB.item_name(s["id"]), s["count"]], 20)
@@ -627,15 +634,63 @@ func _refresh_cook() -> void:
 		_cook_box.add_child(row)
 
 
+## Indices into _cont_items that pass the category filter.
+func _filtered_indices() -> Array:
+	var out: Array = []
+	for i in _cont_items.size():
+		if _cont_filter == "" or ItemDB.category(str(_cont_items[i]["id"])) == _cont_filter:
+			out.append(i)
+	return out
+
+
+func _free_weight() -> float:
+	return maxf(player.inv.max_weight - player.inv.weight(), 0.0)
+
+
+## Bag weight, Take All and the category chips, shown above the container list.
+func _build_container_header() -> void:
+	var top := HBoxContainer.new()
+	var wl := _label("Bag %.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight], 20)
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(wl)
+	var all := _button("Take all", 130, 50)
+	all.disabled = _filtered_indices().is_empty()
+	all.pressed.connect(_take_all)
+	top.add_child(all)
+	_cont_box.add_child(top)
+	var chips := HFlowContainer.new()
+	for cat in [""] + ItemDB.CATEGORIES:
+		var chip := _button("All" if cat == "" else str(ItemDB.CATEGORY_LABELS[cat]), 90, 48)
+		chip.toggle_mode = true
+		chip.button_pressed = _cont_filter == cat
+		chip.pressed.connect(_set_filter.bind(cat))
+		chips.add_child(chip)
+	_cont_box.add_child(chips)
+
+
+func _set_filter(cat: String) -> void:
+	_cont_filter = cat
+	_refresh()
+
+
+func _take_all() -> void:
+	get_tree().current_scene.take_all.rpc_id(1, _cont_id, _free_weight(), _cont_filter)
+
+
 func _take(i: int) -> void:
 	if i >= _cont_items.size():
 		return
 	var s: Dictionary = _cont_items[i]
 	var unit: float = float(ItemDB.info(s["id"]).get("weight", 0.1))
-	if player.inv.weight() + unit * int(s["count"]) > player.inv.max_weight:
-		toast("Too heavy to carry")
+	var count: int = int(s["count"])
+	var free := _free_weight()
+	var fit: int = count if unit <= 0.0 else mini(count, int(floor(free / unit + 0.0001)))
+	if fit <= 0:
+		toast("Too heavy: %s weighs %.1f kg, you have %.1f kg free" % [ItemDB.item_name(s["id"]), unit, free])
 		return
-	get_tree().current_scene.take_from_container.rpc_id(1, _cont_id, i)
+	if fit < count:
+		toast("Too heavy: taking %d of %d" % [fit, count])
+	get_tree().current_scene.take_from_container.rpc_id(1, _cont_id, i, fit, str(s["id"]))
 
 
 func _process(delta: float) -> void:

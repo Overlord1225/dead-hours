@@ -187,6 +187,44 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 	return out
 
 
+## Loot filter categories, in display order, and the item `type` values each one covers.
+const CATEGORIES := ["food", "drink", "medical", "weapons", "tools", "materials", "clothing", "ammo"]
+const CATEGORY_LABELS := {"food": "Food", "drink": "Drink", "medical": "Medical", "weapons": "Weapons",
+	"tools": "Tools", "materials": "Materials", "clothing": "Clothing", "ammo": "Ammo"}
+const TYPE_CATEGORY := {"food": "food", "drink": "drink", "medical": "medical", "melee": "weapons", "firearm": "weapons",
+	"tool": "tools", "kit": "tools", "fuel": "tools", "material": "materials", "seed": "materials",
+	"clothing": "clothing", "ammo": "ammo"}
+
+
+func category(id: String) -> String:
+	return str(TYPE_CATEGORY.get(str(info(id).get("type", "")), "materials"))
+
+
+## Moves what fits in `free` kg out of `items` (stacks, edited in place) and returns
+## {taken: Array of stacks, left: number of items that matched but did not fit}.
+## `cat` limits it to one category, "" takes everything. A stack that only half fits is split.
+func take_fitting(items: Array, free: float, cat: String) -> Dictionary:
+	var taken: Array = []
+	var left := 0
+	for s in items.duplicate():
+		if cat != "" and category(str(s["id"])) != cat:
+			continue
+		var n := int(s["count"])
+		var unit: float = float(info(str(s["id"])).get("weight", 0.1))
+		var fit := n if unit <= 0.0 else mini(n, int(floor(free / unit + 0.0001)))
+		if fit <= 0:
+			left += n
+			continue
+		free -= unit * fit
+		taken.append({"id": s["id"], "count": fit, "dur": int(s.get("dur", 0)), "t": float(s.get("t", 0.0))})
+		if fit == n:
+			items.erase(s)
+		else:
+			s["count"] = n - fit
+			left += n - fit
+	return {"taken": taken, "left": left}
+
+
 func refill_hours(kind: String, table: String) -> float:
 	if REFILL_HOURS.has(kind + ":" + table):
 		return float(REFILL_HOURS[kind + ":" + table])
