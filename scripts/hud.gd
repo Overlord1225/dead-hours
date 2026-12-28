@@ -403,6 +403,14 @@ func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	_set_tab(0)
 
 
+## Opens the bag tab, where recipes live, at a workbench.
+func show_craft() -> void:
+	_cook_source = ""
+	if not _panel.visible:
+		toggle_panel(true)
+	_set_tab(0)
+
+
 func show_cook(source: String) -> void:
 	_cook_source = source
 	if not _panel.visible:
@@ -488,7 +496,7 @@ func _refresh_bag() -> void:
 		var row := HBoxContainer.new()
 		var text := "%s x%d" % [info.get("name", s["id"]), s["count"]]
 		if info.has("durability"):
-			text += " (%d)" % s["dur"]
+			text += " (%d/%d)" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))]
 		var fr := ItemDB.freshness(s)
 		if not fr.is_empty():
 			text += " (%s)" % fr
@@ -553,15 +561,35 @@ func _refresh_bag() -> void:
 			desc += " (tool: %s)" % ItemDB.item_name(r["tool"])
 		for sk in r.get("skill", {}):
 			desc += " (%s %d)" % [SkillsData.LABELS[sk], r["skill"][sk]]
+		if str(r.get("station", "")) != "":
+			desc += " (at a %s)" % r["station"]
 		var l3 := _label(desc, 18)
 		l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l3.autowrap_mode = TextServer.AUTOWRAP_WORD
 		row3.add_child(l3)
 		var craft := _button("Craft", 80, 50)
 		craft.disabled = not player.can_craft(r)
+		if craft.disabled:
+			row3.modulate = Color(1, 1, 1, 0.5)  # greyed: missing items, skill, tool or station
 		craft.pressed.connect(player.craft.bind(r))
 		row3.add_child(craft)
 		_craft_box.add_child(row3)
+	var damaged: Array = []
+	for s in player.inv.stacks:
+		if ItemDB.info(str(s["id"])).has("durability") and ItemDB.can_repair(str(s["id"]), int(s["dur"])):
+			damaged.append(s)
+	if not damaged.is_empty():
+		_craft_box.add_child(_label("Repair (needs a repair kit)", 20))
+	for s in damaged:
+		var rrow := HBoxContainer.new()
+		var rl := _label("%s (%d/%d)" % [ItemDB.item_name(str(s["id"])), ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))], 18)
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rrow.add_child(rl)
+		var rb := _button("Repair", 100, 50)
+		rb.disabled = player.inv.count_of("repair_kit") <= 0
+		rb.pressed.connect(player.repair_stack.bind(s))
+		rrow.add_child(rb)
+		_craft_box.add_child(rrow)
 
 
 func _refresh_body() -> void:

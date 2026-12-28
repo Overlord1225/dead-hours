@@ -1,5 +1,5 @@
 extends StaticBody3D
-## Player-built object: wall, barrel (rain collector), campfire, crop, generator, crate, locker. Also the loot bag a dead player leaves.
+## Player-built object: wall, barrel (rain collector), campfire, crop, generator, crate, locker, workbench (a crafting station). Also the loot bag a dead player leaves.
 ## State lives in world.gd's `built` dictionary (bid -> {type, pos, rot, hp, extra}); this node is the
 ## visual and the interaction. Zombies bash walls, barrels and generators via the "bash_id" meta.
 
@@ -52,6 +52,9 @@ func _ready() -> void:
 		"locker":
 			size = Vector3(0.7, 1.9, 0.5)
 			color = Color(0.4, 0.48, 0.56)
+		"workbench":
+			size = Vector3(1.6, 0.9, 0.8)
+			color = Color(0.5, 0.36, 0.2)
 		"lootbag":
 			size = Vector3(0.7, 0.45, 0.5)
 			color = Color(0.3, 0.22, 0.15)
@@ -97,6 +100,9 @@ func _ready() -> void:
 	match type:
 		"barrel", "generator", "crate", "locker", "lootbag":
 			add_to_group("interactables")
+		"workbench":
+			add_to_group("interactables")
+			add_to_group("station_workbench")
 		"campfire":
 			add_to_group("interactables")
 			add_to_group("fires")
@@ -142,6 +148,8 @@ func prompt() -> String:
 			return "Harvest potatoes" if _progress() >= 1.0 else "Potatoes growing (%d%%)" % int(_progress() * 100.0)
 		"generator":
 			return "Generator: %s, fuel %d" % ["running" if e.get("on", false) else "off", int(float(e.get("fuel", 0.0)))]
+		"workbench":
+			return "Use the workbench"
 		"crate":
 			return "Open the crate"
 		"locker":
@@ -163,6 +171,8 @@ func verb(player: Node) -> String:
 			if player.inv.count_of("fuel_can") > 0 and float(_extra().get("fuel", 0.0)) <= 10.0:
 				return "REFUEL"
 			return "POWER"
+		"workbench":
+			return "CRAFT"
 		"crate", "locker":
 			return "STORE"
 		"lootbag":
@@ -173,6 +183,8 @@ func verb(player: Node) -> String:
 func interact(player: Node) -> void:
 	var world := _world()
 	match type:
+		"workbench":
+			player.hud.show_craft()
 		"crate", "locker", "lootbag":
 			world.open_container.rpc_id(1, "s_%d" % bid, "")
 		"barrel":

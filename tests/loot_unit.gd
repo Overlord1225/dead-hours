@@ -99,6 +99,32 @@ func _process(_delta: float) -> bool:
 	check("weapons never stack and keep their durability", pile.size() >= 4 and pile[pile.size() - 2]["dur"] == 33 and pile[pile.size() - 1]["dur"] == 20)
 	check("stacks_weight adds item weights", is_equal_approx(db.stacks_weight([{"id": "plank", "count": 3}, {"id": "bandage", "count": 2}]), 3.2))
 	check("storage capacities are set", db.STORAGE_CAP["crate"] == 40.0 and db.STORAGE_CAP["locker"] == 100.0)
+	# Repair math (packed durability: wear * 1000 + durability left).
+	check("a fresh weapon has no wear", db.wear_of(50) == 0 and db.dur_now(50) == 50 and db.dur_max("pipe", 50) == 50)
+	var r1: int = db.repaired("pipe", 20, 0)
+	check("first repair of a pipe: 20 + 25, capped at 90% of 50", db.wear_of(r1) == 1 and db.dur_now(r1) == 45 and db.dur_max("pipe", r1) == 45, str(r1))
+	var r2: int = db.repaired("pipe", 1010, 0)
+	check("second repair keeps the wear and lowers the cap", db.wear_of(r2) == 2 and db.dur_now(r2) == 35 and db.dur_max("pipe", r2) == 40, str(r2))
+	check("crafting level adds to the restore", db.dur_now(db.repaired("pipe", 5, 5)) > db.dur_now(db.repaired("pipe", 5, 0)))
+	check("a full-durability weapon cannot be repaired", not db.can_repair("pipe", 50))
+	check("a damaged weapon can be repaired", db.can_repair("pipe", 20))
+	check("a weapon past the repair limit is done", not db.can_repair("pipe", 7000 + 5))
+	check("repairing never lowers the durability", db.dur_now(db.repaired("pipe", 48, 0)) >= 48)
+	check("non-weapons cannot be repaired", not db.can_repair("bandage", 0) and db.dur_max("bandage", 0) == 0)
+	# Recipes are consistent.
+	for rec in db.RECIPES:
+		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))
+		for id in rec["ins"]:
+			ok = ok and db.ITEMS.has(id)
+		ok = ok and (str(rec["tool"]) == "" or db.ITEMS.has(rec["tool"]))
+		check("recipe is valid: " + rec["out"], ok)
+	for ck in db.COOK:
+		check("cook entry is valid: " + ck["in"], db.ITEMS.has(ck["in"]) and db.ITEMS.has(ck["out"]))
+	var kits := {}
+	for rec in db.RECIPES:
+		kits[rec["out"]] = str(rec.get("station", ""))
+	check("crate and locker kits need a workbench", kits["crate_kit"] == "workbench" and kits["locker_kit"] == "workbench")
+	check("the workbench itself can be made anywhere", kits.has("workbench_kit") and kits["workbench_kit"] == "")
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

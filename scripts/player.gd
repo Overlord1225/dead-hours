@@ -766,7 +766,7 @@ func _attack() -> void:
 
 	if not winfo.is_empty() and winfo.has("durability"):
 		weapon["dur"] = int(weapon["dur"]) - 1
-		if int(weapon["dur"]) <= 0:
+		if ItemDB.dur_now(int(weapon["dur"])) <= 0:
 			toast("Your %s broke" % winfo["name"])
 			inv.remove_ref(weapon, 1)
 
@@ -828,12 +828,29 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	elif info.get("raw", false):
 		toast("Raw food... you feel queasy.")
 		health -= 8.0
+	elif info.get("dirty", false):
+		toast("Dirty water... you feel queasy. Boil it first.")
+		health -= 6.0
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
 
 
 func _use_medical(s: Dictionary, info: Dictionary) -> void:
+	if info.get("treat_all", false):
+		var any := false
+		for wd in wounds:
+			if not wd["treated"]:
+				wd["treated"] = true
+				any = true
+		if not any:
+			toast("No wounds to treat")
+			return
+		health = minf(100.0, health + float(info.get("heal", 0.0)) + 2.0 * skills.lvl("survival"))
+		skills.add_xp("survival", 10.0)
+		inv.remove_ref(s, 1)
+		toast("You treat your wounds")
+		return
 	if info.get("cure_infection", false):
 		if not infected:
 			toast("You are not infected")
@@ -916,7 +933,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 10 * carp, {})
 			skills.add_xp("crafting", 12.0)
 			toast("Wall built")
-		"barrel", "campfire", "generator", "crate", "locker":
+		"barrel", "campfire", "generator", "crate", "locker", "workbench":
 			var extra := {}
 			if action == "generator":
 				extra = {"fuel": 0.0, "on": false}
@@ -939,7 +956,19 @@ func drop_stack(s: Dictionary) -> void:
 	inv.remove_ref(s, int(s["count"]))
 
 
+## True if a station ("workbench") is within reach. "" (no station needed) is always true.
+func has_station(station: String) -> bool:
+	if station.is_empty():
+		return true
+	for n in get_tree().get_nodes_in_group("station_" + station):
+		if n.global_position.distance_to(global_position) <= ItemDB.STATION_RANGE:
+			return true
+	return false
+
+
 func can_craft(r: Dictionary) -> bool:
+	if not has_station(str(r.get("station", ""))):
+		return false
 	for id in r["ins"]:
 		if inv.count_of(id) < int(r["ins"][id]):
 			return false
@@ -962,6 +991,23 @@ func craft(r: Dictionary) -> void:
 		skills.add_xp(r["xp"], 8.0)
 	Sfx.play("craft")
 	toast("Crafted " + ItemDB.item_name(r["out"]))
+
+
+## Repairs a damaged weapon with one repair kit. It gets a little less repairable each time.
+func repair_stack(s: Dictionary) -> void:
+	var id := str(s["id"])
+	if not ItemDB.can_repair(id, int(s["dur"])):
+		toast("Nothing more to repair on the %s" % ItemDB.item_name(id))
+		return
+	if inv.count_of("repair_kit") <= 0:
+		toast("You need a repair kit")
+		return
+	inv.remove("repair_kit", 1)
+	s["dur"] = ItemDB.repaired(id, int(s["dur"]), skills.lvl("crafting"))
+	skills.add_xp("crafting", 6.0)
+	Sfx.play("craft")
+	toast("Repaired %s: %d / %d" % [ItemDB.item_name(id), ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
+	inv.changed.emit()
 
 
 ## Cook one item at the campfire/stove the HUD opened.

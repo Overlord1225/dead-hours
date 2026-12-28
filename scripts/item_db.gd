@@ -47,6 +47,10 @@ const ITEMS := {
 	"wall_kit": {"name": "Wall kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "wall", "color": "#8b5a2b"},
 	"rain_barrel_kit": {"name": "Rain barrel kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "barrel", "color": "#3b6ea5"},
 	"campfire_kit": {"name": "Campfire kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "campfire", "color": "#d35400"},
+	"workbench_kit": {"name": "Workbench kit", "type": "kit", "weight": 12.0, "stack": 1, "action": "workbench", "color": "#8b5a2b"},
+	"repair_kit": {"name": "Repair kit", "type": "tool", "weight": 0.8, "stack": 3, "color": "#4f6d7a"},
+	"first_aid_kit": {"name": "First aid kit", "type": "medical", "weight": 0.6, "stack": 2, "heal": 20.0, "treat_all": true, "color": "#d9534f"},
+	"dirty_water": {"name": "Dirty water", "type": "drink", "weight": 0.5, "stack": 4, "thirst": 35.0, "dirty": true, "color": "#7a6a45"},
 	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
@@ -76,11 +80,33 @@ const RECIPES := [
 	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
 	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
 	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "crafting"},
-	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting"},
-	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting"},
-	{"out": "crate_kit", "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting"},
-	{"out": "locker_kit", "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting"},
+	{"out": "first_aid_kit", "count": 1, "ins": {"bandage": 3, "cloth": 2, "water_bottle": 1}, "tool": "", "skill": {"survival": 1}, "xp": "survival"},
+	{"out": "workbench_kit", "count": 1, "ins": {"plank": 8, "nails": 12}, "tool": "hammer", "xp": "crafting"},
+	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting", "station": "workbench"},
+	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
+	{"out": "crate_kit", "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
+	{"out": "locker_kit", "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
+	{"out": "repair_kit", "count": 1, "ins": {"cloth": 2, "nails": 6, "plank": 1}, "tool": "", "xp": "crafting", "station": "workbench"},
 ]
+
+## Cooking at a campfire or powered stove: input item becomes output item.
+const COOK := [
+	{"in": "raw_chicken", "out": "cooked_chicken"},
+	{"in": "raw_potato", "out": "baked_potato"},
+	{"in": "canned_beans", "out": "warm_beans"},
+	{"in": "dirty_water", "out": "water_bottle"},
+]
+
+## How near (metres) a workbench must be to count as the "workbench" station.
+const STATION_RANGE := 3.0
+
+## Weapon repair. A weapon's "dur" is packed as wear * 1000 + durability left, so it travels unchanged through
+## drops, containers and saves. Each repair adds one wear and lowers the most it can ever be repaired to
+## by 10% of the new weapon's durability (down to 30%).
+const WEAR_STEP := 1000
+const MAX_WEAR := 7
+const REPAIR_BASE := 25
+const REPAIR_PER_LEVEL := 8
 
 ## Player storage: carrying capacity in kg of each placeable container (the bag holds 25).
 const STORAGE_CAP := {"crate": 40.0, "locker": 100.0}
@@ -89,13 +115,6 @@ const STORAGE_CAP := {"crate": 40.0, "locker": 100.0}
 const LOOT_BAG_OWNER_HOURS := 72.0
 const LOOT_BAG_OPEN_HOURS := 72.0
 
-## Cooking at a campfire or powered stove: input item becomes output item.
-const COOK := [
-	{"in": "raw_chicken", "out": "cooked_chicken"},
-	{"in": "raw_potato", "out": "baked_potato"},
-	{"in": "canned_beans", "out": "warm_beans"},
-]
-
 
 func info(id: String) -> Dictionary:
 	return ITEMS.get(id, {})
@@ -103,6 +122,38 @@ func info(id: String) -> Dictionary:
 
 func item_name(id: String) -> String:
 	return str(info(id).get("name", id))
+
+
+## Durability left in a packed "dur" value (see WEAR_STEP).
+func dur_now(v: int) -> int:
+	return v % WEAR_STEP
+
+
+func wear_of(v: int) -> int:
+	return v / WEAR_STEP
+
+
+## The most durability this weapon can have after the repairs it already had.
+func dur_max(id: String, v: int) -> int:
+	var full := int(info(id).get("durability", 0))
+	return maxi(1, int(ceil(full * (1.0 - 0.1 * wear_of(v))))) if full > 0 else 0
+
+
+## The packed "dur" after one repair at the given Crafting level.
+func repaired(id: String, v: int, crafting: int) -> int:
+	var full := int(info(id).get("durability", 0))
+	var wear := wear_of(v) + 1
+	var new_max := maxi(1, int(ceil(full * (1.0 - 0.1 * wear))))
+	var now := dur_now(v)
+	var after := maxi(now, mini(now + REPAIR_BASE + REPAIR_PER_LEVEL * crafting, new_max))
+	return wear * WEAR_STEP + after
+
+
+## True if a repair would add durability and the weapon is not past MAX_WEAR repairs.
+func can_repair(id: String, v: int) -> bool:
+	if not info(id).has("durability") or wear_of(v) >= MAX_WEAR:
+		return false
+	return dur_now(repaired(id, v, 0)) > dur_now(v)
 
 
 func color_of(id: String) -> Color:

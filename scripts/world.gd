@@ -957,7 +957,7 @@ func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra:
 			hp = BARREL_HP
 		"generator":
 			hp = GENERATOR_HP
-		"campfire", "crop", "crate", "locker":
+		"campfire", "crop", "crate", "locker", "workbench":
 			hp = 1
 		_:
 			return
@@ -1014,7 +1014,7 @@ func request_barrel(bid: int) -> void:
 		return
 	e["water"] = float(e["water"]) - n
 	_apply_extra.rpc(bid, e)
-	_grant.rpc_id(_sender(), "water_bottle", n, 0)
+	_grant.rpc_id(_sender(), "dirty_water", n, 0)  # rain water: boil it at a fire or stove first
 
 
 @rpc("any_peer", "call_local", "reliable")

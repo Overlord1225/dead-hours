@@ -121,6 +121,7 @@ func _process(_delta: float) -> bool:
 			_check_take_all()
 			_check_container_refill()
 			_check_storage()
+			_check_crafting()
 			player.hud.toggle_panel(false)
 			player.hud.toggle_pause(true)
 			check("pause menu opens and stops the joystick", player.hud._pause_menu.visible and not player.controls.enabled)
@@ -506,4 +507,57 @@ func _check_storage() -> void:
 	world.built[mine]["extra"]["despawn"] = 0.0
 	world._world_tick()
 	check("a loot bag despawns after its time", not world.built.has(mine) and not world.container_state.has("s_%d" % mine))
+	player.inv.load_save(bag_before)
+
+
+## Workbench station, recipe gating, weapon repair and boiling water.
+func _check_crafting() -> void:
+	var bag_before: Dictionary = player.inv.to_save()
+	player.inv.clear()  # room for the heavy kit
+	var spot := Vector3(floorf(player.position.x) + 1.5, 0.0, floorf(player.position.z) + 0.5)
+	world.request_place("workbench", spot, 0.0, 0, {})
+	var found := false
+	for bid in world.built:
+		if world.built[bid]["type"] == "workbench":
+			found = true
+	check("a workbench can be placed", found)
+	var wall: Dictionary = {}
+	for r in idb.RECIPES:
+		if r["out"] == "locker_kit":
+			wall = r
+	player.inv.add("plank", 10)
+	player.inv.add("nails", 16)
+	player.inv.add("hammer", 1)
+	player.skills.xp["crafting"] = 500.0  # level 2
+	check("a workbench recipe works next to the workbench", player.has_station("workbench") and player.can_craft(wall))
+	var here: Vector3 = player.position
+	player.position = Vector3(5000, 0, 5000)
+	check("a workbench recipe is refused away from it", not player.has_station("workbench") and not player.can_craft(wall))
+	player.position = here
+	player.skills.xp["crafting"] = 0.0
+	check("a skill-gated recipe is refused without the skill", not player.can_craft(wall))
+	player.skills.xp["crafting"] = 500.0
+	player.craft(wall)
+	check("crafting at the workbench makes the kit", player.inv.count_of("locker_kit") == 1 and player.inv.count_of("plank") == 0)
+
+	# Repair: a damaged pipe and a repair kit.
+	player.inv.add("repair_kit", 1)
+	player.inv.add("pipe", 1, 20)
+	var pipe: Dictionary = {}
+	for st in player.inv.stacks:
+		if st["id"] == "pipe":
+			pipe = st
+	player.repair_stack(pipe)
+	check("repair restores durability and adds wear", idb.dur_now(int(pipe["dur"])) > 20 and idb.wear_of(int(pipe["dur"])) == 1, str(pipe["dur"]))
+	check("repair uses up a repair kit", player.inv.count_of("repair_kit") == 0)
+	var d2: int = int(pipe["dur"])
+	player.repair_stack(pipe)
+	check("repair without a kit does nothing", int(pipe["dur"]) == d2)
+
+	# Boiling dirty water at a fire gives clean water.
+	player.inv.add("dirty_water", 1)
+	for r in idb.COOK:
+		if r["in"] == "dirty_water":
+			player.cook(r)
+	check("boiling dirty water gives a water bottle", player.inv.count_of("dirty_water") == 0 and player.inv.count_of("water_bottle") >= 1)
 	player.inv.load_save(bag_before)
