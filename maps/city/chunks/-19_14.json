@@ -1,1 +1,1 @@
-{"roads":[[-608,448,32,6],[-608,448,6,32]],"water":[],"buildings":[{"template":"house_concrete","x":-592,"z":455},{"template":"shack_a","x":-600,"z":467},{"template":"shop_generic","x":-590,"z":467}],"trees":[[-599.2,459.2],[-578.5,463.1],[-600.4,476.6]],"vehicles":[]}
+{"roads":[[-608,448,32,6],[-608,448,6,32]],"water":[],"buildings":[{"template":"sari_sari","x":-587,"z":455},{"template":"house_duplex","x":-601,"z":464},{"template":"rowhouse","x":-585,"z":464}],"trees":[[-588.8,460.5],[-600.3,478.3],[-578.4,476.2]],"vehicles":[]}

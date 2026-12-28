@@ -1,1 +1,1 @@
-{"roads":[[-416,64,32,6],[-416,64,6,32]],"water":[],"buildings":[],"trees":[],"vehicles":[]}
+{"roads":[[-416,64,32,6],[-416,64,6,32]],"water":[],"buildings":[{"template":"sari_sari","x":-408,"z":71},{"template":"sari_sari","x":-398,"z":71},{"template":"restaurant","x":-408,"z":81},{"template":"rowhouse","x":-392,"z":81}],"trees":[],"vehicles":[]}

@@ -85,12 +85,14 @@ def district(ci, cj):
 
 # template pools per district: (template, weight)
 POOLS = {
-    "cbd": [("apartment_block", 4), ("grocery", 1), ("shop_generic", 4), ("sari_sari", 2), ("house_concrete", 1)],
-    "market": [("market_stalls", 4), ("sari_sari", 4), ("shop_generic", 2), ("rowhouse", 3)],
+    "cbd": [("apartment_block", 4), ("grocery", 1.5), ("pharmacy", 0.4), ("restaurant", 1.5), ("hardware_store", 0.4),
+            ("sari_sari", 2), ("house_concrete", 1)],
+    "market": [("market_stalls", 4), ("sari_sari", 4), ("restaurant", 1.5), ("pharmacy", 0.4), ("rowhouse", 3)],
     "informal": [("shack_a", 6), ("shack_b", 6), ("rowhouse", 1)],
-    "housing": [("house_concrete", 5), ("rowhouse", 4), ("shack_a", 1), ("sari_sari", 1), ("shop_generic", 1)],
-    "outskirts": [("house_concrete", 2), ("shack_a", 2), ("shack_b", 1)],
-    "port": [("shop_generic", 1)],
+    "housing": [("house_concrete", 4), ("house_bungalow", 3), ("house_duplex", 2), ("house_garage", 2), ("rowhouse", 4),
+                ("shack_a", 1), ("sari_sari", 1)],
+    "outskirts": [("house_concrete", 2), ("house_bungalow", 1), ("house_garage", 1), ("shack_a", 2), ("shack_b", 1)],
+    "port": [("hardware_store", 0.5), ("restaurant", 1)],
 }
 FILL = {"cbd": 0.95, "market": 0.9, "informal": 0.95, "housing": 0.6, "outskirts": 0.12, "port": 0.3}
 GAP = {"cbd": (2, 3), "market": (2, 3), "informal": (2, 3), "housing": (3, 6), "outskirts": (4, 9), "port": (3, 4)}
@@ -99,8 +101,11 @@ GAP = {"cbd": (2, 3), "market": (2, 3), "informal": (2, 3), "housing": (3, 6), "
 SPECIAL = {
     (12, 6): ("hospital", True), (15, 6): ("police_station", False), (17, 6): ("barangay_hall", False),
     (13, 27): ("church", False), (6, 22): ("school", True),
-    (28, 22): ("gas_station", False), (33, 22): ("gas_station", False), (31, 10): ("gas_station", False),
-    (8, 22): ("gas_station", False),
+    (28, 22): ("gas_station", False), (33, 22): ("gas_station_b", False), (31, 10): ("gas_station", False),
+    (8, 22): ("gas_station_b", False),
+    # supermarkets in the business district, big hardware stores near the market and the port road
+    (12, 12): ("supermarket", False), (16, 17): ("supermarket", False), (11, 20): ("supermarket", False),
+    (18, 27): ("hardware_store", False), (14, 25): ("pharmacy", False),
 }
 
 

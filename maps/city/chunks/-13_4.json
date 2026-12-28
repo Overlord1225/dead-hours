@@ -1,1 +1,1 @@
-{"roads":[[-416,128,32,6],[-416,128,6,32]],"water":[],"buildings":[],"trees":[],"vehicles":[]}
+{"roads":[[-416,128,32,6],[-416,128,6,32]],"water":[],"buildings":[{"template":"market_stalls","x":-409,"z":135},{"template":"sari_sari","x":-398,"z":148}],"trees":[],"vehicles":[{"x":-407.5,"z":131.0,"rot":1.5708,"fuel":18.2}]}

@@ -1,1 +1,1 @@
-{"roads":[[-224,576,32,6],[-224,576,6,32]],"water":[],"buildings":[],"trees":[],"vehicles":[]}
+{"roads":[[-224,576,32,6],[-224,576,6,32]],"water":[],"buildings":[{"template":"restaurant","x":-216,"z":583}],"trees":[],"vehicles":[]}
