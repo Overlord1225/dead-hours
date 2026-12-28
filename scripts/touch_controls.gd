@@ -30,6 +30,8 @@ var _aim_start_ms := 0
 var _aim_moved := false
 var _sprint_id := -1
 var _interact_flag := false
+var use_label := "USE"  # shown on the USE button: the action for what is in reach
+var use_active := false  # something is in reach
 var _crouch_flag := false
 var _tap_flag := false
 
@@ -67,6 +69,16 @@ func _sprint_pos() -> Vector2:
 func _crouch_pos() -> Vector2:
 	var s := get_viewport_rect().size
 	return Vector2(_mx(s.x - 190), s.y - 300)
+
+
+func set_use(label: String) -> void:
+	var active := label != ""
+	if label == "":
+		label = "USE"
+	if label != use_label or active != use_active:
+		use_label = label
+		use_active = active
+		queue_redraw()
 
 
 ## True once per interact tap.
@@ -170,7 +182,7 @@ func _button(center: Vector2, radius: float, text: String, on: bool, color: Colo
 
 func _draw() -> void:
 	var s := get_viewport_rect().size
-	_button(_interact_pos(), INTERACT_R, "USE", false, Color(0.3, 0.8, 1))
+	_button(_interact_pos(), INTERACT_R, use_label, use_active, Color(0.3, 0.8, 1))
 	_button(_sprint_pos(), BTN_R, "RUN", sprint_held, Color(1, 0.8, 0.2))
 	_button(_crouch_pos(), BTN_R, "SNEAK", crouch_on, Color(0.5, 0.9, 0.5))
 	if _stick_id != -1:

@@ -724,6 +724,8 @@ func _process(delta: float) -> void:
 	_clock.text = GameState.clock_text() + ("  (night)" if GameState.is_night() else "") \
 		+ ("  rain" if GameState.weather == "rain" else ("  fog" if GameState.weather == "fog" else ""))
 	_prompt.text = player.near_prompt if not _panel.visible and not player.dead else ""
+	if controls:
+		controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
 
 	_toast_t -= delta
 	_toast.visible = _toast_t > 0.0

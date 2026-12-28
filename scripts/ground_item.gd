@@ -23,5 +23,9 @@ func prompt() -> String:
 	return "Pick up %s x%d" % [ItemDB.item_name(item_id), count]
 
 
+func verb(_player: Node) -> String:
+	return "PICK UP"
+
+
 func interact(_player: Node) -> void:
 	get_tree().current_scene.request_pickup.rpc_id(1, gid)

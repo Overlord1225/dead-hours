@@ -88,6 +88,7 @@ var hud
 var controls: Control
 var cam: Camera3D
 var near_prompt := ""
+var near_verb := ""  # short word for the USE button, "" when nothing is in reach
 var driving: Node3D
 
 var _near: Node3D
@@ -420,6 +421,7 @@ func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	if impact > 0.0:
 		take_crash(impact)
 	near_prompt = "Exit car"
+	near_verb = "EXIT"
 	hud.set_vehicle_text("Fuel %d   Speed %d" % [int(driving.fuel), int(absf(driving.speed) * 3.6)])
 	if interact:
 		exit_vehicle()
@@ -691,6 +693,7 @@ func _update_near() -> void:
 			best = d
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
+	near_verb = _near.verb(self) if _near else ""
 
 
 func toast(text: String) -> void:

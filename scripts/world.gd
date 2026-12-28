@@ -51,6 +51,7 @@ var door_hp := {}  # door id -> int (host only)
 ## container has been opened: kind, table, tags, pos [x, z]}. Trunks have no pos and never refill.
 var container_state := {}
 var container_meta := {}  # id -> {kind, table, tags, pos} of containers in loaded chunks (set by the chunk builder)
+var _empty_seen := {}  # client side: container id -> game hour it was last seen empty
 var containers_refilled := 0  # counter, for tests and logs
 var _refill_timer := 0.0
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
@@ -639,6 +640,10 @@ func open_container(cid: String, table: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _show_container(cid: String, contents: Array) -> void:
+	if contents.is_empty():
+		_empty_seen[cid] = GameState.abs_hours()
+	else:
+		_empty_seen.erase(cid)
 	var p := local_player()
 	if p:
 		p.hud.show_container(cid, contents)
@@ -710,6 +715,12 @@ func _grant_many(stacks: Array, left: int) -> void:
 	if left + lost > 0:
 		msg += ". Too heavy: %d left behind" % (left + lost)
 	p.toast(msg)
+
+
+## True if this client saw the container empty less than 12 game hours ago (every refill delay is longer).
+## The host never tells clients about refills, so the memory expires instead.
+func is_known_empty(cid: String) -> bool:
+	return _empty_seen.has(cid) and GameState.abs_hours() - float(_empty_seen[cid]) < 12.0
 
 
 func _scarcity() -> float:

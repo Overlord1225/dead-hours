@@ -395,6 +395,21 @@ func _check_take_all() -> void:
 	check("take all with room empties the container", st["items"].is_empty() and player.inv.count_of("water_bottle") >= 1)
 	player.hud._cont_items = st["items"]
 	player.hud._cont_filter = ""
+	# The USE button names the action; an emptied container reads EMPTY for a while.
+	check("emptied container says EMPTY", container.id == cid and container.verb(player) == "EMPTY" and container.prompt().ends_with("(empty)"))
+	gs.day += 1
+	check("empty memory expires after 12 game hours", container.verb(player) == "SEARCH")
+	gs.day -= 1
+	world._show_container(cid, [{"id": "bandage", "count": 1, "dur": 0, "t": 0.0}])
+	check("a non-empty container says SEARCH", container.verb(player) == "SEARCH")
+	check("door verb matches its state", door != null and door.verb(player) == ("CLOSE" if door.open else "OPEN"))
+	player.controls.set_use("OPEN")
+	check("USE button shows the verb", player.controls.use_label == "OPEN" and player.controls.use_active)
+	player.controls.set_use("")
+	check("USE button dims when nothing is in reach", player.controls.use_label == "USE" and not player.controls.use_active)
+	player.position = container.position + Vector3(0, 0, 1.2)
+	player._update_near()
+	check("near_verb follows the nearest interactable", player.near_verb != "" and player.near_prompt != "")
 
 
 ## Container state after a take: refill timer, the 60 m rule, the refill itself and the save round trip.

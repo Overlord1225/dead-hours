@@ -136,6 +136,21 @@ func prompt() -> String:
 	return ""
 
 
+func verb(player: Node) -> String:
+	match type:
+		"barrel":
+			return "WATER"
+		"campfire":
+			return "COOK"
+		"crop":
+			return "HARVEST" if _progress() >= 1.0 else "GROWING"
+		"generator":
+			if player.inv.count_of("fuel_can") > 0 and float(_extra().get("fuel", 0.0)) <= 10.0:
+				return "REFUEL"
+			return "POWER"
+	return "USE"
+
+
 func interact(player: Node) -> void:
 	var world := _world()
 	match type:

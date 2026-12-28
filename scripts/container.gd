@@ -45,15 +45,31 @@ func _ready() -> void:
 	add_child(mesh)
 
 
+func _known_empty() -> bool:
+	return table != "" and get_tree().current_scene.is_known_empty(id)
+
+
 func prompt() -> String:
 	match kind:
 		"bed":
-			return "Rest"
+			return "Sleep"
 		"stove":
-			return "Use stove"
+			return "Cook on the stove"
 		"sink":
-			return "Use sink"
-	return "Search " + kind
+			return "Get water from the sink"
+	return ("Search %s (empty)" if _known_empty() else "Search %s") % kind
+
+
+## Short action word for the USE button (at most 8 characters).
+func verb(_player: Node) -> String:
+	match kind:
+		"bed":
+			return "SLEEP"
+		"stove":
+			return "COOK"
+		"sink":
+			return "WATER"
+	return "EMPTY" if _known_empty() else "SEARCH"
 
 
 func interact(player: Node) -> void:

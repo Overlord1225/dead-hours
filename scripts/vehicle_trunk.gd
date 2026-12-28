@@ -12,5 +12,9 @@ func prompt() -> String:
 	return "Search trunk"
 
 
+func verb(_player: Node) -> String:
+	return "SEARCH"
+
+
 func interact(_player: Node) -> void:
 	get_tree().current_scene.open_container.rpc_id(1, vehicle_id + "_trunk", "trunk")

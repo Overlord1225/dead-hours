@@ -69,6 +69,13 @@ func prompt() -> String:
 	return "Close door" if open else "Open door"
 
 
+## Short action word for the USE button (at most 8 characters).
+func verb(_player: Node) -> String:
+	if barricade > 0:
+		return "LOCKED"
+	return "CLOSE" if open else "OPEN"
+
+
 func interact(player: Node) -> void:
 	if barricade > 0:
 		player.toast("The door is barricaded")

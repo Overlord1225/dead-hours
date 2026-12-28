@@ -141,6 +141,14 @@ func prompt() -> String:
 	return "Enter car (fuel %d/%d)" % [int(fuel), int(MAX_FUEL)]
 
 
+func verb(player: Node) -> String:
+	if driver != 0:
+		return "BUSY"
+	if player.inv.count_of("fuel_can") > 0 and fuel < MAX_FUEL - 10.0:
+		return "REFUEL"
+	return "ENTER"
+
+
 func interact(player: Node) -> void:
 	var world := get_tree().current_scene
 	if driver != 0:
