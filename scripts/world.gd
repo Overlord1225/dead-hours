@@ -106,9 +106,10 @@ func _init_host() -> void:
 	_init_vehicles()
 	_setup_astar()
 	_world_ready = true
-	var mine: Dictionary = saved_players.get(Net.player_uid, {})
-	if not mine.is_empty() and not mine.get("dead", false):
-		pending_restore = mine
+	if not Net.dedicated:
+		var mine: Dictionary = saved_players.get(Net.player_uid, {})
+		if not mine.is_empty() and not mine.get("dead", false):
+			pending_restore = mine
 	multiplayer.peer_disconnected.connect(_remove_player)
 	for gid in ground:
 		_make_ground_node(gid)
@@ -116,7 +117,8 @@ func _init_host() -> void:
 		_make_built_node(bid)
 	for vid in vehicle_state:
 		_make_vehicle(vid)
-	_spawn_player(1)
+	if not Net.dedicated:
+		_spawn_player(1)
 
 
 # ---------------------------------------------------------------- environment, weather
@@ -529,6 +531,7 @@ func _client_ready(uid: String) -> void:
 	var id := _sender()
 	if not Net.is_verified(id):
 		return
+	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state)
 	var saved: Dictionary = saved_players.get(uid, {})
@@ -1166,7 +1169,7 @@ func _process(delta: float) -> void:
 
 
 func _check_game_over() -> void:
-	if _game_over_sent:
+	if _game_over_sent or Net.dedicated:  # a dedicated server never ends: players leave and rejoin
 		return
 	var players := get_tree().get_nodes_in_group("players")
 	if players.is_empty():

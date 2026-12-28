@@ -7,13 +7,13 @@ signal connection_failed
 signal rejected(reason: String)
 
 const GAME_PORT := 8910
-const DISCOVERY_PORT := 8911
+const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
 const GAME_VERSION := "0.2.0"
 const PROTOCOL := 1  # raise when the network messages change in a way old clients cannot understand
 
-var games := {}  # ip -> {name, last_seen_msec}
+var games := {}  # ip -> {name, port, seen (msec)}
 
 var _broadcaster: PacketPeerUDP
 var _listener: PacketPeerUDP
@@ -27,11 +27,16 @@ var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
 var client_version := GAME_VERSION  # what this client announces; tests override it
 var _verified := {}  # server side: peer id -> true once the version check passed
+var dedicated := false  # true when running as a headless dedicated server (no local player)
+var peer_uids := {}  # server side: peer id -> that player's device uid, set when its world loads
+var _host_port := GAME_PORT
 
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, client_version, PROTOCOL))
-	multiplayer.peer_disconnected.connect(func(id: int): _verified.erase(id))
+	multiplayer.peer_disconnected.connect(func(id: int):
+		_verified.erase(id)
+		peer_uids.erase(id))
 	multiplayer.connection_failed.connect(func(): connection_failed.emit())
 	_load_identity()
 
@@ -57,11 +62,12 @@ func save_identity() -> void:
 	host_name = player_name
 
 
-func host() -> Error:
+func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS) -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(GAME_PORT, MAX_PLAYERS)
+	var err := peer.create_server(port, max_players)
 	if err != OK:
 		return err
+	_host_port = port
 	multiplayer.multiplayer_peer = peer
 	stop_listening()
 	_broadcaster = PacketPeerUDP.new()
@@ -83,6 +89,7 @@ func join(ip: String, port: int = GAME_PORT) -> Error:
 
 func leave() -> void:
 	_verified.clear()
+	peer_uids.clear()
 	multiplayer.multiplayer_peer = null
 	if _broadcaster:
 		_broadcaster.close()
@@ -92,6 +99,11 @@ func leave() -> void:
 ## Server side: true for the host itself and for peers that passed the version check.
 func is_verified(id: int) -> bool:
 	return id == 1 or _verified.has(id)
+
+
+## Server side: players currently in the game (the local host player counts, a dedicated server has none).
+func player_count() -> int:
+	return _verified.size() + (0 if dedicated else 1)
 
 
 @rpc("any_peer", "reliable")
@@ -149,7 +161,7 @@ func _process(delta: float) -> void:
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = 1.0
-			_broadcaster.put_packet((MAGIC + "|" + host_name).to_utf8_buffer())
+			_broadcaster.put_packet(("%s|%s|%d" % [MAGIC, host_name, _host_port]).to_utf8_buffer())
 	if _listener:
 		var changed := false
 		while _listener.get_available_packet_count() > 0:
@@ -158,7 +170,9 @@ func _process(delta: float) -> void:
 			if text.begins_with(MAGIC + "|"):
 				if not games.has(ip):
 					changed = true
-				games[ip] = {"name": text.get_slice("|", 1), "seen": Time.get_ticks_msec()}
+				var port := int(text.get_slice("|", 2)) if text.count("|") >= 2 else GAME_PORT
+				games[ip] = {"name": text.get_slice("|", 1), "port": port if port > 0 else GAME_PORT,
+					"seen": Time.get_ticks_msec()}
 		var now := Time.get_ticks_msec()
 		for ip in games.keys():
 			if now - games[ip]["seen"] > 4000:

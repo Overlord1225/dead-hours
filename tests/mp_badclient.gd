@@ -25,7 +25,8 @@ func _process(_delta: float) -> bool:
 		net.client_version = "0.0.1-old"
 		net.rejected.connect(func(reason): rejected_reason = reason)
 		net.connected.connect(func(): accepted = true)
-		print("join() = ", net.join("127.0.0.1"))
+		var args := OS.get_cmdline_user_args()  # optional: the server's port (used by tests/run_server.ps1)
+		print("join() = ", net.join("127.0.0.1", int(args[0]) if args.size() > 0 else net.GAME_PORT))
 		started = Time.get_ticks_msec()
 		return false
 	var waited := Time.get_ticks_msec() - started

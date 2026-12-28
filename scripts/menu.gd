@@ -1,9 +1,11 @@
 extends Control
 ## Main menu built in code. Screens: main, servers, character, settings. One screen shows at a time.
-## Local hosting and "Continue saved game" stay under "Local testing" until Phase 2 adds dedicated servers.
+## The server list queries each server for its name, map, players, version and ping.
 
 const ServerStore := preload("res://scripts/server_store.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
+const QueryProbe := preload("res://scripts/query_probe.gd")
+const CommunityList := preload("res://scripts/community_list.gd")
 const CONNECT_TIMEOUT := 12.0
 
 var _screens := {}
@@ -11,6 +13,12 @@ var _current := "main"
 var _status: Label
 var _server_list: VBoxContainer
 var _lan_list: VBoxContainer
+var _community_list: VBoxContainer
+var _community: Node
+var _probe: Node
+var _rows := {}  # "host:port" -> buttons showing that server (saved and community lists)
+var _info := {}  # "host:port" -> last query answer ({} = no answer)
+var _row_names := {}  # button -> name to show before the server answers
 var _address_edit: LineEdit
 var _servers: Array = []
 var _connecting := false
@@ -58,6 +66,15 @@ func _ready() -> void:
 		_status.text = Net.notice
 		Net.notice = ""
 
+	_probe = QueryProbe.new()
+	add_child(_probe)
+	_probe.result.connect(_on_probe_result)
+	_community = CommunityList.new()
+	add_child(_community)
+	_community.loaded.connect(func(_l): _refresh_community())
+	_community.failed.connect(func(reason: String):
+		_community_note("Could not load the community list.")
+		print("community list: ", reason))
 	Net.games_changed.connect(_refresh_lan)
 	Net.connected.connect(_on_connected)
 	Net.rejected.connect(_on_rejected)
@@ -145,6 +162,9 @@ func _build_servers() -> Control:
 	_server_list = VBoxContainer.new()
 	_server_list.add_theme_constant_override("separation", 8)
 	box.add_child(_server_list)
+	var refresh := _button("Refresh", 64, 28)
+	refresh.pressed.connect(_refresh_all)
+	box.add_child(refresh)
 
 	_address_edit = LineEdit.new()
 	_address_edit.placeholder_text = "Add a server: address or address:port"
@@ -154,11 +174,16 @@ func _build_servers() -> Control:
 	add.pressed.connect(_on_add_server)
 	box.add_child(add)
 
-	box.add_child(_label("Found on this Wi-Fi (local test games)"))
+	box.add_child(_label("Community servers"))
+	_community_list = VBoxContainer.new()
+	_community_list.add_theme_constant_override("separation", 8)
+	box.add_child(_community_list)
+
+	box.add_child(_label("Found on this Wi-Fi"))
 	_lan_list = VBoxContainer.new()
 	box.add_child(_lan_list)
 
-	box.add_child(_label("Local testing (temporary, replaced by dedicated servers)"))
+	box.add_child(_label("Local test game (this device hosts, others join over Wi-Fi)"))
 	var host := _button("Host a local test game", 64, 28)
 	host.pressed.connect(_on_host)
 	box.add_child(host)
@@ -215,8 +240,7 @@ func _show(screen: String) -> void:
 		_screens[k].visible = k == screen
 	if screen == "servers":
 		Net.start_listening()
-		_refresh_servers()
-		_refresh_lan()
+		_refresh_all()
 	else:
 		Net.stop_listening()
 
@@ -243,6 +267,60 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- server list
 
+func _refresh_all() -> void:
+	_probe.cancel_all()
+	_rows.clear()
+	_info.clear()
+	_row_names.clear()
+	_refresh_servers()
+	_refresh_community()
+	_refresh_lan()
+	if _community.servers.is_empty():
+		_community_note("Loading...")
+		_community.fetch()
+
+
+## One tappable server row. It shows the name at once and fills in details when the query answers.
+func _server_row(e: Dictionary, deletable: int) -> Control:
+	var row := HBoxContainer.new()
+	var join := _button("%s\n%s:%d" % [e["name"], e["host"], e["port"]], 76, 24)
+	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join.pressed.connect(_join.bind(e["host"], e["port"]))
+	row.add_child(join)
+	if deletable >= 0:
+		var del := _button("X", 76, 28)
+		del.custom_minimum_size.x = 76
+		del.pressed.connect(_remove_server.bind(deletable))
+		row.add_child(del)
+	var key: String = QueryProbe.key_of(e["host"], e["port"])
+	if not _rows.has(key):
+		_rows[key] = []
+		_probe.probe(e["host"], e["port"])
+	_rows[key].append(join)
+	_row_names[join] = e["name"]
+	if _info.has(key):
+		_show_info(join, key, _info[key])
+	return row
+
+
+func _on_probe_result(key: String, info: Dictionary) -> void:
+	_info[key] = info
+	for b in _rows.get(key, []):
+		if is_instance_valid(b):
+			_show_info(b, key, info)
+
+
+func _show_info(b: Button, key: String, info: Dictionary) -> void:
+	if info.is_empty():
+		b.text = "%s\n%s  (no answer)" % [_row_names.get(b, key), key]
+		b.modulate = Color(1, 1, 1, 0.6)
+		return
+	var mismatch: bool = info["version"] != Net.GAME_VERSION or info["protocol"] != Net.PROTOCOL
+	b.text = "%s  [%s]\n%d/%d players  %d ms  v%s%s" % [info["name"], info["map"], info["players"],
+		info["max_players"], info["ping"], info["version"], "   (needs the same version)" if mismatch else ""]
+	b.modulate = Color(1, 0.7, 0.5) if mismatch else Color.WHITE
+
+
 func _refresh_servers() -> void:
 	for c in _server_list.get_children():
 		c.queue_free()
@@ -250,17 +328,23 @@ func _refresh_servers() -> void:
 		_server_list.add_child(_label("(none yet, add one below)", 22))
 		return
 	for i in _servers.size():
-		var e: Dictionary = _servers[i]
-		var row := HBoxContainer.new()
-		var join := _button("%s\n%s:%d" % [e["name"], e["host"], e["port"]], 76, 24)
-		join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		join.pressed.connect(_join.bind(e["host"], e["port"]))
-		row.add_child(join)
-		var del := _button("X", 76, 28)
-		del.custom_minimum_size.x = 76
-		del.pressed.connect(_remove_server.bind(i))
-		row.add_child(del)
-		_server_list.add_child(row)
+		_server_list.add_child(_server_row(_servers[i], i))
+
+
+func _refresh_community() -> void:
+	for c in _community_list.get_children():
+		c.queue_free()
+	if _community.servers.is_empty():
+		_community_note("(none listed yet)")
+		return
+	for e in _community.servers:
+		_community_list.add_child(_server_row(e, -1))
+
+
+func _community_note(text: String) -> void:
+	for c in _community_list.get_children():
+		c.queue_free()
+	_community_list.add_child(_label(text, 22))
 
 
 func _refresh_lan() -> void:
@@ -271,7 +355,7 @@ func _refresh_lan() -> void:
 		return
 	for ip in Net.games:
 		var b := _button("%s  (%s)" % [Net.games[ip]["name"], ip], 64, 26)
-		b.pressed.connect(_join.bind(ip, Net.GAME_PORT))
+		b.pressed.connect(_join.bind(ip, int(Net.games[ip].get("port", Net.GAME_PORT))))
 		_lan_list.add_child(b)
 
 
@@ -284,13 +368,13 @@ func _on_add_server() -> void:
 	ServerStore.save_all(_servers)
 	_address_edit.text = ""
 	_status.text = ""
-	_refresh_servers()
+	_refresh_all()
 
 
 func _remove_server(i: int) -> void:
 	_servers.remove_at(i)
 	ServerStore.save_all(_servers)
-	_refresh_servers()
+	_refresh_all()
 
 
 # ---------------------------------------------------------------- connecting

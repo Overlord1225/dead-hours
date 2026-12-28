@@ -6,3 +6,6 @@
 export_credentials.cfg
 android/
 build/
+server_data/
+server.cfg
+*.log

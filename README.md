@@ -5,8 +5,12 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 **Status:** early development. This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art, maps and sounds are original and generated for this project.
 
 - Plan and milestones: [ROADMAP.md](ROADMAP.md)
+- Run your own server: [SERVER.md](SERVER.md)
+- Community server list: [community/README.md](community/README.md)
 - Original design notes: [DESIGN.md](DESIGN.md)
 
 ## Running
 
-Open the folder in Godot 4.8 and press Play. Headless tests live in `tests/`.
+Open the folder in Godot 4.8 and press Play. Headless tests live in `tests/` (`tests/run_all.ps1`).
+
+Dedicated server: `godot --headless --path . -- --server --config server.cfg`. See [SERVER.md](SERVER.md).

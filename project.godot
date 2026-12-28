@@ -27,6 +27,7 @@ ItemDB="*res://scripts/item_db.gd"
 SaveSystem="*res://scripts/save_system.gd"
 Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
+Server="*res://scripts/server.gd"
 
 [display]
 

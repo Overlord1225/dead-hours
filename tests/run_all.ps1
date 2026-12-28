@@ -26,5 +26,17 @@ $mp = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_mp.ps1") -Godo
 $mp | Where-Object { $_ -match "FAIL|done|TIMEOUT" }
 if (($mp | Select-String "host done: 0 failure").Count -eq 0 -or ($mp | Select-String "client done: 0 failure").Count -eq 0 -or ($mp | Select-String "badclient done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== server unit test =="
+$su = Join-Path $env:TEMP "dh_srvunit.txt"
+$p3 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $su -RedirectStandardError "$su.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/server_unit.gd"
+if (-not $p3.WaitForExit(60000)) { Stop-Process -Id $p3.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $su | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $su | Select-String "server unit done: 0 failure").Count -eq 0) { $failed++ }
+
+$srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1") -Godot $Godot
+$srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
+if (($srvOut | Select-String "SERVER TEST PASSED").Count -eq 0) { $failed++ }
+
 if ($failed -eq 0) { Write-Output "ALL TESTS PASSED" } else { Write-Output "$failed test group(s) FAILED" }
 exit $failed
