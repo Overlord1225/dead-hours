@@ -28,6 +28,7 @@ const BARREL_HP := 8
 const GENERATOR_HP := 12
 const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
+const VEHICLE_ENTER_RANGE := 8.0  # metres from the vehicle centre to get in
 const GENERATOR_RANGE := 22.0
 const AUTOSAVE_SECONDS := 60.0
 
@@ -520,9 +521,13 @@ func _despawn_entity(ename: String) -> void:
 func _remove_player(id: int) -> void:
 	_ready_peers.erase(id)
 	for vid in vehicle_state:
-		if int(vehicle_state[vid]["driver"]) == id and _vehicle_nodes.has(vid):
-			var v: Node3D = _vehicle_nodes[vid]
-			_apply_exit.rpc(vid, v.position, v.rotation.y, v.fuel)
+		var seats: Array = vehicle_state[vid]["seats"]
+		for i in seats.size():
+			if int(seats[i]) == id:
+				if i == 0 and _vehicle_nodes.has(vid):
+					var v: Node3D = _vehicle_nodes[vid]
+					_apply_park.rpc(vid, v.position, v.rotation.y, minf(v.fuel, float(vehicle_state[vid]["fuel"])))
+				_apply_seat.rpc(vid, i, 0)
 	var p := entities.get_node_or_null(str(id))
 	if p:
 		p.queue_free()
@@ -1048,7 +1053,7 @@ func _world_tick() -> void:
 func _init_vehicles() -> void:
 	for v in map.all_vehicles():
 		if not vehicle_state.has(v["id"]):
-			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
+			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "seats": _new_seats(str(v.get("type", "sedan"))), "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
 
 
 func _make_vehicle(vid: String) -> void:
@@ -1063,55 +1068,101 @@ func _make_vehicle(vid: String) -> void:
 	v.position = st["pos"]
 	v.rotation.y = st["rot"]
 	dynamic_root.add_child(v)
-	if int(st["driver"]) != 0:
-		v.set_driver(int(st["driver"]))
+	var seats: Array = st.get("seats", [])
+	for i in seats.size():
+		if int(seats[i]) != 0:
+			v.set_seat(i, int(seats[i]))
 	_vehicle_nodes[vid] = v
+
+
+func _new_seats(type: String) -> Array:
+	var a: Array = []
+	a.resize(int(VehicleDB.stats(type)["seats"]))
+	a.fill(0)
+	return a
+
+
+## Id of the vehicle a peer sits in, "" if none.
+func _vehicle_of(peer: int) -> String:
+	for vid in vehicle_state:
+		if (vehicle_state[vid]["seats"] as Array).has(peer):
+			return vid
+	return ""
+
+
+func _vehicle_pos(vid: String) -> Vector3:
+	var v: Node3D = _vehicle_nodes.get(vid)
+	return v.position if v else (vehicle_state[vid]["pos"] as Vector3)
 
 
 @rpc("any_peer", "call_local", "reliable")
 func request_enter(vid: String) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
-	if int(vehicle_state[vid]["driver"]) != 0:
+	var who := _sender()
+	if _vehicle_of(who) != "":
 		return
-	_apply_driver.rpc(vid, _sender())
+	var pl := entities.get_node_or_null(str(who))
+	var vpos := _vehicle_pos(vid)
+	if pl == null or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
+		return
+	var free: int = (vehicle_state[vid]["seats"] as Array).find(0)  # the driver seat first
+	if free < 0:
+		_toast.rpc_id(who, "No free seat")
+		return
+	_apply_seat.rpc(vid, free, who)
 
 
+## Everyone: `peer` now holds `seat` of vehicle `vid` (0 frees it). The peer itself gets into the car.
 @rpc("authority", "call_local", "reliable")
-func _apply_driver(vid: String, peer: int) -> void:
+func _apply_seat(vid: String, seat: int, peer: int) -> void:
 	if not vehicle_state.has(vid):
 		return
-	vehicle_state[vid]["driver"] = peer
+	var st: Dictionary = vehicle_state[vid]
+	var seats: Array = st["seats"]
+	if seat < 0 or seat >= seats.size():
+		return
+	seats[seat] = peer
+	if seat == 0:
+		st["driver"] = peer
 	var v: Node3D = _vehicle_nodes.get(vid)
 	if v:
-		v.set_driver(peer)
-		if peer == multiplayer.get_unique_id():
-			var p := local_player()
-			if p:
-				p.enter_vehicle(v)
+		v.set_seat(seat, peer)
+	if peer != 0 and peer == multiplayer.get_unique_id():
+		var p := local_player()
+		if p and v:
+			p.enter_vehicle(v, seat)
 
 
+## A rider asks to leave. The driver also reports where the car stopped and how much fuel is left.
 @rpc("any_peer", "call_local", "reliable")
-func request_exit(vid: String, pos: Vector3, rot: float, fuel: float) -> void:
+func request_exit(vid: String, seat: int, pos: Vector3, rot: float, fuel: float) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
-	if int(vehicle_state[vid]["driver"]) != _sender():
+	var seats: Array = vehicle_state[vid]["seats"]
+	if seat < 0 or seat >= seats.size() or int(seats[seat]) != _sender():
 		return
-	_apply_exit.rpc(vid, pos, rot, fuel)
+	if seat == 0:
+		var here := _vehicle_pos(vid)
+		if Vector2(pos.x - here.x, pos.z - here.z).length() > 5.0:
+			pos = here  # a client cannot move the car by reporting a faraway stop
+			var v: Node3D = _vehicle_nodes.get(vid)
+			rot = v.rotation.y if v else rot
+		_apply_park.rpc(vid, Vector3(pos.x, 0.0, pos.z), rot, clampf(fuel, 0.0, float(vehicle_state[vid]["fuel"])))
+	_apply_seat.rpc(vid, seat, 0)
 
 
+## Everyone: the car stands at this place with this much fuel (it only gets less while driving).
 @rpc("authority", "call_local", "reliable")
-func _apply_exit(vid: String, pos: Vector3, rot: float, fuel: float) -> void:
+func _apply_park(vid: String, pos: Vector3, rot: float, fuel: float) -> void:
 	if not vehicle_state.has(vid):
 		return
 	var st: Dictionary = vehicle_state[vid]
 	st["pos"] = pos
 	st["rot"] = rot
 	st["fuel"] = fuel
-	st["driver"] = 0
 	var v: Node3D = _vehicle_nodes.get(vid)
 	if v:
-		v.set_driver(0)
 		v.position = pos
 		v.rotation.y = rot
 		v.fuel = fuel
@@ -1215,7 +1266,7 @@ func _load_save(data: Dictionary) -> void:
 	vehicle_state = {}
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]
-		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
+		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
 	saved_players = data.get("players", {})
 	_next_id = int(data.get("next_id", 1))
 

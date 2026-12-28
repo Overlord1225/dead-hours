@@ -243,6 +243,9 @@ func _process(_delta: float) -> bool:
 				break
 			check("a vehicle exists", car != null)
 			if car:
+				player.position = car.position + Vector3(60, 0, 0)
+				world.request_enter(car.id)
+				check("cannot get into a car from 60 m away", player.driving == null and car.driver == 0 and car.free_seats() == car.seats.size())
 				player.position = car.position + Vector3(2, 0, 0)
 				car.interact(player)
 			wait_until = frames + 20
@@ -265,7 +268,7 @@ func _process(_delta: float) -> bool:
 			step = 13
 		13:
 			check("exited vehicle", player.driving == null)
-			check("car parked after exit", car.driver == 0)
+			check("car parked after exit", car.driver == 0 and car.free_seats() == car.seats.size())
 			# Zombies and time.
 			wait_until = frames + 900
 			step = 14

@@ -7,7 +7,7 @@ const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 
 const REQUIRED := ["name", "seats", "max_fuel", "burn_100m", "idle_burn", "max_speed", "reverse_speed", "accel", "turn", "drag",
-	"hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
+	"open", "hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
 const DISTRICTS := ["housing", "cbd", "market", "civic", "informal", "port", "outskirts", "highway"]
 
 var fails := 0

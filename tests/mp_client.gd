@@ -164,12 +164,13 @@ func _process(_delta: float) -> bool:
 					car = v
 					break
 				if car:
-					player.position = car.position + Vector3(2, 0, 0)
-					car.interact(player)
+					player.position = car.position + Vector3(2, 0, 0)  # the host must see us close before it lets us in
 			if car == null:
 				check("a vehicle exists on client", false)
 				advance()
 			else:
+				if now() - sf > 1200 and player.driving == null and not player.in_car:
+					car.interact(player)
 				until(player.driving != null, 8000, "client enters car")
 		11:
 			if not entered:

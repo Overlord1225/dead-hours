@@ -11,7 +11,8 @@ const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 
 var id := ""
 var type := "sedan"  # key of VehicleDB.TYPES, set before the node enters the tree
-var driver := 0  # peer id, 0 = parked
+var driver := 0  # peer id of seat 0, 0 = nobody is driving
+var seats: Array = []  # peer id per seat, 0 = free. Seat 0 is the driver
 var fuel := 20.0
 var max_fuel := 50.0  # litres, from the type
 var stats: Dictionary = {}  # VehicleDB stats of `type`
@@ -28,6 +29,8 @@ func _ready() -> void:
 	add_to_group("interactables")
 	stats = VehicleDB.stats(type)
 	max_fuel = float(stats["max_fuel"])
+	seats.resize(int(stats["seats"]))
+	seats.fill(0)
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
@@ -67,11 +70,29 @@ func _build_body() -> void:
 	add_child(VehicleModel.build(type, paint))
 
 
-## Host/authority hands the wheel to `peer` (0 = parked, host owns it).
+## Host/authority hands the wheel to `peer` (0 = nobody drives, the host owns the car).
 func set_driver(peer: int) -> void:
 	driver = peer
 	set_multiplayer_authority(peer if peer != 0 else 1)
 	speed = 0.0
+
+
+## Puts `peer` in a seat (0 frees it). Seat 0 is the driver seat.
+func set_seat(seat: int, peer: int) -> void:
+	if seat < 0 or seat >= seats.size():
+		return
+	seats[seat] = peer
+	if seat == 0:
+		set_driver(peer)
+
+
+func free_seats() -> int:
+	return seats.count(0)
+
+
+## World position of a seat, a little below the seat surface so a standing model sits in the car.
+func seat_world_pos(seat: int) -> Vector3:
+	return global_transform * ((stats["seat_pos"][seat] as Vector3) - Vector3(0.0, 0.55, 0.0))
 
 
 ## Runs on the driver's peer every physics frame. Returns crash impact speed (0 = none).
@@ -117,26 +138,29 @@ func _process(delta: float) -> void:
 
 
 func prompt() -> String:
+	var n: String = stats["name"]
+	if free_seats() == 0:
+		return "%s is full" % n
 	if driver != 0:
-		return "Car is occupied"
-	return "Enter car (fuel %d/%d)" % [int(fuel), int(max_fuel)]
+		return "Ride in the %s (%d free)" % [n, free_seats()]
+	return "Drive the %s (fuel %d/%d)" % [n, int(fuel), int(max_fuel)]
 
 
 func verb(player: Node) -> String:
-	if driver != 0:
-		return "BUSY"
-	if player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
+	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		return "REFUEL"
-	return "ENTER"
+	if free_seats() == 0:
+		return "FULL"
+	return "RIDE" if driver != 0 else "DRIVE"
 
 
 func interact(player: Node) -> void:
 	var world := get_tree().current_scene
-	if driver != 0:
-		return
-	if player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
+	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		player.inv.remove("fuel_can", 1)
 		world.request_refuel.rpc_id(1, id)
 		player.toast("Refueled the car")
+		return
+	if free_seats() == 0:
 		return
 	world.request_enter.rpc_id(1, id)

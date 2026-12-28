@@ -55,6 +55,7 @@ var health := 100.0
 var dead := false
 var display_name := ""
 var in_car := false
+var seated_open := false  # replicated: riding in an open vehicle (jeepney, tricycle), so the body stays visible
 var look_top := DEFAULT_TOP
 var look_legs := DEFAULT_LEGS
 var look_gender := "male"
@@ -89,7 +90,9 @@ var controls: Control
 var cam: Camera3D
 var near_prompt := ""
 var near_verb := ""  # short word for the USE button, "" when nothing is in reach
-var driving: Node3D
+var driving: Node3D  # the vehicle, when this player is in seat 0
+var riding: Node3D  # the vehicle, when this player sits in another seat
+var seat_idx := -1
 
 var _near: Node3D
 var _e_was := false
@@ -118,7 +121,7 @@ func _ready() -> void:
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car",
+	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
 			^".:stealth_level", ^".:crouching", ^".:sprinting"]:
 		cfg.add_property(prop)
@@ -224,9 +227,9 @@ func _update_camera() -> void:
 func _process(_delta: float) -> void:
 	if cam:
 		_update_camera()
-	var show_body := not dead and not in_car
+	var show_body := not dead and (not in_car or seated_open)
 	_model.visible = show_body
-	_model.scale.y = 0.78 if crouching else 1.0
+	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
 	_label.visible = not dead
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
@@ -262,6 +265,12 @@ func _physics_process(delta: float) -> void:
 		crouching = false
 		aiming = false
 		_drive(input, delta, interact)
+		return
+	if riding:
+		sprinting = false
+		crouching = false
+		aiming = false
+		_ride(delta, interact)
 		return
 
 	if _resting > 0.0:
@@ -407,16 +416,22 @@ func _move_speed() -> float:
 
 # ---------------------------------------------------------------- vehicles
 
-func enter_vehicle(car: Node3D) -> void:
-	driving = car
+func enter_vehicle(car: Node3D, seat: int = 0) -> void:
+	seat_idx = seat
 	in_car = true
+	seated_open = bool(car.stats.get("open", false))
 	_resting = 0.0
-	toast("Joystick: up = gas, down = brake/reverse. USE to get out.")
+	if seat == 0:
+		driving = car
+		toast("Joystick: left and right steer, up is gas, down brakes then reverses. USE to get out.")
+	else:
+		riding = car
+		toast("You are riding. USE to get out.")
 
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	var impact: float = driving.drive(input, delta)
-	position = driving.position
+	position = driving.seat_world_pos(0)
 	rotation.y = driving.rotation.y
 	if impact > 0.0:
 		take_crash(impact)
@@ -427,14 +442,35 @@ func _drive(input: Vector2, delta: float, interact: bool) -> void:
 		exit_vehicle()
 
 
+## A passenger moves with the vehicle: the driver peer moves it, this peer only follows its seat.
+func _ride(_delta: float, interact: bool) -> void:
+	position = riding.seat_world_pos(seat_idx)
+	rotation.y = riding.rotation.y
+	near_prompt = "Get out"
+	near_verb = "EXIT"
+	hud.set_vehicle_text("Riding   Speed %d" % int(riding._est_speed * 3.6))
+	if interact:
+		exit_vehicle()
+
+
 func exit_vehicle() -> void:
-	var car := driving
-	var side: Vector3 = car.global_transform.basis.x * 2.4
+	var car: Node3D = driving if driving else riding
+	if car == null:
+		return
+	var seat := seat_idx
+	var was_driver := driving != null
+	var sx: float = signf((car.stats["seat_pos"][seat] as Vector3).x)
+	if sx == 0.0:
+		sx = -1.0
+	var side: Vector3 = car.global_transform.basis.x * sx * ((car.stats["size"] as Vector3).x * 0.5 + 1.2)
 	position = car.position + Vector3(side.x, 0.0, side.z)
 	driving = null
+	riding = null
+	seat_idx = -1
 	in_car = false
+	seated_open = false
 	hud.set_vehicle_text("")
-	_world().request_exit.rpc_id(1, car.id, car.position, car.rotation.y, car.fuel)
+	_world().request_exit.rpc_id(1, car.id, seat, car.position, car.rotation.y, car.fuel if was_driver else -1.0)
 
 
 ## Test hook: headless tests set this so random zombies or crashes cannot end a run.
@@ -612,7 +648,7 @@ func treat_wound(wd: Dictionary) -> void:
 
 
 func _die() -> void:
-	if driving:
+	if driving or riding:
 		exit_vehicle()
 	dead = true
 	health = 0.0
