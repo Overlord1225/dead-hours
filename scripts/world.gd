@@ -740,8 +740,18 @@ func take_from_container(cid: String, idx: int) -> void:
 	var s: Dictionary = arr[idx]
 	arr.remove_at(idx)
 	var who := _sender()
-	_grant.rpc_id(who, s["id"], s["count"], s["dur"])
+	_grant_loot.rpc_id(who, s["id"], s["count"], s["dur"])
 	_show_container.rpc_id(who, cid, arr)
+
+
+## Loot from a container: the survival skill gives 6% per level to find one extra of a stackable item.
+@rpc("authority", "call_local", "reliable")
+func _grant_loot(item_id: String, count: int, dur: int) -> void:
+	var p := local_player()
+	if p and int(ItemDB.info(item_id).get("stack", 1)) > 1 and randf() < 0.06 * p.skills.lvl("survival"):
+		count += 1
+		p.toast("Found an extra one")
+	_grant(item_id, count, dur)
 
 
 @rpc("authority", "call_local", "reliable")
