@@ -179,6 +179,7 @@ func _process(_delta: float) -> bool:
 			check("cooking works", player.inv.count_of("cooked_chicken") == 1)
 			check("cooking gives xp", player.skills.xp["survival"] > 0.0)
 			# Building: campfire, wall, barrel, generator, crop.
+			player.inv.max_weight = 999.0  # the random profession's kit must not make add() refuse the heavy kits
 			player.inv.add("campfire_kit", 1)
 			player.inv.add("wall_kit", 1)
 			player.inv.add("rain_barrel_kit", 1)
