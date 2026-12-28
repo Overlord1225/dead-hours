@@ -12,7 +12,7 @@ const NEAR_SENSE := 3.5
 const REACH := 1.0
 const BITE := 10.0
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
-const DESPAWN_DIST := 60.0
+const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
 
 var hp := 50
 
@@ -106,8 +106,7 @@ func _physics_process(delta: float) -> void:
 			best = d
 			target = p
 
-	if nearest_any > DESPAWN_DIST:
-		queue_free()
+	if nearest_any > SLEEP_DIST:
 		return
 
 	var goal := Vector3.ZERO

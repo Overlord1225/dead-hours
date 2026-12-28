@@ -74,6 +74,14 @@ if (-not $p8.WaitForExit(60000)) { Stop-Process -Id $p8.Id -Force; Write-Output 
 Get-Content $tt | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $tt | Select-String "templates unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== zone test =="
+$zt = Join-Path $env:TEMP "dh_zone.txt"
+$p10 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $zt -RedirectStandardError "$zt.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/zone_unit.gd"
+if (-not $p10.WaitForExit(60000)) { Stop-Process -Id $p10.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $zt | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $zt | Select-String "zone unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== city map test =="
 $ct = Join-Path $env:TEMP "dh_city.txt"
 $p9 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $ct -RedirectStandardError "$ct.err" `

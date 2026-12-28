@@ -225,6 +225,31 @@ def finish(ch, kind, ci, cj, ox, oz, blockers, lot):
     return ch, kind
 
 
+# zombies per chunk (1024 m2) at full density, and the day / night multipliers
+ZONE_DENSITY = {"cbd": (1.6, 0.7, 1.5), "market": (1.4, 0.8, 1.4), "informal": (1.2, 0.8, 1.4),
+                "civic": (1.0, 0.7, 1.5), "housing": (0.6, 0.7, 1.5), "port": (0.5, 0.8, 1.3),
+                "outskirts": (0.15, 0.8, 1.3), "highway": (0.3, 0.8, 1.3)}
+
+
+def zones():
+    """One zone per district; horizontal runs of chunks of the same district become one rect each."""
+    out = []
+    for kind, (density, day, night) in ZONE_DENSITY.items():
+        rects = []
+        for cj in range(N):
+            ci = 0
+            while ci < N:
+                if district(ci, cj) == kind:
+                    start = ci
+                    while ci < N and district(ci, cj) == kind:
+                        ci += 1
+                    rects.append([start * CHUNK + OFF, cj * CHUNK + OFF, (ci - start) * CHUNK, CHUNK])
+                else:
+                    ci += 1
+        out.append({"id": kind, "rects": rects, "density": density, "day": day, "night": night})
+    return out
+
+
 def main():
     os.makedirs(OUT + "/chunks", exist_ok=True)
     for f in os.listdir(OUT + "/chunks"):
@@ -252,7 +277,7 @@ def main():
             chosen.append(best[2])
     json.dump(T, open(OUT + "/buildings.json", "w"), separators=(",", ":"))
     json.dump({"name": "city", "format": 1, "chunk_min": [LO, LO], "chunk_max": [LO + N - 1, LO + N - 1],
-               "spawn_points": chosen}, open(OUT + "/map.json", "w"), indent=1)
+               "spawn_points": chosen, "zones": zones()}, open(OUT + "/map.json", "w"), indent=1)
     print("ok: %d chunk files, %d spawns, districts %s" % (len(used), len(chosen), stats))
 
 

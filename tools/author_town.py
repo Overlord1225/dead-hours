@@ -52,7 +52,9 @@ os.makedirs(OUT + "/chunks", exist_ok=True)
 for f in os.listdir(OUT + "/chunks"):
     os.remove(os.path.join(OUT + "/chunks", f))
 json.dump({"name": "town", "format": 1, "chunk_min": [LO, LO], "chunk_max": [HI, HI],
-           "spawn_points": [[3, 3], [-29, 3], [3, -29]]},
+           "spawn_points": [[3, 3], [-29, 3], [3, -29]],
+           "zones": [{"id": "town", "rects": [[LO * CHUNK, LO * CHUNK, (HI - LO + 1) * CHUNK, (HI - LO + 1) * CHUNK]],
+                      "density": 1.0}]},
           open(OUT + "/map.json", "w"), indent=1)
 json.dump(templates, open(OUT + "/buildings.json", "w"), indent=1)
 

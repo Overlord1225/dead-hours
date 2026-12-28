@@ -3,6 +3,8 @@ extends RefCounted
 ## Pure data, no nodes. Same files give the same world on every peer; `data_hash` proves it.
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
+##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
+##   (zones must not overlap; zombies spawn only inside a zone)
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}]}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
@@ -18,6 +20,7 @@ var map_name := ""
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
 var spawn_points: Array[Vector3] = []
+var zones: Array[Dictionary] = []  # {id, rects: Array[Rect2i], density, day, night}
 var templates := {}  # id -> Dictionary
 var data_hash := ""
 var errors: Array[String] = []
@@ -191,6 +194,16 @@ func _read_chunk(c: Vector2i) -> Dictionary:
 	return parsed
 
 
+## The zone containing a world position, or {} (no zone, so no spawns there).
+func zone_at(x: float, z: float) -> Dictionary:
+	var cell := Vector2i(floori(x), floori(z))
+	for zn in zones:
+		for r in zn["rects"]:
+			if r.has_point(cell):
+				return zn
+	return {}
+
+
 func random_spawn() -> Vector3:
 	if spawn_points.is_empty():
 		return Vector3.ZERO
@@ -242,6 +255,7 @@ func _load(name: String, base: String) -> void:
 	if chunk_max.x < chunk_min.x or chunk_max.y < chunk_min.y:
 		_fail("chunk_max is smaller than chunk_min")
 		return
+	_load_zones(meta.get("zones", []))
 	var tpls = _read_json(dir + "/buildings.json")
 	if tpls is Dictionary:
 		for id in tpls:
@@ -263,6 +277,38 @@ func _load(name: String, base: String) -> void:
 		for p in sp:
 			spawn_points.append(Vector3(float(p[0]), 0.0, float(p[1])))
 	data_hash = _hash_ctx.finish().hex_encode()
+
+
+func _load_zones(raw: Variant) -> void:
+	if not raw is Array:
+		_fail("map.json: zones must be a list")
+		return
+	var seen := {}
+	var world := world_rect()
+	for z in raw:
+		var id := str(z.get("id", "")) if z is Dictionary else ""
+		if id.is_empty():
+			_fail("zone without an id")
+			continue
+		if seen.has(id):
+			_fail("zone '%s' is listed twice" % id)
+			continue
+		seen[id] = true
+		var rects: Array[Rect2i] = []
+		for r in z.get("rects", []):
+			if not (r is Array and r.size() == 4):
+				_fail("zone '%s': a rect must be [x, z, w, d]" % id)
+				continue
+			var rect := Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3]))
+			if rect.size.x <= 0 or rect.size.y <= 0 or not Rect2i(world).encloses(rect):
+				_fail("zone '%s': rect %s is empty or outside the map" % [id, str(r)])
+				continue
+			rects.append(rect)
+		if rects.is_empty():
+			_fail("zone '%s' has no rects" % id)
+			continue
+		zones.append({"id": id, "rects": rects, "density": float(z.get("density", 1.0)),
+			"day": float(z.get("day", 1.0)), "night": float(z.get("night", 1.0))})
 
 
 func _check_template(id: String, t: Variant) -> void:

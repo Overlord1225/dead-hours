@@ -7,7 +7,7 @@ extends RefCounted
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
 ##     container and vehicle must be reachable
-## Not checked yet: zones (they arrive with later steps).
+##   - zones: no overlap, and each has reachable open ground.
 
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
@@ -155,6 +155,30 @@ static func check(map) -> Array[String]:
 		for v in vehicles:
 			if not _seen(grid, world, Vector2i(floori(v["pos"].x), floori(v["pos"].z))):
 				rule.add("vehicle %s cannot be reached from the spawn points" % v["id"])
+	# Zones: no overlaps, and open ground the zombies can stand on.
+	for i in map.zones.size():
+		var zi: Dictionary = map.zones[i]
+		for j in range(i + 1, map.zones.size()):
+			for ra in zi["rects"]:
+				for rb in map.zones[j]["rects"]:
+					if ra.intersects(rb):
+						rule.add("zones '%s' and '%s' overlap" % [zi["id"], map.zones[j]["id"]])
+		var open := false
+		for r in zi["rects"]:
+			if starts.is_empty():
+				break
+			for z in range(r.position.y, r.end.y):
+				for x in range(r.position.x, r.end.x):
+					var f := _flags(grid, world, Vector2i(x, z))
+					if _seen(grid, world, Vector2i(x, z)) and (f & (SOLID | FOOTPRINT)) == 0:
+						open = true
+						break
+				if open:
+					break
+			if open:
+				break
+		if not open:
+			rule.add("zone '%s' has no open ground reachable from the spawn points" % zi["id"])
 	return rule.lines()
 
 

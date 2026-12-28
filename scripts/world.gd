@@ -9,6 +9,7 @@ extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
+const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
@@ -66,6 +67,7 @@ var _builder
 var _next_id := 1
 var _zombie_counter := 0
 var _spawn_timer := 3.0
+var _rng := RandomNumberGenerator.new()
 var _chunk_timer := 0.0
 var _wanted: Array = []  # chunks to load, nearest first
 var _fx_timer := 0.0
@@ -1095,27 +1097,34 @@ func _physics_process(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
-	_spawn_timer = 4.0
-	var alive: Array = []
+	_spawn_timer = 2.0
+	var players: Array = []
 	for p in get_tree().get_nodes_in_group("players"):
 		if not p.dead:
-			alive.append(p)
-	if alive.is_empty() or get_tree().get_nodes_in_group("zombies").size() >= GameState.zombie_cap():
+			players.append(p.position)
+	if players.is_empty():
 		return
-	var target: Node3D = alive.pick_random()
-	var ang := randf() * TAU
-	var dist := randf_range(15.0, 22.0)
-	var pos := target.position + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-	var cell := Vector2i(floori(pos.x), floori(pos.z))
-	if is_solid_cell(cell):
-		return
-	var z := ZOMBIE_SCENE.instantiate()
-	_zombie_counter += 1
-	z.name = "Z%d" % _zombie_counter
-	z.position = pos
-	z.set_meta("kind", "zombie")
-	entities.add_child(z, true)
-	_announce_entity(z, "zombie")
+	var zeds := get_tree().get_nodes_in_group("zombies")
+	var cap := GameState.zombie_cap()
+	var positions: Array = []
+	for z in zeds:
+		positions.append(z.position)
+	if positions.size() >= cap:
+		# Room is made by removing the sleeping zombie farthest from everyone, never a random one.
+		var far := ZONES.farthest_sleeper(players, positions)
+		if far >= 0:
+			zeds[far].queue_free()
+			positions.remove_at(far)
+	var spots: Array = ZONES.plan(map, players, positions, cap, GameState.is_night(), _rng, 2,
+		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell))
+	for pos in spots:
+		var z := ZOMBIE_SCENE.instantiate()
+		_zombie_counter += 1
+		z.name = "Z%d" % _zombie_counter
+		z.position = pos
+		z.set_meta("kind", "zombie")
+		entities.add_child(z, true)
+		_announce_entity(z, "zombie")
 
 
 func _on_server_disconnected() -> void:
