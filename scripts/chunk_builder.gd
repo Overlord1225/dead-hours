@@ -25,8 +25,11 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 		_build_water(chunk, wr, solid)
 	for b in plan["buildings"]:
 		_build_building(chunk, b, solid, weighted, rects)
+	var cids: Array = []
 	for ct in plan["containers"]:
 		_build_container(chunk, ct, solid)
+		cids.append(ct["id"])
+	chunk.set_meta("container_ids", cids)
 	for t in plan["trees"]:
 		_build_tree(chunk, t, solid)
 	return chunk
@@ -168,6 +171,7 @@ func _build_container(chunk: Node3D, ct: Dictionary, solid: Array) -> void:
 	node.kind = ct["kind"]
 	node.table = ct["table"]
 	var p: Vector2 = ct["pos"]
+	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p}
 	node.position = Vector3(p.x, 0.0, p.y)
 	chunk.add_child(node)
 	solid.append(Vector2i(floori(p.x), floori(p.y)))

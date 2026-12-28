@@ -6,7 +6,7 @@ extends RefCounted
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
-##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}]}}
+##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}], tags: [String] (optional)}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
@@ -65,7 +65,7 @@ func data_chunks() -> Array:
 
 
 ## Plan for one chunk, ready for the chunk builder:
-## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table}],
+## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags}],
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
 ##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]],
 ##               rooms: [{rect, type}]}]}
@@ -161,7 +161,7 @@ func _build_plan(c: Vector2i) -> Dictionary:
 			out["containers"].append({
 				"id": "c_%d_%d_%d" % [c.x, c.y, idx],
 				"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
-				"kind": ct["kind"], "table": ct.get("table", "")})
+				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", [])})
 			idx += 1
 		n += 1
 	var vi := 0

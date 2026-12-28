@@ -1,0 +1,76 @@
+extends SceneTree
+## Headless unit test for loot rolls by building tag and for the container refill rules (data only).
+## Run: godot --headless --path <project> --script res://tests/loot_unit.gd
+
+var fails := 0
+var db
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _process(_delta: float) -> bool:
+	db = root.get_node("/root/ItemDB")
+	# Every table and tag entry names a real item with sane counts.
+	var bad := ""
+	var lists: Array = db.LOOT.values() + db.TAG_LOOT.values()
+	for entries in lists:
+		for e in entries:
+			if not db.ITEMS.has(e[0]) or int(e[1]) <= 0 or int(e[2]) < 1 or int(e[3]) < int(e[2]):
+				bad += str(e) + " "
+	check("loot entries are valid", bad == "", bad)
+	for t in ["pharmacy", "hardware", "restaurant", "supermarket", "classroom", "ward", "warehouse", "police", "church", "office"]:
+		check("loot table exists: " + t, db.LOOT.has(t))
+	for tag in ["medical", "food", "hardware", "police"]:
+		check("tag table exists: " + tag, db.TAG_LOOT.has(tag))
+
+	# Rolls are deterministic per seed, and tags change what can drop.
+	var a := RandomNumberGenerator.new()
+	var b := RandomNumberGenerator.new()
+	a.seed = 7
+	b.seed = 7
+	check("same seed gives the same loot", str(db.roll_loot("kitchen", a, 0.0)) == str(db.roll_loot("kitchen", b, 0.0)))
+	var seen := {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 400:
+		for s in db.roll_loot("living", rng, 0.0, ["medical"]):
+			seen[s["id"]] = true
+	check("a medical tag adds antibiotics to a living-room container", seen.has("antibiotics") and seen.has("splint"))
+	seen.clear()
+	for i in 400:
+		for s in db.roll_loot("living", rng, 0.0):
+			seen[s["id"]] = true
+	check("without the tag a living room never drops antibiotics", not seen.has("antibiotics"))
+	check("unknown table with no tags gives nothing", db.roll_loot("nope", rng, 0.0).is_empty())
+	check("unknown table with a tag still gives loot", not db.roll_loot("nope", rng, 0.0, ["food"]).is_empty())
+	check("full scarcity finds nothing", db.roll_loot("kitchen", rng, 1.0).is_empty())
+
+	# Refill delays: "kind:table" beats "kind" beats the default.
+	check("shelf in a store refills in 48 h", db.refill_hours("shelf", "store") == 48.0)
+	check("shelf elsewhere uses the default 72 h", db.refill_hours("shelf", "garage") == 72.0)
+	check("fridge refills in 120 h", db.refill_hours("fridge", "kitchen") == 120.0)
+	check("hospital cabinet refills in 96 h", db.refill_hours("cabinet", "bathroom") == 96.0)
+	check("unknown kind uses the default", db.refill_hours("crate", "x") == 72.0)
+
+	# Refill rules.
+	var st := {"items": [], "taken_at": 10.0, "kind": "shelf", "table": "store", "pos": [100.0, 100.0]}
+	var far := [Vector2(500, 500)]
+	check("not due before the delay", not db.refill_due(st, 10.0 + 47.9, far))
+	check("due after the delay with nobody near", db.refill_due(st, 10.0 + 48.0, far))
+	check("not due with a player within 60 m", not db.refill_due(st, 100.0, [Vector2(100, 150)]))
+	check("due with a player just beyond 60 m", db.refill_due(st, 100.0, [Vector2(100, 161)]))
+	check("due with no players at all", db.refill_due(st, 100.0, []))
+	st["taken_at"] = -1.0
+	check("not due when never looted", not db.refill_due(st, 1000.0, far))
+	st["taken_at"] = 10.0
+	st.erase("pos")
+	check("not due without a position (trunks)", not db.refill_due(st, 1000.0, far))
+	print("loot unit done: ", fails, " failure(s)")
+	quit(fails)
+	return true

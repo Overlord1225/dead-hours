@@ -118,6 +118,7 @@ func _process(_delta: float) -> bool:
 		5:
 			if player.hud._cont_items.size() >= 0:
 				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
+			_check_container_refill()
 			player.hud.toggle_panel(false)
 			player.hud.toggle_pause(true)
 			check("pause menu opens and stops the joystick", player.hud._pause_menu.visible and not player.controls.enabled)
@@ -364,3 +365,29 @@ class SaveSystemHelper:
 	static func read(path: String) -> Dictionary:
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		return parsed if parsed is Dictionary else {}
+
+
+## Container state after a take: refill timer, the 60 m rule, the refill itself and the save round trip.
+func _check_container_refill() -> void:
+	var cid: String = player.hud._cont_id
+	var st: Dictionary = world.container_state.get(cid, {})
+	check("container state is a dict with a take time", st.has("items") and float(st.get("taken_at", -1.0)) >= 0.0, str(st))
+	check("container state remembers its position", st.has("pos") and st.has("table"))
+	if not st.has("pos"):
+		return
+	var rt = JSON.parse_string(JSON.stringify(st))
+	var back: Dictionary = world._norm_container(rt)
+	check("container state survives a save round trip", back["items"].size() == st["items"].size() and back["pos"] == st["pos"] and back["table"] == st["table"])
+	check("old array-format container saves still load", world._norm_container(st["items"].duplicate(true))["items"].size() == st["items"].size())
+	var day_was: int = gs.day
+	gs.day = 10  # long enough after taken_at = 0 for every refill delay
+	st["taken_at"] = 0.0
+	var near: int = world._refill_containers()
+	check("no refill while a player is within 60 m", near == 0 and float(st["taken_at"]) == 0.0, "near=%d" % near)
+	var saved_pos: Vector3 = player.position
+	player.position = Vector3(5000, 0, 5000)
+	var far: int = world._refill_containers()
+	player.position = saved_pos
+	gs.day = day_was
+	check("refill happens when no player is near", far >= 1 and float(st["taken_at"]) != 0.0, "far=%d" % far)
+	check("refill counter counts it", world.containers_refilled >= 1)
