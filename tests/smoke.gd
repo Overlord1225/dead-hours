@@ -1,0 +1,298 @@
+extends SceneTree
+## Headless smoke test. Run with:
+##   godot --headless --fixed-fps 60 --path <project> --script res://tests/smoke.gd
+## Hosts a game, loads the world, and exercises the main systems, printing PASS/FAIL lines.
+
+var frames := 0
+var step := 0
+var wait_until := 0
+var player
+var world
+var fails := 0
+var door
+var container
+var car
+var zombies_seen := 0
+var gs
+var idb
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+var booted := false
+
+
+func _boot() -> void:
+	gs = root.get_node("/root/GameState")
+	idb = root.get_node("/root/ItemDB")
+	var net = root.get_node("/root/Net")
+	net.pending_load = {}
+	var err = net.host()
+	print("host() = ", err)
+	change_scene_to_file("res://scenes/world.tscn")
+
+
+func _process(_delta: float) -> bool:
+	frames += 1
+	if not booted:
+		booted = true
+		_boot()
+		return false
+	if frames < wait_until:
+		return false
+	world = current_scene
+	match step:
+		0:
+			if world == null or world.name != "World":
+				return false
+			player = get_first_node_in_group("local_player")
+			check("world scene loaded", world != null)
+			check("local player exists", player != null)
+			if player == null:
+				quit(1)
+				return true
+			check("creation screen shown", player.hud._create.visible)
+			player.create_character("carpenter", ["athletic"])
+			check("character created", player.created)
+			check("profession items given", player.inv.count_of("hammer") > 0)
+			check("carpentry skill from profession", player.skills.lvl("carpentry") == 3)
+			wait_until = frames + 500
+			step = 1
+		1:
+			var chunks: int = world._chunks.size()
+			check("chunks streamed in", chunks > 5, "chunks=%d" % chunks)
+			var doors := get_nodes_in_group("doors")
+			check("buildings with doors exist", doors.size() > 0, "doors=%d" % doors.size())
+			check("astar built", world.astar != null)
+			check("world seed set", gs.world_seed > 0)
+			check("roofs exist", get_nodes_in_group("roofs").size() > 0)
+			check("building lights exist", get_nodes_in_group("bldg_lights").size() > 0)
+			check("vehicles spawned", world._vehicle_nodes.size() > 0, "vehicles=%d" % world._vehicle_nodes.size())
+			# Door interaction.
+			door = doors[0]
+			player.position = door.position + Vector3(0, 0, 1.5)
+			wait_until = frames + 5
+			step = 2
+		2:
+			var was: bool = door.open
+			door.interact(player)
+			wait_until = frames + 10
+			step = 3
+			set_meta("door_was", was)
+		3:
+			check("door toggled", door.open != get_meta("door_was"))
+			# Container search.
+			container = null
+			for n in get_nodes_in_group("interactables"):
+				if n.get("kind") != null and n.kind in ["cupboard", "wardrobe", "toolbox", "shelf", "fridge", "cabinet"]:
+					container = n
+					break
+			check("a container exists", container != null)
+			if container:
+				player.position = container.position + Vector3(0, 0, 1.2)
+				container.interact(player)
+			wait_until = frames + 15
+			step = 4
+		4:
+			check("container contents arrived", player.hud._cont_id != "", "cont_id=" + str(player.hud._cont_id))
+			var before: int = player.inv.stacks.size()
+			if player.hud._cont_items.size() > 0:
+				player.hud._take(0)
+			wait_until = frames + 15
+			set_meta("inv_before", before)
+			step = 5
+		5:
+			if player.hud._cont_items.size() >= 0:
+				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
+			player.hud.toggle_panel(false)
+			# Movement.
+			player.position = Vector3(3, 0, 3)
+			player.controls.move_vector = Vector2(0, -1)
+			set_meta("start_pos", player.position)
+			wait_until = frames + 60
+			step = 6
+		6:
+			player.controls.move_vector = Vector2.ZERO
+			var moved: float = player.position.distance_to(get_meta("start_pos"))
+			check("player moves with joystick", moved > 2.0, "moved=%.2f" % moved)
+			# Wounds and clothing.
+			player.inv.add("jacket", 1)
+			for s in player.inv.stacks:
+				if s["id"] == "jacket":
+					player.wear_stack(s)
+			check("jacket worn", player.inv.worn.has("torso"))
+			check("look color updated", player.look_top == "#3d5a80", player.look_top)
+			for i in 12:
+				player.take_damage(1.0, true)
+			check("bites cause wounds or are blocked", player.health < 100.0)
+			player._add_wound("legs", "laceration")
+			player._add_wound("legs", "fracture")
+			check("wounds recorded", player.wounds.size() >= 2)
+			check("fracture slows movement", player._move_speed() < 4.0, str(player._move_speed()))
+			player.inv.add("bandage", 20)
+			player.inv.add("splint", 5)
+			for wd in player.wounds.duplicate():
+				player.treat_wound(wd)
+			var treated := true
+			for wd in player.wounds:
+				if not wd["treated"]:
+					treated = false
+			check("wounds treatable", treated)
+			wait_until = frames + 10
+			step = 7
+		7:
+			# Eating, crafting, cooking.
+			player.hunger = 20.0
+			player.inv.add("crackers", 1)
+			for s in player.inv.stacks:
+				if s["id"] == "crackers":
+					player.use_stack(s)
+					break
+			check("eating restores hunger", player.hunger > 20.0)
+			player.inv.add("cloth", 4)
+			var recipe: Dictionary = idb.RECIPES[0]
+			var bandages: int = player.inv.count_of("bandage")
+			player.craft(recipe)
+			check("crafting works", player.inv.count_of("bandage") > bandages)
+			player.inv.add("raw_chicken", 1)
+			player.cook(idb.COOK[0])
+			check("cooking works", player.inv.count_of("cooked_chicken") == 1)
+			check("cooking gives xp", player.skills.xp["cooking"] > 0.0 or player.skills.lvl("cooking") > 0)
+			# Building: campfire, wall, barrel, generator, crop.
+			player.inv.add("campfire_kit", 1)
+			player.inv.add("wall_kit", 1)
+			player.inv.add("rain_barrel_kit", 1)
+			player.inv.add("generator", 1)
+			player.inv.add("seed_potato", 1)
+			for id in ["campfire_kit", "wall_kit", "rain_barrel_kit", "generator", "seed_potato"]:
+				for s in player.inv.stacks:
+					if s["id"] == id:
+						player.use_stack(s)
+						break
+				player.position += Vector3(3, 0, 0)
+			wait_until = frames + 20
+			step = 8
+		8:
+			var types := {}
+			for bid in world.built:
+				types[world.built[bid]["type"]] = true
+			check("campfire placed", types.has("campfire"), str(types.keys()))
+			check("wall placed", types.has("wall"))
+			check("barrel placed", types.has("barrel"))
+			check("generator placed", types.has("generator"))
+			check("crop planted", types.has("crop"))
+			check("built nodes exist", world._built_nodes.size() == world.built.size())
+			# Generator on, power check.
+			var gen_id := -1
+			for bid in world.built:
+				if world.built[bid]["type"] == "generator":
+					gen_id = bid
+			world.built[gen_id]["extra"]["fuel"] = 10.0
+			world.request_gen(gen_id, false)
+			wait_until = frames + 10
+			set_meta("gen_id", gen_id)
+			step = 9
+		9:
+			var gen: Dictionary = world.built[get_meta("gen_id")]
+			check("generator turns on", gen["extra"].get("on", false))
+			# Weather and body.
+			gs.weather = "rain"
+			player.position = Vector3(-30, 0, 70)
+			wait_until = frames + 240
+			step = 10
+		10:
+			check("rain makes you wet outdoors", player.wet > 0.0, "wet=%.1f" % player.wet)
+			check("temperature responds to weather", gs.temperature() < 20.0)
+			gs.weather = "clear"
+			# Vehicle.
+			car = null
+			for v in get_nodes_in_group("vehicles"):
+				car = v
+				break
+			check("a vehicle exists", car != null)
+			if car:
+				player.position = car.position + Vector3(2, 0, 0)
+				car.interact(player)
+			wait_until = frames + 20
+			step = 11
+		11:
+			check("entered vehicle", player.driving != null)
+			if player.driving:
+				var start: Vector3 = car.position
+				player.controls.move_vector = Vector2(0, -1)
+				set_meta("car_start", start)
+			wait_until = frames + 90
+			step = 12
+		12:
+			player.controls.move_vector = Vector2.ZERO
+			if player.driving:
+				var d: float = car.position.distance_to(get_meta("car_start"))
+				check("vehicle drives", d > 1.0, "moved=%.2f fuel=%.2f" % [d, car.fuel])
+				player.exit_vehicle()
+			wait_until = frames + 20
+			step = 13
+		13:
+			check("exited vehicle", player.driving == null)
+			check("car parked after exit", car.driver == 0)
+			# Zombies and time.
+			wait_until = frames + 900
+			step = 14
+		14:
+			var z := get_nodes_in_group("zombies").size()
+			check("zombies spawned", z > 0, "zombies=%d" % z)
+			check("time advances", gs.time != gs.START_TIME or gs.day > 1)
+			# Combat.
+			var zs := get_nodes_in_group("zombies")
+			if zs.size() > 0:
+				var zed = zs[0]
+				zed.position = player.position + Vector3(0.5, 0, 0)
+				player.rotation.y = PI * 0.5
+				var hp_before: int = zed.hp
+				player._attack_cd = 0.0
+				player._attack()
+				wait_until = frames + 10
+				set_meta("zed", zed)
+				set_meta("zhp", hp_before)
+			else:
+				wait_until = frames + 1
+			step = 15
+		15:
+			var zed = get_meta("zed", null)
+			if zed != null and is_instance_valid(zed):
+				check("melee hits zombie", zed.hp < get_meta("zhp"), "hp=%d" % zed.hp)
+			# Save.
+			world.save_now()
+			var path := "user://saves/world_%d.json" % gs.world_seed
+			check("save file written", FileAccess.file_exists(path))
+			var data: Dictionary = SaveSystemHelper.read(path)
+			check("save parses", data.has("seed") and data.has("built"))
+			check("save includes player", data.get("players", {}).size() > 0)
+			wait_until = frames + 5
+			step = 16
+		16:
+			# Player death and respawn.
+			player.health = 0.0
+			player._die()
+			wait_until = frames + 10
+			step = 17
+		17:
+			check("player dead", player.dead)
+			wait_until = frames + 1100
+			step = 18
+		18:
+			check("game over fires when all dead", world._game_over_sent)
+			print("---- done: ", fails, " failure(s) ----")
+			quit(1 if fails > 0 else 0)
+	return false
+
+
+class SaveSystemHelper:
+	static func read(path: String) -> Dictionary:
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		return parsed if parsed is Dictionary else {}

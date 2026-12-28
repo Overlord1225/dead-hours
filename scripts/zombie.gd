@@ -1,0 +1,187 @@
+extends CharacterBody3D
+## 3D zombie. AI runs on the host only; position and rotation replicate to clients.
+## Senses: sight cone, close-range sensing, and noise (hear). Paths over the world's A* grid.
+## Bashes closed doors and player-built walls it is blocked by.
+
+const ModelScript := preload("res://scripts/character_model.gd")
+
+const SPEED := 2.2
+const SIGHT := 14.0
+const SIGHT_CONE := 1.2  # radians, half-angle
+const NEAR_SENSE := 3.5
+const REACH := 1.0
+const BITE := 10.0
+const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
+const DESPAWN_DIST := 60.0
+
+var hp := 50
+
+var _bite_cd := 0.0
+var _bash_cd := 0.0
+var _wander := Vector3.ZERO
+var _wander_t := 0.0
+var _path_t := 0.0
+var _path: Array = []
+var _investigate := Vector3.ZERO
+var _investigate_t := 0.0
+var _groan_t := randf_range(4.0, 12.0)
+
+
+func _ready() -> void:
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	_build_body()
+
+	var cfg := SceneReplicationConfig.new()
+	for prop in [^".:position", ^".:rotation"]:
+		cfg.add_property(prop)
+		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sync"  # fixed name: auto names differ per peer and break the replication path
+	sync.replication_config = cfg
+	sync.root_path = ^".."
+	add_child(sync)
+
+
+func _build_body() -> void:
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.7
+	col.shape = shape
+	col.position.y = 0.85
+	add_child(col)
+
+	var model := ModelScript.new()
+	add_child(model)
+	var shade := float(name.hash() % 100) / 100.0
+	model.setup(
+		Color.from_hsv(0.08 + shade * 0.5, 0.3, 0.35),
+		Color(0.2 + shade * 0.1, 0.22, 0.28),
+		Color(0.55, 0.68, 0.45), true)
+	model.step.connect(func(): Sfx.play("step", global_position, -10.0))
+
+
+func _process(delta: float) -> void:
+	var lp := get_tree().get_first_node_in_group("local_player")
+	if lp == null:
+		return
+	var d: float = position.distance_to(lp.position)
+	# Darkness limits how far you can make out a zombie.
+	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0)
+	_groan_t -= delta
+	if _groan_t <= 0.0:
+		_groan_t = randf_range(6.0, 14.0)
+		if d < 22.0:
+			Sfx.play("groan", position, -4.0)
+
+
+## Called by the world (host) when a noise happens within range.
+func hear(pos: Vector3) -> void:
+	if _investigate_t <= 0.0 or randf() < 0.5:
+		_investigate = pos
+		_investigate_t = 12.0
+		_path_t = 0.0
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var world := get_tree().current_scene
+
+	var target: Node3D = null
+	var best := SIGHT
+	var nearest_any := INF
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.dead:
+			continue
+		var to: Vector3 = p.position - position
+		to.y = 0.0
+		var d := to.length()
+		nearest_any = minf(nearest_any, d)
+		if d < best and (d < NEAR_SENSE or forward.angle_to(to) < SIGHT_CONE):
+			best = d
+			target = p
+
+	if nearest_any > DESPAWN_DIST:
+		queue_free()
+		return
+
+	var goal := Vector3.ZERO
+	var has_goal := false
+	if target:
+		goal = target.position
+		has_goal = true
+		_investigate_t = 0.0
+	elif _investigate_t > 0.0:
+		_investigate_t -= delta
+		goal = _investigate
+		has_goal = true
+		var flat_i := goal - position
+		flat_i.y = 0.0
+		if flat_i.length() < 1.5:
+			_investigate_t = 0.0
+
+	var dir := Vector3.ZERO
+	if has_goal:
+		var flat := goal - position
+		flat.y = 0.0
+		if flat.length() < 3.0:
+			dir = flat.normalized()
+		else:
+			_path_t -= delta
+			if _path_t <= 0.0:
+				_path_t = 0.4 if nearest_any < FAR_DIST else 1.2
+				_path = world.find_path(position, goal)
+			dir = _follow_path(goal)
+	else:
+		_wander_t -= delta
+		if _wander_t <= 0.0:
+			_wander_t = randf_range(1.0, 3.0)
+			var a := randf() * TAU
+			_wander = Vector3(cos(a), 0.0, sin(a)) if randf() < 0.6 else Vector3.ZERO
+		dir = _wander * 0.4
+
+	if target:
+		_bite_cd -= delta
+		if best < REACH and _bite_cd <= 0.0:
+			_bite_cd = 1.0
+			target.take_damage.rpc_id(target.name.to_int(), BITE, true)
+
+	velocity = dir * SPEED
+	move_and_slide()
+	position.y = 0.0
+	if dir.length() > 0.05:
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.2)
+
+	_bash_cd -= delta
+	if has_goal and _bash_cd <= 0.0:
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i).get_collider()
+			if c and c.has_meta("bash_id"):
+				_bash_cd = 1.0
+				world.bash(c.get_meta("bash_id"), 1)
+				break
+
+
+func _follow_path(goal: Vector3) -> Vector3:
+	while not _path.is_empty():
+		var wp: Vector3 = _path[0]
+		var to := wp - position
+		to.y = 0.0
+		if to.length() < 0.6:
+			_path.pop_front()
+		else:
+			return to.normalized()
+	var flat := goal - position
+	flat.y = 0.0
+	return flat.normalized()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func damage(amount: int) -> void:
+	if not multiplayer.is_server():
+		return
+	hp -= amount
+	if hp <= 0:
+		queue_free()

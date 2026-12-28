@@ -1,0 +1,870 @@
+extends CharacterBody3D
+## 3D player. Authority = owning peer (node name is the peer id). Position, rotation, health, dead flag,
+## name, outfit colors and in-car flag replicate to others. Survival stats, skills, wounds, inventory and
+## HUD exist only on the owning peer. World units are meters; the body origin is at the feet.
+
+const InventoryScript := preload("res://scripts/inventory.gd")
+const SkillsScript := preload("res://scripts/skills.gd")
+const CharData := preload("res://scripts/character_data.gd")
+const ModelScript := preload("res://scripts/character_model.gd")
+const HudScript := preload("res://scripts/hud.gd")
+const TouchScript := preload("res://scripts/touch_controls.gd")
+
+const SPEED := 5.0
+const INTERACT_RANGE := 2.4
+const CAM_YAW := PI / 4.0  # 45 degrees
+const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
+const CAM_DISTANCE := 25.0
+const CAM_SIZE := 14.0  # orthographic vertical extent in meters
+
+# Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
+const HUNGER_RATE := 0.06
+const THIRST_RATE := 0.10
+const FATIGUE_RATE := 0.04
+const REST_SECONDS := 8.0
+const REST_RATE := 9.0  # fatigue regained per second while resting
+
+const FIST_DAMAGE := 10
+const FIST_RANGE := 1.5
+const FIST_NOISE := 4.0
+const ATTACK_COOLDOWN := 0.5
+const REPORT_SECONDS := 10.0
+const BARRICADE_HP := 15
+
+# Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
+const WOUND_BLEED := {"scratch": 0.08, "laceration": 0.35, "bite": 0.45, "fracture": 0.0}
+const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
+const PART_SLOTS := {"head": ["head"], "torso": ["torso"], "arms": ["torso"], "legs": ["legs", "feet"]}
+const DEFAULT_TOP := "#4a78c2"
+const DEFAULT_LEGS := "#35384f"
+
+# Replicated to everyone.
+var health := 100.0
+var dead := false
+var display_name := ""
+var in_car := false
+var look_top := DEFAULT_TOP
+var look_legs := DEFAULT_LEGS
+
+# Owner only.
+var hunger := 100.0
+var thirst := 100.0
+var fatigue := 100.0
+var wet := 0.0
+var comfort := 20.0
+var cold_level := 0  # 0 fine, 1 cold, 2 freezing
+var bleeding := false
+var infected := false
+var wounds: Array = []
+var profession := ""
+var traits: Array = []
+var created := false
+var skills = SkillsScript.new()
+var inv = InventoryScript.new()
+var hud
+var controls: Control
+var cam: Camera3D
+var near_prompt := ""
+var driving: Node3D
+
+var _near: Node3D
+var _e_was := false
+var _i_was := false
+var _attack_cd := 0.0
+var _resting := 0.0
+var _report_t := REPORT_SECONDS
+var _label: Label3D
+var _model
+var _light: OmniLight3D
+var _applied_top := ""
+var _applied_legs := ""
+
+
+func _enter_tree() -> void:
+	set_multiplayer_authority(name.to_int())
+
+
+func _ready() -> void:
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	_build_body()
+
+	var cfg := SceneReplicationConfig.new()
+	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car",
+			^".:look_top", ^".:look_legs"]:
+		cfg.add_property(prop)
+		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sync"  # fixed name: auto names differ per peer and break the replication path
+	sync.replication_config = cfg
+	sync.root_path = ^".."
+	# Children added after _enter_tree do not inherit authority; default is host (1).
+	sync.set_multiplayer_authority(name.to_int())
+	add_child(sync)
+
+	if is_multiplayer_authority():
+		display_name = Net.player_name
+		add_to_group("local_player")
+		cam = Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = CAM_SIZE
+		cam.near = 0.1
+		cam.far = 80.0
+		cam.top_level = true
+		cam.rotation = Vector3(CAM_PITCH, CAM_YAW, 0.0)
+		add_child(cam)
+		cam.current = true
+		_update_camera()
+
+		var layer := CanvasLayer.new()
+		controls = TouchScript.new()
+		layer.add_child(controls)
+		add_child(layer)
+		hud = HudScript.new()
+		add_child(hud)
+		hud.setup(self, controls)
+		inv.changed.connect(_update_look)
+		skills.leveled.connect(_on_level_up)
+
+		var restore: Dictionary = _world().take_pending_restore()
+		if not restore.is_empty():
+			load_save(restore)
+		if not created:
+			hud.show_creation()
+
+
+func _world() -> Node:
+	return get_node("../..")
+
+
+func has_trait(id: String) -> bool:
+	return traits.has(id)
+
+
+func _build_body() -> void:
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.7
+	col.shape = shape
+	col.position.y = 0.85
+	add_child(col)
+
+	_model = ModelScript.new()
+	add_child(_model)
+	_model.setup(Color(look_top), Color(look_legs))
+	_model.step.connect(_on_step)
+	_applied_top = look_top
+	_applied_legs = look_legs
+
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.pixel_size = 0.01
+	_label.font_size = 40
+	_label.position.y = 2.4
+	_label.no_depth_test = true
+	add_child(_label)
+
+	# Night light so the area around each survivor stays readable.
+	_light = OmniLight3D.new()
+	_light.omni_range = 9.0
+	_light.light_energy = 1.4
+	_light.position.y = 2.5
+	_light.visible = false
+	add_child(_light)
+
+
+func _on_step() -> void:
+	if not dead and not in_car:
+		Sfx.play("step", global_position, -8.0)
+
+
+func _update_camera() -> void:
+	cam.global_position = global_position + cam.basis * Vector3(0, 0, CAM_DISTANCE)
+
+
+func _process(_delta: float) -> void:
+	if cam:
+		_update_camera()
+	var show_body := not dead and not in_car
+	_model.visible = show_body
+	_label.visible = not dead
+	collision_layer = 0 if (dead or in_car) else 1
+	_light.visible = (not dead) and GameState.daylight() < 0.5
+	_label.text = "%s\n%d" % [display_name, int(health)]
+	if look_top != _applied_top or look_legs != _applied_legs:
+		_applied_top = look_top
+		_applied_legs = look_legs
+		_model.set_outfit(Color(look_top), Color(look_legs))
+
+
+func _physics_process(delta: float) -> void:
+	if not is_multiplayer_authority() or dead or not created:
+		return
+
+	_tick_body(delta)
+	_tick_wounds_and_survival(delta)
+	if health <= 0.0:
+		_die()
+		return
+
+	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if controls and controls.move_vector != Vector2.ZERO:
+		input = controls.move_vector
+	var e_down := Input.is_key_pressed(KEY_E)
+	var interact: bool = (e_down and not _e_was) or (controls and controls.take_interact())
+	_e_was = e_down
+	var i_down := Input.is_key_pressed(KEY_I)
+	if i_down and not _i_was:
+		hud.toggle_panel()
+	_i_was = i_down
+
+	if driving:
+		_drive(input, delta, interact)
+		return
+
+	if _resting > 0.0:
+		_resting -= delta
+		fatigue = minf(100.0, fatigue + REST_RATE * delta)
+		if input.length() > 0.3:
+			_resting = 0.0
+		velocity = Vector3.ZERO
+		return
+
+	# Camera-relative: screen-up moves along the camera's ground-projected forward.
+	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, CAM_YAW)
+	velocity = dir * _move_speed()
+	move_and_slide()
+	position.y = 0.0
+	if dir.length() > 0.1:
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.25)
+		skills.add_xp("fitness", 0.35 * delta)
+
+	_update_near()
+	if interact and _near:
+		_near.interact(self)
+
+	_attack_cd -= delta
+	var wants_attack: bool = Input.is_key_pressed(KEY_SPACE) or (controls and controls.attack_held)
+	if wants_attack and _attack_cd <= 0.0:
+		_attack()
+
+	_report_t -= delta
+	if _report_t <= 0.0:
+		_report_t = REPORT_SECONDS
+		report_state()
+
+
+func _move_speed() -> float:
+	var s: float = SPEED * (1.0 + 0.03 * skills.lvl("fitness"))
+	if has_trait("athletic"):
+		s *= 1.08
+	if fatigue <= 0.0:
+		s *= 0.6
+	for w in wounds:
+		if w["type"] == "fracture":
+			s *= 0.8 if w["treated"] else 0.5
+			break
+	return s
+
+
+# ---------------------------------------------------------------- vehicles
+
+func enter_vehicle(car: Node3D) -> void:
+	driving = car
+	in_car = true
+	_resting = 0.0
+	toast("Joystick: up = gas, down = brake/reverse. USE to get out.")
+
+
+func _drive(input: Vector2, delta: float, interact: bool) -> void:
+	var impact: float = driving.drive(input, delta)
+	position = driving.position
+	rotation.y = driving.rotation.y
+	if impact > 0.0:
+		take_crash(impact)
+	near_prompt = "Exit car"
+	hud.set_vehicle_text("Fuel %d   Speed %d" % [int(driving.fuel), int(absf(driving.speed) * 3.6)])
+	if interact:
+		exit_vehicle()
+
+
+func exit_vehicle() -> void:
+	var car := driving
+	var side: Vector3 = car.global_transform.basis.x * 2.4
+	position = car.position + Vector3(side.x, 0.0, side.z)
+	driving = null
+	in_car = false
+	hud.set_vehicle_text("")
+	_world().request_exit.rpc_id(1, car.id, car.position, car.rotation.y, car.fuel)
+
+
+func take_crash(impact: float) -> void:
+	health -= impact * 2.5
+	Sfx.play("hit", position)
+	toast("Crash!")
+	if impact > 9.0 and randf() < 0.5:
+		_add_wound("legs", "fracture")
+
+
+# ---------------------------------------------------------------- body: weather, cold, clothing
+
+func _tick_body(delta: float) -> void:
+	var w := _world()
+	var outdoors: bool = not w.is_indoors(position) and not in_car
+	var torso: Variant = inv.worn.get("torso")
+	var rainproof: bool = torso != null and bool(ItemDB.info(torso["id"]).get("rain", false))
+	if GameState.weather == "rain" and outdoors and not rainproof:
+		wet = minf(100.0, wet + 2.5 * delta)
+	else:
+		wet = maxf(0.0, wet - (1.0 if outdoors else 2.0) * delta)
+
+	var ambient := GameState.temperature()
+	if not outdoors:
+		ambient += 4.0
+	ambient += w.fire_heat(position)
+	var warmth := 0.0
+	for slot in inv.worn:
+		warmth += float(ItemDB.info(inv.worn[slot]["id"]).get("warmth", 0.0))
+	comfort = ambient + warmth * 16.0 - wet * 0.12
+	if has_trait("thick_skin"):
+		comfort += 3.0
+	if has_trait("feels_cold"):
+		comfort -= 3.0
+	cold_level = 2 if comfort < 0.0 else (1 if comfort < 8.0 else 0)
+
+
+func _update_look() -> void:
+	var top := DEFAULT_TOP
+	var legs := DEFAULT_LEGS
+	if inv.worn.has("torso"):
+		top = str(ItemDB.info(inv.worn["torso"]["id"]).get("color", DEFAULT_TOP))
+	if inv.worn.has("legs"):
+		legs = str(ItemDB.info(inv.worn["legs"]["id"]).get("color", DEFAULT_LEGS))
+	look_top = top
+	look_legs = legs
+
+
+func _protection(part: String) -> float:
+	var p := 0.0
+	for slot in PART_SLOTS[part]:
+		if inv.worn.has(slot):
+			p = maxf(p, float(ItemDB.info(inv.worn[slot]["id"]).get("protect", 0.0)))
+	return minf(p, 0.9)
+
+
+# ---------------------------------------------------------------- survival and wounds
+
+func _tick_wounds_and_survival(delta: float) -> void:
+	hunger = maxf(0.0, hunger - HUNGER_RATE * _hunger_mult() * delta)
+	thirst = maxf(0.0, thirst - THIRST_RATE * _thirst_mult() * delta)
+	if _resting <= 0.0:
+		fatigue = maxf(0.0, fatigue - FATIGUE_RATE * _fatigue_mult() * delta)
+
+	var bleed := 0.0
+	var heal_mult: float = 1.0 + 0.1 * skills.lvl("medicine")
+	for wd in wounds.duplicate():
+		wd["age"] = float(wd["age"]) + delta
+		var t: String = wd["type"]
+		if wd["treated"]:
+			wd["heal"] = float(wd["heal"]) + delta * heal_mult
+			if float(wd["heal"]) >= float(WOUND_HEAL[t]):
+				wounds.erase(wd)
+		else:
+			if t == "scratch" and float(wd["age"]) > 120.0:
+				wounds.erase(wd)
+				continue
+			var rate: float = WOUND_BLEED[t]
+			if t == "scratch" and float(wd["age"]) > 60.0:
+				rate = 0.0
+			bleed += rate
+	bleeding = bleed > 0.0
+
+	var drain := bleed
+	if hunger <= 0.0:
+		drain += 0.3
+	if thirst <= 0.0:
+		drain += 0.6
+	if fatigue <= 0.0:
+		drain += 0.1
+	if cold_level == 2:
+		drain += 0.15
+	if infected:
+		drain += 0.15
+	if drain > 0.0:
+		health -= drain * delta
+	elif hunger > 50.0 and thirst > 50.0 and cold_level == 0 and health < 100.0:
+		health = minf(100.0, health + 0.2 * delta)
+
+
+func _hunger_mult() -> float:
+	var m := 1.0
+	if has_trait("light_eater"):
+		m *= 0.7
+	if has_trait("big_eater"):
+		m *= 1.4
+	return m
+
+
+func _thirst_mult() -> float:
+	return 0.7 if has_trait("camel") else 1.0
+
+
+func _fatigue_mult() -> float:
+	var m: float = 1.0 - 0.05 * skills.lvl("fitness")
+	if has_trait("insomniac"):
+		m *= 1.4
+	if cold_level >= 1:
+		m *= 2.0
+	return m
+
+
+func _add_wound(part: String, type: String) -> void:
+	if type == "fracture":
+		for wd in wounds:
+			if wd["type"] == "fracture":
+				return
+	wounds.append({"part": part, "type": type, "treated": false, "age": 0.0, "heal": 0.0})
+	toast("%s on your %s" % [type.capitalize(), part])
+
+
+func rest() -> void:
+	_resting = REST_SECONDS
+	toast("Resting... move to stop")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func take_damage(amount: float, bite: bool) -> void:
+	if not is_multiplayer_authority() or dead or not created:
+		return
+	var r0 := randf()
+	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))
+	var prot := _protection(part)
+	var mult := 1.0
+	if has_trait("tough"):
+		mult *= 0.85
+	if has_trait("frail"):
+		mult *= 1.15
+	health -= amount * (1.0 - prot * 0.5) * mult
+	_resting = 0.0
+	Sfx.play("hurt", position)
+	if bite:
+		if randf() >= prot:
+			var r := randf()
+			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
+			_add_wound(part, t)
+			if t == "bite" and not infected and randf() < 0.35:
+				infected = true
+				toast("You feel sick... infected! Find antibiotics.")
+		else:
+			toast("Your clothes stopped the bite")
+	if health <= 0.0:
+		_die()
+
+
+func treat_wound(wd: Dictionary) -> void:
+	if wd["treated"]:
+		return
+	if wd["type"] == "fracture":
+		if not inv.remove("splint", 1):
+			toast("You need a splint")
+			return
+	else:
+		if not inv.remove("bandage", 1):
+			toast("You need a bandage")
+			return
+		health = minf(100.0, health + 3.0 + skills.lvl("medicine"))
+	wd["treated"] = true
+	skills.add_xp("medicine", 6.0)
+	inv.changed.emit()
+
+
+func _die() -> void:
+	if driving:
+		exit_vehicle()
+	dead = true
+	health = 0.0
+	var w := _world()
+	for s in inv.stacks.duplicate():
+		w.request_drop.rpc_id(1, s["id"], s["count"], s["dur"],
+			position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)))
+	inv.clear()
+	wounds.clear()
+	bleeding = false
+	infected = false
+	_resting = 0.0
+	report_state()
+	hud.show_death()
+
+
+func respawn() -> void:
+	health = 100.0
+	hunger = 100.0
+	thirst = 100.0
+	fatigue = 100.0
+	wet = 0.0
+	bleeding = false
+	infected = false
+	wounds.clear()
+	dead = false
+	created = false
+	position = _world().spawn_pos()
+	inv.clear()
+	hud.hide_death()
+	hud.show_creation()
+
+
+## Called by the HUD when the player confirms their profession and traits.
+func create_character(prof: String, trait_ids: Array) -> void:
+	profession = prof
+	traits = trait_ids.duplicate()
+	skills.reset()
+	inv.clear()
+	var data: Dictionary = CharData.PROFESSIONS[prof]
+	for sk in data["skills"]:
+		skills.level[sk] = int(data["skills"][sk])
+	inv.add("bandage", 1)
+	inv.add("water_bottle", 1)
+	inv.add("crackers", 1)
+	for it in data["items"]:
+		inv.add(it[0], it[1])
+	for s in inv.stacks:
+		var info: Dictionary = ItemDB.info(s["id"])
+		if info.get("type", "") == "clothing" and not inv.worn.has(info["slot"]):
+			inv.worn[info["slot"]] = s
+	_apply_modifiers()
+	_update_look()
+	created = true
+	hud.hide_creation()
+	report_state()
+
+
+func _apply_modifiers() -> void:
+	inv.max_weight = 25.0 + 1.5 * skills.lvl("strength") + (5.0 if has_trait("strong_back") else 0.0)
+
+
+func _on_level_up(skill: String, level: int) -> void:
+	toast("%s is now level %d" % [SkillsScript.LABELS[skill], level])
+	_apply_modifiers()
+
+
+# ---------------------------------------------------------------- interaction
+
+func _update_near() -> void:
+	_near = null
+	var best := INTERACT_RANGE
+	for n in get_tree().get_nodes_in_group("interactables"):
+		var d: float = n.global_position.distance_to(global_position)
+		if d < best:
+			best = d
+			_near = n
+	near_prompt = _near.prompt() if _near else ""
+
+
+func toast(text: String) -> void:
+	if hud:
+		hud.toast(text)
+
+
+# ---------------------------------------------------------------- combat
+
+func _attack() -> void:
+	var weapon: Dictionary = inv.equipped
+	var winfo: Dictionary = ItemDB.info(str(weapon.get("id", "")))
+	var wtype: String = winfo.get("type", "")
+	var dmg := float(FIST_DAMAGE)
+	var rng := FIST_RANGE
+	var noise_r := FIST_NOISE
+	var cooldown := ATTACK_COOLDOWN
+	var melee := wtype != "firearm"
+	if wtype == "melee" or wtype == "firearm":
+		dmg = float(winfo["damage"])
+		rng = float(winfo["range"])
+		noise_r = float(winfo["noise"])
+	if melee:
+		dmg *= 1.0 + 0.04 * skills.lvl("strength") + 0.06 * skills.lvl("melee")
+		cooldown *= 1.0 - 0.03 * skills.lvl("melee")
+		if has_trait("clumsy"):
+			dmg *= 0.85
+	else:
+		var ammo_id: String = winfo["ammo"]
+		if inv.count_of(ammo_id) <= 0:
+			_attack_cd = 0.5
+			toast("Out of ammo")
+			return
+		inv.remove(ammo_id, 1)
+		dmg *= 1.0 + 0.03 * skills.lvl("shooting")
+		rng *= 1.0 + 0.03 * skills.lvl("shooting")
+
+	_attack_cd = cooldown
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var cone: float = 1.0 if melee else 0.3 - 0.015 * skills.lvl("shooting")
+	var best: Node3D = null
+	var best_d := rng
+	for z in get_tree().get_nodes_in_group("zombies"):
+		var to: Vector3 = z.position - position
+		to.y = 0.0
+		var dist := to.length()
+		if dist >= best_d:
+			continue
+		if not melee or dist >= 0.8:
+			if forward.angle_to(to) > cone:
+				continue
+		if not melee and not _has_los(z):
+			continue
+		best_d = dist
+		best = z
+	var w := _world()
+	w.play_fx.rpc("swing" if melee else "shot", position)
+	if best:
+		best.damage.rpc_id(1, int(dmg))
+		w.play_fx.rpc("hit", best.position)
+		if melee:
+			skills.add_xp("strength", 3.0)
+			skills.add_xp("melee", 4.0)
+		else:
+			skills.add_xp("shooting", 5.0)
+	w.noise.rpc_id(1, position, noise_r)
+
+	if wtype == "melee" or wtype == "firearm":
+		weapon["dur"] = int(weapon["dur"]) - 1
+		if int(weapon["dur"]) <= 0:
+			toast("Your %s broke" % winfo["name"])
+			inv.remove_ref(weapon, 1)
+
+
+func _has_los(target: Node3D) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3(0, 1.0, 0), target.global_position + Vector3(0, 1.0, 0))
+	q.exclude = [get_rid()]
+	var hit := space.intersect_ray(q)
+	return hit.is_empty() or hit.get("collider") == target
+
+
+# ---------------------------------------------------------------- inventory actions (called by HUD)
+
+func _is_cooked(id: String) -> bool:
+	for r in ItemDB.COOK:
+		if r["out"] == id:
+			return true
+	return false
+
+
+func use_stack(s: Dictionary) -> void:
+	var info: Dictionary = ItemDB.info(s["id"])
+	match str(info.get("type", "")):
+		"food", "drink":
+			_eat(s, info)
+		"medical":
+			_use_medical(s, info)
+		"kit":
+			_use_kit(s, info)
+		"seed":
+			_plant(s)
+		"clothing":
+			wear_stack(s)
+		"fuel":
+			toast("Use it on a car or a generator")
+
+
+func _eat(s: Dictionary, info: Dictionary) -> void:
+	var fresh := ItemDB.freshness(s)
+	var bonus: float = 1.0 + 0.08 * skills.lvl("cooking") if _is_cooked(s["id"]) else 1.0
+	var h := float(info.get("hunger", 0.0)) * bonus
+	var t := float(info.get("thirst", 0.0))
+	if fresh == "rotten":
+		toast("It is rotten! You feel ill.")
+		health -= 12.0
+		h *= 0.2
+	elif info.get("raw", false):
+		toast("Raw food... you feel queasy.")
+		health -= 8.0
+	hunger = minf(100.0, hunger + h)
+	thirst = minf(100.0, thirst + t)
+	inv.remove_ref(s, 1)
+
+
+func _use_medical(s: Dictionary, info: Dictionary) -> void:
+	if info.get("cure_infection", false):
+		if not infected:
+			toast("You are not infected")
+			return
+		infected = false
+		toast("The infection clears up")
+		inv.remove_ref(s, 1)
+		return
+	var kind: String = info.get("treat", "")
+	if kind == "fracture":
+		for wd in wounds:
+			if wd["type"] == "fracture" and not wd["treated"]:
+				treat_wound(wd)
+				return
+		toast("No broken bones to splint")
+	elif kind == "wound":
+		for wd in wounds:
+			if wd["type"] != "fracture" and not wd["treated"]:
+				treat_wound(wd)
+				return
+		toast("No wounds to bandage")
+
+
+func wear_stack(s: Dictionary) -> void:
+	var slot: String = ItemDB.info(s["id"]).get("slot", "")
+	if slot.is_empty():
+		return
+	if inv.worn.has(slot) and is_same(inv.worn[slot], s):
+		inv.worn.erase(slot)
+	else:
+		inv.worn[slot] = s
+	inv.changed.emit()
+
+
+func take_off(slot: String) -> void:
+	inv.worn.erase(slot)
+	inv.changed.emit()
+
+
+func _facing_spot() -> Vector3:
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var spot := position + forward * 2.0
+	return Vector3(floorf(spot.x) + 0.5, 0.0, floorf(spot.z) + 0.5)
+
+
+func _plant(s: Dictionary) -> void:
+	_world().request_place.rpc_id(1, "crop", _facing_spot(), 0.0, 0,
+		{"kind": str(ItemDB.info(s["id"]).get("crop", "potato")), "g0": GameState.abs_hours()})
+	inv.remove_ref(s, 1)
+	skills.add_xp("farming", 4.0)
+	toast("Planted. It takes about 2 days to ripen.")
+	hud.toggle_panel(false)
+
+
+func _use_kit(s: Dictionary, info: Dictionary) -> void:
+	var action: String = info.get("action", "")
+	if (action == "barricade" or action == "wall" or action == "barrel") and inv.count_of("hammer") <= 0:
+		toast("You need a hammer")
+		return
+	var w := _world()
+	var carp: int = skills.lvl("carpentry")
+	match action:
+		"barricade":
+			var door: Node3D = null
+			var best := 3.0
+			for d in get_tree().get_nodes_in_group("doors"):
+				var dist: float = d.global_position.distance_to(global_position)
+				if dist < best and d.barricade == 0:
+					best = dist
+					door = d
+			if door == null:
+				toast("Stand next to a door")
+				return
+			w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 4 * carp)
+			skills.add_xp("carpentry", 10.0)
+			toast("Door barricaded")
+		"wall":
+			var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+			var rot := PI * 0.5 if absf(forward.x) > absf(forward.z) else 0.0
+			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 5 * carp, {})
+			skills.add_xp("carpentry", 10.0)
+			toast("Wall built")
+		"barrel", "campfire", "generator":
+			var extra := {}
+			if action == "generator":
+				extra = {"fuel": 0.0, "on": false}
+			elif action == "barrel":
+				extra = {"water": 0.0}
+			w.request_place.rpc_id(1, action, _facing_spot(), 0.0, 0, extra)
+			toast("Placed")
+	inv.remove_ref(s, 1)
+	hud.toggle_panel(false)
+
+
+func equip_stack(s: Dictionary) -> void:
+	inv.equipped = {} if inv.is_equipped(s) else s
+	inv.changed.emit()
+
+
+func drop_stack(s: Dictionary) -> void:
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	_world().request_drop.rpc_id(1, s["id"], s["count"], s["dur"], position + forward * 0.9)
+	inv.remove_ref(s, int(s["count"]))
+
+
+func can_craft(r: Dictionary) -> bool:
+	for id in r["ins"]:
+		if inv.count_of(id) < int(r["ins"][id]):
+			return false
+	for sk in r.get("skill", {}):
+		if skills.lvl(sk) < int(r["skill"][sk]):
+			return false
+	var tool: String = r["tool"]
+	return tool.is_empty() or inv.count_of(tool) > 0
+
+
+func craft(r: Dictionary) -> void:
+	if not can_craft(r):
+		return
+	for id in r["ins"]:
+		inv.remove(id, int(r["ins"][id]))
+	var added: int = inv.add(r["out"], int(r["count"]))
+	if added < int(r["count"]):
+		_world().request_drop.rpc_id(1, r["out"], int(r["count"]) - added, 0, position)
+	if r.has("xp"):
+		skills.add_xp(r["xp"], 8.0)
+	Sfx.play("craft")
+	toast("Crafted " + ItemDB.item_name(r["out"]))
+
+
+## Cook one item at the campfire/stove the HUD opened.
+func cook(r: Dictionary) -> void:
+	if inv.count_of(r["in"]) <= 0:
+		return
+	inv.remove(r["in"], 1)
+	var added: int = inv.add(r["out"], 1)
+	if added < 1:
+		_world().request_drop.rpc_id(1, r["out"], 1, 0, position)
+	skills.add_xp("cooking", 8.0)
+	Sfx.play("craft")
+	toast("Cooked " + ItemDB.item_name(r["out"]))
+
+
+# ---------------------------------------------------------------- saving
+
+func to_save() -> Dictionary:
+	var wl: Array = []
+	for wd in wounds:
+		wl.append({"part": wd["part"], "type": wd["type"], "treated": wd["treated"],
+			"age": wd["age"], "heal": wd["heal"]})
+	return {
+		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
+		"thirst": thirst, "fatigue": fatigue, "infected": infected, "wet": wet,
+		"dead": dead, "created": created, "profession": profession, "traits": traits,
+		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
+	}
+
+
+func load_save(d: Dictionary) -> void:
+	var p: Array = d.get("pos", [0, 0, 0])
+	position = Vector3(float(p[0]), 0.0, float(p[2]))
+	health = float(d.get("health", 100.0))
+	hunger = float(d.get("hunger", 100.0))
+	thirst = float(d.get("thirst", 100.0))
+	fatigue = float(d.get("fatigue", 100.0))
+	infected = bool(d.get("infected", false))
+	wet = float(d.get("wet", 0.0))
+	profession = str(d.get("profession", ""))
+	traits = d.get("traits", [])
+	skills.load_save(d.get("skills", {}))
+	wounds = []
+	for wd in d.get("wounds", []):
+		wounds.append({"part": str(wd["part"]), "type": str(wd["type"]), "treated": bool(wd["treated"]),
+			"age": float(wd["age"]), "heal": float(wd["heal"])})
+	inv.load_save(d.get("inv", {}))
+	created = bool(d.get("created", not profession.is_empty()))
+	_apply_modifiers()
+	_update_look()
+
+
+func report_state() -> void:
+	if is_multiplayer_authority():
+		_world().report_state.rpc_id(1, Net.player_uid, to_save())

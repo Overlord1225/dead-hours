@@ -1,0 +1,73 @@
+extends StaticBody3D
+## 3D door. World state (open, barricade) lives in world.gd; this node only shows it.
+## Body origin is at floor level, centered in the doorway. The leaf swings around its left hinge.
+
+const SIZE := Vector3(2.0, 2.4, 0.2)
+
+var id := ""
+var open := false
+var barricade := 0
+
+var _col: CollisionShape3D
+var _pivot: Node3D
+var _planks: MeshInstance3D
+
+
+func _ready() -> void:
+	add_to_group("doors")
+	add_to_group("interactables")
+	set_meta("bash_id", "d:" + id)
+
+	_col = CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = SIZE
+	_col.shape = shape
+	_col.position.y = SIZE.y * 0.5
+	add_child(_col)
+
+	_pivot = Node3D.new()
+	_pivot.position = Vector3(-SIZE.x * 0.5, 0, 0)
+	add_child(_pivot)
+	var leaf := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = SIZE
+	leaf.mesh = box
+	leaf.position = Vector3(SIZE.x * 0.5, SIZE.y * 0.5, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.5, 0.33, 0.18)
+	leaf.material_override = mat
+	_pivot.add_child(leaf)
+
+	_planks = MeshInstance3D.new()
+	var pbox := BoxMesh.new()
+	pbox.size = Vector3(SIZE.x + 0.2, 0.25, 0.35)
+	_planks.mesh = pbox
+	_planks.position = Vector3(0, 1.2, 0)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.65, 0.45, 0.25)
+	_planks.material_override = pmat
+	_planks.visible = false
+	add_child(_planks)
+
+
+func apply_state(is_open: bool, bar: int, silent: bool = false) -> void:
+	if not silent and is_open != open:
+		Sfx.play("door", global_position)
+	open = is_open
+	barricade = bar
+	_col.set_deferred("disabled", open)
+	_pivot.rotation.y = -PI * 0.5 if open else 0.0
+	_planks.visible = barricade > 0 and not open
+
+
+func prompt() -> String:
+	if barricade > 0:
+		return "Barricaded"
+	return "Close door" if open else "Open door"
+
+
+func interact(player: Node) -> void:
+	if barricade > 0:
+		player.toast("The door is barricaded")
+		return
+	get_tree().current_scene.request_door.rpc_id(1, id)

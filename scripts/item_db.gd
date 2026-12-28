@@ -1,0 +1,141 @@
+extends Node
+## Autoload "ItemDB": item, loot-table, recipe and cooking data. Plain dictionaries, editable without the editor.
+## Item types: food, drink, medical, melee, firearm, ammo, tool, material, kit, clothing, seed, fuel.
+## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
+## clothing: "slot" (head/torso/legs/feet), "warmth", "protect", "rain" (waterproof).
+
+const ITEMS := {
+	# --- food and drink
+	"canned_beans": {"name": "Canned beans", "type": "food", "weight": 0.5, "stack": 6, "hunger": 35.0, "color": "#c98a2b"},
+	"crackers": {"name": "Crackers", "type": "food", "weight": 0.2, "stack": 6, "hunger": 18.0, "color": "#d8b46a"},
+	"bread": {"name": "Bread", "type": "food", "weight": 0.4, "stack": 3, "hunger": 25.0, "spoil": 96.0, "color": "#c9a063"},
+	"raw_chicken": {"name": "Raw chicken", "type": "food", "weight": 0.6, "stack": 3, "hunger": 12.0, "spoil": 24.0, "raw": true, "color": "#e8b4a0"},
+	"cooked_chicken": {"name": "Cooked chicken", "type": "food", "weight": 0.5, "stack": 3, "hunger": 50.0, "spoil": 36.0, "color": "#b5651d"},
+	"raw_potato": {"name": "Potato", "type": "food", "weight": 0.3, "stack": 6, "hunger": 6.0, "spoil": 120.0, "color": "#b58b4c"},
+	"baked_potato": {"name": "Baked potato", "type": "food", "weight": 0.3, "stack": 4, "hunger": 30.0, "spoil": 72.0, "color": "#d9a441"},
+	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 3, "hunger": 42.0, "thirst": 5.0, "spoil": 24.0, "color": "#a35a1b"},
+	"water_bottle": {"name": "Water bottle", "type": "drink", "weight": 0.5, "stack": 4, "thirst": 40.0, "color": "#5aa9e6"},
+	"soda": {"name": "Soda", "type": "drink", "weight": 0.4, "stack": 4, "thirst": 22.0, "hunger": 5.0, "color": "#c0392b"},
+	# --- medical
+	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 6, "heal": 3.0, "treat": "wound", "color": "#eeeeee"},
+	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 3, "treat": "fracture", "color": "#c8b08a"},
+	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 4, "cure_infection": true, "color": "#e9a8d0"},
+	# --- materials and tools
+	"cloth": {"name": "Cloth", "type": "material", "weight": 0.1, "stack": 10, "color": "#9aa0a6"},
+	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 6, "color": "#a47148"},
+	"nails": {"name": "Nails", "type": "material", "weight": 0.02, "stack": 60, "color": "#777777"},
+	"hammer": {"name": "Hammer", "type": "tool", "weight": 1.0, "stack": 1, "color": "#555555"},
+	"fuel_can": {"name": "Fuel can", "type": "fuel", "weight": 3.0, "stack": 1, "color": "#c0392b"},
+	"seed_potato": {"name": "Potato seeds", "type": "seed", "weight": 0.02, "stack": 10, "crop": "potato", "color": "#8a6d3b"},
+	# --- weapons
+	"knife": {"name": "Knife", "type": "melee", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "noise": 3.0, "durability": 60, "color": "#c8c8d0"},
+	"bat": {"name": "Baseball bat", "type": "melee", "weight": 2.0, "stack": 1, "damage": 35, "range": 2.0, "noise": 6.0, "durability": 40, "color": "#b5834a"},
+	"pistol": {"name": "Pistol", "type": "firearm", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "noise": 30.0, "ammo": "ammo_9mm", "durability": 100, "color": "#333344"},
+	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 30, "color": "#d4af37"},
+	# --- kits (placeable)
+	"barricade_kit": {"name": "Barricade kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "barricade", "color": "#8b5a2b"},
+	"wall_kit": {"name": "Wall kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "wall", "color": "#8b5a2b"},
+	"rain_barrel_kit": {"name": "Rain barrel kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "barrel", "color": "#3b6ea5"},
+	"campfire_kit": {"name": "Campfire kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "campfire", "color": "#d35400"},
+	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
+	# --- clothing
+	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "color": "#d6d6d6"},
+	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "color": "#3d5a80"},
+	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "color": "#3b2a20"},
+	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "color": "#e0b020"},
+	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "color": "#2f4a7a"},
+	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "color": "#5a5a3a"},
+	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "color": "#eeeeee"},
+	"boots": {"name": "Work boots", "type": "clothing", "slot": "feet", "weight": 1.0, "stack": 1, "warmth": 0.2, "protect": 0.3, "color": "#4a3320"},
+	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "color": "#a83232"},
+	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "color": "#2e6f40"},
+}
+
+## Loot tables per room type: [item id, weight, min count, max count].
+const LOOT := {
+	"kitchen": [["canned_beans", 10, 1, 3], ["crackers", 8, 1, 2], ["water_bottle", 8, 1, 2], ["soda", 6, 1, 2],
+		["knife", 2, 1, 1], ["raw_chicken", 4, 1, 2], ["bread", 5, 1, 2], ["seed_potato", 2, 2, 4]],
+	"bedroom": [["cloth", 8, 1, 3], ["bandage", 3, 1, 2], ["bat", 1, 1, 1], ["crackers", 3, 1, 1],
+		["tshirt", 6, 1, 1], ["jeans", 5, 1, 1], ["jacket", 3, 1, 1], ["beanie", 3, 1, 1], ["sneakers", 3, 1, 1], ["boots", 2, 1, 1]],
+	"bathroom": [["bandage", 6, 1, 3], ["antibiotics", 3, 1, 1], ["water_bottle", 3, 1, 1], ["cloth", 4, 1, 2], ["splint", 2, 1, 1]],
+	"garage": [["plank", 8, 1, 3], ["nails", 8, 5, 20], ["hammer", 4, 1, 1], ["bat", 3, 1, 1], ["pistol", 1, 1, 1],
+		["ammo_9mm", 2, 5, 15], ["fuel_can", 5, 1, 1], ["generator", 1, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1]],
+	"living": [["crackers", 5, 1, 2], ["soda", 5, 1, 2], ["cloth", 5, 1, 3], ["bandage", 2, 1, 1],
+		["cap", 2, 1, 1], ["tshirt", 3, 1, 1], ["raincoat", 1, 1, 1]],
+	"store": [["canned_beans", 8, 1, 4], ["water_bottle", 8, 1, 3], ["soda", 6, 1, 3], ["bandage", 4, 1, 3],
+		["antibiotics", 2, 1, 1], ["plank", 3, 1, 3], ["nails", 3, 5, 20], ["pistol", 1, 1, 1], ["ammo_9mm", 3, 5, 20],
+		["jacket", 2, 1, 1], ["raincoat", 2, 1, 1], ["leather_jacket", 1, 1, 1], ["splint", 2, 1, 1],
+		["fuel_can", 2, 1, 1], ["seed_potato", 2, 2, 4], ["bread", 3, 1, 2], ["cargo_pants", 2, 1, 1]],
+	"trunk": [["fuel_can", 4, 1, 1], ["cloth", 4, 1, 3], ["plank", 3, 1, 2], ["nails", 3, 5, 12],
+		["canned_beans", 3, 1, 2], ["water_bottle", 3, 1, 2], ["bandage", 2, 1, 1]],
+}
+
+## Recipes. "tool" is required in the inventory but not consumed ("" = none).
+## Optional "skill": {skill name: minimum level}. "xp": skill that gains xp when crafted.
+const RECIPES := [
+	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
+	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
+	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
+	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "carpentry"},
+	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"carpentry": 1}, "xp": "carpentry"},
+	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "carpentry"},
+]
+
+## Cooking at a campfire or powered stove: input item becomes output item.
+const COOK := [
+	{"in": "raw_chicken", "out": "cooked_chicken"},
+	{"in": "raw_potato", "out": "baked_potato"},
+	{"in": "canned_beans", "out": "warm_beans"},
+]
+
+
+func info(id: String) -> Dictionary:
+	return ITEMS.get(id, {})
+
+
+func item_name(id: String) -> String:
+	return str(info(id).get("name", id))
+
+
+func color_of(id: String) -> Color:
+	return Color(str(info(id).get("color", "#ffffff")))
+
+
+func make_stack(id: String, count: int) -> Dictionary:
+	var inf := info(id)
+	var durable: bool = inf.has("durability")
+	return {"id": id, "count": 1 if durable else count, "dur": int(inf.get("durability", 0)), "t": 0.0}
+
+
+## "fresh", "stale" or "rotten" for perishable stacks, "" for everything else.
+func freshness(s: Dictionary) -> String:
+	var spoil: float = float(info(s["id"]).get("spoil", 0.0))
+	if spoil <= 0.0:
+		return ""
+	var age: float = GameState.abs_hours() - float(s.get("t", 0.0))
+	if age > spoil:
+		return "rotten"
+	return "stale" if age > spoil * 0.7 else "fresh"
+
+
+## Roll 1-3 stacks from a table. scarcity (0..1) is the chance each roll finds nothing.
+func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float) -> Array:
+	var entries: Array = LOOT.get(table, [])
+	var out: Array = []
+	if entries.is_empty():
+		return out
+	var total := 0
+	for e in entries:
+		total += int(e[1])
+	var rolls := rng.randi_range(1, 3)
+	for i in rolls:
+		if rng.randf() < scarcity:
+			continue
+		var pick := rng.randi_range(1, maxi(total, 1))
+		var acc := 0
+		for e in entries:
+			acc += int(e[1])
+			if pick <= acc:
+				out.append(make_stack(str(e[0]), rng.randi_range(int(e[2]), int(e[3]))))
+				break
+	return out
