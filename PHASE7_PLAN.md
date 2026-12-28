@@ -102,7 +102,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 - Vehicles stream by distance. Test that 353 vehicles do not exist as nodes at world start, and that one appears when a player nears it.
 - `PROTOCOL` to 4, `data_version` up.
 
-### 7.8 Cross-City test, performance and release
+### 7.8 Cross-City test, performance and release (done: `tests/run_city_drive.ps1`, `tests/city_drive_client.gd`, `tests/drive_helper.gd`; `tools/benchmark.gd ... drive`; version 0.5.0. The trip is 582 m, not 800: the west bank highway from the start vehicle to the east end of the CBD. A dry-pump flake is avoided by picking the fullest pump from the world seed.)
 - Scripted test: a server with two clients, driver and passenger drive from the west bank to the CBD (about 800 m), fuel up at a pump on the way, run over a few zombies, park and exit. Passes only if both players arrive and the vehicle is where they left it after a save and reload.
 - Benchmark (the 5.8 tool): frame time while driving at full speed through the CBD with streaming on, and memory with 8 loaded vehicles.
 - Version bump to 0.5.0, rebuild the APK, GitHub release (per the release rule).
