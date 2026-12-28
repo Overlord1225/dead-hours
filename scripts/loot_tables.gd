@@ -1,5 +1,5 @@
 extends RefCounted
-## Loot tables, building-tag tables and refill delays. Plain data with no autoload references, so map
+## Loot tables, building-tag tables. Plain data with no autoload references, so map
 ## validation (map_data.gd) can read it. ItemDB exposes the same constants (ItemDB.LOOT and so on).
 
 ## Loot tables per room type: [item id, weight, min count, max count].
@@ -48,8 +48,3 @@ const TAG_LOOT := {
 	"hardware": [["plank", 5, 1, 3], ["nails", 5, 5, 15], ["hammer", 2, 1, 1]],
 	"police": [["pistol", 2, 1, 1], ["ammo_9mm", 3, 5, 12]],
 }
-
-## Game hours until a looted container refills. Key "kind:table" beats "kind" beats "default".
-const REFILL_HOURS := {"default": 72.0, "fridge": 120.0, "shelf:store": 48.0, "cabinet:ward": 96.0}
-## A container only refills when no player is closer than this (metres, on the ground plane).
-const REFILL_CLEAR_RADIUS := 60.0

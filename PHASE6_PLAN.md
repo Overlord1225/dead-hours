@@ -1,3 +1,5 @@
+> **Update (Phase 7, step 7.0):** container refill was removed. Items do not replenish, a looted container stays empty. The refill sections below describe v0.4.0 and no longer apply.
+
 # Phase 6 plan: buildings, loot, storage, crafting and quality of life
 
 Goal (from ROADMAP): a full loop works. Search, filter, take all, craft, store, and the container refills after a while.

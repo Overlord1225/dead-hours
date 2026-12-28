@@ -47,15 +47,11 @@ var dynamic_root: Node3D  # ground items, built objects, vehicles
 var door_state := {}  # door id -> bool open
 var door_barricade := {}  # door id -> int barricade hp
 var door_hp := {}  # door id -> int (host only)
-## Host only. Container id -> {items: Array of stacks, taken_at: game hour of the last take or -1, and once the
-## container has been opened: kind, table, tags, pos [x, z]}. Trunks have no pos and never refill.
+## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
+## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
 var container_state := {}
 var container_meta := {}  # id -> {kind, table, tags, pos} of containers in loaded chunks (set by the chunk builder)
-var _empty_seen := {}  # client side: container id -> game hour it was last seen empty
-var containers_refilled := 0  # counter, for tests and logs
-var _refill_timer := 0.0
-var _refill_keys: Array = []  # container ids the refill scan is working through
-var _refill_pos := 0
+var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
 var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float, driver: int}
@@ -632,7 +628,7 @@ func open_container(cid: String, table: String) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = absi(GameState.world_seed ^ cid.hash()) + 1
 		var items: Array = ItemDB.roll_loot(table, rng, _scarcity(), meta.get("tags", []))
-		container_state[cid] = {"items": items, "taken_at": GameState.abs_hours() if items.is_empty() else -1.0}
+		container_state[cid] = {"items": items}
 	var st: Dictionary = container_state[cid]
 	if not meta.is_empty() and not st.has("pos"):
 		var mp: Vector2 = meta["pos"]
@@ -652,7 +648,7 @@ func _send_container(who: int, cid: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func _show_container(cid: String, contents: Array, cap: float) -> void:
 	if contents.is_empty():
-		_empty_seen[cid] = GameState.abs_hours()
+		_empty_seen[cid] = true
 	else:
 		_empty_seen.erase(cid)
 	var p := local_player()
@@ -678,7 +674,6 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 		s["count"] = int(s["count"]) - n
 	else:
 		arr.remove_at(idx)
-	st["taken_at"] = GameState.abs_hours()
 	_grant_loot.rpc_id(who, s["id"], n, dur)
 	_send_container(who, cid)
 	_after_take(cid)
@@ -700,7 +695,6 @@ func _do_take_all(who: int, cid: String, free: float, cat: String) -> Dictionary
 	if r["taken"].is_empty():
 		_toast.rpc_id(who, "Too heavy to carry anything more" if int(r["left"]) > 0 else "Nothing to take")
 		return r
-	st["taken_at"] = GameState.abs_hours()
 	_grant_many.rpc_id(who, r["taken"], int(r["left"]))
 	_send_container(who, cid)
 	_after_take(cid)
@@ -747,7 +741,7 @@ func _storage_state(cid: String) -> Dictionary:
 	var type: String = str(b["type"])
 	if type == "crate" or type == "locker":
 		if not container_state.has(cid):
-			container_state[cid] = {"items": [], "taken_at": -1.0, "cap": float(ItemDB.STORAGE_CAP[type])}
+			container_state[cid] = {"items": [], "cap": float(ItemDB.STORAGE_CAP[type])}
 		return container_state[cid]
 	if type == "lootbag":
 		return container_state.get(cid, {})
@@ -811,47 +805,18 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 	var now := GameState.abs_hours()
 	var extra := {"owner": owner, "locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
-	container_state["s_%d" % bid] = {"items": _norm_stacks(items), "taken_at": -1.0}
+	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
 	_apply_built.rpc(bid, "lootbag", Vector3(pos.x, 0.0, pos.z), 0.0, 1, extra)
 	return bid
 
 
-## True if this client saw the container empty less than 12 game hours ago (every refill delay is longer).
-## The host never tells clients about refills, so the memory expires instead.
+## True if this client saw the container empty. Containers never refill, so the memory does not expire.
 func is_known_empty(cid: String) -> bool:
-	return _empty_seen.has(cid) and GameState.abs_hours() - float(_empty_seen[cid]) < 12.0
+	return _empty_seen.has(cid)
 
 
 func _scarcity() -> float:
 	return clampf((GameState.day - 1) * 0.05, 0.0, 0.6)
-
-
-## Host, every 5 s: refill looted containers that are due and have no player within 60 m, looking at
-## `budget` containers per call so a world with thousands of looted containers never causes a hitch.
-## Leftovers are replaced by a fresh roll. Returns how many refilled.
-func _refill_containers(budget: int = 300) -> int:
-	if _refill_pos >= _refill_keys.size():
-		_refill_keys = container_state.keys()
-		_refill_pos = 0
-	var players: Array = []
-	for p in get_tree().get_nodes_in_group("players"):
-		players.append(Vector2(p.position.x, p.position.z))
-	var now := GameState.abs_hours()
-	var n := 0
-	var end := mini(_refill_pos + budget, _refill_keys.size())
-	for i in range(_refill_pos, end):
-		var cid: String = _refill_keys[i]
-		var st: Dictionary = container_state.get(cid, {})
-		if st.is_empty() or not ItemDB.refill_due(st, now, players):
-			continue
-		var rng := RandomNumberGenerator.new()
-		rng.seed = absi(GameState.world_seed ^ cid.hash() ^ int(now * 10.0)) + 1
-		st["items"] = ItemDB.roll_loot(str(st["table"]), rng, _scarcity(), st.get("tags", []))
-		st["taken_at"] = now if st["items"].is_empty() else -1.0
-		n += 1
-	_refill_pos = end
-	containers_refilled += n
-	return n
 
 
 ## Loot from a container: the survival skill gives 6% per level to find one extra of a stackable item.
@@ -1192,8 +1157,8 @@ func _norm_stacks(arr: Array) -> Array:
 ## Container state from a save. The old format was a bare array of stacks.
 func _norm_container(v) -> Dictionary:
 	if v is Array:
-		return {"items": _norm_stacks(v), "taken_at": GameState.abs_hours()}
-	var d := {"items": _norm_stacks(v.get("items", [])), "taken_at": float(v.get("taken_at", -1.0))}
+		return {"items": _norm_stacks(v)}
+	var d := {"items": _norm_stacks(v.get("items", []))}  # old saves also had taken_at, ignored
 	if v.has("cap"):
 		d["cap"] = float(v["cap"])
 	if v.has("pos"):
@@ -1298,10 +1263,6 @@ func _process(delta: float) -> void:
 	if _tick_timer <= 0.0:
 		_tick_timer = 5.0
 		_world_tick()
-	_refill_timer -= delta
-	if _refill_timer <= 0.0:
-		_refill_timer = 5.0
-		_refill_containers()
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_SECONDS

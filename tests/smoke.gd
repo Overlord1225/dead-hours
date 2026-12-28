@@ -119,7 +119,7 @@ func _process(_delta: float) -> bool:
 			if player.hud._cont_items.size() >= 0:
 				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
 			_check_take_all()
-			_check_container_refill()
+			_check_container_state()
 			_check_storage()
 			_check_crafting()
 			_check_loop()
@@ -398,10 +398,10 @@ func _check_take_all() -> void:
 	check("take all with room empties the container", st["items"].is_empty() and player.inv.count_of("water_bottle") >= 1)
 	player.hud._cont_items = st["items"]
 	player.hud._cont_filter = ""
-	# The USE button names the action; an emptied container reads EMPTY for a while.
+	# The USE button names the action; an emptied container reads EMPTY for good.
 	check("emptied container says EMPTY", container.id == cid and container.verb(player) == "EMPTY" and container.prompt().ends_with("(empty)"))
 	gs.day += 1
-	check("empty memory expires after 12 game hours", container.verb(player) == "SEARCH")
+	check("empty memory does not expire", container.verb(player) == "EMPTY")
 	gs.day -= 1
 	world._show_container(cid, [{"id": "bandage", "count": 1, "dur": 0, "t": 0.0}], 0.0)
 	check("a non-empty container says SEARCH", container.verb(player) == "SEARCH")
@@ -415,11 +415,11 @@ func _check_take_all() -> void:
 	check("near_verb follows the nearest interactable", player.near_verb != "" and player.near_prompt != "")
 
 
-## Container state after a take: refill timer, the 60 m rule, the refill itself and the save round trip.
-func _check_container_refill() -> void:
+## Container state after a take: position memory, the save round trip, and that nothing refills.
+func _check_container_state() -> void:
 	var cid: String = player.hud._cont_id
 	var st: Dictionary = world.container_state.get(cid, {})
-	check("container state is a dict with a take time", st.has("items") and float(st.get("taken_at", -1.0)) >= 0.0, str(st))
+	check("container state is a dict with items", st.has("items"), str(st))
 	check("container state remembers its position", st.has("pos") and st.has("table"))
 	if not st.has("pos"):
 		return
@@ -427,18 +427,18 @@ func _check_container_refill() -> void:
 	var back: Dictionary = world._norm_container(rt)
 	check("container state survives a save round trip", back["items"].size() == st["items"].size() and back["pos"] == st["pos"] and back["table"] == st["table"])
 	check("old array-format container saves still load", world._norm_container(st["items"].duplicate(true))["items"].size() == st["items"].size())
+	check("old saves with taken_at still load", world._norm_container({"items": [], "taken_at": 5.0}).has("items"))
+	var emptied: Array = st["items"].duplicate(true)
+	st["items"] = []
 	var day_was: int = gs.day
-	gs.day = 10  # long enough after taken_at = 0 for every refill delay
-	st["taken_at"] = 0.0
-	var near: int = world._refill_containers()
-	check("no refill while a player is within 60 m", near == 0 and float(st["taken_at"]) == 0.0, "near=%d" % near)
+	gs.day += 30
 	var saved_pos: Vector3 = player.position
 	player.position = Vector3(5000, 0, 5000)
-	var far: int = world._refill_containers()
+	world._world_tick()
 	player.position = saved_pos
 	gs.day = day_was
-	check("refill happens when no player is near", far >= 1 and float(st["taken_at"]) != 0.0, "far=%d" % far)
-	check("refill counter counts it", world.containers_refilled >= 1)
+	check("an emptied container stays empty for good", st["items"].is_empty() and world.container_state[cid]["items"].is_empty())
+	st["items"] = emptied
 
 
 ## Crates, lockers and the loot bag.
@@ -564,7 +564,7 @@ func _check_crafting() -> void:
 	player.inv.load_save(bag_before)
 
 
-## The Phase 6 loop on one real container: search, filter, take all, store in a crate, empty, refill, search again.
+## The Phase 6 loop on one real container: search, filter, take all, store in a crate, empty, search again.
 func _check_loop() -> void:
 	if container == null:
 		check("loop test has a container", false)
@@ -599,13 +599,14 @@ func _check_loop() -> void:
 			beans = stack
 	player.hud._store(beans)
 	check("loop: stored food is in the crate and out of the bag", player.inv.count_of("canned_beans") == 0 and world.container_state[crate_cid]["items"].size() == 1)
-	# Wait for the refill: a day passes while nobody is near, then someone comes back.
+	# Nothing replenishes: a week passes while nobody is near, and the emptied container stays empty.
+	st["items"] = []
 	var day_was: int = gs.day
 	gs.day += 6
 	var here: Vector3 = player.position
 	player.position = Vector3(5000, 0, 5000)
-	var n: int = world._refill_containers()
+	world._world_tick()
 	player.position = here
-	check("loop: the container refills while nobody is near", n >= 1 and (not st["items"].is_empty() or float(st["taken_at"]) >= 0.0))
+	check("loop: the container does not refill", st["items"].is_empty())
 	gs.day = day_was
 	player.inv.load_save(bag_before)

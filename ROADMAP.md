@@ -46,10 +46,10 @@ Tell me if you want any of these changed.
 **Summer weather.** Always warm to hot. States: clear, overcast, rain shower, thunderstorm. Heat raises thirst, and rain slowly fills barrels. The cold and wet-clothing systems are removed because they do not fit a summer setting. Clothes keep their protection value against bites.
 
 **Indefinite survival on a fixed map.** The map never changes, so the game must not run dry:
-- Containers refill with new random loot on a timer, per container, only when no player is within 60 m.
+- Items do not replenish. A looted container stays empty (decision of Phase 7).
 - Each map has zombie zones with a target population. Zombies respawn into a zone slowly, only out of sight.
 - Food is renewable: farming, fishing-free foraging in the Forest map, rain barrels, wells.
-- Fuel and parts are scarce but never exhausted, because gas station tanks slowly refill.
+- Fuel is scarce and finite. You can refuel at a pump until it is dry, and nothing refills it (Phase 7).
 
 **Death.** When a character dies, a loot bag appears at the death spot. Only that player can open it for 3 in-game days, then it can be opened by anyone and later despawns. The new character respawns at a random starting point on the map, or at the bed they last claimed (like in Minecraft, using a bed sets the spawn). A bed is destroyed if it is broken or built over, and the player then falls back to the random start.
 
@@ -161,7 +161,7 @@ Done when: you can walk across the whole City map with stable frame rate, and th
 ### Phase 6: Buildings, loot, storage, crafting and quality of life
 
 - Building types: houses (several), sari-sari store, grocery store, supermarket, pharmacy, hospital, police station, school, church, hardware store, gas station, restaurant, warehouse, barangay hall, apartment block.
-- Random loot per container and per building tag, with timed refill (see section 2).
+- Random loot per container and per building tag, without refill (see section 2).
 - Quality of life:
   - Take All in a container.
   - Loot filter: by category (food, drink, medical, weapons, tools, materials, clothing, ammo).
@@ -170,7 +170,7 @@ Done when: you can walk across the whole City map with stable frame rate, and th
 - Storage: placeable crates and lockers (player built, saved) and a loot bag from death.
 - Crafting that matters: workbench and cooking stations, recipes gated by Crafting and Survival levels, and repair of weapons.
 
-Done when: a full loop works: search, filter, take all, craft, store, and the container refills after a while.
+Done when: a full loop works: search, filter, take all, craft, store.
 
 ### Phase 7: Vehicles
 

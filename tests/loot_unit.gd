@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless unit test for loot rolls by building tag and for the container refill rules (data only).
+## Headless unit test for loot rolls by building tag and for the container rules (data only).
 ## Run: godot --headless --path <project> --script res://tests/loot_unit.gd
 
 var fails := 0
@@ -51,26 +51,6 @@ func _process(_delta: float) -> bool:
 	check("unknown table with a tag still gives loot", not db.roll_loot("nope", rng, 0.0, ["food"]).is_empty())
 	check("full scarcity finds nothing", db.roll_loot("kitchen", rng, 1.0).is_empty())
 
-	# Refill delays: "kind:table" beats "kind" beats the default.
-	check("shelf in a store refills in 48 h", db.refill_hours("shelf", "store") == 48.0)
-	check("shelf elsewhere uses the default 72 h", db.refill_hours("shelf", "garage") == 72.0)
-	check("fridge refills in 120 h", db.refill_hours("fridge", "kitchen") == 120.0)
-	check("hospital cabinet refills in 96 h", db.refill_hours("cabinet", "ward") == 96.0)
-	check("unknown kind uses the default", db.refill_hours("crate", "x") == 72.0)
-
-	# Refill rules.
-	var st := {"items": [], "taken_at": 10.0, "kind": "shelf", "table": "store", "pos": [100.0, 100.0]}
-	var far := [Vector2(500, 500)]
-	check("not due before the delay", not db.refill_due(st, 10.0 + 47.9, far))
-	check("due after the delay with nobody near", db.refill_due(st, 10.0 + 48.0, far))
-	check("not due with a player within 60 m", not db.refill_due(st, 100.0, [Vector2(100, 150)]))
-	check("due with a player just beyond 60 m", db.refill_due(st, 100.0, [Vector2(100, 161)]))
-	check("due with no players at all", db.refill_due(st, 100.0, []))
-	st["taken_at"] = -1.0
-	check("not due when never looted", not db.refill_due(st, 1000.0, far))
-	st["taken_at"] = 10.0
-	st.erase("pos")
-	check("not due without a position (trunks)", not db.refill_due(st, 1000.0, far))
 	# Categories and take_fitting.
 	for id in db.ITEMS:
 		if not db.CATEGORIES.has(db.category(id)):
@@ -125,21 +105,6 @@ func _process(_delta: float) -> bool:
 		kits[rec["out"]] = str(rec.get("station", ""))
 	check("crate and locker kits need a workbench", kits["crate_kit"] == "workbench" and kits["locker_kit"] == "workbench")
 	check("the workbench itself can be made anywhere", kits.has("workbench_kit") and kits["workbench_kit"] == "")
-	# Cost of one refill scan slice (world.gd looks at 300 containers every 5 s) with all of them due and 8 players.
-	var states: Array = []
-	for i in 300:
-		states.append({"items": [], "taken_at": float(i % 50), "kind": "shelf", "table": "store", "pos": [float(i % 70) * 20.0, float(i / 70) * 20.0]})
-	var crowd: Array = []
-	for i in 8:
-		crowd.append(Vector2(100.0 + i * 150.0, 300.0))
-	var t0 := Time.get_ticks_usec()
-	var due := 0
-	for state in states:
-		if db.refill_due(state, 500.0, crowd):
-			due += 1
-	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
-	print("refill scan slice of 300 containers: %.2f ms, %d due" % [ms, due])
-	check("a refill scan slice stays under 2 ms", ms < 2.0, "%.2f ms" % ms)
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

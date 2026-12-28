@@ -70,8 +70,6 @@ const ITEMS := {
 const LOOT_TABLES := preload("res://scripts/loot_tables.gd")
 const LOOT := LOOT_TABLES.LOOT
 const TAG_LOOT := LOOT_TABLES.TAG_LOOT
-const REFILL_HOURS := LOOT_TABLES.REFILL_HOURS
-const REFILL_CLEAR_RADIUS := LOOT_TABLES.REFILL_CLEAR_RADIUS
 
 ## Recipes. "tool" is required in the inventory but not consumed ("" = none).
 ## Optional "skill": {skill name: minimum level}. "xp": skill that gains xp when crafted.
@@ -267,25 +265,3 @@ func take_fitting(items: Array, free: float, cat: String) -> Dictionary:
 			s["count"] = n - fit
 			left += n - fit
 	return {"taken": taken, "left": left}
-
-
-func refill_hours(kind: String, table: String) -> float:
-	if REFILL_HOURS.has(kind + ":" + table):
-		return float(REFILL_HOURS[kind + ":" + table])
-	return float(REFILL_HOURS.get(kind, REFILL_HOURS["default"]))
-
-
-## True when a container's state ({taken_at, pos, kind, table, ...}) is due a refill at game hour `now`:
-## it was looted (taken_at >= 0), has a known position, the delay has passed, and no player (Vector2 on the
-## ground plane) is within REFILL_CLEAR_RADIUS.
-func refill_due(state: Dictionary, now: float, players: Array) -> bool:
-	var taken: float = float(state.get("taken_at", -1.0))
-	if taken < 0.0 or not state.has("pos"):
-		return false
-	if now - taken < refill_hours(str(state.get("kind", "")), str(state.get("table", ""))):
-		return false
-	var pos := Vector2(float(state["pos"][0]), float(state["pos"][1]))
-	for q in players:
-		if (q as Vector2).distance_to(pos) < REFILL_CLEAR_RADIUS:
-			return false
-	return true
