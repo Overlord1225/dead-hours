@@ -26,6 +26,7 @@ func _has(m, text: String) -> bool:
 func _process(_delta: float) -> bool:
 	var m = MapData.load_map("town")
 	check("town loads without errors", m.ok(), str(m.errors))
+	check("every town chunk file is valid", m.validate_all().is_empty(), str(m.errors))
 	check("town bounds", m.chunk_min == Vector2i(-3, -3) and m.chunk_max == Vector2i(2, 2) and m.chunk_count() == 36)
 	check("town has spawn points", m.spawn_points.size() == 3)
 	check("town has data hash", m.data_hash.length() == 64)
@@ -71,13 +72,37 @@ func _process(_delta: float) -> bool:
 	var sp: Vector3 = m.random_spawn()
 	check("spawn point is a listed one", m.spawn_points.has(sp))
 
+	# Worker thread: a plan requested in the background arrives and matches the synchronous one.
+	var t = MapData.load_map("town")
+	var c := Vector2i(0, 0)
+	t.request_plan(c)
+	t.request_plan(c)  # a second request while pending is harmless
+	var waited := 0
+	while not t.plan_ready(c) and waited < 5000:
+		OS.delay_msec(10)
+		waited += 10
+	check("worker thread delivers a plan", t.plan_ready(c), "waited %d ms" % waited)
+	check("threaded plan equals the direct plan", t.plan(c) == m.plan(c))
+	t.drop_plan(c)
+	check("dropped plan is gone", not t.plan_ready(c))
+	check("plan can be rebuilt after drop", t.plan(c) == m.plan(c))
+
+	# Handshake check.
+	var net = root.get_node("/root/Net")
+	check("same map and hash is accepted", net.map_problem("town", m.data_hash) == "")
+	check("different hash is refused", net.map_problem("town", "abc").contains("differs"))
+	check("unknown map is refused", net.map_problem("atlantis", "abc").contains("does not have"))
+
 	var bad = MapData.load_map("nope")
 	check("missing map reported", not bad.ok() and _has(bad, "not found"), str(bad.errors))
 	bad = MapData.load_map("bad_template", FIXTURES)
+	bad.validate_all()
 	check("unknown template reported", _has(bad, "unknown template 'castle'"), str(bad.errors))
 	bad = MapData.load_map("bad_border", FIXTURES)
+	bad.validate_all()
 	check("building across chunk border reported", _has(bad, "crosses the chunk border"), str(bad.errors))
 	bad = MapData.load_map("bad_door", FIXTURES)
+	bad.validate_all()
 	check("bad door reported", _has(bad, "door_x"), str(bad.errors))
 	check("room outside building reported", _has(bad, "room sticks out"), str(bad.errors))
 	check("container outside building reported", _has(bad, "outside the building"), str(bad.errors))

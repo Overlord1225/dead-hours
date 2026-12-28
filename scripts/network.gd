@@ -11,7 +11,7 @@ const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game p
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
 const GAME_VERSION := "0.2.0"
-const PROTOCOL := 1  # raise when the network messages change in a way old clients cannot understand
+const PROTOCOL := 2  # raise when the network messages change in a way old clients cannot understand
 
 var games := {}  # ip -> {name, port, seen (msec)}
 
@@ -27,6 +27,7 @@ var last_ip := ""  # last joined host, for "Rejoin"
 var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
 var client_version := GAME_VERSION  # what this client announces; tests override it
+var _map_hashes := {}  # map name -> data hash
 var _verified := {}  # server side: peer id -> true once the version check passed
 var dedicated := false  # true when running as a headless dedicated server (no local player)
 var peer_uids := {}  # server side: peer id -> that player's device uid, set when its world loads
@@ -129,12 +130,36 @@ func _hello(version: String, protocol: int) -> void:
 				multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
 	_verified[id] = true
-	_accepted.rpc_id(id)
+	_accepted.rpc_id(id, GameState.map_name, map_hash(GameState.map_name))
 
 
+## Client side: the server says which map it runs. This client must have the same map files.
 @rpc("authority", "reliable")
-func _accepted() -> void:
+func _accepted(map_name: String, hash: String) -> void:
+	var problem := map_problem(map_name, hash)
+	if problem != "":
+		_rejected(problem)
+		return
+	GameState.map_name = map_name
 	connected.emit()
+
+
+## Hash of a map's data files, cached. Empty if the map does not load.
+func map_hash(map_name: String) -> String:
+	if not _map_hashes.has(map_name):
+		var m = preload("res://scripts/map_data.gd").load_map(map_name)
+		_map_hashes[map_name] = m.data_hash if m.ok() else ""
+	return _map_hashes[map_name]
+
+
+## Empty if this install has the map with the same data; otherwise a message for the player.
+func map_problem(map_name: String, hash: String) -> String:
+	var mine := map_hash(map_name)
+	if mine == "":
+		return "The server runs the map '%s', which this install does not have. Update the game." % map_name
+	if mine != hash:
+		return "The map '%s' differs from the server's copy. Install the same version to play." % map_name
+	return ""
 
 
 @rpc("authority", "reliable")

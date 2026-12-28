@@ -50,7 +50,7 @@ var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float,
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
-var astar: AStarGrid2D  # host only
+var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: AStarGrid2D}, centered on that player
 
 var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
 var _world_ready := false
@@ -64,6 +64,7 @@ var _next_id := 1
 var _zombie_counter := 0
 var _spawn_timer := 3.0
 var _chunk_timer := 0.0
+var _wanted: Array = []  # chunks to load, nearest first
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
@@ -114,7 +115,6 @@ func _init_host() -> void:
 	else:
 		_load_save(data)
 	_init_vehicles()
-	_setup_astar()
 	_world_ready = true
 	if not Net.dedicated:
 		var mine: Dictionary = saved_players.get(Net.player_uid, {})
@@ -231,24 +231,48 @@ func building_powered(pos: Vector3) -> bool:
 
 # ---------------------------------------------------------------- chunk streaming
 
+## Every 0.5 s: work out which chunks players need, queue loads (nearest first) and unload what is far.
+## Chunks unload one ring beyond the load radius, so crossing a border does not reload anything.
 func _update_chunks() -> void:
-	var needed := {}
 	var radius: int = Settings.load_radius()
+	var wanted := {}
+	var keep := {}
+	var dist := {}
 	for p in get_tree().get_nodes_in_group("players"):
 		var pc: Vector2i = MAP.chunk_of(p.position)
-		for dx in range(-radius, radius + 1):
-			for dz in range(-radius, radius + 1):
+		for dx in range(-radius - 1, radius + 2):
+			for dz in range(-radius - 1, radius + 2):
 				var c := pc + Vector2i(dx, dz)
-				if map.in_bounds(c):
-					needed[c] = true
-	var loads := 0
-	for c in needed:
-		if not _chunks.has(c) and loads < 2:
-			_load_chunk(c)
-			loads += 1
+				if not map.in_bounds(c):
+					continue
+				keep[c] = true
+				if absi(dx) <= radius and absi(dz) <= radius:
+					wanted[c] = true
+					dist[c] = mini(dist.get(c, 1 << 30), dx * dx + dz * dz)
+	_wanted = []
+	for c in wanted:
+		if not _chunks.has(c):
+			_wanted.append(c)
+			map.request_plan(c)
+	_wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return dist[a] < dist[b])
 	for c in _chunks.keys():
-		if not needed.has(c):
+		if not keep.has(c):
 			_unload_chunk(c)
+	if multiplayer.is_server():
+		_sync_grids(radius)
+
+
+## Builds at most one chunk per call, and only one whose plan a worker thread has finished.
+func _stream_one_chunk() -> void:
+	for i in _wanted.size():
+		var c: Vector2i = _wanted[i]
+		if _chunks.has(c):
+			continue
+		if map.plan_ready(c):
+			_load_chunk(c)
+			_wanted.remove_at(i)
+			return
+		return  # nearest chunk still reading: wait rather than load a farther one first
 
 
 func _load_chunk(c: Vector2i) -> void:
@@ -271,6 +295,7 @@ func _unload_chunk(c: Vector2i) -> void:
 	_set_weights(chunk.get_meta("weighted"), 1.0)
 	chunk.queue_free()
 	_chunks.erase(c)
+	map.drop_plan(c)
 
 
 func _update_roofs() -> void:
@@ -291,36 +316,76 @@ func _update_building_lights() -> void:
 
 # ---------------------------------------------------------------- zombie path grid (host only)
 
-func _setup_astar() -> void:
-	astar = AStarGrid2D.new()
-	astar.region = Rect2i(map.world_rect().grow(8.0))
-	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	astar.update()
+## Pathfinding grids (host only). A grid per player covers the chunks around them and is rebuilt when
+## they cross into another chunk, so memory stays flat however big the map is.
+func _sync_grids(radius: int) -> void:
+	var seen := {}
+	for p in get_tree().get_nodes_in_group("players"):
+		var id: int = p.name.to_int()
+		seen[id] = true
+		var pc: Vector2i = MAP.chunk_of(p.position)
+		var g: Dictionary = _grids.get(id, {})
+		if not g.is_empty() and g["chunk"] == pc and g["radius"] == radius:
+			continue
+		var a := AStarGrid2D.new()
+		a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
+			Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
+		a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		a.update()
+		for c in _chunks:
+			var chunk: Node3D = _chunks[c]
+			for cell in chunk.get_meta("solid"):
+				if a.is_in_boundsv(cell):
+					a.set_point_solid(cell, true)
+			for cell in chunk.get_meta("weighted"):
+				if a.is_in_boundsv(cell):
+					a.set_point_weight_scale(cell, 4.0)
+		_grids[id] = {"chunk": pc, "radius": radius, "astar": a}
+	for id in _grids.keys():
+		if not seen.has(id):
+			_grids.erase(id)
 
 
 func _set_cells(cells: Array, solid: bool) -> void:
-	if astar == null:
-		return
-	for c in cells:
-		if astar.is_in_boundsv(c):
-			astar.set_point_solid(c, solid)
+	for id in _grids:
+		var a: AStarGrid2D = _grids[id]["astar"]
+		for c in cells:
+			if a.is_in_boundsv(c):
+				a.set_point_solid(c, solid)
 
 
 func _set_weights(cells: Array, weight: float) -> void:
-	if astar == null:
-		return
-	for c in cells:
-		if astar.is_in_boundsv(c):
-			astar.set_point_weight_scale(c, weight)
+	for id in _grids:
+		var a: AStarGrid2D = _grids[id]["astar"]
+		for c in cells:
+			if a.is_in_boundsv(c):
+				a.set_point_weight_scale(c, weight)
+
+
+## A grid that covers both cells, or null.
+func _grid_for(a: Vector2i, b: Vector2i) -> AStarGrid2D:
+	for id in _grids:
+		var g: AStarGrid2D = _grids[id]["astar"]
+		if g.is_in_boundsv(a) and g.is_in_boundsv(b):
+			return g
+	return null
+
+
+## True when a path grid covers this cell and the cell is blocked. False if unknown.
+func is_solid_cell(cell: Vector2i) -> bool:
+	for id in _grids:
+		var g: AStarGrid2D = _grids[id]["astar"]
+		if g.is_in_boundsv(cell):
+			return g.is_point_solid(cell)
+	return false
 
 
 ## Waypoints (cell centers) from `from` to `to`, excluding the start. Empty = no path, walk straight.
 func find_path(from: Vector3, to: Vector3) -> Array:
-	if astar == null:
-		return []
 	var a := Vector2i(floori(from.x), floori(from.z))
 	var b := Vector2i(floori(to.x), floori(to.z))
-	if not astar.is_in_boundsv(a) or not astar.is_in_boundsv(b):
+	var astar := _grid_for(a, b)
+	if astar == null:
 		return []
 	if astar.is_point_solid(a):
 		var found := false
@@ -973,6 +1038,7 @@ func _process(delta: float) -> void:
 	if _chunk_timer <= 0.0:
 		_chunk_timer = 0.5
 		_update_chunks()
+	_stream_one_chunk()
 	_update_roofs()
 	var lp := local_player()
 	if lp:
@@ -1038,7 +1104,7 @@ func _physics_process(delta: float) -> void:
 	var dist := randf_range(15.0, 22.0)
 	var pos := target.position + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
 	var cell := Vector2i(floori(pos.x), floori(pos.z))
-	if astar and astar.is_in_boundsv(cell) and astar.is_point_solid(cell):
+	if is_solid_cell(cell):
 		return
 	var z := ZOMBIE_SCENE.instantiate()
 	_zombie_counter += 1

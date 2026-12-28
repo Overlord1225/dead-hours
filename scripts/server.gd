@@ -75,6 +75,7 @@ func _start(args: PackedStringArray) -> void:
 	log_line("Server '%s' on map '%s', UDP port %d (query %d), up to %d players." % [
 		config["name"], config["map"], config["port"], ServerQuery.query_port(config["port"]), config["max_players"]])
 	log_line("Loaded %s." % ("saved world" if not Net.pending_load.is_empty() else "a new world"))
+	GameState.map_name = str(config["map"])
 	_start_console()
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
 	log_line("Ready. Type /help for admin commands.")

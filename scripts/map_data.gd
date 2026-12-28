@@ -6,7 +6,7 @@ extends RefCounted
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}]}}
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
-## chunks/<x>_<z>.json: {roads: [[x, z, w, d]], buildings: [{template, x, z}], trees: [[x, z]],
+## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
 
 const CHUNK := 32
@@ -21,8 +21,10 @@ var templates := {}  # id -> Dictionary
 var data_hash := ""
 var errors: Array[String] = []
 
-var _chunk_raw := {}  # Vector2i -> Dictionary
-var _plans := {}  # Vector2i -> cached plan
+var _chunk_paths := {}  # Vector2i -> file path of a chunk that has data (parsed lazily)
+var _plans := {}  # Vector2i -> plan, filled by plan() or by a worker thread
+var _pending := {}  # Vector2i -> true while a worker thread builds that plan
+var _mutex := Mutex.new()  # guards _plans, _pending and errors
 
 
 static func chunk_of(p: Vector3) -> Vector2i:
@@ -55,7 +57,7 @@ func chunk_count() -> int:
 
 ## Chunks that have a data file.
 func data_chunks() -> Array:
-	return _chunk_raw.keys()
+	return _chunk_paths.keys()
 
 
 ## Plan for one chunk, ready for the chunk builder:
@@ -63,10 +65,63 @@ func data_chunks() -> Array:
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
 ##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, rooms: [{rect, type}]}]}
 func plan(c: Vector2i) -> Dictionary:
-	if _plans.has(c):
-		return _plans[c]
+	_mutex.lock()
+	var cached: Variant = _plans.get(c)
+	_mutex.unlock()
+	if cached != null:
+		return cached
+	var out := _build_plan(c)
+	_mutex.lock()
+	_plans[c] = out
+	_mutex.unlock()
+	return out
+
+
+## Starts building a chunk's plan on a worker thread, so reading and parsing it does not stall a frame.
+func request_plan(c: Vector2i) -> void:
+	_mutex.lock()
+	var skip := _plans.has(c) or _pending.has(c)
+	if not skip:
+		_pending[c] = true
+	_mutex.unlock()
+	if skip:
+		return
+	WorkerThreadPool.add_task(func():
+		var out := _build_plan(c)
+		_mutex.lock()
+		_plans[c] = out
+		_pending.erase(c)
+		_mutex.unlock())
+
+
+func plan_ready(c: Vector2i) -> bool:
+	_mutex.lock()
+	var ready := _plans.has(c)
+	_mutex.unlock()
+	return ready
+
+
+## Forget a plan that is no longer needed (the chunk was unloaded), to keep memory flat on a big map.
+func drop_plan(c: Vector2i) -> void:
+	_mutex.lock()
+	_plans.erase(c)
+	_mutex.unlock()
+
+
+## Reads every chunk once and returns all problems found. For tools and tests.
+func validate_all() -> Array[String]:
+	for c in _chunk_paths:
+		plan(c)
+		drop_plan(c)
+	_mutex.lock()
+	var copy := errors.duplicate()
+	_mutex.unlock()
+	return copy
+
+
+func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "trees": [], "containers": [], "vehicles": [], "buildings": []}
-	var raw: Dictionary = _chunk_raw.get(c, {})
+	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
 	for t in raw.get("trees", []):
@@ -74,6 +129,8 @@ func plan(c: Vector2i) -> Dictionary:
 	var idx := 0
 	var n := 0
 	for b in raw.get("buildings", []):
+		if not templates.has(b.get("template", "")):
+			continue  # reported by _check_chunk
 		var tpl: Dictionary = templates[b["template"]]
 		var ox := int(b["x"])
 		var oz := int(b["z"])
@@ -104,16 +161,27 @@ func plan(c: Vector2i) -> Dictionary:
 			"pos": Vector3(float(v["x"]), 0.0, float(v["z"])),
 			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0))})
 		vi += 1
-	_plans[c] = out
 	return out
 
 
 ## Every vehicle spawn on the map (used once when a new world starts).
 func all_vehicles() -> Array:
 	var out: Array = []
-	for c in _chunk_raw:
+	for c in _chunk_paths:
 		out.append_array(plan(c)["vehicles"])
+		drop_plan(c)
 	return out
+
+
+func _read_chunk(c: Vector2i) -> Dictionary:
+	if not _chunk_paths.has(c):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
+	if not parsed is Dictionary:
+		_fail("chunk %d_%d: not a valid JSON object" % [c.x, c.y])
+		return {}
+	_check_chunk(c, parsed)
+	return parsed
 
 
 func random_spawn() -> Vector3:
@@ -125,7 +193,9 @@ func random_spawn() -> Vector3:
 # ---------------------------------------------------------------- loading
 
 func _fail(msg: String) -> void:
+	_mutex.lock()
 	errors.append(msg)
+	_mutex.unlock()
 
 
 func _read_json(path: String) -> Variant:
@@ -174,14 +244,11 @@ func _load(name: String, base: String) -> void:
 		templates = {}
 	for c in range(chunk_min.x, chunk_max.x + 1):
 		for z in range(chunk_min.y, chunk_max.y + 1):
-			var raw = _read_json("%s/chunks/%d_%d.json" % [dir, c, z])
-			if raw == null:
-				continue
-			if not raw is Dictionary:
-				_fail("chunk %d_%d: expected an object" % [c, z])
-				continue
-			_check_chunk(Vector2i(c, z), raw)
-			_chunk_raw[Vector2i(c, z)] = raw
+			var path := "%s/chunks/%d_%d.json" % [dir, c, z]
+			if FileAccess.file_exists(path):
+				_hash_ctx.update(path.get_file().to_utf8_buffer())
+				_hash_ctx.update(FileAccess.get_file_as_bytes(path))
+				_chunk_paths[Vector2i(c, z)] = path
 	var sp = meta.get("spawn_points", [])
 	if not sp is Array or sp.is_empty():
 		_fail("map.json needs at least one spawn point")
