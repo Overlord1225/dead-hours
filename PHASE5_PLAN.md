@@ -99,12 +99,23 @@ Vehicles: parked cars on roads, wrecks on the highway, gas stations with fuel ta
 
 I would do 5.1 to 5.4 first (the machinery, with `maps/test/`), then 5.5 and 5.6 together district by district, sending you PNGs after each district so you can say what looks wrong before I build the next one.
 
-## Questions for you
+## Decisions (confirmed)
 
-1. City name: **Bayanihan Bay** OK, or do you want another fictional name?
-2. Map size: the full 1.5 km x 1.5 km at once, or start with a ~750 m core (CBD, market, informal housing, river) that passes the checker, then add port, civic and outskirts?
-3. Old procedural world: remove completely (my plan), or keep as a "random town" mode?
-4. Save compatibility: OK to drop old saves at this phase?
+1. City name: Bayanihan Bay.
+2. Full 1.5 km x 1.5 km map, kept playable by streaming: only what is near the player exists in the scene (see below). Authoring still goes district by district.
+3. Old procedural town: removed.
+4. Old saves: dropped.
+
+## Streaming and culling ("only show what is needed")
+
+- **Chunk streaming**: only chunks within the load radius have nodes. Others exist only as data. Load/unload is incremental (one chunk per frame max), and chunk data is parsed on a worker thread so the main thread only builds nodes.
+- **Hysteresis**: unload radius is larger than load radius, so walking back and forth on a border does not thrash.
+- **Distance LOD**: near chunks get full detail (doors, containers, props, interior lights). Far ring chunks get a simplified mesh only: merged walls and roofs, no props, no lights, no collision. Beyond that, nothing.
+- **Fog and camera far plane** hide the edge of the loaded area. Ties to the existing `Settings.load_radius()`.
+- **Interiors**: roofs and interior lights only exist for chunks in the near ring; interior containers only exist when the chunk is near.
+- **Server side**: the server loads chunks around every player. Zombies, containers and doors outside all players' radii are frozen data, not nodes. Zombie ticking is distance-gated (far = asleep).
+- **Clients** only receive state for entities within their own radius (interest filtering), so network traffic does not grow with map size.
+- **Frame budget**: merged meshes per chunk, one collision body per chunk, shared materials, a hard cap on draw calls checked in the 5.8 benchmark.
 
 ## Out of scope for Phase 5
 
