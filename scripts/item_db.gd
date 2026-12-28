@@ -76,9 +76,9 @@ const RECIPES := [
 	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
 	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
 	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
-	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "carpentry"},
-	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"carpentry": 1}, "xp": "carpentry"},
-	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "carpentry"},
+	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "crafting"},
+	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting"},
+	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting"},
 ]
 
 ## Cooking at a campfire or powered stove: input item becomes output item.

@@ -99,7 +99,8 @@ func _physics_process(delta: float) -> void:
 		to.y = 0.0
 		var d := to.length()
 		nearest_any = minf(nearest_any, d)
-		if d < best and (d < NEAR_SENSE or forward.angle_to(to) < SIGHT_CONE):
+		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
+		if d < minf(best, SIGHT * sm) and (d < NEAR_SENSE * sm or forward.angle_to(to) < SIGHT_CONE):
 			best = d
 			target = p
 

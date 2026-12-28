@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Built in code and sized for touch.
 
 const CharData := preload("res://scripts/character_data.gd")
+const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SLOTS := ["head", "torso", "legs", "feet"]
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
@@ -48,10 +49,7 @@ var _over: Control
 var _over_label: Label
 
 var _create: Control
-var _create_prof := ""
-var _create_traits: Array = []
-var _create_points: Label
-var _create_start: Button
+var _create_editor
 
 
 func setup(p, c: Control) -> void:
@@ -333,46 +331,17 @@ func _build_creation() -> void:
 	var title := _label("Create your survivor", 40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	box.add_child(_label("Profession", 26))
-	var group := ButtonGroup.new()
-	for id in CharData.PROFESSIONS:
-		var p: Dictionary = CharData.PROFESSIONS[id]
-		var b := _button("%s: %s" % [p["name"], p["desc"]], 0, 60)
-		b.toggle_mode = true
-		b.button_group = group
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.pressed.connect(func():
-			_create_prof = id
-			_update_creation())
-		box.add_child(b)
-
-	_create_points = _label("", 26)
-	box.add_child(_create_points)
-	for id in CharData.TRAITS:
-		var t: Dictionary = CharData.TRAITS[id]
-		var tb := _button("%s (%+d): %s" % [t["name"], -int(t["cost"]), t["desc"]], 0, 54)
-		tb.toggle_mode = true
-		tb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tb.toggled.connect(func(on: bool):
-			if on and not _create_traits.has(id):
-				_create_traits.append(id)
-			elif not on:
-				_create_traits.erase(id)
-			_update_creation())
-		box.add_child(tb)
-
-	_create_start = _button("Start surviving", 0, 76)
-	_create_start.pressed.connect(func(): player.create_character(_create_prof, _create_traits))
-	box.add_child(_create_start)
-	_update_creation()
-
-
-func _update_creation() -> void:
-	var cost := CharData.trait_cost(_create_traits)
-	var ok := not _create_prof.is_empty() and cost <= CharData.BUDGET and _create_traits.size() <= CharData.MAX_TRAITS
-	_create_points.text = "Traits (pick up to %d). Points left: %d. Bad traits give points for good ones." % [
-		CharData.MAX_TRAITS, CharData.BUDGET - cost]
-	_create_start.disabled = not ok
+	box.add_child(_label("Name: " + Net.player_name + "  (change it in the main menu)", 22))
+	_create_editor = CharacterEditor.new()
+	_create_editor.setup(Net.character)
+	box.add_child(_create_editor)
+	var start := _button("Start surviving", 0, 76)
+	start.pressed.connect(func():
+		var choice: Dictionary = _create_editor.get_data()
+		Net.character = choice
+		Net.save_identity()
+		player.create_character(choice))
+	box.add_child(start)
 
 
 # ---------------------------------------------------------------- public API
@@ -604,24 +573,22 @@ func _refresh_skills() -> void:
 	var prof := str(player.profession)
 	if CharData.PROFESSIONS.has(prof):
 		_skills_box.add_child(_label("Profession: " + CharData.PROFESSIONS[prof]["name"], 22))
-	for id in player.traits:
-		_skills_box.add_child(_label("%s: %s" % [CharData.TRAITS[id]["name"], CharData.TRAITS[id]["desc"]], 18))
 	for sk in SkillsData.NAMES:
-		var row := HBoxContainer.new()
-		var l := _label("%s  Lv %d" % [SkillsData.LABELS[sk], player.skills.lvl(sk)], 20)
-		l.custom_minimum_size = Vector2(190, 0)
-		row.add_child(l)
+		var lv: int = player.skills.lvl(sk)
+		var pr: Dictionary = player.skills.progress(sk)
+		var col := VBoxContainer.new()
+		var head := _label("%s  Lv %d %s" % [SkillsData.LABELS[sk], lv, SkillsData.LEVEL_NAMES[lv]], 22)
+		col.add_child(head)
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(160, 22)
+		bar.custom_minimum_size = Vector2(0, 22)
 		bar.show_percentage = false
-		bar.max_value = player.skills.xp_needed(sk)
-		bar.value = player.skills.xp[sk]
-		row.add_child(bar)
-		var h := _label("  " + SkillsData.HINTS[sk], 16)
-		h.autowrap_mode = TextServer.AUTOWRAP_WORD
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(h)
-		_skills_box.add_child(row)
+		bar.max_value = maxf(1.0, pr["need"])
+		bar.value = pr["cur"] if pr["need"] > 0.0 else bar.max_value
+		col.add_child(bar)
+		var xp_text := "%d XP (max level)" % int(pr["total"]) if pr["need"] <= 0.0 else "%d / %d XP to level %d" % [
+			int(pr["cur"]), int(pr["need"]), lv + 1]
+		col.add_child(_label(xp_text + "  -  " + SkillsData.HINTS[sk], 16))
+		_skills_box.add_child(col)
 
 
 func _refresh_cook() -> void:

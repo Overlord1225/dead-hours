@@ -17,6 +17,7 @@ var _leg_r: Node3D
 var _arm_meshes: Array = []
 var _leg_meshes: Array = []
 var _zombie := false
+var _hair: Node3D
 var _last := Vector3.ZERO
 var _have_last := false
 var _phase := 0.0
@@ -79,6 +80,45 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 		_arm_r.rotation.x = -1.4
 		_torso.rotation.x = 0.12
 		_head.position.z = 0.06
+
+
+## Gender changes the build, hair_style and hair_color the hair, skin the head tint. Players only.
+func apply_look(gender: String, hair_style: String, hair_color: Color, skin: Color) -> void:
+	if _torso == null:
+		return
+	var female := gender == "female"
+	_torso.scale = Vector3(0.86, 1.0, 0.92) if female else Vector3.ONE
+	_arm_l.position.x = -0.31 if female else -0.34
+	_arm_r.position.x = 0.31 if female else 0.34
+	_leg_l.position.x = -0.12 if female else -0.13
+	_leg_r.position.x = 0.12 if female else 0.13
+	for pivot in [_leg_l, _leg_r]:
+		pivot.scale.x = 0.95 if female else 1.0
+	_head.material_override = _mat(skin)
+	if _hair:
+		_hair.queue_free()
+		_hair = null
+	if hair_style == "bald":
+		return
+	_hair = Node3D.new()
+	add_child(_hair)
+	var m := _mat(hair_color)
+	match hair_style:
+		"buzz":
+			_hair_box(Vector3(0.37, 0.06, 0.37), Vector3(0, 1.82, 0), m)
+		"long":
+			_hair_box(Vector3(0.39, 0.12, 0.39), Vector3(0, 1.8, 0), m)
+			_hair_box(Vector3(0.39, 0.5, 0.1), Vector3(0, 1.58, -0.16), m)
+		"bun":
+			_hair_box(Vector3(0.39, 0.12, 0.39), Vector3(0, 1.8, 0), m)
+			_hair_box(Vector3(0.14, 0.14, 0.14), Vector3(0, 1.93, -0.06), m)
+		_:  # short
+			_hair_box(Vector3(0.39, 0.12, 0.39), Vector3(0, 1.8, 0), m)
+			_hair_box(Vector3(0.39, 0.18, 0.08), Vector3(0, 1.7, -0.17), m)
+
+
+func _hair_box(size: Vector3, pos: Vector3, m: Material) -> void:
+	_box(size, pos, _hair).material_override = m
 
 
 func set_outfit(top: Color, legs: Color) -> void:

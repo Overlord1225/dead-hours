@@ -32,6 +32,7 @@ var order := [
 	"driven car position replicates",
 	"car released after client exit",
 	"client disconnect removes its player",
+	"client look replicates (gender, hair, skin)",
 ]
 var fails := 0
 var _disc := false
@@ -81,7 +82,7 @@ func _process(_delta: float) -> bool:
 			if world != null and world.name == "World" and get_first_node_in_group("local_player") != null:
 				player = get_first_node_in_group("local_player")
 				check("host world loaded", world._world_ready)
-				player.create_character("carpenter", [])
+				player.create_character({"profession": "carpenter"})
 				player.invulnerable = true
 				check("host character created", player.created)
 				step = 1
@@ -134,6 +135,7 @@ func _watch() -> void:
 		client_far = maxf(client_far, client_node.position.distance_to(client_start))
 		mark(order[0], client_far > 2.0)
 		mark(order[1], str(client_node.display_name) == "MPClient")
+		mark(order[9], client_node.look_gender == "female" and client_node.look_hair == "long" and client_node.look_skin == "#5a3520")
 	var other_door := false
 	for id in world.door_state:
 		if id != host_door:

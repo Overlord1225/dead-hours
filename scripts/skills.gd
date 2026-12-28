@@ -1,27 +1,28 @@
 extends RefCounted
-## Skill levels and XP. Skills improve with use. Effects are applied in player.gd.
+## Five skills, levels 0 to 5. XP is stored as a running total; the level comes from the table below.
+## Effects are applied in player.gd.
 
 signal leveled(skill: String, new_level: int)
 
-const NAMES := ["fitness", "strength", "melee", "shooting", "carpentry", "cooking", "farming", "medicine"]
-const LABELS := {
-	"fitness": "Fitness", "strength": "Strength", "melee": "Melee", "shooting": "Shooting",
-	"carpentry": "Carpentry", "cooking": "Cooking", "farming": "Farming", "medicine": "Medicine",
-}
+const NAMES := ["combat", "fitness", "stealth", "crafting", "survival"]
+const LABELS := {"combat": "Combat", "fitness": "Fitness", "stealth": "Stealth", "crafting": "Crafting", "survival": "Survival"}
 const HINTS := {
-	"fitness": "Faster movement, slower tiring",
-	"strength": "More carry weight, harder melee hits",
-	"melee": "Stronger, quicker melee attacks",
-	"shooting": "Tighter aim, longer range",
-	"carpentry": "Sturdier barricades and walls, better recipes",
-	"cooking": "Cooked food feeds more",
-	"farming": "Bigger harvests",
-	"medicine": "Wounds heal faster, bandages heal more",
+	"combat": "Hit and kill with weapons: more damage, better aim, quieter weapons",
+	"fitness": "Run, sprint and carry: faster, slower tiring, more carry weight",
+	"stealth": "Move quietly near zombies: they notice you from less far away",
+	"crafting": "Craft, build and repair: more recipes, tougher walls and barricades",
+	"survival": "Cook, farm and heal: food feeds more, wounds heal faster, bigger harvests",
 }
-const MAX_LEVEL := 10
+const LEVEL_NAMES := ["Untrained", "Novice", "Competent", "Skilled", "Expert", "Master"]
+const MAX_LEVEL := 5
+## Total XP needed to reach each level (index = level).
+const XP_TOTAL := [0, 100, 300, 700, 1400, 2500]
 
-var level := {}
-var xp := {}
+## Old save skill names -> new skill, for saves made before Phase 3.
+const LEGACY := {"fitness": "fitness", "strength": "fitness", "melee": "combat", "shooting": "combat",
+	"carpentry": "crafting", "cooking": "survival", "farming": "survival", "medicine": "survival"}
+
+var xp := {}  # skill -> total xp
 
 
 func _init() -> void:
@@ -30,36 +31,59 @@ func _init() -> void:
 
 func reset() -> void:
 	for n in NAMES:
-		level[n] = 0
 		xp[n] = 0.0
 
 
+static func level_for(total: float) -> int:
+	var lv := 0
+	for i in range(1, XP_TOTAL.size()):
+		if total >= XP_TOTAL[i]:
+			lv = i
+	return lv
+
+
 func lvl(skill: String) -> int:
-	return int(level.get(skill, 0))
+	return level_for(float(xp.get(skill, 0.0)))
 
 
-func xp_needed(skill: String) -> float:
-	return 60.0 * (lvl(skill) + 1)
+## Sets a skill to at least this level (profession bonus). Never lowers it.
+func grant_level(skill: String, level: int) -> void:
+	if xp.has(skill):
+		xp[skill] = maxf(float(xp[skill]), float(XP_TOTAL[clampi(level, 0, MAX_LEVEL)]))
 
 
 func add_xp(skill: String, amount: float) -> void:
-	if not level.has(skill) or lvl(skill) >= MAX_LEVEL:
+	if not xp.has(skill) or lvl(skill) >= MAX_LEVEL or amount <= 0.0:
 		return
-	xp[skill] = float(xp[skill]) + amount
-	while lvl(skill) < MAX_LEVEL and float(xp[skill]) >= xp_needed(skill):
-		xp[skill] = float(xp[skill]) - xp_needed(skill)
-		level[skill] = lvl(skill) + 1
+	var before := lvl(skill)
+	xp[skill] = minf(float(XP_TOTAL[MAX_LEVEL]), float(xp[skill]) + amount)
+	if lvl(skill) > before:
 		leveled.emit(skill, lvl(skill))
 
 
+## {cur, need, total}: progress inside the current level. At max level need is 0.
+func progress(skill: String) -> Dictionary:
+	var l := lvl(skill)
+	var total := float(xp.get(skill, 0.0))
+	if l >= MAX_LEVEL:
+		return {"cur": 0.0, "need": 0.0, "total": total}
+	return {"cur": total - XP_TOTAL[l], "need": float(XP_TOTAL[l + 1] - XP_TOTAL[l]), "total": total}
+
+
 func to_save() -> Dictionary:
-	return {"level": level.duplicate(), "xp": xp.duplicate()}
+	return {"xp": xp.duplicate()}
 
 
 func load_save(d: Dictionary) -> void:
 	reset()
+	if d.has("xp") and not d.has("level"):
+		for n in NAMES:
+			xp[n] = clampf(float(d["xp"].get(n, 0.0)), 0.0, float(XP_TOTAL[MAX_LEVEL]))
+		return
+	# Old format: {level: {old skill: 0..10}, xp: {...}}. Keep the best old level, scaled to 0..5.
 	var lv: Dictionary = d.get("level", {})
-	var x: Dictionary = d.get("xp", {})
-	for n in NAMES:
-		level[n] = clampi(int(lv.get(n, 0)), 0, MAX_LEVEL)
-		xp[n] = float(x.get(n, 0.0))
+	for old in lv:
+		var target: String = LEGACY.get(old, "")
+		if target.is_empty():
+			continue
+		grant_level(target, mini(MAX_LEVEL, int(ceil(int(lv[old]) / 2.0))))

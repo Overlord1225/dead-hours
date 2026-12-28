@@ -22,6 +22,7 @@ var host_name := "Survivor"
 
 var player_name := ""
 var player_uid := ""  # stable per device; keys this player's saved character on the host
+var character: Dictionary = {}  # look and profession chosen in the Character screen (see character_data.gd)
 var last_ip := ""  # last joined host, for "Rejoin"
 var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
@@ -46,11 +47,15 @@ func _load_identity() -> void:
 	if cfg.load("user://player.cfg") == OK:
 		player_uid = str(cfg.get_value("player", "uid", ""))
 		player_name = str(cfg.get_value("player", "name", ""))
+		var parsed: Variant = JSON.parse_string(str(cfg.get_value("player", "character", "{}")))
+		character = preload("res://scripts/character_data.gd").sanitize(parsed if parsed is Dictionary else {})
 	if player_uid.is_empty():
 		player_uid = "%08x%08x" % [randi(), randi()]
 	if player_name.is_empty():
 		player_name = "Survivor%d" % (randi() % 90 + 10)
 	host_name = player_name
+	if character.is_empty():
+		character = preload("res://scripts/character_data.gd").defaults()
 	save_identity()
 
 
@@ -58,18 +63,23 @@ func save_identity() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "uid", player_uid)
 	cfg.set_value("player", "name", player_name)
+	cfg.set_value("player", "character", JSON.stringify(character))
 	cfg.save("user://player.cfg")
 	host_name = player_name
 
 
-func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS) -> Error:
+func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS, solo: bool = false) -> Error:
 	var peer := ENetMultiplayerPeer.new()
+	if solo:
+		peer.set_bind_ip("127.0.0.1")  # only this device can connect
 	var err := peer.create_server(port, max_players)
 	if err != OK:
 		return err
 	_host_port = port
 	multiplayer.multiplayer_peer = peer
 	stop_listening()
+	if solo:
+		return OK
 	_broadcaster = PacketPeerUDP.new()
 	_broadcaster.set_broadcast_enabled(true)
 	_broadcaster.set_dest_address("255.255.255.255", DISCOVERY_PORT)

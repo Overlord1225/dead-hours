@@ -52,7 +52,13 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("four screens exist", screens.size() == 4, str(screens.keys()))
+	check("seven screens exist", screens.size() == 7, str(screens.keys()))
+	check("play offers server, local and solo", screens.has("play") and screens.has("local") and screens.has("solo") and screens.has("servers"))
+	var net = root.get_node("/root/Net")
+	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)
+	net.leave()
+	check("local host broadcasts for LAN", net.host() == OK and net._broadcaster != null)
+	net.leave()
 	check("main screen shown first", screens["main"].visible and not screens["servers"].visible)
 	menu._show("servers")
 	check("servers screen shows", screens["servers"].visible and not screens["main"].visible)
@@ -79,7 +85,6 @@ func _process(_delta: float) -> bool:
 	settings.apply()
 
 	# Version handshake constants.
-	var net = root.get_node("/root/Net")
 	check("game version set", net.GAME_VERSION != "" and net.PROTOCOL >= 1)
 	check("host counts as verified", net.is_verified(1))
 	check("unknown peer is not verified", not net.is_verified(12345))

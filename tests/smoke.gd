@@ -58,11 +58,12 @@ func _process(_delta: float) -> bool:
 				quit(1)
 				return true
 			check("creation screen shown", player.hud._create.visible)
-			player.create_character("carpenter", ["athletic"])
+			player.create_character({"profession": "carpenter", "gender": "female", "hair_style": "bun"})
 			player.invulnerable = true  # random zombies and car crashes must not end the run
 			check("character created", player.created)
 			check("profession items given", player.inv.count_of("hammer") > 0)
-			check("carpentry skill from profession", player.skills.lvl("carpentry") == 3)
+			check("crafting skill 1 from profession", player.skills.lvl("crafting") == 1 and player.skills.lvl("combat") == 0)
+			check("look chosen in creator applied", player.look_gender == "female" and player.look_hair == "bun")
 			wait_until = frames + 500
 			step = 1
 		1:
@@ -176,7 +177,7 @@ func _process(_delta: float) -> bool:
 			player.inv.add("raw_chicken", 1)
 			player.cook(idb.COOK[0])
 			check("cooking works", player.inv.count_of("cooked_chicken") == 1)
-			check("cooking gives xp", player.skills.xp["cooking"] > 0.0 or player.skills.lvl("cooking") > 0)
+			check("cooking gives xp", player.skills.xp["survival"] > 0.0)
 			# Building: campfire, wall, barrel, generator, crop.
 			player.inv.add("campfire_kit", 1)
 			player.inv.add("wall_kit", 1)

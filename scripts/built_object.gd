@@ -145,8 +145,8 @@ func interact(player: Node) -> void:
 			player.hud.show_cook("campfire")
 		"crop":
 			if _progress() >= 1.0:
-				player.skills.add_xp("farming", 10.0)
-				world.request_harvest.rpc_id(1, bid, player.skills.lvl("farming") / 3)
+				player.skills.add_xp("survival", 15.0)
+				world.request_harvest.rpc_id(1, bid, player.skills.lvl("survival") / 2)
 			else:
 				player.toast("Not ripe yet")
 		"generator":

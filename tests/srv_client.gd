@@ -85,8 +85,9 @@ func _process(_delta: float) -> bool:
 			if ok:
 				check("joined the dedicated server and got the world", not world.multiplayer.is_server())
 				var p = get_first_node_in_group("local_player")
-				p.create_character("nurse", [])
+				p.create_character({"profession": "security_guard"})
 				p.invulnerable = true
+				check("created character look set", p.look_hair == "short" and p.profession == "security_guard")
 				check("server has no player of its own", world.entities.get_node_or_null("1") == null)
 				advance()
 			elif now() - sf > 40000:

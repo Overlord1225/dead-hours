@@ -4,6 +4,7 @@ extends Control
 
 const ServerStore := preload("res://scripts/server_store.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
+const CharacterEditor := preload("res://scripts/character_editor.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const CONNECT_TIMEOUT := 12.0
@@ -34,6 +35,9 @@ func _ready() -> void:
 
 	_servers = ServerStore.load_all()
 	_screens["main"] = _build_main()
+	_screens["play"] = _build_play()
+	_screens["local"] = _build_mode("Local game", "Host on this device. Players on the same Wi-Fi find it in their server list.", false)
+	_screens["solo"] = _build_mode("Solo", "Play alone. Nobody can join.", true)
 	_screens["servers"] = _build_servers()
 	_screens["character"] = _build_character()
 	_screens["settings"] = _build_settings()
@@ -140,7 +144,7 @@ func _build_main() -> Control:
 	var s := _screen(560, "DEAD HOURS")
 	var box: VBoxContainer = s[1]
 	var play := _button("Play")
-	play.pressed.connect(func(): _show("servers"))
+	play.pressed.connect(func(): _show("play"))
 	box.add_child(play)
 	var character := _button("Character")
 	character.pressed.connect(func(): _show("character"))
@@ -152,6 +156,37 @@ func _build_main() -> Control:
 		var quit := _button("Quit")
 		quit.pressed.connect(func(): get_tree().quit())
 		box.add_child(quit)
+	return s[0]
+
+
+func _build_play() -> Control:
+	var s := _screen(560, "Play")
+	var box: VBoxContainer = s[1]
+	for e in [["Server", "servers"], ["Local game", "local"], ["Solo", "solo"]]:
+		var b := _button(e[0])
+		b.pressed.connect(_show.bind(e[1]))
+		box.add_child(b)
+	_back_button(box)
+	return s[0]
+
+
+## Local (Wi-Fi host) and solo (this device only) share a screen: new game or continue.
+func _build_mode(title: String, note: String, solo: bool) -> Control:
+	var s := _screen(560, title)
+	var box: VBoxContainer = s[1]
+	var n := _label(note, 22)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD
+	n.modulate = Color(1, 1, 1, 0.7)
+	box.add_child(n)
+	var new_game := _button("New game")
+	new_game.pressed.connect(_start_local.bind(solo, false))
+	box.add_child(new_game)
+	var cont := _button("Continue")
+	cont.pressed.connect(_start_local.bind(solo, true))
+	box.add_child(cont)
+	var back := _button("Back", 64, 28)
+	back.pressed.connect(func(): _show("play"))
+	box.add_child(back)
 	return s[0]
 
 
@@ -183,14 +218,6 @@ func _build_servers() -> Control:
 	_lan_list = VBoxContainer.new()
 	box.add_child(_lan_list)
 
-	box.add_child(_label("Local test game (this device hosts, others join over Wi-Fi)"))
-	var host := _button("Host a local test game", 64, 28)
-	host.pressed.connect(_on_host)
-	box.add_child(host)
-	var cont := _button("Continue saved local game", 64, 28)
-	cont.pressed.connect(_on_continue)
-	box.add_child(cont)
-
 	_cancel_btn = _button("Cancel connection", 64, 28)
 	_cancel_btn.visible = false
 	_cancel_btn.pressed.connect(func():
@@ -198,12 +225,14 @@ func _build_servers() -> Control:
 		_end_connecting()
 		_status.text = "Connection cancelled.")
 	box.add_child(_cancel_btn)
-	_back_button(box)
+	var back := _button("Back", 64, 28)
+	back.pressed.connect(func(): _show("play"))
+	box.add_child(back)
 	return s[0]
 
 
 func _build_character() -> Control:
-	var s := _screen(560, "Character")
+	var s := _screen(640, "Character")
 	var box: VBoxContainer = s[1]
 	box.add_child(_label("Your name"))
 	var name_edit := LineEdit.new()
@@ -215,7 +244,13 @@ func _build_character() -> Control:
 		Net.player_name = t.strip_edges() if not t.strip_edges().is_empty() else "Survivor"
 		Net.save_identity())
 	box.add_child(name_edit)
-	var note := _label("Appearance and profession are chosen when you spawn. A full character creator comes later.", 20)
+	var editor := CharacterEditor.new()
+	editor.setup(Net.character)
+	editor.changed.connect(func():
+		Net.character = editor.get_data()
+		Net.save_identity())
+	box.add_child(editor)
+	var note := _label("This is your character on every server. You confirm it again when you join, and after you die.", 20)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.modulate = Color(1, 1, 1, 0.6)
 	box.add_child(note)
@@ -250,6 +285,8 @@ func _notification(what: int) -> void:
 		if _connecting:
 			Net.leave()
 			_end_connecting()
+		elif _current in ["local", "solo", "servers"]:
+			_show("play")
 		elif _current != "main":
 			_show("main")
 		else:
@@ -406,21 +443,16 @@ func _on_rejected(reason: String) -> void:
 	_status.text = reason
 
 
-func _on_continue() -> void:
-	var data := SaveSystem.latest()
-	if data.is_empty():
-		_status.text = "No saved game found."
-		return
-	Net.pending_load = data
-	if Net.host() != OK:
-		_status.text = "Could not start the host."
-		return
-	get_tree().change_scene_to_file("res://scenes/world.tscn")
-
-
-func _on_host() -> void:
+func _start_local(solo: bool, continue_game: bool) -> void:
+	SaveSystem.dir = "user://saves_solo" if solo else "user://saves"
 	Net.pending_load = {}
-	if Net.host() != OK:
-		_status.text = "Could not start the host."
+	if continue_game:
+		var data := SaveSystem.latest()
+		if data.is_empty():
+			_status.text = "No saved game found."
+			return
+		Net.pending_load = data
+	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:
+		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
 	get_tree().change_scene_to_file("res://scenes/world.tscn")

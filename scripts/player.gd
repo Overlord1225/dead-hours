@@ -45,6 +45,11 @@ var display_name := ""
 var in_car := false
 var look_top := DEFAULT_TOP
 var look_legs := DEFAULT_LEGS
+var look_gender := "male"
+var look_hair := "short"
+var look_hair_color := "#3a2616"
+var look_skin := "#e0b48e"
+var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 
 # Owner only.
 var hunger := 100.0
@@ -57,7 +62,7 @@ var bleeding := false
 var infected := false
 var wounds: Array = []
 var profession := ""
-var traits: Array = []
+var look_base: Dictionary = CharData.defaults()  # what the player chose; worn clothes override the colours
 var created := false
 var skills = SkillsScript.new()
 var inv = InventoryScript.new()
@@ -76,8 +81,8 @@ var _report_t := REPORT_SECONDS
 var _label: Label3D
 var _model
 var _light: OmniLight3D
-var _applied_top := ""
-var _applied_legs := ""
+var _applied_look := ""
+var _stealth_t := 0.0
 
 
 func _enter_tree() -> void:
@@ -90,7 +95,8 @@ func _ready() -> void:
 
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car",
-			^".:look_top", ^".:look_legs"]:
+			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
+			^".:stealth_level"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -136,10 +142,6 @@ func _world() -> Node:
 	return get_node("../..")
 
 
-func has_trait(id: String) -> bool:
-	return traits.has(id)
-
-
 func _build_body() -> void:
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
@@ -153,8 +155,7 @@ func _build_body() -> void:
 	add_child(_model)
 	_model.setup(Color(look_top), Color(look_legs))
 	_model.step.connect(_on_step)
-	_applied_top = look_top
-	_applied_legs = look_legs
+	_apply_look_to_model()
 
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -171,6 +172,17 @@ func _build_body() -> void:
 	_light.position.y = 2.5
 	_light.visible = false
 	add_child(_light)
+
+
+func _apply_look_to_model() -> void:
+	_applied_look = "%s|%s|%s|%s|%s|%s" % [look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin]
+	# Values come from other devices: ignore anything that is not a colour.
+	var top := Color(look_top) if Color.html_is_valid(look_top) else Color(DEFAULT_TOP)
+	var legs := Color(look_legs) if Color.html_is_valid(look_legs) else Color(DEFAULT_LEGS)
+	var hair := Color(look_hair_color) if Color.html_is_valid(look_hair_color) else Color("#3a2616")
+	var skin := Color(look_skin) if Color.html_is_valid(look_skin) else Color("#e0b48e")
+	_model.set_outfit(top, legs)
+	_model.apply_look(look_gender, look_hair, hair, skin)
 
 
 func _on_step() -> void:
@@ -191,10 +203,9 @@ func _process(_delta: float) -> void:
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
-	if look_top != _applied_top or look_legs != _applied_legs:
-		_applied_top = look_top
-		_applied_legs = look_legs
-		_model.set_outfit(Color(look_top), Color(look_legs))
+	var key := "%s|%s|%s|%s|%s|%s" % [look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin]
+	if key != _applied_look:
+		_apply_look_to_model()
 
 
 func _physics_process(delta: float) -> void:
@@ -237,8 +248,9 @@ func _physics_process(delta: float) -> void:
 	position.y = 0.0
 	if dir.length() > 0.1:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.25)
-		skills.add_xp("fitness", 0.35 * delta)
+		skills.add_xp("fitness", 0.5 * delta)
 
+	_stealth_tick(delta)
 	_update_near()
 	if interact and _near:
 		_near.interact(self)
@@ -254,10 +266,25 @@ func _physics_process(delta: float) -> void:
 		report_state()
 
 
+## Stealth trains while you are near zombies (6 to 14 m) without any of them on top of you.
+func _stealth_tick(delta: float) -> void:
+	_stealth_t -= delta
+	if _stealth_t > 0.0:
+		return
+	_stealth_t = 0.5
+	var near := false
+	for z in get_tree().get_nodes_in_group("zombies"):
+		var d: float = z.position.distance_to(position)
+		if d < 4.0:
+			return
+		if d < 14.0 and d >= 6.0:
+			near = true
+	if near and _attack_cd <= 0.0:
+		skills.add_xp("stealth", 0.7)
+
+
 func _move_speed() -> float:
-	var s: float = SPEED * (1.0 + 0.03 * skills.lvl("fitness"))
-	if has_trait("athletic"):
-		s *= 1.08
+	var s: float = SPEED * (1.0 + 0.06 * skills.lvl("fitness"))
 	if fatigue <= 0.0:
 		s *= 0.6
 	for w in wounds:
@@ -332,20 +359,20 @@ func _tick_body(delta: float) -> void:
 	for slot in inv.worn:
 		warmth += float(ItemDB.info(inv.worn[slot]["id"]).get("warmth", 0.0))
 	comfort = ambient + warmth * 16.0 - wet * 0.12
-	if has_trait("thick_skin"):
-		comfort += 3.0
-	if has_trait("feels_cold"):
-		comfort -= 3.0
 	cold_level = 2 if comfort < 0.0 else (1 if comfort < 8.0 else 0)
 
 
 func _update_look() -> void:
-	var top := DEFAULT_TOP
-	var legs := DEFAULT_LEGS
+	var top: String = look_base["top"]
+	var legs: String = look_base["legs"]
+	look_gender = look_base["gender"]
+	look_hair = look_base["hair_style"]
+	look_hair_color = look_base["hair_color"]
+	look_skin = look_base["skin"]
 	if inv.worn.has("torso"):
-		top = str(ItemDB.info(inv.worn["torso"]["id"]).get("color", DEFAULT_TOP))
+		top = str(ItemDB.info(inv.worn["torso"]["id"]).get("color", top))
 	if inv.worn.has("legs"):
-		legs = str(ItemDB.info(inv.worn["legs"]["id"]).get("color", DEFAULT_LEGS))
+		legs = str(ItemDB.info(inv.worn["legs"]["id"]).get("color", legs))
 	look_top = top
 	look_legs = legs
 
@@ -367,7 +394,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 		fatigue = maxf(0.0, fatigue - FATIGUE_RATE * _fatigue_mult() * delta)
 
 	var bleed := 0.0
-	var heal_mult: float = 1.0 + 0.1 * skills.lvl("medicine")
+	var heal_mult: float = 1.0 + 0.2 * skills.lvl("survival")
 	for wd in wounds.duplicate():
 		wd["age"] = float(wd["age"]) + delta
 		var t: String = wd["type"]
@@ -403,22 +430,15 @@ func _tick_wounds_and_survival(delta: float) -> void:
 
 
 func _hunger_mult() -> float:
-	var m := 1.0
-	if has_trait("light_eater"):
-		m *= 0.7
-	if has_trait("big_eater"):
-		m *= 1.4
-	return m
+	return 1.0
 
 
 func _thirst_mult() -> float:
-	return 0.7 if has_trait("camel") else 1.0
+	return 1.0
 
 
 func _fatigue_mult() -> float:
-	var m: float = 1.0 - 0.05 * skills.lvl("fitness")
-	if has_trait("insomniac"):
-		m *= 1.4
+	var m: float = 1.0 - 0.1 * skills.lvl("fitness")
 	if cold_level >= 1:
 		m *= 2.0
 	return m
@@ -445,12 +465,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))
 	var prot := _protection(part)
-	var mult := 1.0
-	if has_trait("tough"):
-		mult *= 0.85
-	if has_trait("frail"):
-		mult *= 1.15
-	health -= amount * (1.0 - prot * 0.5) * mult
+	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
 	Sfx.play("hurt", position)
 	if bite:
@@ -478,9 +493,9 @@ func treat_wound(wd: Dictionary) -> void:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
 			return
-		health = minf(100.0, health + 3.0 + skills.lvl("medicine"))
+		health = minf(100.0, health + 3.0 + 2.0 * skills.lvl("survival"))
 	wd["treated"] = true
-	skills.add_xp("medicine", 6.0)
+	skills.add_xp("survival", 6.0)
 	inv.changed.emit()
 
 
@@ -519,15 +534,16 @@ func respawn() -> void:
 	hud.show_creation()
 
 
-## Called by the HUD when the player confirms their profession and traits.
-func create_character(prof: String, trait_ids: Array) -> void:
-	profession = prof
-	traits = trait_ids.duplicate()
+## Called by the HUD when the player confirms their character. `choice` is a character_data dictionary
+## (look and profession); anything missing or invalid falls back to defaults.
+func create_character(choice: Dictionary) -> void:
+	var c := CharData.sanitize(choice)
+	look_base = c
+	profession = c["profession"]
 	skills.reset()
 	inv.clear()
-	var data: Dictionary = CharData.PROFESSIONS[prof]
-	for sk in data["skills"]:
-		skills.level[sk] = int(data["skills"][sk])
+	var data: Dictionary = CharData.PROFESSIONS[profession]
+	skills.grant_level(CharData.starting_skill(c), 1)
 	inv.add("bandage", 1)
 	inv.add("water_bottle", 1)
 	inv.add("crackers", 1)
@@ -545,7 +561,8 @@ func create_character(prof: String, trait_ids: Array) -> void:
 
 
 func _apply_modifiers() -> void:
-	inv.max_weight = 25.0 + 1.5 * skills.lvl("strength") + (5.0 if has_trait("strong_back") else 0.0)
+	inv.max_weight = 25.0 + 3.0 * skills.lvl("fitness")
+	stealth_level = skills.lvl("stealth")
 
 
 func _on_level_up(skill: String, level: int) -> void:
@@ -587,10 +604,8 @@ func _attack() -> void:
 		rng = float(winfo["range"])
 		noise_r = float(winfo["noise"])
 	if melee:
-		dmg *= 1.0 + 0.04 * skills.lvl("strength") + 0.06 * skills.lvl("melee")
-		cooldown *= 1.0 - 0.03 * skills.lvl("melee")
-		if has_trait("clumsy"):
-			dmg *= 0.85
+		dmg *= 1.0 + 0.12 * skills.lvl("combat")
+		cooldown *= 1.0 - 0.06 * skills.lvl("combat")
 	else:
 		var ammo_id: String = winfo["ammo"]
 		if inv.count_of(ammo_id) <= 0:
@@ -598,12 +613,13 @@ func _attack() -> void:
 			toast("Out of ammo")
 			return
 		inv.remove(ammo_id, 1)
-		dmg *= 1.0 + 0.03 * skills.lvl("shooting")
-		rng *= 1.0 + 0.03 * skills.lvl("shooting")
+		dmg *= 1.0 + 0.06 * skills.lvl("combat")
+		rng *= 1.0 + 0.06 * skills.lvl("combat")
 
+	noise_r *= 1.0 - 0.06 * skills.lvl("combat")
 	_attack_cd = cooldown
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	var cone: float = 1.0 if melee else 0.3 - 0.015 * skills.lvl("shooting")
+	var cone: float = 1.0 if melee else 0.3 - 0.03 * skills.lvl("combat")
 	var best: Node3D = null
 	var best_d := rng
 	for z in get_tree().get_nodes_in_group("zombies"):
@@ -625,10 +641,9 @@ func _attack() -> void:
 		best.damage.rpc_id(1, int(dmg))
 		w.play_fx.rpc("hit", best.position)
 		if melee:
-			skills.add_xp("strength", 3.0)
-			skills.add_xp("melee", 4.0)
+			skills.add_xp("combat", 6.0)
 		else:
-			skills.add_xp("shooting", 5.0)
+			skills.add_xp("combat", 7.0)
 	w.noise.rpc_id(1, position, noise_r)
 
 	if wtype == "melee" or wtype == "firearm":
@@ -675,7 +690,7 @@ func use_stack(s: Dictionary) -> void:
 
 func _eat(s: Dictionary, info: Dictionary) -> void:
 	var fresh := ItemDB.freshness(s)
-	var bonus: float = 1.0 + 0.08 * skills.lvl("cooking") if _is_cooked(s["id"]) else 1.0
+	var bonus: float = 1.0 + 0.16 * skills.lvl("survival") if _is_cooked(s["id"]) else 1.0
 	var h := float(info.get("hunger", 0.0)) * bonus
 	var t := float(info.get("thirst", 0.0))
 	if fresh == "rotten":
@@ -740,7 +755,7 @@ func _plant(s: Dictionary) -> void:
 	_world().request_place.rpc_id(1, "crop", _facing_spot(), 0.0, 0,
 		{"kind": str(ItemDB.info(s["id"]).get("crop", "potato")), "g0": GameState.abs_hours()})
 	inv.remove_ref(s, 1)
-	skills.add_xp("farming", 4.0)
+	skills.add_xp("survival", 8.0)
 	toast("Planted. It takes about 2 days to ripen.")
 	hud.toggle_panel(false)
 
@@ -751,7 +766,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 		toast("You need a hammer")
 		return
 	var w := _world()
-	var carp: int = skills.lvl("carpentry")
+	var carp: int = skills.lvl("crafting")
 	match action:
 		"barricade":
 			var door: Node3D = null
@@ -764,14 +779,14 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			if door == null:
 				toast("Stand next to a door")
 				return
-			w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 4 * carp)
-			skills.add_xp("carpentry", 10.0)
+			w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 8 * carp)
+			skills.add_xp("crafting", 12.0)
 			toast("Door barricaded")
 		"wall":
 			var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 			var rot := PI * 0.5 if absf(forward.x) > absf(forward.z) else 0.0
-			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 5 * carp, {})
-			skills.add_xp("carpentry", 10.0)
+			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 10 * carp, {})
+			skills.add_xp("crafting", 12.0)
 			toast("Wall built")
 		"barrel", "campfire", "generator":
 			var extra := {}
@@ -829,7 +844,7 @@ func cook(r: Dictionary) -> void:
 	var added: int = inv.add(r["out"], 1)
 	if added < 1:
 		_world().request_drop.rpc_id(1, r["out"], 1, 0, position)
-	skills.add_xp("cooking", 8.0)
+	skills.add_xp("survival", 8.0)
 	Sfx.play("craft")
 	toast("Cooked " + ItemDB.item_name(r["out"]))
 
@@ -844,7 +859,7 @@ func to_save() -> Dictionary:
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "wet": wet,
-		"dead": dead, "created": created, "profession": profession, "traits": traits,
+		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
 
@@ -859,7 +874,7 @@ func load_save(d: Dictionary) -> void:
 	infected = bool(d.get("infected", false))
 	wet = float(d.get("wet", 0.0))
 	profession = str(d.get("profession", ""))
-	traits = d.get("traits", [])
+	look_base = CharData.sanitize(d.get("look", {}))
 	skills.load_save(d.get("skills", {}))
 	wounds = []
 	for wd in d.get("wounds", []):
