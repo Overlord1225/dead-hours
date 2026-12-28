@@ -260,6 +260,10 @@ func _build_pause_menu() -> void:
 	var settings := _button("Settings", 0, 76)
 	settings.pressed.connect(func(): _pause_settings.visible = true)
 	box.add_child(settings)
+	var keys := _label("Keyboard: WASD move, mouse aims, left click fires, Shift run, C sneak, E use, Tab bag, Esc pause, H horn, L lights", 18)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(keys)
 	var leave := _button("Leave server", 0, 76)
 	leave.pressed.connect(func(): get_tree().current_scene.leave_game())
 	box.add_child(leave)
@@ -359,6 +363,20 @@ func toast(text: String) -> void:
 
 func set_vehicle_text(text: String) -> void:
 	_vehicle.text = text
+
+
+## Escape: close the bag if it is open, else pause or resume. Does nothing during character creation.
+func escape() -> void:
+	if _create.visible:
+		return
+	if _panel.visible:
+		toggle_panel(false)
+	else:
+		toggle_pause()
+
+
+func is_pause_open() -> bool:
+	return _pause_menu.visible
 
 
 func is_panel_open() -> bool:

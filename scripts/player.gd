@@ -104,6 +104,10 @@ var _e_was := false
 var _i_was := false
 var _h_was := false
 var _l_was := false
+var _esc_was := false
+var _tab_was := false
+var _mouse_last := Vector2.ZERO
+var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires
 var _attack_cd := 0.0
 var _resting := 0.0
 var _report_t := REPORT_SECONDS
@@ -256,13 +260,15 @@ func _physics_process(delta: float) -> void:
 		_die()
 		return
 
-	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var input := _keyboard_vector()
 	if controls and controls.move_vector != Vector2.ZERO:
 		input = controls.move_vector
-	var e_down := Input.is_key_pressed(KEY_E)
+	_poll_menu_keys()
+	var typing := _typing()
+	var e_down := Input.is_key_pressed(KEY_E) and not typing
 	var interact: bool = (e_down and not _e_was) or (controls and controls.take_interact())
 	_e_was = e_down
-	var i_down := Input.is_key_pressed(KEY_I)
+	var i_down := Input.is_key_pressed(KEY_I) and not typing
 	if i_down and not _i_was:
 		hud.toggle_panel()
 	_i_was = i_down
@@ -311,7 +317,7 @@ func _physics_process(delta: float) -> void:
 
 	_attack_cd -= delta
 	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
-	if (fire or Input.is_key_pressed(KEY_SPACE)) and _attack_cd <= 0.0:
+	if (fire or (Input.is_key_pressed(KEY_SPACE) and not _typing() and not hud.is_panel_open())) and _attack_cd <= 0.0:
 		_attack()
 
 	_report_t -= delta
@@ -339,12 +345,12 @@ func _stealth_tick(delta: float) -> void:
 
 ## Sprint, crouch and stamina for this frame. Needs _moving set.
 func _tick_stance(delta: float) -> void:
-	var c_down := Input.is_key_pressed(KEY_C)
+	var c_down: bool = Input.is_key_pressed(KEY_C) and not _typing() and not hud.is_panel_open()
 	if (c_down and not _c_was) or (controls and controls.take_crouch()):
 		crouching = not crouching
 		toast("Sneaking" if crouching else "Standing")
 	_c_was = c_down
-	var want_sprint: bool = Input.is_key_pressed(KEY_SHIFT) or (controls != null and controls.sprint_held)
+	var want_sprint: bool = (Input.is_key_pressed(KEY_SHIFT) and not _typing()) or (controls != null and controls.sprint_held)
 	if exhausted and stamina >= STAMINA_RECOVER:
 		exhausted = false
 	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
@@ -371,6 +377,70 @@ func _tick_stance(delta: float) -> void:
 		controls.crouch_on = crouching
 
 
+## True while a text field has the keyboard (a name, an address): game keys stay quiet.
+func _typing() -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	return f is LineEdit or f is TextEdit
+
+
+## WASD and the arrow keys as a movement vector (x right, y down). Zero while a menu is open or a text field has focus.
+func _keyboard_vector() -> Vector2:
+	if hud != null and hud.is_panel_open() or _typing():
+		return Vector2.ZERO
+	var v := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		v.x += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		v.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		v.y += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		v.y -= 1.0
+	return v.limit_length(1.0)
+
+
+## Escape pauses (and resumes), Tab opens and closes the bag.
+func _poll_menu_keys() -> void:
+	var esc := Input.is_key_pressed(KEY_ESCAPE)
+	if esc and not _esc_was and not dead:
+		hud.escape()
+	_esc_was = esc
+	var tab := Input.is_key_pressed(KEY_TAB) and not _typing()
+	if tab and not _tab_was and not hud.is_pause_open():
+		hud.toggle_panel()
+	_tab_was = tab
+
+
+## Aim with the mouse cursor. Mouse mode starts when the cursor moves and ends when a touch stick is used.
+func _read_mouse(fire: bool) -> bool:
+	var mp := get_viewport().get_mouse_position()
+	if mp != _mouse_last:
+		if _mouse_last != Vector2.ZERO:
+			mouse_aim = true
+		_mouse_last = mp
+	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming):
+		mouse_aim = false
+	var click := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if cam == null or hud.is_panel_open() or not (mouse_aim or click):
+		return fire
+	if click and controls:
+		for r in controls.blocked:  # a click on a HUD button is not a shot
+			if (r as Rect2).has_point(mp):
+				click = false
+	if not mouse_aim and not click:
+		return fire
+	var from := cam.project_ray_origin(mp)
+	var ray := cam.project_ray_normal(mp)
+	if absf(ray.y) > 0.001:
+		var hitp := from + ray * ((position.y + 1.0 - from.y) / ray.y)
+		var flat := Vector3(hitp.x - position.x, 0.0, hitp.z - position.z)
+		if flat.length() > 0.2:
+			aim_dir = flat.normalized()
+			aiming = true
+			return fire or click
+	return fire
+
+
 ## Reads the aim stick or mouse. Sets aiming and aim_dir; returns true while the trigger is held.
 func _read_aim() -> bool:
 	aiming = false
@@ -384,17 +454,7 @@ func _read_aim() -> bool:
 		fire = true
 		if not aiming:
 			aim_dir = Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	if cam and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.is_panel_open():
-		var mp := get_viewport().get_mouse_position()
-		var from := cam.project_ray_origin(mp)
-		var ray := cam.project_ray_normal(mp)
-		if absf(ray.y) > 0.001:
-			var hitp := from + ray * ((position.y + 1.0 - from.y) / ray.y)
-			var flat := Vector3(hitp.x - position.x, 0.0, hitp.z - position.z)
-			if flat.length() > 0.2:
-				aim_dir = flat.normalized()
-				aiming = true
-				fire = true
+	fire = _read_mouse(fire)
 	return fire
 
 
@@ -439,11 +499,11 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	var impact: float = driving.drive(input, delta)
-	var h_down := Input.is_key_pressed(KEY_H)
+	var h_down := Input.is_key_pressed(KEY_H) and not _typing()
 	if (h_down and not _h_was) or (controls and controls.take_horn()):
 		_world().request_horn.rpc_id(1, driving.id)
 	_h_was = h_down
-	var l_down := Input.is_key_pressed(KEY_L)
+	var l_down := Input.is_key_pressed(KEY_L) and not _typing()
 	if (l_down and not _l_was) or (controls and controls.take_lights()):
 		driving.toggle_lights()
 	_l_was = l_down

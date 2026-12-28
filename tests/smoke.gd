@@ -345,6 +345,31 @@ func _process(_delta: float) -> bool:
 				var sneak_speed: float = player._move_speed()
 				player.crouching = false
 				check("run > walk > sneak speed", run_speed > walk_speed and walk_speed > sneak_speed)
+				# Keyboard: WASD and arrows move, a menu or a text field silences them.
+				var press := func(k: int, down: bool):
+					var ev := InputEventKey.new()
+					ev.physical_keycode = k
+					ev.keycode = k
+					ev.pressed = down
+					Input.parse_input_event(ev)
+					Input.flush_buffered_events()
+				player.hud.toggle_panel(false)
+				press.call(KEY_W, true)
+				press.call(KEY_D, true)
+				check("W and D give up-right", player._keyboard_vector().x > 0.5 and player._keyboard_vector().y < -0.5 and player._keyboard_vector().length() <= 1.0001, str(player._keyboard_vector()))
+				press.call(KEY_W, false)
+				press.call(KEY_D, false)
+				press.call(KEY_LEFT, true)
+				check("the left arrow moves left", player._keyboard_vector() == Vector2(-1, 0), str(player._keyboard_vector()))
+				player.hud.toggle_panel(true)
+				check("an open bag blocks keyboard movement", player._keyboard_vector() == Vector2.ZERO)
+				player.hud.escape()
+				check("Escape closes the bag first", not player.hud.is_panel_open())
+				player.hud.escape()
+				check("Escape again pauses", player.hud.is_pause_open())
+				player.hud.escape()
+				check("and resumes", not player.hud.is_panel_open())
+				press.call(KEY_LEFT, false)
 				# Ranged: pistol with ammo hits a zombie straight ahead and spends a round.
 				player.inv.clear()
 				player.inv.add("pistol", 1)
