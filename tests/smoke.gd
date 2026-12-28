@@ -246,6 +246,7 @@ func _process(_delta: float) -> bool:
 				break
 			check("a vehicle exists", car != null)
 			if car:
+				_check_stream()
 				_check_locks()
 				player.position = car.position + Vector3(60, 0, 0)
 				world.request_enter(car.id, false)
@@ -471,6 +472,45 @@ func _check_container_state() -> void:
 	gs.day = day_was
 	check("an emptied container stays empty for good", st["items"].is_empty() and world.container_state[cid]["items"].is_empty())
 	st["items"] = emptied
+
+
+## Vehicles exist as nodes only near players (Phase 7.7).
+func _check_stream() -> void:
+	var total: int = world.vehicle_state.size()
+	check("not every vehicle is a node at world start", world._vehicle_nodes.size() < total, "%d of %d" % [world._vehicle_nodes.size(), total])
+	var home: Vector3 = player.position
+	world.vehicle_state[car.id]["seats"][0] = 77  # the test car stays put while the player walks away
+	var far_vid := "v_test_far"  # the test map is small: put one made-up vehicle 600 m away
+	var st: Dictionary = (world.vehicle_state[car.id] as Dictionary).duplicate(true)
+	st["pos"] = home + Vector3(600, 0, 0)
+	st["seats"] = [0, 0, 0, 0]
+	st["fuel"] = 20.0
+	world.vehicle_state[far_vid] = st
+	check("a far vehicle has state but no node", not world._vehicle_nodes.has(far_vid))
+	var fuel_before: float = float(world.vehicle_state[far_vid]["fuel"])
+	player.position = world.vehicle_state[far_vid]["pos"] + Vector3(20, 0, 0)
+	world._stream_vehicles()
+	var node = world._vehicle_nodes.get(far_vid)
+	check("a vehicle appears when a player gets near", node != null and absf(node.fuel - fuel_before) < 0.01)
+	if node:
+		node.fuel = fuel_before - 0.5
+		world.vehicle_state[far_vid]["fuel"] = fuel_before - 0.5
+	player.position = home
+	world._stream_vehicles()
+	check("it goes away again when the player leaves", not world._vehicle_nodes.has(far_vid))
+	check("a vehicle that left keeps its state", world.vehicle_state.has(far_vid) and absf(float(world.vehicle_state[far_vid]["fuel"]) - (fuel_before - 0.5)) < 0.01)
+	world.vehicle_state[far_vid]["seats"][0] = 99  # somebody in it: it must stay
+	player.position = world.vehicle_state[far_vid]["pos"] + Vector3(20, 0, 0)
+	world._stream_vehicles()
+	player.position = home
+	world._stream_vehicles()
+	check("an occupied vehicle is never freed", world._vehicle_nodes.has(far_vid))
+	world.vehicle_state[far_vid]["seats"][0] = 0
+	world._stream_vehicles()
+	check("freed once it is empty again", not world._vehicle_nodes.has(far_vid))
+	world.vehicle_state.erase(far_vid)
+	world.vehicle_state[car.id]["seats"][0] = 0
+	player.position = home
 
 
 ## Locked vehicles, keys and hotwiring (Phase 7.6b). Runs before the car is entered.

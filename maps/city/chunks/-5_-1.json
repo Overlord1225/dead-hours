@@ -1,1 +1,1 @@
-{"roads":[[-160,-32,32,6],[-160,-32,6,32]],"water":[],"buildings":[{"template":"apartment_block","x":-153,"z":-25}],"trees":[[-143.6,-1.1]],"vehicles":[{"x":-143.4,"z":-29.0,"rot":1.5708,"fuel":16.5}]}
+{"roads":[[-160,-32,32,6],[-160,-32,6,32]],"water":[],"buildings":[{"template":"apartment_block","x":-153,"z":-25}],"trees":[[-143.6,-1.1]],"vehicles":[{"x":-143.4,"z":-29.0,"rot":1.5708,"fuel":3.0,"type":"van","hp":130.8}]}

@@ -176,7 +176,9 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		var entry := {
 			"id": "v_%d_%d_%d" % [c.x, c.y, vi],
 			"pos": Vector3(float(v["x"]), 0.0, float(v["z"])),
-			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0))}
+			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0)), "type": str(v.get("type", "sedan"))}
+		if v.has("hp"):
+			entry["hp"] = float(v["hp"])
 		if v.has("locked"):
 			entry["locked"] = bool(v["locked"])  # the author decides; without it a seeded share needs a key
 		out["vehicles"].append(entry)

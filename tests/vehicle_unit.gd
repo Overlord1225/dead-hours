@@ -194,6 +194,18 @@ func _process(_delta: float) -> bool:
 				found[ct["id"]] = true
 		city.drop_plan(c)
 	check("the City has pumps at its 4 gas stations", in_city >= 8 and found.size() == in_city, str(in_city))
+	var kinds := {}
+	var fuel_sum := 0.0
+	var wreck_hp := 0
+	var count := 0
+	for v in city.all_vehicles():
+		count += 1
+		kinds[v["type"]] = int(kinds.get(v["type"], 0)) + 1
+		fuel_sum += float(v["fuel"])
+		check("vehicle %s has a known type and hp within it" % v["id"], VehicleDB.has_type(v["type"]) and float(v["hp"]) > 0.0 and float(v["hp"]) <= float(VehicleDB.stats(v["type"])["hp"]) + 0.01 and float(v["fuel"]) <= float(VehicleDB.stats(v["type"])["max_fuel"])) if count <= 5 else null
+	check("the City has about 353 vehicles", count > 300 and count < 400, str(count))
+	check("the City mixes all five vehicle types", kinds.size() == 5, str(kinds))
+	check("parked vehicles hold about 25% of the 1,600 L budget", fuel_sum > 250.0 and fuel_sum < 550.0, str(fuel_sum))
 	check("the City fuel budget is about 1000 L in pumps", float(in_city) * 100.0 > 700.0 and float(in_city) * 100.0 < 1300.0)
 	var db_items = load("res://scripts/loot_tables.gd")
 	var ok_items := true

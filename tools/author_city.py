@@ -7,7 +7,7 @@ Layout (u east, v south, in meters from the north-west corner; world = u - 736, 
   west bank: outskirts, civic (hospital, police, barangay hall), CBD, market + church, informal housing + school,
              housing, port; east bank: housing, gas stations, port, fields
 Every chunk gets a north road strip and a west road strip (a 26 m lot), except highway, campus and river chunks."""
-import json, math, os, random, sys
+import json, math, os, random, re, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from city_templates import T, CHUNK
@@ -227,7 +227,57 @@ def finish(ch, kind, ci, cj, ox, oz, blockers, lot):
     elif ch["roads"] and kind in ("cbd", "market", "housing", "civic") and rng.random() < 0.35:
         ch["vehicles"].append({"x": round(ox + rng.uniform(8, 26), 1), "z": oz + 3.0, "rot": round(math.pi / 2, 4),
                                "fuel": round(rng.uniform(6, 28), 1)})
+    _vehicle_details(ch, kind, ci, cj)
     return ch, kind
+
+
+def _spawn_weights():
+    """SPAWN_WEIGHTS and the type hp values, read from scripts/vehicle_db.gd so the two never drift apart."""
+    src = open(os.path.join(os.path.dirname(__file__), "..", "scripts", "vehicle_db.gd"), encoding="utf-8").read()
+    block = src[src.index("const SPAWN_WEIGHTS"):]
+    block = block[:block.index("\n}\n")]
+    weights = {}
+    for m in re.finditer(r'"(\w+)": \{([^}]*)\}', block):
+        weights[m.group(1)] = [(k, float(v)) for k, v in re.findall(r'"(\w+)": ([0-9.]+)', m.group(2))]
+    hp = {}
+    for m in re.finditer(r'"(\w+)": \{\s*"name": "[^"]+",.*?"hp": ([0-9.]+)', src, re.S):
+        hp[m.group(1)] = float(m.group(2))
+    return weights, hp
+
+
+SPAWN_WEIGHTS, TYPE_HP = _spawn_weights()
+
+
+def _vehicle_details(ch, kind, ci, cj):
+    """Type, hp and fuel of each vehicle. Uses its own generator so the positions above stay exactly as they were.
+    Most cars are near empty (the City has about 1,600 L in all: pumps hold most of it, parked cars about 25%).
+    Wrecks on the highways are in bad shape."""
+    vr = random.Random(5150 * 100003 + ci * 1009 + cj)
+    for v in ch["vehicles"]:
+        weights = SPAWN_WEIGHTS[kind if kind in SPAWN_WEIGHTS else "housing"]
+        total = sum(w for _, w in weights)
+        r = vr.random() * total
+        vtype = weights[-1][0]
+        acc = 0.0
+        for k, w in weights:
+            acc += w
+            if r < acc:
+                vtype = k
+                break
+        wreck = kind == "highway"
+        hp = TYPE_HP[vtype] * (vr.uniform(0.15, 0.4) if wreck else vr.uniform(0.6, 1.0))
+        roll = vr.random()
+        if wreck:
+            fuel = vr.uniform(0.0, 0.5)
+        elif roll < 0.70:
+            fuel = vr.uniform(0.0, 1.0)
+        elif roll < 0.94:
+            fuel = vr.uniform(1.0, 3.0)
+        else:
+            fuel = vr.uniform(4.0, 9.0)
+        v["type"] = vtype
+        v["hp"] = round(hp, 1)
+        v["fuel"] = round(fuel, 1)
 
 
 # zombies per chunk (1024 m2) at full density, and the day / night multipliers

@@ -1,1 +1,1 @@
-{"roads":[[297,-576,14,32]],"water":[],"buildings":[],"trees":[],"vehicles":[{"x":307.0,"z":-548.5,"rot":2.0,"fuel":2.3}]}
+{"roads":[[297,-576,14,32]],"water":[],"buildings":[],"trees":[],"vehicles":[{"x":307.0,"z":-548.5,"rot":2.0,"fuel":0.2,"type":"pickup","hp":46.5}]}

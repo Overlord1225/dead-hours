@@ -97,7 +97,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 - `key` item bound to a vehicle id, seeded placement in nearby containers at world creation, `locked` flag, enter check on the host, hotwire action with noise.
 - Tests: a locked car refuses entry, the right key opens it, the wrong key does not, hotwire needs the skill and the tool, keys survive save and load.
 
-### 7.7 Spawn rules and streaming
+### 7.7 Spawn rules and streaming (done: types, hp and fuel by district; nodes streamed 140 m in, 190 m out; protocol 4, save version 4. Old saves keep their vehicles; a vehicle with no type loads as a sedan. No vehicles were added at gas stations, forecourts are kept clear for pumps.)
 - `author_city.py` writes `type`, `hp`, `fuel` by district. Regenerate the City, the checker passes, preview PNGs updated.
 - Vehicles stream by distance. Test that 353 vehicles do not exist as nodes at world start, and that one appears when a player nears it.
 - `PROTOCOL` to 4, `data_version` up.

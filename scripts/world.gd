@@ -74,6 +74,12 @@ var _ground_nodes := {}
 var _built_nodes := {}
 var _vehicle_nodes := {}
 var _vehicle_noise_timer := 0.0
+var _stream_timer := 0.0
+
+## Vehicles exist as nodes only near players: made within STREAM_IN metres of anyone, freed again beyond STREAM_OUT
+## once nobody sits in them. Their state (position, fuel, hp, locks) always lives in `vehicle_state`.
+const STREAM_IN := 140.0
+const STREAM_OUT := 190.0
 var _horn_at := {}  # vehicle id -> msec of its last horn blast (host)
 var _mat_cache := {}
 var _builder
@@ -144,10 +150,9 @@ func _init_host() -> void:
 		_make_ground_node(gid)
 	for bid in built:
 		_make_built_node(bid)
-	for vid in vehicle_state:
-		_make_vehicle(vid)
 	if not Net.dedicated:
 		_spawn_player(1)
+	_stream_vehicles()
 
 
 # ---------------------------------------------------------------- environment, weather
@@ -446,6 +451,8 @@ func _client_ready(uid: String) -> void:
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state)
+	for vid in _vehicle_nodes:
+		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
 	if not saved.is_empty() and not saved.get("dead", false):
 		_restore_player.rpc_id(id, saved)
@@ -470,9 +477,7 @@ func _receive_world(wseed: int, day: int, time: float, doors: Dictionary, bars: 
 		_make_ground_node(gid)
 	for bid in built:
 		_make_built_node(bid)
-	for vid in vehicle_state:
-		_make_vehicle(vid)
-	_world_ready = true
+	_world_ready = true  # the host tells us which vehicles are near us (_stream_vehicle)
 
 
 @rpc("authority", "reliable")
@@ -1116,6 +1121,52 @@ func _key_container(grid: Dictionary, vpos: Vector2, rng: RandomNumberGenerator)
 	return ""
 
 
+## Host, once a second: make the vehicles near players, free the parked empty ones far from everybody.
+func _stream_vehicles() -> void:
+	var spots: Array = []
+	for e in entities.get_children():
+		if e.is_in_group("players"):
+			spots.append(Vector2(e.position.x, e.position.z))
+	for vid in vehicle_state:
+		var p := _vehicle_pos(vid)
+		var here := Vector2(p.x, p.z)
+		var nearest := INF
+		for sp in spots:
+			nearest = minf(nearest, here.distance_to(sp))
+		var live := _vehicle_nodes.has(vid)
+		if not live and nearest <= STREAM_IN:
+			_stream_vehicle.rpc(vid, true)
+		elif live and nearest > STREAM_OUT and _vehicle_idle(vid):
+			_stream_vehicle.rpc(vid, false)
+
+
+func _vehicle_idle(vid: String) -> bool:
+	var st: Dictionary = vehicle_state[vid]
+	for s in st["seats"]:
+		if int(s) != 0:
+			return false
+	var v: Node3D = _vehicle_nodes.get(vid)
+	return v == null or v._est_speed < 0.2
+
+
+## Everyone: a vehicle comes into range (node made from its saved state) or leaves it (node freed).
+@rpc("authority", "call_local", "reliable")
+func _stream_vehicle(vid: String, on: bool) -> void:
+	if not vehicle_state.has(vid):
+		return
+	if on:
+		_make_vehicle(vid)
+		return
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v == null:
+		return
+	if multiplayer.is_server():  # the host's copy is the truth for the save: keep its state in step before it goes
+		vehicle_state[vid]["pos"] = v.position
+		vehicle_state[vid]["rot"] = v.rotation.y
+	_vehicle_nodes.erase(vid)
+	v.queue_free()
+
+
 func _make_vehicle(vid: String) -> void:
 	if _vehicle_nodes.has(vid):
 		return
@@ -1636,7 +1687,7 @@ func _save_data() -> Dictionary:
 		var st: Dictionary = vehicle_state[vid]
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
-		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"version": 4, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "players": saved_players, "next_id": _next_id,
 	}
@@ -1725,6 +1776,10 @@ func _process(delta: float) -> void:
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_SECONDS
 		save_now()
+	_stream_timer -= delta
+	if _stream_timer <= 0.0:
+		_stream_timer = 1.0
+		_stream_vehicles()
 	_vehicle_noise_timer -= delta
 	if _vehicle_noise_timer <= 0.0:
 		_vehicle_noise_timer = VEHICLE_NOISE_SECONDS
