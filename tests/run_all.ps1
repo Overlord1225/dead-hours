@@ -1,0 +1,22 @@
+# Runs every headless test. Usage: powershell -File tests/run_all.ps1 [-Godot <path>]  (or set GODOT)
+param(
+	[string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { "godot" })
+)
+$project = Split-Path -Parent $PSScriptRoot
+$failed = 0
+
+Write-Output "== smoke test =="
+$o = Join-Path $env:TEMP "dh_smoke.txt"
+$p = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError "$o.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/smoke.gd"
+if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $o | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $o | Select-String "done: 0 failure").Count -eq 0) { $failed++ }
+
+Write-Output "== multiplayer test =="
+$mp = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_mp.ps1") -Godot $Godot
+$mp | Where-Object { $_ -match "FAIL|done|TIMEOUT" }
+if (($mp | Select-String "host done: 0 failure").Count -eq 0 -or ($mp | Select-String "client done: 0 failure").Count -eq 0) { $failed++ }
+
+if ($failed -eq 0) { Write-Output "ALL TESTS PASSED" } else { Write-Output "$failed test group(s) FAILED" }
+exit $failed
