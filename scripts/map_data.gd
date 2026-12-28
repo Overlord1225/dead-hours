@@ -5,6 +5,7 @@ extends RefCounted
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}]}}
+##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
@@ -63,7 +64,8 @@ func data_chunks() -> Array:
 ## Plan for one chunk, ready for the chunk builder:
 ## {cell, roads: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table}],
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
-##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, rooms: [{rect, type}]}]}
+##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]],
+##               rooms: [{rect, type}]}]}
 func plan(c: Vector2i) -> Dictionary:
 	_mutex.lock()
 	var cached: Variant = _plans.get(c)
@@ -142,10 +144,13 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		for room in tpl["rooms"]:
 			var rr: Array = room["rect"]
 			rooms.append({"rect": Rect2i(ox + int(rr[0]), oz + int(rr[1]), int(rr[2]), int(rr[3])), "type": room["type"]})
+		var walls: Array = []
+		for w in tpl.get("walls", []):
+			walls.append([Vector2i(ox + int(w[0]), oz + int(w[1])), Vector2i(ox + int(w[2]), oz + int(w[3]))])
 		out["buildings"].append({
 			"id": "b_%d_%d_%d" % [c.x, c.y, n], "door_id": "d_%d_%d_%d" % [c.x, c.y, n],
 			"rect": Rect2i(ox, oz, int(size[0]), int(size[1])), "kind": tpl["kind"],
-			"door_x": ox + int(tpl["door_x"]), "partition": part, "rooms": rooms})
+			"door_x": ox + int(tpl["door_x"]), "partition": part, "walls": walls, "rooms": rooms})
 		for ct in tpl.get("containers", []):
 			var cp: Array = ct["pos"]
 			out["containers"].append({
@@ -276,6 +281,15 @@ func _check_template(id: String, t: Variant) -> void:
 		var r: Array = room["rect"]
 		if int(r[0]) < 0 or int(r[1]) < 0 or int(r[0]) + int(r[2]) > w or int(r[1]) + int(r[3]) > d:
 			_fail("template %s: a room sticks out of the building" % id)
+	for wl in t.get("walls", []):
+		var a := int(wl[0])
+		var b := int(wl[1])
+		var e := int(wl[2])
+		var f := int(wl[3])
+		if (a != e) == (b != f):
+			_fail("template %s: interior wall %s is not a straight line" % [id, str(wl)])
+		elif a < 0 or b < 0 or e > w or f > d or a > e or b > f or (a == e and (a < 1 or a > w - 1)) or (b == f and (b < 1 or b > d - 1)):
+			_fail("template %s: interior wall %s is not inside the building" % [id, str(wl)])
 	for ct in t.get("containers", []):
 		var p: Array = ct["pos"]
 		if float(p[0]) < 0.0 or float(p[1]) < 0.0 or float(p[0]) > w or float(p[1]) > d:

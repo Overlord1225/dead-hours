@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Walls run along integer lines. A horizontal wall from (x0, z) to (x1, z) blocks cells (x0..x1-1, z);
 ## a vertical one from (x, z0) to (x, z1) blocks cells (x, z0..z1-1). The door gap is the two cells
-## (door_x - 1, z1) and (door_x, z1) in the +z wall; a partition gap is two cells starting at gap_z.
+## (door_x - 1, z1) and (door_x, z1) in the +z wall; a partition gap is two cells starting at gap_z. b["walls"] (optional) adds more interior segments.
 
 
 static func wall_segments(b: Dictionary) -> Array:
@@ -27,6 +27,7 @@ static func wall_segments(b: Dictionary) -> Array:
 		var gz: int = part["gap_z"]
 		out.append([Vector2i(px, z0), Vector2i(px, gz)])
 		out.append([Vector2i(px, gz + 2), Vector2i(px, z1)])
+	out.append_array(b.get("walls", []))
 	return out
 
 

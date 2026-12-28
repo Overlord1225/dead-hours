@@ -1,0 +1,189 @@
+"""Building templates for the City (Phase 5.5). Imported by the City author script (5.6) and run directly
+to write the showroom map `maps/templates/` (one building per chunk) used to review and test them.
+Usage: python tools/city_templates.py   (from the project root)
+
+Constraints of the engine: one door, in the +z wall, 2 m wide (door_x - 1 .. door_x + 1); interior walls
+are axis-aligned lines in `walls`; a doorway is a 2 m gap. Loot tables that exist today: kitchen, bedroom,
+bathroom, garage, living, store. Richer tables come in Phase 6, so room types map onto these."""
+import json, os
+
+OUT = "maps/templates"
+CHUNK, ROAD = 32, 6
+
+
+def room(x, z, w, d, t):
+    return {"rect": [x, z, w, d], "type": t}
+
+
+def h(z, x0, x1, gaps=()):
+    """Interior wall along z from x0 to x1 with 2 m doorways starting at each x in gaps."""
+    pts = [x0]
+    for g in sorted(gaps):
+        pts += [g, g + 2]
+    pts.append(x1)
+    return [[pts[i], z, pts[i + 1], z] for i in range(0, len(pts), 2) if pts[i + 1] > pts[i]]
+
+
+def v(x, z0, z1, gaps=()):
+    pts = [z0]
+    for g in sorted(gaps):
+        pts += [g, g + 2]
+    pts.append(z1)
+    return [[x, pts[i], x, pts[i + 1]] for i in range(0, len(pts), 2) if pts[i + 1] > pts[i]]
+
+
+def c(kind, table, x, z):
+    return {"pos": [x, z], "kind": kind, "table": table}
+
+
+def row(kind, table, xs, z):
+    return [c(kind, table, x, z) for x in xs]
+
+
+def tpl(kind, w, d, door_x, rooms, walls=(), containers=()):
+    return {"kind": kind, "size": [w, d], "door_x": door_x, "partition": None,
+            "rooms": rooms, "walls": [list(s) for s in walls], "containers": list(containers)}
+
+
+T = {}
+
+# --- informal housing -------------------------------------------------------------------------
+T["shack_a"] = tpl("shack", 5, 5, 2, [room(0, 0, 5, 5, "living")],
+                   containers=[c("cupboard", "living", 1.5, 1.0), c("bed", "bed", 3.5, 1.0)])
+T["shack_b"] = tpl("shack", 6, 4, 3, [room(0, 0, 6, 4, "kitchen")],
+                   containers=[c("fridge", "kitchen", 1.5, 1.0), c("stove", "", 3.5, 1.0)])
+
+# --- houses -----------------------------------------------------------------------------------
+T["house_concrete"] = tpl(
+    "house", 10, 8, 5,
+    [room(0, 0, 5, 4, "bedroom"), room(5, 0, 5, 4, "kitchen"), room(0, 4, 10, 4, "living")],
+    h(4, 0, 10, [4]) + v(5, 0, 4, [1]),
+    [c("wardrobe", "bedroom", 1.5, 1.0), c("bed", "bed", 3.5, 2.5),
+     c("fridge", "kitchen", 6.5, 1.0), c("stove", "", 8.5, 1.0), c("cupboard", "living", 1.5, 5.0)])
+
+T["rowhouse"] = tpl(
+    "rowhouse", 5, 12, 2,
+    [room(0, 0, 5, 4, "bedroom"), room(0, 4, 5, 4, "kitchen"), room(0, 8, 5, 4, "living")],
+    h(4, 0, 5, [1]) + h(8, 0, 5, [1]),
+    [c("wardrobe", "bedroom", 1.5, 1.0), c("bed", "bed", 3.5, 3.0),
+     c("fridge", "kitchen", 1.5, 5.0), c("sink", "", 3.5, 5.0), c("cupboard", "living", 1.5, 9.0)])
+
+# --- shops and market -------------------------------------------------------------------------
+T["sari_sari"] = tpl(
+    "store", 7, 6, 3, [room(0, 0, 7, 2, "storage"), room(0, 2, 7, 4, "store")],
+    h(2, 0, 7, [3]),
+    [c("shelf", "store", 1.5, 3.0), c("shelf", "store", 5.5, 3.0), c("cabinet", "store", 1.0, 1.0),
+     c("fridge", "store", 5.5, 1.0)])
+
+T["market_stalls"] = tpl(
+    "market", 24, 9, 12, [room(0, 0, 6, 5, "stall"), room(6, 0, 6, 5, "stall"), room(12, 0, 6, 5, "stall"),
+                          room(18, 0, 6, 5, "stall"), room(0, 5, 24, 4, "hall")],
+    v(6, 0, 5) + v(12, 0, 5) + v(18, 0, 5),
+    row("shelf", "store", [2.0, 4.0, 8.0, 10.0, 14.0, 16.0, 20.0, 22.0], 1.0))
+
+T["grocery"] = tpl(
+    "store", 20, 14, 10, [room(0, 0, 20, 4, "storage"), room(0, 4, 20, 10, "store")],
+    h(4, 0, 20, [9]),
+    row("shelf", "store", [2.0, 4.0, 6.0, 14.0, 16.0, 18.0], 1.0) +
+    row("shelf", "store", [3.5, 5.5, 7.5, 12.5, 14.5, 16.5], 7.0) +
+    [c("fridge", "kitchen", 18.5, 5.5), c("fridge", "kitchen", 1.5, 5.5)])
+
+T["shop_generic"] = tpl(
+    "store", 12, 10, 6, [room(0, 0, 12, 3, "storage"), room(0, 3, 12, 7, "store")],
+    h(3, 0, 12, [5]),
+    row("shelf", "store", [2.0, 4.0, 8.0, 10.0], 1.0) + row("shelf", "store", [2.5, 4.5, 8.5], 6.0))
+
+T["gas_station"] = tpl(
+    "gas", 12, 8, 6, [room(0, 0, 12, 3, "garage"), room(0, 3, 12, 5, "store")],
+    h(3, 0, 12, [5]),
+    [c("toolbox", "garage", 2.0, 1.0), c("shelf", "garage", 4.0, 1.0), c("shelf", "garage", 9.0, 1.0),
+     c("shelf", "store", 2.0, 4.0), c("shelf", "store", 4.0, 4.0), c("fridge", "kitchen", 10.5, 4.5)])
+
+# --- apartment --------------------------------------------------------------------------------
+T["apartment_block"] = tpl(
+    "apartment", 16, 14, 8,
+    [room(0, 0, 4, 5, "kitchen"), room(4, 0, 4, 5, "bedroom"), room(8, 0, 4, 5, "living"),
+     room(12, 0, 4, 5, "bedroom"), room(0, 5, 16, 9, "hall")],
+    h(5, 0, 16, [1, 5, 9, 13]) + v(4, 0, 5) + v(8, 0, 5) + v(12, 0, 5),
+    [c("fridge", "kitchen", 1.0, 1.0), c("stove", "", 2.5, 1.0),
+     c("wardrobe", "bedroom", 5.0, 1.0), c("bed", "bed", 6.5, 3.5),
+     c("cupboard", "living", 9.5, 1.0), c("cupboard", "living", 11.0, 3.5),
+     c("wardrobe", "bedroom", 13.0, 1.0), c("bed", "bed", 14.5, 3.5),
+     c("cabinet", "living", 1.5, 7.0), c("cabinet", "living", 14.5, 7.0)])
+
+# --- civic and large buildings ----------------------------------------------------------------
+T["church"] = tpl(
+    "church", 14, 22, 7, [room(0, 0, 4, 5, "storage"), room(4, 0, 10, 5, "office"), room(0, 5, 14, 17, "nave")],
+    h(5, 0, 14, [6]) + v(4, 0, 5, [2]),
+    [c("cabinet", "living", 1.5, 1.0), c("wardrobe", "living", 6.0, 1.0), c("cupboard", "living", 11.0, 1.0),
+     c("cupboard", "living", 1.5, 7.0), c("cupboard", "living", 12.5, 7.0)])
+
+T["school"] = tpl(
+    "school", 28, 12, 14,
+    [room(0, 0, 7, 6, "classroom"), room(7, 0, 7, 6, "classroom"), room(14, 0, 7, 6, "classroom"),
+     room(21, 0, 7, 6, "classroom"), room(0, 6, 28, 6, "hall")],
+    h(6, 0, 28, [2, 9, 16, 23]) + v(7, 0, 6) + v(14, 0, 6) + v(21, 0, 6),
+    row("cupboard", "living", [1.5, 8.5, 15.5, 22.5], 1.0) + row("shelf", "store", [5.0, 12.0, 19.0, 26.0], 1.0) +
+    row("cabinet", "living", [2.0, 25.0], 8.0))
+
+T["hospital"] = tpl(
+    "hospital", 28, 20, 14,
+    [room(0, 0, 7, 8, "ward"), room(7, 0, 7, 8, "ward"), room(14, 0, 7, 8, "ward"), room(21, 0, 7, 8, "ward"),
+     room(0, 8, 28, 4, "hall"), room(0, 12, 9, 8, "storage"), room(9, 12, 10, 8, "hall"), room(19, 12, 9, 8, "storage")],
+    h(8, 0, 28, [2, 9, 16, 23]) + v(7, 0, 8) + v(14, 0, 8) + v(21, 0, 8) +
+    h(12, 0, 9, [3]) + h(12, 19, 28, [22]) + v(9, 12, 20) + v(19, 12, 20),
+    [c("cabinet", "bathroom", 1.5, 1.0), c("bed", "bed", 4.0, 5.0),
+     c("cabinet", "bathroom", 8.5, 1.0), c("bed", "bed", 11.0, 5.0),
+     c("cabinet", "bathroom", 15.5, 1.0), c("bed", "bed", 18.0, 5.0),
+     c("cabinet", "bathroom", 22.5, 1.0), c("bed", "bed", 25.0, 5.0)] +
+    row("cabinet", "bathroom", [1.5, 3.5, 5.5, 7.5], 13.0) + row("fridge", "bathroom", [1.5], 18.5) +
+    row("shelf", "store", [21.0, 23.0, 25.0], 13.0) + [c("toolbox", "garage", 26.0, 18.0)])
+
+T["police_station"] = tpl(
+    "police", 18, 14, 9,
+    [room(0, 0, 6, 5, "cell"), room(6, 0, 6, 5, "storage"), room(12, 0, 6, 5, "cell"), room(0, 5, 18, 9, "office")],
+    h(5, 0, 18, [2, 8, 14]) + v(6, 0, 5) + v(12, 0, 5),
+    [c("bed", "bed", 3.0, 1.5), c("sink", "", 4.5, 3.5),
+     c("wardrobe", "garage", 7.0, 1.0), c("toolbox", "garage", 9.0, 1.0), c("shelf", "garage", 10.5, 3.5),
+     c("bed", "bed", 15.0, 1.5), c("sink", "", 13.5, 3.5),
+     c("cupboard", "living", 2.0, 7.0), c("cupboard", "living", 5.0, 7.0), c("fridge", "kitchen", 16.0, 7.0)])
+
+T["barangay_hall"] = tpl(
+    "civic", 16, 12, 8,
+    [room(0, 0, 8, 5, "office"), room(8, 0, 8, 5, "kitchen"), room(0, 5, 16, 7, "hall")],
+    h(5, 0, 16, [3, 11]) + v(8, 0, 5),
+    [c("cupboard", "living", 2.0, 1.0), c("cabinet", "living", 5.5, 1.0),
+     c("fridge", "kitchen", 9.5, 1.0), c("stove", "", 11.5, 1.0), c("sink", "", 13.5, 1.0),
+     c("cupboard", "living", 2.0, 7.0), c("cupboard", "living", 14.0, 7.0)])
+
+T["port_warehouse"] = tpl(
+    "warehouse", 28, 20, 10,
+    [room(0, 0, 20, 20, "storage"), room(20, 0, 8, 6, "office"), room(20, 6, 8, 14, "storage")],
+    h(6, 20, 28, [22]) + v(20, 0, 20, [8, 14]),
+    row("shelf", "garage", [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0], 1.0) +
+    row("shelf", "garage", [3.0, 6.0, 9.0, 12.0, 15.0], 9.0) +
+    [c("toolbox", "garage", 24.0, 1.0), c("cupboard", "living", 26.5, 3.0),
+     c("shelf", "garage", 25.0, 9.0), c("shelf", "garage", 25.0, 15.0)])
+
+
+def write_showroom():
+    ids = sorted(T)
+    os.makedirs(OUT + "/chunks", exist_ok=True)
+    for f in os.listdir(OUT + "/chunks"):
+        os.remove(os.path.join(OUT + "/chunks", f))
+    n = len(ids)
+    json.dump({"name": "templates", "format": 1, "chunk_min": [0, 0], "chunk_max": [n - 1, 0],
+               "spawn_points": [[2, 28.5]]}, open(OUT + "/map.json", "w"), indent=1)
+    json.dump(T, open(OUT + "/buildings.json", "w"), indent=1)
+    for i, tid in enumerate(ids):
+        ox = i * CHUNK
+        w, d = T[tid]["size"]
+        bx, bz = ox + (CHUNK - w) // 2, 1  # door faces the road along the south edge
+        ch = {"roads": [[ox, CHUNK - ROAD, CHUNK, ROAD]],
+              "buildings": [{"template": tid, "x": bx, "z": bz}], "trees": [], "vehicles": []}
+        json.dump(ch, open("%s/chunks/%d_0.json" % (OUT, i), "w"), indent=1)
+    print("ok", n, "templates")
+
+
+if __name__ == "__main__":
+    write_showroom()

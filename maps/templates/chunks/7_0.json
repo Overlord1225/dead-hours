@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   224,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "market_stalls",
+   "x": 228,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

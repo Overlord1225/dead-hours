@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   160,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "hospital",
+   "x": 162,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

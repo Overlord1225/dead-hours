@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   256,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "police_station",
+   "x": 263,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   32,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "barangay_hall",
+   "x": 40,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

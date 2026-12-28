@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   96,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "gas_station",
+   "x": 106,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

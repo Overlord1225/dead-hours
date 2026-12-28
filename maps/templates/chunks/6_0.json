@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   192,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "house_concrete",
+   "x": 203,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

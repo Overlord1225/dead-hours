@@ -32,6 +32,9 @@ const AUTOSAVE_SECONDS := 60.0
 const ROOM_COLORS := {
 	"kitchen": Color(0.45, 0.42, 0.38), "bedroom": Color(0.38, 0.3, 0.3), "living": Color(0.34, 0.28, 0.2),
 	"bathroom": Color(0.4, 0.46, 0.5), "garage": Color(0.28, 0.28, 0.3), "store": Color(0.4, 0.4, 0.34),
+	"hall": Color(0.36, 0.36, 0.34), "classroom": Color(0.38, 0.4, 0.32), "ward": Color(0.5, 0.52, 0.54),
+	"office": Color(0.34, 0.32, 0.28), "cell": Color(0.26, 0.27, 0.3), "storage": Color(0.3, 0.27, 0.22),
+	"nave": Color(0.42, 0.36, 0.3), "stall": Color(0.4, 0.34, 0.26),
 }
 
 @onready var entities: Node3D = $Entities

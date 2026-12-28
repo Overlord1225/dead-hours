@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   0,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "apartment_block",
+   "x": 8,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

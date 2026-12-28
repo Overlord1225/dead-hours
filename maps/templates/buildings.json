@@ -1,0 +1,2148 @@
+{
+ "shack_a": {
+  "kind": "shack",
+  "size": [
+   5,
+   5
+  ],
+  "door_x": 2,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     5,
+     5
+    ],
+    "type": "living"
+   }
+  ],
+  "walls": [],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   }
+  ]
+ },
+ "shack_b": {
+  "kind": "shack",
+  "size": [
+   6,
+   4
+  ],
+  "door_x": 3,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     6,
+     4
+    ],
+    "type": "kitchen"
+   }
+  ],
+  "walls": [],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   }
+  ]
+ },
+ "house_concrete": {
+  "kind": "house",
+  "size": [
+   10,
+   8
+  ],
+  "door_x": 5,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     5,
+     4
+    ],
+    "type": "bedroom"
+   },
+   {
+    "rect": [
+     5,
+     0,
+     5,
+     4
+    ],
+    "type": "kitchen"
+   },
+   {
+    "rect": [
+     0,
+     4,
+     10,
+     4
+    ],
+    "type": "living"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    4,
+    4,
+    4
+   ],
+   [
+    6,
+    4,
+    10,
+    4
+   ],
+   [
+    5,
+    0,
+    5,
+    1
+   ],
+   [
+    5,
+    3,
+    5,
+    4
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     3.5,
+     2.5
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     6.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     8.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   },
+   {
+    "pos": [
+     1.5,
+     5.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   }
+  ]
+ },
+ "rowhouse": {
+  "kind": "rowhouse",
+  "size": [
+   5,
+   12
+  ],
+  "door_x": 2,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     5,
+     4
+    ],
+    "type": "bedroom"
+   },
+   {
+    "rect": [
+     0,
+     4,
+     5,
+     4
+    ],
+    "type": "kitchen"
+   },
+   {
+    "rect": [
+     0,
+     8,
+     5,
+     4
+    ],
+    "type": "living"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    4,
+    1,
+    4
+   ],
+   [
+    3,
+    4,
+    5,
+    4
+   ],
+   [
+    0,
+    8,
+    1,
+    8
+   ],
+   [
+    3,
+    8,
+    5,
+    8
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     3.5,
+     3.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     1.5,
+     5.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     3.5,
+     5.0
+    ],
+    "kind": "sink",
+    "table": ""
+   },
+   {
+    "pos": [
+     1.5,
+     9.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   }
+  ]
+ },
+ "sari_sari": {
+  "kind": "store",
+  "size": [
+   7,
+   6
+  ],
+  "door_x": 3,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     7,
+     2
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     0,
+     2,
+     7,
+     4
+    ],
+    "type": "store"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    2,
+    3,
+    2
+   ],
+   [
+    5,
+    2,
+    7,
+    2
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     3.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     5.5,
+     3.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     1.0,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "store"
+   },
+   {
+    "pos": [
+     5.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "store"
+   }
+  ]
+ },
+ "market_stalls": {
+  "kind": "market",
+  "size": [
+   24,
+   9
+  ],
+  "door_x": 12,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     6,
+     5
+    ],
+    "type": "stall"
+   },
+   {
+    "rect": [
+     6,
+     0,
+     6,
+     5
+    ],
+    "type": "stall"
+   },
+   {
+    "rect": [
+     12,
+     0,
+     6,
+     5
+    ],
+    "type": "stall"
+   },
+   {
+    "rect": [
+     18,
+     0,
+     6,
+     5
+    ],
+    "type": "stall"
+   },
+   {
+    "rect": [
+     0,
+     5,
+     24,
+     4
+    ],
+    "type": "hall"
+   }
+  ],
+  "walls": [
+   [
+    6,
+    0,
+    6,
+    5
+   ],
+   [
+    12,
+    0,
+    12,
+    5
+   ],
+   [
+    18,
+    0,
+    18,
+    5
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     4.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     8.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     10.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     14.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     16.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     20.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     22.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   }
+  ]
+ },
+ "grocery": {
+  "kind": "store",
+  "size": [
+   20,
+   14
+  ],
+  "door_x": 10,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     20,
+     4
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     0,
+     4,
+     20,
+     10
+    ],
+    "type": "store"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    4,
+    9,
+    4
+   ],
+   [
+    11,
+    4,
+    20,
+    4
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     4.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     6.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     14.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     16.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     18.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     3.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     5.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     7.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     12.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     14.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     16.5,
+     7.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     18.5,
+     5.5
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     1.5,
+     5.5
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   }
+  ]
+ },
+ "shop_generic": {
+  "kind": "store",
+  "size": [
+   12,
+   10
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     12,
+     3
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     0,
+     3,
+     12,
+     7
+    ],
+    "type": "store"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    3,
+    5,
+    3
+   ],
+   [
+    7,
+    3,
+    12,
+    3
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     4.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     8.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     10.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     2.5,
+     6.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     4.5,
+     6.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     8.5,
+     6.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   }
+  ]
+ },
+ "gas_station": {
+  "kind": "gas",
+  "size": [
+   12,
+   8
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     12,
+     3
+    ],
+    "type": "garage"
+   },
+   {
+    "rect": [
+     0,
+     3,
+     12,
+     5
+    ],
+    "type": "store"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    3,
+    5,
+    3
+   ],
+   [
+    7,
+    3,
+    12,
+    3
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "toolbox",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     4.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     9.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     2.0,
+     4.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     4.0,
+     4.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     10.5,
+     4.5
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   }
+  ]
+ },
+ "apartment_block": {
+  "kind": "apartment",
+  "size": [
+   16,
+   14
+  ],
+  "door_x": 8,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     4,
+     5
+    ],
+    "type": "kitchen"
+   },
+   {
+    "rect": [
+     4,
+     0,
+     4,
+     5
+    ],
+    "type": "bedroom"
+   },
+   {
+    "rect": [
+     8,
+     0,
+     4,
+     5
+    ],
+    "type": "living"
+   },
+   {
+    "rect": [
+     12,
+     0,
+     4,
+     5
+    ],
+    "type": "bedroom"
+   },
+   {
+    "rect": [
+     0,
+     5,
+     16,
+     9
+    ],
+    "type": "hall"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    5,
+    1,
+    5
+   ],
+   [
+    3,
+    5,
+    5,
+    5
+   ],
+   [
+    7,
+    5,
+    9,
+    5
+   ],
+   [
+    11,
+    5,
+    13,
+    5
+   ],
+   [
+    15,
+    5,
+    16,
+    5
+   ],
+   [
+    4,
+    0,
+    4,
+    5
+   ],
+   [
+    8,
+    0,
+    8,
+    5
+   ],
+   [
+    12,
+    0,
+    12,
+    5
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.0,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     2.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   },
+   {
+    "pos": [
+     5.0,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     6.5,
+     3.5
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     9.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     11.0,
+     3.5
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     13.0,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     14.5,
+     3.5
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     1.5,
+     7.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   },
+   {
+    "pos": [
+     14.5,
+     7.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   }
+  ]
+ },
+ "church": {
+  "kind": "church",
+  "size": [
+   14,
+   22
+  ],
+  "door_x": 7,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     4,
+     5
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     4,
+     0,
+     10,
+     5
+    ],
+    "type": "office"
+   },
+   {
+    "rect": [
+     0,
+     5,
+     14,
+     17
+    ],
+    "type": "nave"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    5,
+    6,
+    5
+   ],
+   [
+    8,
+    5,
+    14,
+    5
+   ],
+   [
+    4,
+    0,
+    4,
+    2
+   ],
+   [
+    4,
+    4,
+    4,
+    5
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   },
+   {
+    "pos": [
+     6.0,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "living"
+   },
+   {
+    "pos": [
+     11.0,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     1.5,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     12.5,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   }
+  ]
+ },
+ "school": {
+  "kind": "school",
+  "size": [
+   28,
+   12
+  ],
+  "door_x": 14,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     7,
+     6
+    ],
+    "type": "classroom"
+   },
+   {
+    "rect": [
+     7,
+     0,
+     7,
+     6
+    ],
+    "type": "classroom"
+   },
+   {
+    "rect": [
+     14,
+     0,
+     7,
+     6
+    ],
+    "type": "classroom"
+   },
+   {
+    "rect": [
+     21,
+     0,
+     7,
+     6
+    ],
+    "type": "classroom"
+   },
+   {
+    "rect": [
+     0,
+     6,
+     28,
+     6
+    ],
+    "type": "hall"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    6,
+    2,
+    6
+   ],
+   [
+    4,
+    6,
+    9,
+    6
+   ],
+   [
+    11,
+    6,
+    16,
+    6
+   ],
+   [
+    18,
+    6,
+    23,
+    6
+   ],
+   [
+    25,
+    6,
+    28,
+    6
+   ],
+   [
+    7,
+    0,
+    7,
+    6
+   ],
+   [
+    14,
+    0,
+    14,
+    6
+   ],
+   [
+    21,
+    0,
+    21,
+    6
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     8.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     15.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     22.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     5.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     12.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     19.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     26.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     2.0,
+     8.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   },
+   {
+    "pos": [
+     25.0,
+     8.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   }
+  ]
+ },
+ "hospital": {
+  "kind": "hospital",
+  "size": [
+   28,
+   20
+  ],
+  "door_x": 14,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     7,
+     8
+    ],
+    "type": "ward"
+   },
+   {
+    "rect": [
+     7,
+     0,
+     7,
+     8
+    ],
+    "type": "ward"
+   },
+   {
+    "rect": [
+     14,
+     0,
+     7,
+     8
+    ],
+    "type": "ward"
+   },
+   {
+    "rect": [
+     21,
+     0,
+     7,
+     8
+    ],
+    "type": "ward"
+   },
+   {
+    "rect": [
+     0,
+     8,
+     28,
+     4
+    ],
+    "type": "hall"
+   },
+   {
+    "rect": [
+     0,
+     12,
+     9,
+     8
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     9,
+     12,
+     10,
+     8
+    ],
+    "type": "hall"
+   },
+   {
+    "rect": [
+     19,
+     12,
+     9,
+     8
+    ],
+    "type": "storage"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    8,
+    2,
+    8
+   ],
+   [
+    4,
+    8,
+    9,
+    8
+   ],
+   [
+    11,
+    8,
+    16,
+    8
+   ],
+   [
+    18,
+    8,
+    23,
+    8
+   ],
+   [
+    25,
+    8,
+    28,
+    8
+   ],
+   [
+    7,
+    0,
+    7,
+    8
+   ],
+   [
+    14,
+    0,
+    14,
+    8
+   ],
+   [
+    21,
+    0,
+    21,
+    8
+   ],
+   [
+    0,
+    12,
+    3,
+    12
+   ],
+   [
+    5,
+    12,
+    9,
+    12
+   ],
+   [
+    19,
+    12,
+    22,
+    12
+   ],
+   [
+    24,
+    12,
+    28,
+    12
+   ],
+   [
+    9,
+    12,
+    9,
+    20
+   ],
+   [
+    19,
+    12,
+    19,
+    20
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     4.0,
+     5.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     8.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     11.0,
+     5.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     15.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     18.0,
+     5.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     22.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     25.0,
+     5.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     1.5,
+     13.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     3.5,
+     13.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     5.5,
+     13.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     7.5,
+     13.0
+    ],
+    "kind": "cabinet",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     1.5,
+     18.5
+    ],
+    "kind": "fridge",
+    "table": "bathroom"
+   },
+   {
+    "pos": [
+     21.0,
+     13.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     23.0,
+     13.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     25.0,
+     13.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     26.0,
+     18.0
+    ],
+    "kind": "toolbox",
+    "table": "garage"
+   }
+  ]
+ },
+ "police_station": {
+  "kind": "police",
+  "size": [
+   18,
+   14
+  ],
+  "door_x": 9,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     6,
+     5
+    ],
+    "type": "cell"
+   },
+   {
+    "rect": [
+     6,
+     0,
+     6,
+     5
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     12,
+     0,
+     6,
+     5
+    ],
+    "type": "cell"
+   },
+   {
+    "rect": [
+     0,
+     5,
+     18,
+     9
+    ],
+    "type": "office"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    5,
+    2,
+    5
+   ],
+   [
+    4,
+    5,
+    8,
+    5
+   ],
+   [
+    10,
+    5,
+    14,
+    5
+   ],
+   [
+    16,
+    5,
+    18,
+    5
+   ],
+   [
+    6,
+    0,
+    6,
+    5
+   ],
+   [
+    12,
+    0,
+    12,
+    5
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     3.0,
+     1.5
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     4.5,
+     3.5
+    ],
+    "kind": "sink",
+    "table": ""
+   },
+   {
+    "pos": [
+     7.0,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     9.0,
+     1.0
+    ],
+    "kind": "toolbox",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     10.5,
+     3.5
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     15.0,
+     1.5
+    ],
+    "kind": "bed",
+    "table": "bed"
+   },
+   {
+    "pos": [
+     13.5,
+     3.5
+    ],
+    "kind": "sink",
+    "table": ""
+   },
+   {
+    "pos": [
+     2.0,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     5.0,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     16.0,
+     7.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   }
+  ]
+ },
+ "barangay_hall": {
+  "kind": "civic",
+  "size": [
+   16,
+   12
+  ],
+  "door_x": 8,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     8,
+     5
+    ],
+    "type": "office"
+   },
+   {
+    "rect": [
+     8,
+     0,
+     8,
+     5
+    ],
+    "type": "kitchen"
+   },
+   {
+    "rect": [
+     0,
+     5,
+     16,
+     7
+    ],
+    "type": "hall"
+   }
+  ],
+  "walls": [
+   [
+    0,
+    5,
+    3,
+    5
+   ],
+   [
+    5,
+    5,
+    11,
+    5
+   ],
+   [
+    13,
+    5,
+    16,
+    5
+   ],
+   [
+    8,
+    0,
+    8,
+    5
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     5.5,
+     1.0
+    ],
+    "kind": "cabinet",
+    "table": "living"
+   },
+   {
+    "pos": [
+     9.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     11.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   },
+   {
+    "pos": [
+     13.5,
+     1.0
+    ],
+    "kind": "sink",
+    "table": ""
+   },
+   {
+    "pos": [
+     2.0,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     14.0,
+     7.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   }
+  ]
+ },
+ "port_warehouse": {
+  "kind": "warehouse",
+  "size": [
+   28,
+   20
+  ],
+  "door_x": 10,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     20,
+     20
+    ],
+    "type": "storage"
+   },
+   {
+    "rect": [
+     20,
+     0,
+     8,
+     6
+    ],
+    "type": "office"
+   },
+   {
+    "rect": [
+     20,
+     6,
+     8,
+     14
+    ],
+    "type": "storage"
+   }
+  ],
+  "walls": [
+   [
+    20,
+    6,
+    22,
+    6
+   ],
+   [
+    24,
+    6,
+    28,
+    6
+   ],
+   [
+    20,
+    0,
+    20,
+    8
+   ],
+   [
+    20,
+    10,
+    20,
+    14
+   ],
+   [
+    20,
+    16,
+    20,
+    20
+   ]
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     4.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     6.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     8.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     10.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     12.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     14.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     16.0,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     3.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     6.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     9.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     12.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     15.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     24.0,
+     1.0
+    ],
+    "kind": "toolbox",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     26.5,
+     3.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     25.0,
+     9.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     25.0,
+     15.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   }
+  ]
+ }
+}
