@@ -13,6 +13,7 @@ var player
 var controls
 
 var _bars := {}
+var _weapon: Label
 var _status: Label
 var _clock: Label
 var _prompt: Label
@@ -90,7 +91,8 @@ func _build_stats() -> void:
 	box.position = Vector2(16, 12)
 	add_child(box)
 	for e in [["health", "HP", Color(0.9, 0.25, 0.25)], ["hunger", "Food", Color(0.9, 0.7, 0.2)],
-			["thirst", "Water", Color(0.3, 0.6, 0.95)], ["fatigue", "Rest", Color(0.7, 0.5, 0.9)]]:
+			["thirst", "Water", Color(0.3, 0.6, 0.95)], ["fatigue", "Rest", Color(0.7, 0.5, 0.9)],
+			["stamina", "Stam", Color(0.4, 0.85, 0.5)]]:
 		var row := HBoxContainer.new()
 		var caption := _label(e[1], 20)
 		caption.custom_minimum_size = Vector2(64, 0)
@@ -106,6 +108,8 @@ func _build_stats() -> void:
 	_status = _label("", 20)
 	_status.modulate = Color(1, 0.55, 0.4)
 	box.add_child(_status)
+	_weapon = _label("", 20)
+	box.add_child(_weapon)
 
 
 func _build_overlays() -> void:
@@ -353,6 +357,22 @@ func toast(text: String) -> void:
 
 func set_vehicle_text(text: String) -> void:
 	_vehicle.text = text
+
+
+func is_panel_open() -> bool:
+	return _panel.visible or _create.visible or _pause_menu.visible
+
+
+## "Pistol  7 rounds" for the weapon in hand, empty text when nothing is equipped.
+func _weapon_text() -> String:
+	var eq: Dictionary = player.inv.equipped
+	if eq.is_empty():
+		return ""
+	var info: Dictionary = ItemDB.info(str(eq["id"]))
+	var text: String = str(info.get("name", eq["id"]))
+	if info.get("type", "") == "firearm":
+		text += "  %d rounds" % player.inv.count_of(str(info["ammo"]))
+	return text
 
 
 func toggle_panel(force = null) -> void:
@@ -645,6 +665,7 @@ func _process(delta: float) -> void:
 	if player.fatigue < 30.0:
 		flags.append("TIRED")
 	_status.text = " ".join(flags)
+	_weapon.text = _weapon_text()
 	_clock.text = GameState.clock_text() + ("  (night)" if GameState.is_night() else "") \
 		+ ("  rain" if GameState.weather == "rain" else ("  fog" if GameState.weather == "fog" else ""))
 	_prompt.text = player.near_prompt if not _panel.visible and not player.dead else ""

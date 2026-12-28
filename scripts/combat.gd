@@ -1,0 +1,117 @@
+extends RefCounted
+## Pure weapon math, no scene access, so it can be unit tested. Positions are flat (y is ignored).
+## Weapon classes: fist, blunt, blade, sword (melee) and pistol, rifle, shotgun (ranged).
+
+const MELEE_CLASSES := ["fist", "blunt", "blade", "sword"]
+const ZOMBIE_RADIUS := 0.45
+const MAX_SPREAD := 0.6
+const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
+
+const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1}
+
+
+## Normalised stats for an item info dictionary. Empty or unknown input means bare fists.
+static func stats(info: Dictionary) -> Dictionary:
+	var t: String = str(info.get("type", ""))
+	if t != "melee" and t != "firearm":
+		return FIST.duplicate()
+	var cls: String = str(info.get("class", "blunt" if t == "melee" else "pistol"))
+	var s := {
+		"class": cls,
+		"damage": float(info["damage"]),
+		"range": float(info["range"]),
+		"noise": float(info["noise"]),
+		"cooldown": float(info.get("cooldown", 0.5)),
+		"targets": int(info.get("targets", 1)),
+		"arc": float(info.get("arc", 0.8)),
+		"spread": float(info.get("spread", 0.0)),
+		"move_spread": float(info.get("move_spread", 0.0)),
+		"recoil": float(info.get("recoil", 0.0)),
+		"pellets": int(info.get("pellets", 1)),
+		"ammo": str(info.get("ammo", "")),
+	}
+	return s
+
+
+static func is_ranged(cls: String) -> bool:
+	return not MELEE_CLASSES.has(cls)
+
+
+## Half-angle of the shot cone right now: base + movement penalty + recoil, tighter when crouched and still.
+static func spread_now(st: Dictionary, moving: bool, recoil: float, steady: bool) -> float:
+	var s: float = float(st["spread"]) + recoil
+	if moving:
+		s += float(st["move_spread"])
+	elif steady:
+		s *= 0.7
+	return clampf(s, 0.0, MAX_SPREAD)
+
+
+## True when a zombie at offset `to` (flat, from the player) is inside the melee swing.
+static func in_melee_arc(forward: Vector3, to: Vector3, st: Dictionary) -> bool:
+	var flat := Vector3(to.x, 0.0, to.z)
+	var dist := flat.length()
+	if dist >= float(st["range"]):
+		return false
+	if dist < CLOSE_RANGE:
+		return true
+	return flat.angle_to(Vector3(forward.x, 0.0, forward.z)) <= float(st["arc"])
+
+
+## Distance along `dir` from `origin` where a shot hits a circle at `point`, or -1 if it misses.
+static func ray_circle(origin: Vector3, dir: Vector3, point: Vector3, radius: float) -> float:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var rel := Vector3(point.x - origin.x, 0.0, point.z - origin.z)
+	var along := rel.dot(d)
+	if along <= 0.0:
+		return -1.0
+	var side := (rel - d * along).length()
+	if side > radius:
+		return -1.0
+	return along - sqrt(maxf(radius * radius - side * side, 0.0))
+
+
+## Directions for one trigger pull: one random direction inside the cone, or a pellet each for shotguns.
+static func shot_dirs(aim: Vector3, st: Dictionary, spread: float, rng: RandomNumberGenerator) -> Array:
+	var base := Vector3(aim.x, 0.0, aim.z).normalized()
+	var out: Array = []
+	for i in maxi(int(st["pellets"]), 1):
+		out.append(base.rotated(Vector3.UP, rng.randf_range(-spread, spread)))
+	return out
+
+
+## Resolve shots against flat target positions. wall_dist(dir) gives the distance to the nearest wall along
+## a direction (INF for none). Returns {target index: number of shots that hit it}; a shot hits the nearest
+## target on its line that is not behind a wall.
+static func resolve_shots(origin: Vector3, dirs: Array, targets: Array, reach: float, wall_dist: Callable) -> Dictionary:
+	var hits := {}
+	for dir in dirs:
+		var limit := minf(reach, float(wall_dist.call(dir)))
+		var best := -1
+		var best_d := INF
+		for i in targets.size():
+			var d := ray_circle(origin, dir, targets[i], ZOMBIE_RADIUS)
+			if d >= 0.0 and d <= limit and d < best_d:
+				best_d = d
+				best = i
+		if best >= 0:
+			hits[best] = int(hits.get(best, 0)) + 1
+	return hits
+
+
+## Points of a ground fan (sector outline) for the crosshair: origin, then an arc from -half to +half.
+static func fan_points(origin: Vector3, dir: Vector3, half: float, radius: float, steps: int = 14) -> PackedVector3Array:
+	var pts := PackedVector3Array([origin])
+	var base := Vector3(dir.x, 0.0, dir.z).normalized()
+	for i in steps + 1:
+		var a := -half + 2.0 * half * float(i) / float(steps)
+		pts.append(origin + base.rotated(Vector3.UP, a) * radius)
+	return pts
+
+
+static func circle_points(center: Vector3, radius: float, steps: int = 24) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	for i in steps + 1:
+		var a := TAU * float(i) / float(steps)
+		pts.append(center + Vector3(cos(a), 0.0, sin(a)) * radius)
+	return pts

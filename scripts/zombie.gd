@@ -100,6 +100,8 @@ func _physics_process(delta: float) -> void:
 		var d := to.length()
 		nearest_any = minf(nearest_any, d)
 		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
+		if p.crouching:
+			sm *= 0.5  # a crouched player is harder to see
 		if d < minf(best, SIGHT * sm) and (d < NEAR_SENSE * sm or forward.angle_to(to) < SIGHT_CONE):
 			best = d
 			target = p

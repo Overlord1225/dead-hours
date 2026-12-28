@@ -28,10 +28,20 @@ const ITEMS := {
 	"fuel_can": {"name": "Fuel can", "type": "fuel", "weight": 3.0, "stack": 1, "color": "#c0392b"},
 	"seed_potato": {"name": "Potato seeds", "type": "seed", "weight": 0.02, "stack": 10, "crop": "potato", "color": "#8a6d3b"},
 	# --- weapons
-	"knife": {"name": "Knife", "type": "melee", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "noise": 3.0, "durability": 60, "color": "#c8c8d0"},
-	"bat": {"name": "Baseball bat", "type": "melee", "weight": 2.0, "stack": 1, "damage": 35, "range": 2.0, "noise": 6.0, "durability": 40, "color": "#b5834a"},
-	"pistol": {"name": "Pistol", "type": "firearm", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "noise": 30.0, "ammo": "ammo_9mm", "durability": 100, "color": "#333344"},
+	# class: blunt = short wide swing, blade/sword = longer narrower swing. arc = swing half-angle (rad).
+	# cooldown = seconds between attacks, targets = zombies one swing can hit.
+	# Ranged: spread = base cone half-angle (rad), move_spread = added while moving, recoil = added per shot.
+	"pipe": {"name": "Lead pipe", "type": "melee", "class": "blunt", "weight": 1.5, "stack": 1, "damage": 28, "range": 1.7, "arc": 1.1, "cooldown": 0.55, "targets": 2, "noise": 5.0, "durability": 50, "color": "#7d8590"},
+	"bat": {"name": "Baseball bat", "type": "melee", "class": "blunt", "weight": 2.0, "stack": 1, "damage": 35, "range": 1.8, "arc": 1.1, "cooldown": 0.65, "targets": 2, "noise": 6.0, "durability": 40, "color": "#b5834a"},
+	"knife": {"name": "Knife", "type": "melee", "class": "blade", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 3.0, "durability": 60, "color": "#c8c8d0"},
+	"machete": {"name": "Machete", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 38, "range": 2.1, "arc": 0.55, "cooldown": 0.55, "targets": 1, "noise": 4.0, "durability": 70, "color": "#9fb0a0"},
+	"sword": {"name": "Sword", "type": "melee", "class": "sword", "weight": 1.5, "stack": 1, "damage": 50, "range": 2.5, "arc": 0.5, "cooldown": 0.6, "targets": 2, "noise": 4.0, "durability": 90, "color": "#d8dce8"},
+	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "durability": 100, "color": "#333344"},
+	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "durability": 100, "color": "#5b4a38"},
+	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "durability": 80, "color": "#44382c"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 30, "color": "#d4af37"},
+	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 20, "color": "#c9a227"},
+	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 20, "color": "#b03a2e"},
 	# --- kits (placeable)
 	"barricade_kit": {"name": "Barricade kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "barricade", "color": "#8b5a2b"},
 	"wall_kit": {"name": "Wall kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "wall", "color": "#8b5a2b"},
@@ -54,16 +64,16 @@ const ITEMS := {
 ## Loot tables per room type: [item id, weight, min count, max count].
 const LOOT := {
 	"kitchen": [["canned_beans", 10, 1, 3], ["crackers", 8, 1, 2], ["water_bottle", 8, 1, 2], ["soda", 6, 1, 2],
-		["knife", 2, 1, 1], ["raw_chicken", 4, 1, 2], ["bread", 5, 1, 2], ["seed_potato", 2, 2, 4]],
+		["knife", 2, 1, 1], ["machete", 1, 1, 1], ["raw_chicken", 4, 1, 2], ["bread", 5, 1, 2], ["seed_potato", 2, 2, 4]],
 	"bedroom": [["cloth", 8, 1, 3], ["bandage", 3, 1, 2], ["bat", 1, 1, 1], ["crackers", 3, 1, 1],
 		["tshirt", 6, 1, 1], ["jeans", 5, 1, 1], ["jacket", 3, 1, 1], ["beanie", 3, 1, 1], ["sneakers", 3, 1, 1], ["boots", 2, 1, 1]],
 	"bathroom": [["bandage", 6, 1, 3], ["antibiotics", 3, 1, 1], ["water_bottle", 3, 1, 1], ["cloth", 4, 1, 2], ["splint", 2, 1, 1]],
 	"garage": [["plank", 8, 1, 3], ["nails", 8, 5, 20], ["hammer", 4, 1, 1], ["bat", 3, 1, 1], ["pistol", 1, 1, 1],
-		["ammo_9mm", 2, 5, 15], ["fuel_can", 5, 1, 1], ["generator", 1, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1]],
+		["ammo_9mm", 2, 5, 15], ["pipe", 3, 1, 1], ["machete", 1, 1, 1], ["shotgun", 1, 1, 1], ["ammo_shell", 2, 3, 8], ["fuel_can", 5, 1, 1], ["generator", 1, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1]],
 	"living": [["crackers", 5, 1, 2], ["soda", 5, 1, 2], ["cloth", 5, 1, 3], ["bandage", 2, 1, 1],
 		["cap", 2, 1, 1], ["tshirt", 3, 1, 1], ["raincoat", 1, 1, 1]],
 	"store": [["canned_beans", 8, 1, 4], ["water_bottle", 8, 1, 3], ["soda", 6, 1, 3], ["bandage", 4, 1, 3],
-		["antibiotics", 2, 1, 1], ["plank", 3, 1, 3], ["nails", 3, 5, 20], ["pistol", 1, 1, 1], ["ammo_9mm", 3, 5, 20],
+		["antibiotics", 2, 1, 1], ["plank", 3, 1, 3], ["nails", 3, 5, 20], ["pistol", 1, 1, 1], ["ammo_9mm", 3, 5, 20], ["rifle", 1, 1, 1], ["ammo_rifle", 2, 3, 10], ["ammo_shell", 1, 3, 8], ["pipe", 2, 1, 1], ["sword", 1, 1, 1],
 		["jacket", 2, 1, 1], ["raincoat", 2, 1, 1], ["leather_jacket", 1, 1, 1], ["splint", 2, 1, 1],
 		["fuel_can", 2, 1, 1], ["seed_potato", 2, 2, 4], ["bread", 3, 1, 2], ["cargo_pants", 2, 1, 1]],
 	"trunk": [["fuel_can", 4, 1, 1], ["cloth", 4, 1, 3], ["plank", 3, 1, 2], ["nails", 3, 5, 12],

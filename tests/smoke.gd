@@ -281,6 +281,51 @@ func _process(_delta: float) -> bool:
 			var zed = get_meta("zed", null)
 			if zed != null and is_instance_valid(zed):
 				check("melee hits zombie", zed.hp < get_meta("zhp"), "hp=%d" % zed.hp)
+				# Stance: sprint drains stamina and gives speed; crouch is slower; exhausted stops sprinting.
+				player.controls.sprint_held = true
+				player._moving = true
+				var st0: float = player.stamina
+				player._tick_stance(0.5)
+				check("sprint drains stamina", player.sprinting and player.stamina < st0, "stamina=%f" % player.stamina)
+				var run_speed: float = player._move_speed()
+				player.stamina = 0.5
+				player._tick_stance(0.5)
+				check("out of stamina stops sprint", not player.sprinting and player.exhausted)
+				player.controls.sprint_held = false
+				player.exhausted = false
+				player.stamina = 100.0
+				player._tick_stance(0.1)
+				var walk_speed: float = player._move_speed()
+				player.crouching = true
+				var sneak_speed: float = player._move_speed()
+				player.crouching = false
+				check("run > walk > sneak speed", run_speed > walk_speed and walk_speed > sneak_speed)
+				# Ranged: pistol with ammo hits a zombie straight ahead and spends a round.
+				player.inv.clear()
+				player.inv.add("pistol", 1)
+				player.inv.add("ammo_9mm", 5)
+				player.inv.equipped = player.inv.stacks[0]
+				var zs2 := get_nodes_in_group("zombies")
+				if zs2.size() > 0:
+					var z2 = zs2[0]
+					# Pick a direction with no wall inside 6 m (the world is random).
+					var shot_dir := Vector3(1, 0, 0)
+					for cand in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+						if player._wall_dist(cand) > 6.0:
+							shot_dir = cand
+							break
+					z2.position = player.position + shot_dir * 5.0
+					z2.hp = 100
+					player.aim_dir = shot_dir
+					player.aiming = true
+					player._recoil = 0.0
+					player._moving = false
+					player._attack_cd = 0.0
+					player._attack()
+					player.aiming = false
+					check("pistol spends one round", player.inv.count_of("ammo_9mm") == 4)
+					check("pistol hits zombie 5 m away", z2.hp < 100 or not is_instance_valid(z2))
+				player.inv.clear()
 			# Save.
 			world.save_now()
 			var path := "user://saves/world_%d.json" % gs.world_seed

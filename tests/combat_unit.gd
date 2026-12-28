@@ -1,0 +1,102 @@
+extends SceneTree
+## Headless unit test for weapon math and weapon data.
+## Run: godot --headless --path <project> --script res://tests/combat_unit.gd
+
+const Combat := preload("res://scripts/combat.gd")
+var fails := 0
+var ItemData
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _process(_delta: float) -> bool:
+	ItemData = root.get_node("/root/ItemDB")
+	# Weapon data: every weapon has what its class needs; every ammo type exists.
+	var classes := {}
+	for id in ItemData.ITEMS:
+		var info: Dictionary = ItemData.ITEMS[id]
+		if info["type"] != "melee" and info["type"] != "firearm":
+			continue
+		var st := Combat.stats(info)
+		classes[st["class"]] = true
+		var ok: bool = st["damage"] > 0 and st["range"] > 0 and st["cooldown"] > 0 and st["noise"] > 0 and info.has("durability")
+		if Combat.is_ranged(st["class"]):
+			ok = ok and ItemData.ITEMS.has(st["ammo"]) and ItemData.ITEMS[st["ammo"]]["type"] == "ammo" and st["recoil"] > 0
+		else:
+			ok = ok and st["arc"] > 0
+		check("weapon data ok: " + id, ok)
+	for c in ["blunt", "blade", "sword", "pistol", "rifle", "shotgun"]:
+		check("class present: " + c, classes.has(c))
+	var named := ["bat", "pipe", "knife", "machete", "sword", "pistol", "rifle", "shotgun"]
+	for id in named:
+		check("item exists: " + id, ItemData.ITEMS.has(id))
+	var bat := Combat.stats(ItemData.ITEMS["bat"])
+	var machete := Combat.stats(ItemData.ITEMS["machete"])
+	check("blunt arc wider and range shorter than blade", bat["arc"] > machete["arc"] and bat["range"] < machete["range"])
+	check("no weapon gives fists", Combat.stats({})["class"] == "fist" and Combat.stats(ItemData.ITEMS["bandage"])["class"] == "fist")
+
+	# Melee arc.
+	var fwd := Vector3(1, 0, 0)
+	check("target ahead inside range is hit", Combat.in_melee_arc(fwd, Vector3(1.5, 0, 0), machete))
+	check("target ahead beyond range is missed", not Combat.in_melee_arc(fwd, Vector3(3, 0, 0), machete))
+	check("target beside the narrow arc is missed", not Combat.in_melee_arc(fwd, Vector3(0.2, 0, 1.6), machete))
+	check("target beside the wide arc is hit", Combat.in_melee_arc(fwd, Vector3(1.0, 0, 1.0), bat))
+	check("target behind is missed", not Combat.in_melee_arc(fwd, Vector3(-1.2, 0, 0), bat))
+	check("target touching you is always hit", Combat.in_melee_arc(fwd, Vector3(-0.3, 0, 0), machete))
+
+	# Spread.
+	var pistol := Combat.stats(ItemData.ITEMS["pistol"])
+	var shotgun := Combat.stats(ItemData.ITEMS["shotgun"])
+	var still := Combat.spread_now(pistol, false, 0.0, false)
+	var moving := Combat.spread_now(pistol, true, 0.0, false)
+	check("moving widens the pistol circle", moving > still * 2.0)
+	check("recoil widens spread", Combat.spread_now(pistol, false, 0.1, false) > still)
+	check("crouched and still tightens spread", Combat.spread_now(pistol, false, 0.0, true) < still)
+	check("spread is capped", Combat.spread_now(pistol, true, 5.0, false) <= Combat.MAX_SPREAD)
+	check("shotgun cone is much wider than a rifle's", shotgun["spread"] > Combat.stats(ItemData.ITEMS["rifle"])["spread"] * 5.0)
+
+	# Shots.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var o := Vector3.ZERO
+	var dirs := Combat.shot_dirs(Vector3(1, 0, 0), pistol, 0.1, rng)
+	check("pistol fires one shot", dirs.size() == 1)
+	check("shotgun fires pellets", Combat.shot_dirs(Vector3(1, 0, 0), shotgun, 0.3, rng).size() == 6)
+	var inside := true
+	for i in 200:
+		var d: Vector3 = Combat.shot_dirs(Vector3(1, 0, 0), pistol, 0.1, rng)[0]
+		if absf(atan2(d.z, d.x)) > 0.1001:
+			inside = false
+	check("shots stay inside the spread cone", inside)
+	var open := func(_d): return INF
+	var straight := [Vector3(1, 0, 0)]
+	var h := Combat.resolve_shots(o, straight, [Vector3(5, 0, 0.2), Vector3(9, 0, 0)], 20.0, open)
+	check("nearest target on the line is hit", h.size() == 1 and h.has(0))
+	h = Combat.resolve_shots(o, straight, [Vector3(5, 0, 2.0)], 20.0, open)
+	check("shot passing wide misses", h.is_empty())
+	h = Combat.resolve_shots(o, straight, [Vector3(30, 0, 0)], 20.0, open)
+	check("target beyond range is missed", h.is_empty())
+	h = Combat.resolve_shots(o, straight, [Vector3(-5, 0, 0)], 20.0, open)
+	check("target behind the shooter is missed", h.is_empty())
+	var wall := func(_d): return 3.0
+	h = Combat.resolve_shots(o, straight, [Vector3(5, 0, 0)], 20.0, wall)
+	check("wall blocks the shot", h.is_empty())
+	h = Combat.resolve_shots(o, [Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0)], [Vector3(4, 0, 0)], 20.0, open)
+	check("pellets stack on one target", h.get(0, 0) == 3)
+
+	# Crosshair geometry.
+	var fan := Combat.fan_points(o, Vector3(1, 0, 0), 0.5, 2.0, 10)
+	check("fan has origin plus arc points", fan.size() == 12 and fan[0] == o)
+	check("fan edge points sit at the range", is_equal_approx(fan[1].length(), 2.0) and is_equal_approx(fan[11].length(), 2.0))
+	var circ := Combat.circle_points(Vector3(3, 0, 0), 1.0, 8)
+	check("circle closes", circ.size() == 9 and circ[0].is_equal_approx(circ[8]))
+
+	print("combat done: ", fails, " failure(s)")
+	quit(fails)
+	return true

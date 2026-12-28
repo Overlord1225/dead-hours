@@ -9,8 +9,20 @@ const CharData := preload("res://scripts/character_data.gd")
 const ModelScript := preload("res://scripts/character_model.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
+const Combat := preload("res://scripts/combat.gd")
+const CrosshairScript := preload("res://scripts/crosshair.gd")
 
 const SPEED := 5.0
+const SPRINT_MULT := 1.55
+const CROUCH_MULT := 0.55
+const SPRINT_DRAIN := 20.0  # stamina per second while sprinting
+const STAMINA_REGEN := 14.0
+const STAMINA_DELAY := 0.8  # seconds after sprinting before stamina comes back
+const STAMINA_RECOVER := 25.0  # once exhausted, sprint again only above this
+const SPRINT_NOISE_EVERY := 0.8
+const SPRINT_NOISE_RADIUS := 10.0
+const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
+const RECOIL_MAX := 0.3
 const INTERACT_RANGE := 2.4
 const CAM_YAW := PI / 4.0  # 45 degrees
 const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
@@ -50,11 +62,17 @@ var look_hair := "short"
 var look_hair_color := "#3a2616"
 var look_skin := "#e0b48e"
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
+var crouching := false  # replicated: zombies notice a crouched player from less far away
+var sprinting := false
 
 # Owner only.
 var hunger := 100.0
 var thirst := 100.0
 var fatigue := 100.0
+var stamina := 100.0
+var exhausted := false  # out of breath: no sprinting until stamina recovers
+var aiming := false  # aim stick or mouse is active this frame
+var aim_dir := Vector3(0, 0, 1)
 var wet := 0.0
 var comfort := 20.0
 var cold_level := 0  # 0 fine, 1 cold, 2 freezing
@@ -83,6 +101,11 @@ var _model
 var _light: OmniLight3D
 var _applied_look := ""
 var _stealth_t := 0.0
+var _stamina_wait := 0.0
+var _sprint_noise_t := 0.0
+var _recoil := 0.0
+var _moving := false
+var _c_was := false
 
 
 func _enter_tree() -> void:
@@ -96,7 +119,7 @@ func _ready() -> void:
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
-			^".:stealth_level"]:
+			^".:stealth_level", ^".:crouching", ^".:sprinting"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -128,6 +151,9 @@ func _ready() -> void:
 		hud = HudScript.new()
 		add_child(hud)
 		hud.setup(self, controls)
+		var xh := CrosshairScript.new()
+		xh.player = self
+		layer.add_child(xh)
 		inv.changed.connect(_update_look)
 		skills.leveled.connect(_on_level_up)
 
@@ -199,6 +225,7 @@ func _process(_delta: float) -> void:
 		_update_camera()
 	var show_body := not dead and not in_car
 	_model.visible = show_body
+	_model.scale.y = 0.78 if crouching else 1.0
 	_label.visible = not dead
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
@@ -230,6 +257,9 @@ func _physics_process(delta: float) -> void:
 	_i_was = i_down
 
 	if driving:
+		sprinting = false
+		crouching = false
+		aiming = false
 		_drive(input, delta, interact)
 		return
 
@@ -243,12 +273,18 @@ func _physics_process(delta: float) -> void:
 
 	# Camera-relative: screen-up moves along the camera's ground-projected forward.
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, CAM_YAW)
+	_moving = dir.length() > 0.1
+	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
 	position.y = 0.0
-	if dir.length() > 0.1:
+	var fire := _read_aim()
+	if aiming:
+		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
+	elif _moving:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.25)
-		skills.add_xp("fitness", 0.5 * delta)
+	if _moving:
+		skills.add_xp("fitness", (1.0 if sprinting else 0.5) * delta)
 
 	_stealth_tick(delta)
 	_update_near()
@@ -256,8 +292,8 @@ func _physics_process(delta: float) -> void:
 		_near.interact(self)
 
 	_attack_cd -= delta
-	var wants_attack: bool = Input.is_key_pressed(KEY_SPACE) or (controls and controls.attack_held)
-	if wants_attack and _attack_cd <= 0.0:
+	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
+	if (fire or Input.is_key_pressed(KEY_SPACE)) and _attack_cd <= 0.0:
 		_attack()
 
 	_report_t -= delta
@@ -283,8 +319,82 @@ func _stealth_tick(delta: float) -> void:
 		skills.add_xp("stealth", 0.7)
 
 
+## Sprint, crouch and stamina for this frame. Needs _moving set.
+func _tick_stance(delta: float) -> void:
+	var c_down := Input.is_key_pressed(KEY_C)
+	if (c_down and not _c_was) or (controls and controls.take_crouch()):
+		crouching = not crouching
+		toast("Sneaking" if crouching else "Standing")
+	_c_was = c_down
+	var want_sprint: bool = Input.is_key_pressed(KEY_SHIFT) or (controls != null and controls.sprint_held)
+	if exhausted and stamina >= STAMINA_RECOVER:
+		exhausted = false
+	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
+	if sprinting:
+		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * delta)
+		_stamina_wait = STAMINA_DELAY
+		if stamina <= 0.0:
+			exhausted = true
+			sprinting = false
+			toast("Out of breath")
+		_sprint_noise_t -= delta
+		if _sprint_noise_t <= 0.0:
+			_sprint_noise_t = SPRINT_NOISE_EVERY
+			_world().noise.rpc_id(1, position, SPRINT_NOISE_RADIUS * (1.0 - 0.06 * skills.lvl("stealth")))
+	else:
+		_sprint_noise_t = 0.0
+		_stamina_wait -= delta
+		if _stamina_wait <= 0.0:
+			var regen := STAMINA_REGEN + skills.lvl("fitness")
+			if fatigue <= 0.0:
+				regen *= 0.5
+			stamina = minf(100.0, stamina + regen * delta)
+	if controls:
+		controls.crouch_on = crouching
+
+
+## Reads the aim stick or mouse. Sets aiming and aim_dir; returns true while the trigger is held.
+func _read_aim() -> bool:
+	aiming = false
+	var fire := false
+	if controls and controls.aiming:
+		var v: Vector2 = controls.aim_vector
+		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, CAM_YAW).normalized()
+		aiming = true
+		fire = controls.fire_held
+	if controls and controls.take_tap():
+		fire = true
+		if not aiming:
+			aim_dir = Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	if cam and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.is_panel_open():
+		var mp := get_viewport().get_mouse_position()
+		var from := cam.project_ray_origin(mp)
+		var ray := cam.project_ray_normal(mp)
+		if absf(ray.y) > 0.001:
+			var hitp := from + ray * ((position.y + 1.0 - from.y) / ray.y)
+			var flat := Vector3(hitp.x - position.x, 0.0, hitp.z - position.z)
+			if flat.length() > 0.2:
+				aim_dir = flat.normalized()
+				aiming = true
+				fire = true
+	return fire
+
+
+func weapon_stats() -> Dictionary:
+	return Combat.stats(ItemDB.info(str(inv.equipped.get("id", ""))))
+
+
+## Half-angle of the cone a shot would land in right now (also what the crosshair draws).
+func current_spread() -> float:
+	return Combat.spread_now(weapon_stats(), _moving, _recoil, crouching)
+
+
 func _move_speed() -> float:
 	var s: float = SPEED * (1.0 + 0.06 * skills.lvl("fitness"))
+	if sprinting:
+		s *= SPRINT_MULT
+	elif crouching:
+		s *= CROUCH_MULT
 	if fatigue <= 0.0:
 		s *= 0.6
 	for w in wounds:
@@ -590,76 +700,91 @@ func toast(text: String) -> void:
 
 # ---------------------------------------------------------------- combat
 
+## Fire or swing the equipped weapon (fists when none) along aim_dir while aiming, else the facing.
 func _attack() -> void:
 	var weapon: Dictionary = inv.equipped
 	var winfo: Dictionary = ItemDB.info(str(weapon.get("id", "")))
-	var wtype: String = winfo.get("type", "")
-	var dmg := float(FIST_DAMAGE)
-	var rng := FIST_RANGE
-	var noise_r := FIST_NOISE
-	var cooldown := ATTACK_COOLDOWN
-	var melee := wtype != "firearm"
-	if wtype == "melee" or wtype == "firearm":
-		dmg = float(winfo["damage"])
-		rng = float(winfo["range"])
-		noise_r = float(winfo["noise"])
+	var st := Combat.stats(winfo)
+	var melee := not Combat.is_ranged(st["class"])
+	var combat: int = skills.lvl("combat")
+	var dmg: float = st["damage"]
+	var noise_r: float = st["noise"] * (1.0 - 0.06 * combat)
+	var dir := aim_dir if aiming else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var w := _world()
+	var landed := false
+
 	if melee:
-		dmg *= 1.0 + 0.12 * skills.lvl("combat")
-		cooldown *= 1.0 - 0.06 * skills.lvl("combat")
+		_attack_cd = float(st["cooldown"]) * (1.0 - 0.06 * combat)
+		dmg *= 1.0 + 0.12 * combat
+		var victims: Array = []
+		for z in get_tree().get_nodes_in_group("zombies"):
+			var to: Vector3 = z.position - position
+			to.y = 0.0
+			if Combat.in_melee_arc(dir, to, st):
+				victims.append([to.length(), z])
+		victims.sort_custom(func(a, b): return a[0] < b[0])
+		for i in mini(victims.size(), int(st["targets"])):
+			var z: Node3D = victims[i][1]
+			z.damage.rpc_id(1, int(dmg))
+			w.play_fx.rpc("hit", z.position)
+			landed = true
+		w.play_fx.rpc("swing", position)
+		if landed:
+			skills.add_xp("combat", 6.0)
 	else:
-		var ammo_id: String = winfo["ammo"]
+		var ammo_id: String = st["ammo"]
 		if inv.count_of(ammo_id) <= 0:
 			_attack_cd = 0.5
 			toast("Out of ammo")
 			return
 		inv.remove(ammo_id, 1)
-		dmg *= 1.0 + 0.06 * skills.lvl("combat")
-		rng *= 1.0 + 0.06 * skills.lvl("combat")
-
-	noise_r *= 1.0 - 0.06 * skills.lvl("combat")
-	_attack_cd = cooldown
-	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	var cone: float = 1.0 if melee else 0.3 - 0.03 * skills.lvl("combat")
-	var best: Node3D = null
-	var best_d := rng
-	for z in get_tree().get_nodes_in_group("zombies"):
-		var to: Vector3 = z.position - position
-		to.y = 0.0
-		var dist := to.length()
-		if dist >= best_d:
-			continue
-		if not melee or dist >= 0.8:
-			if forward.angle_to(to) > cone:
-				continue
-		if not melee and not _has_los(z):
-			continue
-		best_d = dist
-		best = z
-	var w := _world()
-	w.play_fx.rpc("swing" if melee else "shot", position)
-	if best:
-		best.damage.rpc_id(1, int(dmg))
-		w.play_fx.rpc("hit", best.position)
-		if melee:
-			skills.add_xp("combat", 6.0)
-		else:
+		_attack_cd = float(st["cooldown"])
+		dmg *= 1.0 + 0.06 * combat
+		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
+		var spread := current_spread()
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var dirs := Combat.shot_dirs(dir, st, spread, rng)
+		var zs: Array = get_tree().get_nodes_in_group("zombies")
+		var spots: Array = []
+		for z in zs:
+			spots.append(z.position)
+		var hits := Combat.resolve_shots(position, dirs, spots, reach, _wall_dist)
+		for i in hits:
+			var z: Node3D = zs[i]
+			z.damage.rpc_id(1, int(dmg) * int(hits[i]))
+			w.play_fx.rpc("hit", z.position)
+			landed = true
+		w.play_fx.rpc("shot", position)
+		if landed:
 			skills.add_xp("combat", 7.0)
+		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
 	w.noise.rpc_id(1, position, noise_r)
 
-	if wtype == "melee" or wtype == "firearm":
+	if not winfo.is_empty() and winfo.has("durability"):
 		weapon["dur"] = int(weapon["dur"]) - 1
 		if int(weapon["dur"]) <= 0:
 			toast("Your %s broke" % winfo["name"])
 			inv.remove_ref(weapon, 1)
 
 
-func _has_los(target: Node3D) -> bool:
+## Distance a shot along `dir` travels before it hits a wall or other solid, INF if clear.
+func _wall_dist(dir: Vector3) -> float:
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(
-		global_position + Vector3(0, 1.0, 0), target.global_position + Vector3(0, 1.0, 0))
-	q.exclude = [get_rid()]
-	var hit := space.intersect_ray(q)
-	return hit.is_empty() or hit.get("collider") == target
+	var from := global_position + Vector3(0, 1.0, 0)
+	var skip: Array = [get_rid()]
+	for i in 6:
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 40.0)
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return INF
+		var col: Object = hit["collider"]
+		if col is CollisionObject3D and (col.is_in_group("zombies") or col.is_in_group("players")):
+			skip.append(col.get_rid())
+			continue
+		return from.distance_to(hit["position"])
+	return INF
 
 
 # ---------------------------------------------------------------- inventory actions (called by HUD)

@@ -34,6 +34,14 @@ if (-not $p3.WaitForExit(60000)) { Stop-Process -Id $p3.Id -Force; Write-Output 
 Get-Content $su | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $su | Select-String "server unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== combat unit test =="
+$cu = Join-Path $env:TEMP "dh_combat.txt"
+$p4 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $cu -RedirectStandardError "$cu.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/combat_unit.gd"
+if (-not $p4.WaitForExit(60000)) { Stop-Process -Id $p4.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $cu | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $cu | Select-String "combat done: 0 failure").Count -eq 0) { $failed++ }
+
 $srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1") -Godot $Godot
 $srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($srvOut | Select-String "SERVER TEST PASSED").Count -eq 0) { $failed++ }
