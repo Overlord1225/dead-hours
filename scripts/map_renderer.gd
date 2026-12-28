@@ -1,0 +1,149 @@
+extends RefCounted
+## Draws a top-down picture of a map, so a layout can be reviewed without opening the game.
+## Pure CPU (Image), so it works headless. Used by tools/render_map.gd.
+##
+## Colors: ground dark green, roads gray, building floors by kind, walls dark, doors yellow,
+## trees green dots, containers cyan, vehicles blue, spawn points red crosses, chunk borders faint lines.
+
+const MAP := preload("res://scripts/map_data.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
+
+const GROUND := Color(0.13, 0.17, 0.12)
+const ROAD := Color(0.36, 0.36, 0.38)
+const WALL := Color(0.05, 0.05, 0.06)
+const DOOR := Color(1.0, 0.85, 0.1)
+const TREE := Color(0.08, 0.32, 0.12)
+const CONTAINER := Color(0.1, 0.9, 0.9)
+const VEHICLE := Color(0.25, 0.45, 1.0)
+const SPAWN := Color(1.0, 0.15, 0.15)
+const GRID := Color(1, 1, 1, 0.10)
+const GRID_MAJOR := Color(1, 1, 1, 0.28)
+const LABEL := Color(1, 1, 1, 0.75)
+const KIND_COLORS := {
+	"house": Color(0.62, 0.52, 0.38), "store": Color(0.85, 0.55, 0.2), "apartment": Color(0.55, 0.45, 0.6),
+	"church": Color(0.9, 0.9, 0.8), "school": Color(0.4, 0.7, 0.5), "hospital": Color(0.9, 0.4, 0.45),
+	"police": Color(0.3, 0.4, 0.8), "warehouse": Color(0.5, 0.5, 0.45),
+}
+
+# 3x5 digit font, rows top to bottom, 3 bits per row.
+const DIGITS := {
+	"0": [7, 5, 5, 5, 7], "1": [2, 6, 2, 2, 7], "2": [7, 1, 7, 4, 7], "3": [7, 1, 7, 1, 7], "4": [5, 5, 7, 1, 1],
+	"5": [7, 4, 7, 1, 7], "6": [7, 4, 7, 5, 7], "7": [7, 1, 1, 2, 2], "8": [7, 5, 7, 5, 7], "9": [7, 5, 7, 1, 7],
+	"-": [0, 0, 7, 0, 0], ",": [0, 0, 0, 2, 4],
+}
+
+
+## Image of `area` (world meters, x/z) at `scale` pixels per meter.
+static func render(map, area: Rect2i, scale: int) -> Image:
+	var img := Image.create(area.size.x * scale, area.size.y * scale, false, Image.FORMAT_RGBA8)
+	img.fill(GROUND)
+	var lo_c := MAP.chunk_of(Vector3(area.position.x, 0, area.position.y))
+	var hi_c := MAP.chunk_of(Vector3(area.end.x - 1, 0, area.end.y - 1))
+	var plans: Array = []
+	for cx in range(lo_c.x, hi_c.x + 1):
+		for cz in range(lo_c.y, hi_c.y + 1):
+			var c := Vector2i(cx, cz)
+			if map.in_bounds(c):
+				plans.append(map.plan(c))
+	for p in plans:
+		for r in p["roads"]:
+			_rect(img, area, scale, r, ROAD)
+	for p in plans:
+		for b in p["buildings"]:
+			_rect(img, area, scale, b["rect"], KIND_COLORS.get(b["kind"], Color(0.5, 0.5, 0.5)))
+	for p in plans:
+		for b in p["buildings"]:
+			for cell in GEOM.wall_cells(b):
+				_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), WALL)
+			var dx: int = b["door_x"]
+			var z1: int = (b["rect"] as Rect2i).end.y
+			_rect(img, area, scale, Rect2i(dx - 1, z1, 2, 1), DOOR)
+	for p in plans:
+		for t in p["trees"]:
+			_rect(img, area, scale, Rect2i(floori(t.x), floori(t.y), 1, 1), TREE)
+		for ct in p["containers"]:
+			_rect(img, area, scale, Rect2i(floori(ct["pos"].x), floori(ct["pos"].y), 1, 1), CONTAINER)
+		for v in p["vehicles"]:
+			_rect(img, area, scale, Rect2i(floori(v["pos"].x) - 1, floori(v["pos"].z), 3, 2), VEHICLE)
+	for sp in map.spawn_points:
+		var cx := floori(sp.x)
+		var cz := floori(sp.z)
+		_rect(img, area, scale, Rect2i(cx - 3, cz, 7, 1), SPAWN)
+		_rect(img, area, scale, Rect2i(cx, cz - 3, 1, 7), SPAWN)
+	_grid(img, area, scale)
+	return img
+
+
+## Border lines on every chunk edge (brighter every 8 chunks) and, from 2 px/m up, a "x,z" label per chunk.
+static func _grid(img: Image, area: Rect2i, scale: int) -> void:
+	var cs := MAP.CHUNK
+	var x0 := int(ceil(float(area.position.x) / cs)) * cs
+	var z0 := int(ceil(float(area.position.y) / cs)) * cs
+	for x in range(x0, area.end.x, cs):
+		var col := GRID_MAJOR if (x / cs) % 8 == 0 else GRID
+		_blend_rect(img, Rect2i((x - area.position.x) * scale, 0, 1, img.get_height()), col)
+	for z in range(z0, area.end.y, cs):
+		var col := GRID_MAJOR if (z / cs) % 8 == 0 else GRID
+		_blend_rect(img, Rect2i(0, (z - area.position.y) * scale, img.get_width(), 1), col)
+	if scale < 2:
+		return
+	for cx in range(floori(float(area.position.x) / cs), floori(float(area.end.x - 1) / cs) + 1):
+		for cz in range(floori(float(area.position.y) / cs), floori(float(area.end.y - 1) / cs) + 1):
+			text(img, Vector2i((cx * cs - area.position.x) * scale + 3, (cz * cs - area.position.y) * scale + 3),
+				"%d,%d" % [cx, cz], LABEL)
+
+
+static func _rect(img: Image, area: Rect2i, scale: int, r: Rect2i, color: Color) -> void:
+	var clipped := r.intersection(area)
+	if clipped.size.x <= 0 or clipped.size.y <= 0:
+		return
+	img.fill_rect(Rect2i((clipped.position - area.position) * scale, clipped.size * scale), color)
+
+
+static func _blend_rect(img: Image, r: Rect2i, color: Color) -> void:
+	var clipped := r.intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
+	for y in range(clipped.position.y, clipped.end.y):
+		for x in range(clipped.position.x, clipped.end.x):
+			img.set_pixel(x, y, img.get_pixel(x, y).blend(color))
+
+
+## Digits, minus and comma in a 3x5 pixel font. Other characters are skipped.
+static func text(img: Image, at: Vector2i, s: String, color: Color) -> void:
+	var x := at.x
+	for ch in s:
+		if DIGITS.has(ch):
+			var rows: Array = DIGITS[ch]
+			for ry in 5:
+				for rx in 3:
+					if (int(rows[ry]) >> (2 - rx)) & 1:
+						var px := x + rx
+						var py := at.y + ry
+						if px >= 0 and py >= 0 and px < img.get_width() and py < img.get_height():
+							img.set_pixel(px, py, color)
+		x += 4
+
+
+## Writes full.png (1 px/m) and crop_<x>_<z>.png tiles (2 px/m, equal tiles of at most 500 m)
+## into `out_dir`. Returns the file paths written.
+static func render_all(map, out_dir: String) -> Array[String]:
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	var written: Array[String] = []
+	var world := Rect2i(map.world_rect())
+	var full := render(map, world, 1)
+	var path := out_dir.path_join("full.png")
+	if full.save_png(path) == OK:
+		written.append(path)
+	# Equal tiles of at most 500 m, so the last one is never a sliver.
+	var nx := ceili(world.size.x / 500.0)
+	var nz := ceili(world.size.y / 500.0)
+	var tw := ceili(float(world.size.x) / nx)
+	var th := ceili(float(world.size.y) / nz)
+	for tx in nx:
+		for tz in nz:
+			var x := world.position.x + tx * tw
+			var z := world.position.y + tz * th
+			var area := Rect2i(x, z, mini(tw, world.end.x - x), mini(th, world.end.y - z))
+			var p := out_dir.path_join("crop_%d_%d.png" % [tx, tz])
+			if render(map, area, 2).save_png(p) == OK:
+				written.append(p)
+	return written
