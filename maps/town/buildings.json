@@ -1,0 +1,348 @@
+{
+ "house_small_a": {
+  "kind": "house",
+  "size": [
+   8,
+   7
+  ],
+  "door_x": 4,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     8,
+     7
+    ],
+    "type": "kitchen"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   },
+   {
+    "pos": [
+     5.5,
+     1.0
+    ],
+    "kind": "sink",
+    "table": ""
+   }
+  ]
+ },
+ "house_small_b": {
+  "kind": "house",
+  "size": [
+   9,
+   6
+  ],
+  "door_x": 4,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     9,
+     6
+    ],
+    "type": "living"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   }
+  ]
+ },
+ "house_small_c": {
+  "kind": "house",
+  "size": [
+   8,
+   8
+  ],
+  "door_x": 4,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     8,
+     8
+    ],
+    "type": "bedroom"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   }
+  ]
+ },
+ "house_split_a": {
+  "kind": "house",
+  "size": [
+   11,
+   8
+  ],
+  "door_x": 5,
+  "partition": {
+   "x": 5,
+   "gap_z": 2
+  },
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     5,
+     8
+    ],
+    "type": "kitchen"
+   },
+   {
+    "rect": [
+     5,
+     0,
+     6,
+     8
+    ],
+    "type": "bedroom"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "stove",
+    "table": ""
+   },
+   {
+    "pos": [
+     6.5,
+     1.0
+    ],
+    "kind": "wardrobe",
+    "table": "bedroom"
+   },
+   {
+    "pos": [
+     8.5,
+     1.0
+    ],
+    "kind": "bed",
+    "table": "bed"
+   }
+  ]
+ },
+ "house_split_b": {
+  "kind": "house",
+  "size": [
+   12,
+   9
+  ],
+  "door_x": 6,
+  "partition": {
+   "x": 7,
+   "gap_z": 4
+  },
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     7,
+     9
+    ],
+    "type": "living"
+   },
+   {
+    "rect": [
+     7,
+     0,
+     5,
+     9
+    ],
+    "type": "garage"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     8.5,
+     1.0
+    ],
+    "kind": "toolbox",
+    "table": "garage"
+   },
+   {
+    "pos": [
+     10.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "garage"
+   }
+  ]
+ },
+ "store_a": {
+  "kind": "store",
+  "size": [
+   13,
+   11
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     13,
+     11
+    ],
+    "type": "store"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     5.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     7.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   }
+  ]
+ },
+ "store_b": {
+  "kind": "store",
+  "size": [
+   14,
+   10
+  ],
+  "door_x": 7,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     14,
+     10
+    ],
+    "type": "store"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     1.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     3.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     5.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     7.5,
+     1.0
+    ],
+    "kind": "shelf",
+    "table": "store"
+   }
+  ]
+ }
+}

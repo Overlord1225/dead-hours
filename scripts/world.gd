@@ -9,7 +9,8 @@ extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
-const WORLD_GEN := preload("res://scripts/world_gen.gd")
+const MAP := preload("res://scripts/map_data.gd")
+const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -27,7 +28,6 @@ const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
 const GENERATOR_RANGE := 22.0
 const AUTOSAVE_SECONDS := 60.0
-const SPAWN_POINT := Vector3(3, 0, 3)
 
 const ROOM_COLORS := {
 	"kitchen": Color(0.45, 0.42, 0.38), "bedroom": Color(0.38, 0.3, 0.3), "living": Color(0.34, 0.28, 0.2),
@@ -49,6 +49,7 @@ var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dicti
 var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float, driver: int}
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
+var map  # MapData: the fixed map, same files on every peer
 var astar: AStarGrid2D  # host only
 
 var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
@@ -58,6 +59,7 @@ var _ground_nodes := {}
 var _built_nodes := {}
 var _vehicle_nodes := {}
 var _mat_cache := {}
+var _builder
 var _next_id := 1
 var _zombie_counter := 0
 var _spawn_timer := 3.0
@@ -80,8 +82,13 @@ func _ready() -> void:
 	dynamic_root.name = "Dynamic"
 	add_child(dynamic_root)
 
+	map = MAP.load_map(GameState.map_name)
+	if not map.ok():
+		push_error("Map '%s' failed to load: %s" % [GameState.map_name, "; ".join(map.errors)])
+		_to_menu()
+		return
+	_builder = CHUNK_BUILDER.new(self)
 	_build_environment()
-	_build_ground()
 	Settings.changed.connect(_apply_settings)
 
 	# Players and zombies are spawned by explicit messages (not MultiplayerSpawner): a client only gets
@@ -99,6 +106,9 @@ func _ready() -> void:
 func _init_host() -> void:
 	var data: Dictionary = Net.pending_load
 	Net.pending_load = {}
+	if not data.is_empty() and str(data.get("map", "")) != GameState.map_name:
+		push_warning("Save is for map '%s', this is '%s': starting a new world" % [data.get("map", "?"), GameState.map_name])
+		data = {}
 	if data.is_empty():
 		GameState.start_new(randi() % 900000 + 100000)
 	else:
@@ -179,27 +189,6 @@ func _apply_settings() -> void:
 	_sun.shadow_enabled = Settings.shadows
 
 
-func _build_ground() -> void:
-	# 2x2 checker texture, repeated, so camera motion is visible.
-	var img := Image.create(2, 2, false, Image.FORMAT_RGB8)
-	var a := Color(0.16, 0.2, 0.15)
-	var b := Color(0.14, 0.18, 0.13)
-	img.set_pixel(0, 0, a)
-	img.set_pixel(1, 1, a)
-	img.set_pixel(1, 0, b)
-	img.set_pixel(0, 1, b)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	mat.uv1_scale = Vector3(200, 200, 1)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(400, 400)
-	var ground_mesh := MeshInstance3D.new()
-	ground_mesh.mesh = plane
-	ground_mesh.material_override = mat
-	add_child(ground_mesh)
-
-
 func _mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()
 	if not _mat_cache.has(key):
@@ -246,15 +235,12 @@ func _update_chunks() -> void:
 	var needed := {}
 	var radius: int = Settings.load_radius()
 	for p in get_tree().get_nodes_in_group("players"):
-		var pc: Vector2i = WORLD_GEN.cell_of(p.position)
+		var pc: Vector2i = MAP.chunk_of(p.position)
 		for dx in range(-radius, radius + 1):
 			for dz in range(-radius, radius + 1):
 				var c := pc + Vector2i(dx, dz)
-				if c.x < WORLD_GEN.TOWN_MIN - 1 or c.x > WORLD_GEN.TOWN_MAX + 1:
-					continue
-				if c.y < WORLD_GEN.TOWN_MIN - 1 or c.y > WORLD_GEN.TOWN_MAX + 1:
-					continue
-				needed[c] = true
+				if map.in_bounds(c):
+					needed[c] = true
 	var loads := 0
 	for c in needed:
 		if not _chunks.has(c) and loads < 2:
@@ -266,21 +252,11 @@ func _update_chunks() -> void:
 
 
 func _load_chunk(c: Vector2i) -> void:
-	var plan: Dictionary = WORLD_GEN.plan(GameState.world_seed, c)
-	var chunk := Node3D.new()
-	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
-	chunks_root.add_child(chunk)
 	var solid: Array = []
 	var weighted: Array = []
 	var rects: Array = []
-	if plan["road"]:
-		_build_roads(chunk, c)
-	for b in plan["buildings"]:
-		_build_building(chunk, c, b, solid, weighted, rects)
-	for ct in plan["containers"]:
-		_build_container(chunk, ct, solid)
-	for t in plan["trees"]:
-		_build_tree(chunk, t, solid)
+	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects)
+	chunks_root.add_child(chunk)
 	chunk.set_meta("solid", solid)
 	chunk.set_meta("weighted", weighted)
 	chunk.set_meta("rects", rects)
@@ -295,159 +271,6 @@ func _unload_chunk(c: Vector2i) -> void:
 	_set_weights(chunk.get_meta("weighted"), 1.0)
 	chunk.queue_free()
 	_chunks.erase(c)
-
-
-func _build_roads(chunk: Node3D, c: Vector2i) -> void:
-	var ox := c.x * WORLD_GEN.CELL
-	var oz := c.y * WORLD_GEN.CELL
-	var cell := float(WORLD_GEN.CELL)
-	var road := float(WORLD_GEN.ROAD)
-	var asphalt := _mat(Color(0.12, 0.12, 0.13))
-	var h := MeshInstance3D.new()
-	var hbox := BoxMesh.new()
-	hbox.size = Vector3(cell, 0.02, road)
-	h.mesh = hbox
-	h.material_override = asphalt
-	h.position = Vector3(ox + cell * 0.5, 0.01, oz + road * 0.5)
-	chunk.add_child(h)
-	var v := MeshInstance3D.new()
-	var vbox := BoxMesh.new()
-	vbox.size = Vector3(road, 0.02, cell)
-	v.mesh = vbox
-	v.material_override = asphalt
-	v.position = Vector3(ox + road * 0.5, 0.01, oz + cell * 0.5)
-	chunk.add_child(v)
-
-
-func _add_floor(chunk: Node3D, r: Rect2i, color: Color) -> void:
-	var m := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(r.size.x, 0.06, r.size.y)
-	m.mesh = box
-	m.material_override = _mat(color)
-	m.position = Vector3(r.position.x + r.size.x * 0.5, 0.03, r.position.y + r.size.y * 0.5)
-	chunk.add_child(m)
-
-
-## Straight wall from integer point a to b (horizontal or vertical). Marks its grid cells solid.
-func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
-	var length := maxi(absi(b.x - a.x), absi(b.y - a.y))
-	if length <= 0:
-		return
-	var horizontal := a.y == b.y
-	var w := WALL_SCRIPT.new()
-	if horizontal:
-		w.size = Vector3(length + WALL_T, WALL_H, WALL_T)
-	else:
-		w.size = Vector3(WALL_T, WALL_H, length + WALL_T)
-	var mid := Vector2(a + b) * 0.5
-	w.position = Vector3(mid.x, WALL_H * 0.5, mid.y)
-	chunk.add_child(w)
-	if horizontal:
-		for x in range(mini(a.x, b.x), maxi(a.x, b.x)):
-			solid.append(Vector2i(x, a.y))
-	else:
-		for z in range(mini(a.y, b.y), maxi(a.y, b.y)):
-			solid.append(Vector2i(a.x, z))
-
-
-## Door gap is 2 m wide, centered on x = door_x in the +z wall.
-func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, weighted: Array,
-		rects: Array) -> void:
-	var r: Rect2i = b["rect"]
-	var x0 := r.position.x
-	var z0 := r.position.y
-	var x1 := r.end.x
-	var z1 := r.end.y
-	var dx: int = b["door_x"]
-	for room in b["rooms"]:
-		_add_floor(chunk, room["rect"], ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
-	_seg(chunk, Vector2i(x0, z0), Vector2i(x1, z0), solid)
-	_seg(chunk, Vector2i(x0, z0), Vector2i(x0, z1), solid)
-	_seg(chunk, Vector2i(x1, z0), Vector2i(x1, z1), solid)
-	_seg(chunk, Vector2i(x0, z1), Vector2i(dx - 1, z1), solid)
-	_seg(chunk, Vector2i(dx + 1, z1), Vector2i(x1, z1), solid)
-	var part: Dictionary = b["partition"]
-	if not part.is_empty():
-		var px: int = part["x"]
-		var gz: int = part["gap_z"]
-		_seg(chunk, Vector2i(px, z0), Vector2i(px, gz), solid)
-		_seg(chunk, Vector2i(px, gz + 2), Vector2i(px, z1), solid)
-
-	var d := DOOR_SCRIPT.new()
-	d.id = "d_%d_%d" % [c.x, c.y]
-	d.position = Vector3(dx, 0.0, z1)
-	chunk.add_child(d)
-	d.apply_state(door_state.get(d.id, false), door_barricade.get(d.id, 0), true)
-	weighted.append(Vector2i(dx - 1, z1))
-	weighted.append(Vector2i(dx, z1))
-
-	# Roof (hidden while the local player is inside) and an interior light (on when powered and dark).
-	var area := Rect2(x0, z0, r.size.x, r.size.y)
-	rects.append(area)
-	var roof := MeshInstance3D.new()
-	var rbox := BoxMesh.new()
-	rbox.size = Vector3(r.size.x + 0.8, 0.2, r.size.y + 0.8)
-	roof.mesh = rbox
-	roof.material_override = _mat(Color(0.28, 0.2, 0.18))
-	roof.position = Vector3(x0 + r.size.x * 0.5, WALL_H + 0.1, z0 + r.size.y * 0.5)
-	roof.set_meta("rect", area.grow(0.3))
-	roof.add_to_group("roofs")
-	chunk.add_child(roof)
-
-	var light := OmniLight3D.new()
-	light.position = Vector3(x0 + r.size.x * 0.5, 2.0, z0 + r.size.y * 0.5)
-	light.omni_range = maxf(r.size.x, r.size.y) * 0.9
-	light.light_energy = 1.3
-	light.light_color = Color(1.0, 0.9, 0.7)
-	light.visible = false
-	light.add_to_group("bldg_lights")
-	chunk.add_child(light)
-
-
-func _build_container(chunk: Node3D, ct: Dictionary, solid: Array) -> void:
-	var node := CONTAINER_SCRIPT.new()
-	node.id = ct["id"]
-	node.kind = ct["kind"]
-	node.table = ct["table"]
-	var p: Vector2 = ct["pos"]
-	node.position = Vector3(p.x, 0.0, p.y)
-	chunk.add_child(node)
-	solid.append(Vector2i(floori(p.x), floori(p.y)))
-
-
-func _build_tree(chunk: Node3D, p: Vector2, solid: Array) -> void:
-	var body := StaticBody3D.new()
-	body.position = Vector3(p.x, 0.0, p.y)
-	var col := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = 0.3
-	shape.height = 2.0
-	col.shape = shape
-	col.position.y = 1.0
-	body.add_child(col)
-	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.15
-	tm.bottom_radius = 0.22
-	tm.height = 1.4
-	tm.radial_segments = 6
-	trunk.mesh = tm
-	trunk.material_override = _mat(Color(0.35, 0.24, 0.14))
-	trunk.position.y = 0.7
-	body.add_child(trunk)
-	var leaves := MeshInstance3D.new()
-	var lm := CylinderMesh.new()
-	lm.top_radius = 0.0
-	lm.bottom_radius = 1.0
-	lm.height = 2.4
-	lm.radial_segments = 6
-	leaves.mesh = lm
-	leaves.material_override = _mat(Color(0.12, 0.3, 0.14))
-	leaves.position.y = 2.4
-	body.add_child(leaves)
-	chunk.add_child(body)
-	solid.append(Vector2i(floori(p.x), floori(p.y)))
 
 
 func _update_roofs() -> void:
@@ -470,9 +293,7 @@ func _update_building_lights() -> void:
 
 func _setup_astar() -> void:
 	astar = AStarGrid2D.new()
-	var lo := WORLD_GEN.TOWN_MIN * WORLD_GEN.CELL - 24
-	var span := (WORLD_GEN.TOWN_MAX - WORLD_GEN.TOWN_MIN + 1) * WORLD_GEN.CELL + 48
-	astar.region = Rect2i(lo, lo, span, span)
+	astar.region = Rect2i(map.world_rect().grow(8.0))
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
 
@@ -577,7 +398,7 @@ func take_pending_restore() -> Dictionary:
 func _spawn_player(id: int) -> void:
 	var p := PLAYER_SCENE.instantiate()
 	p.name = str(id)
-	p.position = SPAWN_POINT + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	p.position = spawn_pos()
 	p.set_meta("kind", "player")
 	entities.add_child(p, true)
 	_announce_entity(p, "player")
@@ -629,7 +450,7 @@ func local_player() -> Node:
 
 
 func spawn_pos() -> Vector3:
-	return SPAWN_POINT + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	return map.random_spawn() + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
 
 
 @rpc("any_peer", "call_local", "unreliable")
@@ -966,7 +787,7 @@ func _world_tick() -> void:
 # ---------------------------------------------------------------- vehicles
 
 func _init_vehicles() -> void:
-	for v in WORLD_GEN.vehicles(GameState.world_seed):
+	for v in map.all_vehicles():
 		if not vehicle_state.has(v["id"]):
 			vehicle_state[v["id"]] = {"pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
 
@@ -1090,7 +911,7 @@ func _save_data() -> Dictionary:
 		var st: Dictionary = vehicle_state[vid]
 		veh[vid] = {"pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
-		"version": 2, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "players": saved_players, "next_id": _next_id,
 	}

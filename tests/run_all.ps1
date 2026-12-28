@@ -42,6 +42,14 @@ if (-not $p4.WaitForExit(60000)) { Stop-Process -Id $p4.Id -Force; Write-Output 
 Get-Content $cu | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $cu | Select-String "combat done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== map unit test =="
+$mu = Join-Path $env:TEMP "dh_map.txt"
+$p5 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mu -RedirectStandardError "$mu.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/map_unit.gd"
+if (-not $p5.WaitForExit(60000)) { Stop-Process -Id $p5.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $mu | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $mu | Select-String "map unit done: 0 failure").Count -eq 0) { $failed++ }
+
 $srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1") -Godot $Godot
 $srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($srvOut | Select-String "SERVER TEST PASSED").Count -eq 0) { $failed++ }

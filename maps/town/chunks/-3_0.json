@@ -1,0 +1,25 @@
+{
+ "roads": [
+  [
+   -96,
+   0,
+   32,
+   6
+  ],
+  [
+   -96,
+   0,
+   6,
+   32
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "house_small_a",
+   "x": -73,
+   "z": 18
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

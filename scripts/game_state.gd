@@ -12,6 +12,7 @@ const POWER_DAYS := 7  # the grid fails after this many days
 const WATER_DAYS := 12  # the water supply fails after this many days
 
 var world_seed := 0
+var map_name := "town"  # folder under res://maps
 var day := 1
 var time := START_TIME
 var weather := "clear"  # clear, rain, fog
