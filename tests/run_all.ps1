@@ -13,10 +13,18 @@ if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; Write-Output "
 Get-Content $o | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $o | Select-String "done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== ui test =="
+$u = Join-Path $env:TEMP "dh_ui.txt"
+$p2 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $u -RedirectStandardError "$u.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/ui_test.gd"
+if (-not $p2.WaitForExit(60000)) { Stop-Process -Id $p2.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $u | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $u | Select-String "ui done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== multiplayer test =="
 $mp = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_mp.ps1") -Godot $Godot
 $mp | Where-Object { $_ -match "FAIL|done|TIMEOUT" }
-if (($mp | Select-String "host done: 0 failure").Count -eq 0 -or ($mp | Select-String "client done: 0 failure").Count -eq 0) { $failed++ }
+if (($mp | Select-String "host done: 0 failure").Count -eq 0 -or ($mp | Select-String "client done: 0 failure").Count -eq 0 -or ($mp | Select-String "badclient done: 0 failure").Count -eq 0) { $failed++ }
 
 if ($failed -eq 0) { Write-Output "ALL TESTS PASSED" } else { Write-Output "$failed test group(s) FAILED" }
 exit $failed

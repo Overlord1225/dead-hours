@@ -82,6 +82,7 @@ func _process(_delta: float) -> bool:
 				player = get_first_node_in_group("local_player")
 				check("host world loaded", world._world_ready)
 				player.create_character("carpenter", [])
+				player.invulnerable = true
 				check("host character created", player.created)
 				step = 1
 				sf = now()
@@ -102,6 +103,8 @@ func _process(_delta: float) -> bool:
 				_finish()
 		2:
 			if now() - sf > 6000:
+				var count := get_nodes_in_group("players").size()
+				check("rejected old client was not spawned", count == 2, "players=%d" % count)
 				var doors := get_nodes_in_group("doors")
 				doors.sort_custom(func(a, b): return a.id < b.id)
 				if doors.size() > 0:

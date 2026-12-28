@@ -45,6 +45,7 @@ func _ready() -> void:
 	add_child(trunk)
 
 	_engine = AudioStreamPlayer.new()
+	_engine.bus = "SFX"
 	_engine.stream = Sfx.stream("engine")
 	add_child(_engine)
 	_last = position

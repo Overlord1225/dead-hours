@@ -16,9 +16,10 @@ function Start-Godot($script, $name) {
 $hostProc = Start-Godot "res://tests/mp_host.gd" "host"
 Start-Sleep -Seconds 6
 $clientProc = Start-Godot "res://tests/mp_client.gd" "client"
+$badProc = Start-Godot "res://tests/mp_badclient.gd" "badclient"
 
 $limit = [DateTime]::Now.AddSeconds(220)
-foreach ($p in @($hostProc, $clientProc)) {
+foreach ($p in @($hostProc, $clientProc, $badProc)) {
 	$left = [int]($limit - [DateTime]::Now).TotalMilliseconds
 	if ($left -lt 1000) { $left = 1000 }
 	if (-not $p.WaitForExit($left)) {
@@ -30,5 +31,7 @@ Write-Output "===== HOST ====="
 Get-Content "$out\host.out"
 Write-Output "===== CLIENT ====="
 Get-Content "$out\client.out"
+Write-Output "===== OLD-VERSION CLIENT ====="
+Get-Content "$out\badclient.out"
 Write-Output "===== STDERR (errors only) ====="
 Get-Content "$out\host.err", "$out\client.err" | Where-Object { $_ -match "ERROR|SCRIPT" }

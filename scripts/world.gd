@@ -26,7 +26,6 @@ const GENERATOR_HP := 12
 const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
 const GENERATOR_RANGE := 22.0
-const LOAD_RADIUS := 2
 const AUTOSAVE_SECONDS := 60.0
 const SPAWN_POINT := Vector3(3, 0, 3)
 
@@ -52,6 +51,7 @@ var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
 var astar: AStarGrid2D  # host only
 
+var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
 var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
@@ -82,13 +82,12 @@ func _ready() -> void:
 
 	_build_environment()
 	_build_ground()
+	Settings.changed.connect(_apply_settings)
 
-	var spawner := MultiplayerSpawner.new()
-	spawner.name = "Spawner"
-	add_child(spawner)
-	spawner.spawn_path = spawner.get_path_to(entities)
-	spawner.add_spawnable_scene("res://scenes/player.tscn")
-	spawner.add_spawnable_scene("res://scenes/zombie.tscn")
+	# Players and zombies are spawned by explicit messages (not MultiplayerSpawner): a client only gets
+	# them once its world scene exists, however slow its connection or scene load was.
+	if multiplayer.is_server():
+		entities.child_exiting_tree.connect(_on_entity_exiting)
 
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	if multiplayer.is_server():
@@ -133,7 +132,7 @@ func _build_environment() -> void:
 	add_child(we)
 
 	_sun = DirectionalLight3D.new()
-	_sun.shadow_enabled = false  # toggle in the Bag panel; shadows are costly on phones
+	_sun.shadow_enabled = Settings.shadows  # costly on phones, so off by default; see Settings
 	add_child(_sun)
 
 	_rain = CPUParticles3D.new()
@@ -174,8 +173,8 @@ func _update_lighting() -> void:
 	_env.fog_light_color = Color(0.1, 0.12, 0.16).lerp(Color(0.6, 0.65, 0.7), dl)
 
 
-func set_shadows(on: bool) -> void:
-	_sun.shadow_enabled = on
+func _apply_settings() -> void:
+	_sun.shadow_enabled = Settings.shadows
 
 
 func _build_ground() -> void:
@@ -243,10 +242,11 @@ func building_powered(pos: Vector3) -> bool:
 
 func _update_chunks() -> void:
 	var needed := {}
+	var radius: int = Settings.load_radius()
 	for p in get_tree().get_nodes_in_group("players"):
 		var pc: Vector2i = WORLD_GEN.cell_of(p.position)
-		for dx in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
-			for dz in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
+		for dx in range(-radius, radius + 1):
+			for dz in range(-radius, radius + 1):
 				var c := pc + Vector2i(dx, dz)
 				if c.x < WORLD_GEN.TOWN_MIN - 1 or c.x > WORLD_GEN.TOWN_MAX + 1:
 					continue
@@ -527,11 +527,16 @@ func _client_ready(uid: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := _sender()
+	if not Net.is_verified(id):
+		return
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state)
 	var saved: Dictionary = saved_players.get(uid, {})
 	if not saved.is_empty() and not saved.get("dead", false):
 		_restore_player.rpc_id(id, saved)
+	for e in entities.get_children():
+		_spawn_entity.rpc_id(id, str(e.get_meta("kind", "zombie")), str(e.name), e.position)
+	_ready_peers[id] = true
 	_spawn_player(id)
 
 
@@ -570,10 +575,43 @@ func _spawn_player(id: int) -> void:
 	var p := PLAYER_SCENE.instantiate()
 	p.name = str(id)
 	p.position = SPAWN_POINT + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	p.set_meta("kind", "player")
 	entities.add_child(p, true)
+	_announce_entity(p, "player")
+
+
+## Server: tell every ready client to create this entity.
+func _announce_entity(node: Node3D, kind: String) -> void:
+	for peer in _ready_peers:
+		_spawn_entity.rpc_id(peer, kind, str(node.name), node.position)
+
+
+func _on_entity_exiting(node: Node) -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	for peer in _ready_peers:
+		_despawn_entity.rpc_id(peer, str(node.name))
+
+
+@rpc("authority", "reliable")
+func _spawn_entity(kind: String, ename: String, pos: Vector3) -> void:
+	if entities.has_node(ename):
+		return
+	var n: Node3D = (PLAYER_SCENE if kind == "player" else ZOMBIE_SCENE).instantiate()
+	n.name = ename
+	n.position = pos
+	entities.add_child(n)
+
+
+@rpc("authority", "reliable")
+func _despawn_entity(ename: String) -> void:
+	var n := entities.get_node_or_null(ename)
+	if n:
+		n.queue_free()
 
 
 func _remove_player(id: int) -> void:
+	_ready_peers.erase(id)
 	for vid in vehicle_state:
 		if int(vehicle_state[vid]["driver"]) == id and _vehicle_nodes.has(vid):
 			var v: Node3D = _vehicle_nodes[vid]
@@ -1079,6 +1117,11 @@ func save_now() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		var lp := local_player()
+		if lp:
+			lp.hud.toggle_pause()
+		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		var p := local_player()
 		if p and not multiplayer.is_server():
@@ -1167,7 +1210,9 @@ func _physics_process(delta: float) -> void:
 	_zombie_counter += 1
 	z.name = "Z%d" % _zombie_counter
 	z.position = pos
+	z.set_meta("kind", "zombie")
 	entities.add_child(z, true)
+	_announce_entity(z, "zombie")
 
 
 func _on_server_disconnected() -> void:

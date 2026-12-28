@@ -31,13 +31,16 @@ func _ready() -> void:
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_pool.append(p)
 	_wind = AudioStreamPlayer.new()
+	_wind.bus = "SFX"
 	_wind.stream = _streams["wind"]
 	_wind.volume_db = -30.0
 	add_child(_wind)
 	_rain = AudioStreamPlayer.new()
+	_rain.bus = "SFX"
 	_rain.stream = _streams["rain"]
 	_rain.volume_db = -80.0
 	add_child(_rain)

@@ -59,6 +59,7 @@ func _process(_delta: float) -> bool:
 				return true
 			check("creation screen shown", player.hud._create.visible)
 			player.create_character("carpenter", ["athletic"])
+			player.invulnerable = true  # random zombies and car crashes must not end the run
 			check("character created", player.created)
 			check("profession items given", player.inv.count_of("hammer") > 0)
 			check("carpentry skill from profession", player.skills.lvl("carpentry") == 3)
@@ -111,6 +112,10 @@ func _process(_delta: float) -> bool:
 			if player.hud._cont_items.size() >= 0:
 				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
 			player.hud.toggle_panel(false)
+			player.hud.toggle_pause(true)
+			check("pause menu opens and stops the joystick", player.hud._pause_menu.visible and not player.controls.enabled)
+			player.hud.toggle_pause(false)
+			check("pause menu closes", not player.hud._pause_menu.visible and player.controls.enabled)
 			# Movement.
 			player.position = Vector3(3, 0, 3)
 			player.controls.move_vector = Vector2(0, -1)
@@ -128,6 +133,7 @@ func _process(_delta: float) -> bool:
 					player.wear_stack(s)
 			check("jacket worn", player.inv.worn.has("torso"))
 			check("look color updated", player.look_top == "#3d5a80", player.look_top)
+			player.invulnerable = false
 			for i in 12:
 				player.take_damage(1.0, true)
 			check("bites cause wounds or are blocked", player.health < 100.0)
@@ -147,6 +153,13 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 10
 			step = 7
 		7:
+			# Reset the damage the wound test caused: infection from the bites can kill the player later in
+			# the run at random, which made the zombie, save and game-over checks flaky.
+			player.infected = false
+			player.bleeding = false
+			player.wounds.clear()
+			player.health = 100.0
+			player.invulnerable = true
 			# Eating, crafting, cooking.
 			player.hunger = 20.0
 			player.inv.add("crackers", 1)
@@ -244,6 +257,7 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 900
 			step = 14
 		14:
+			print("DIAG counter=", world._zombie_counter, " pos=", player.position, " spawn_t=", world._spawn_timer, " children=", world.entities.get_child_count(), " dead=", player.dead, " health=", player.health, " infected=", player.infected, " hunger=", player.hunger, " thirst=", player.thirst, " over=", world._game_over_sent, " day=", gs.day, " cap=", gs.zombie_cap())
 			var z := get_nodes_in_group("zombies").size()
 			check("zombies spawned", z > 0, "zombies=%d" % z)
 			check("time advances", gs.time != gs.START_TIME or gs.day > 1)
@@ -277,6 +291,7 @@ func _process(_delta: float) -> bool:
 			step = 16
 		16:
 			# Player death and respawn.
+			player.invulnerable = false
 			player.health = 0.0
 			player._die()
 			wait_until = frames + 10

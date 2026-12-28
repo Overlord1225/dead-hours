@@ -298,7 +298,13 @@ func exit_vehicle() -> void:
 	_world().request_exit.rpc_id(1, car.id, car.position, car.rotation.y, car.fuel)
 
 
+## Test hook: headless tests set this so random zombies or crashes cannot end a run.
+var invulnerable := false
+
+
 func take_crash(impact: float) -> void:
+	if invulnerable:
+		return
 	health -= impact * 2.5
 	Sfx.play("hit", position)
 	toast("Crash!")
@@ -434,7 +440,7 @@ func rest() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func take_damage(amount: float, bite: bool) -> void:
-	if not is_multiplayer_authority() or dead or not created:
+	if not is_multiplayer_authority() or dead or not created or invulnerable:
 		return
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))

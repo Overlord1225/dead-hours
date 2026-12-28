@@ -17,6 +17,8 @@ var car
 var start_pos := Vector3.ZERO
 var inv_before := 0
 var entered := false
+var dir_idx := 0
+const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
 
 func now() -> int:
@@ -64,8 +66,8 @@ func _boot() -> void:
 	net.player_name = "MPClient"
 	print("join() = ", net.join("127.0.0.1"))
 	# Like the menu: only load the world once the connection is up.
-	get_multiplayer().connected_to_server.connect(func():
-		print("connected to host")
+	net.connected.connect(func():
+		print("connected to host (version accepted)")
 		change_scene_to_file("res://scenes/world.tscn"))
 	sf = now()
 
@@ -86,6 +88,7 @@ func _process(_delta: float) -> bool:
 					check("client is not the server", not world.multiplayer.is_server())
 					check("world seed received", gs.world_seed > 0)
 					player.create_character("nurse", [])
+					player.invulnerable = true
 					check("client character created", player.created)
 		1:
 			pause(3000)
@@ -94,14 +97,19 @@ func _process(_delta: float) -> bool:
 		3:
 			until(get_nodes_in_group("zombies").size() > 0, 25000, "zombies replicate to client")
 		4:
+			# Walk in the first direction that is not blocked by a wall, tree or zombie.
 			if not entered:
 				entered = true
 				start_pos = player.position
-				player.controls.move_vector = Vector2(0, -1)
+				player.controls.move_vector = DIRS[dir_idx]
 			if pause(2000):
 				player.controls.move_vector = Vector2.ZERO
 				var moved: float = player.position.distance_to(start_pos)
-				check("client moves with joystick", moved > 2.0, "moved=%.2f" % moved)
+				if moved <= 2.0 and dir_idx < DIRS.size() - 1:
+					dir_idx += 1
+					step = 4
+				else:
+					check("client moves with joystick", moved > 2.0, "moved=%.2f" % moved)
 		5:
 			if not entered:
 				entered = true

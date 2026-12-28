@@ -4,11 +4,14 @@ extends Node
 signal games_changed
 signal connected
 signal connection_failed
+signal rejected(reason: String)
 
 const GAME_PORT := 8910
 const DISCOVERY_PORT := 8911
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
+const GAME_VERSION := "0.2.0"
+const PROTOCOL := 1  # raise when the network messages change in a way old clients cannot understand
 
 var games := {}  # ip -> {name, last_seen_msec}
 
@@ -22,10 +25,13 @@ var player_uid := ""  # stable per device; keys this player's saved character on
 var last_ip := ""  # last joined host, for "Rejoin"
 var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
+var client_version := GAME_VERSION  # what this client announces; tests override it
+var _verified := {}  # server side: peer id -> true once the version check passed
 
 
 func _ready() -> void:
-	multiplayer.connected_to_server.connect(func(): connected.emit())
+	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, client_version, PROTOCOL))
+	multiplayer.peer_disconnected.connect(func(id: int): _verified.erase(id))
 	multiplayer.connection_failed.connect(func(): connection_failed.emit())
 	_load_identity()
 
@@ -64,9 +70,9 @@ func host() -> Error:
 	return OK
 
 
-func join(ip: String) -> Error:
+func join(ip: String, port: int = GAME_PORT) -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(ip, GAME_PORT)
+	var err := peer.create_client(ip, port)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
@@ -76,10 +82,44 @@ func join(ip: String) -> Error:
 
 
 func leave() -> void:
+	_verified.clear()
 	multiplayer.multiplayer_peer = null
 	if _broadcaster:
 		_broadcaster.close()
 		_broadcaster = null
+
+
+## Server side: true for the host itself and for peers that passed the version check.
+func is_verified(id: int) -> bool:
+	return id == 1 or _verified.has(id)
+
+
+@rpc("any_peer", "reliable")
+func _hello(version: String, protocol: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if version != GAME_VERSION or protocol != PROTOCOL:
+		_rejected.rpc_id(id, "Version mismatch. The server runs %s and you have %s. Install the same version to play." % [
+			GAME_VERSION, version])
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(id):
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+		return
+	_verified[id] = true
+	_accepted.rpc_id(id)
+
+
+@rpc("authority", "reliable")
+func _accepted() -> void:
+	connected.emit()
+
+
+@rpc("authority", "reliable")
+func _rejected(reason: String) -> void:
+	notice = reason
+	rejected.emit(reason)
+	leave.call_deferred()
 
 
 func start_listening() -> void:

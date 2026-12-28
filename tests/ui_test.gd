@@ -1,0 +1,89 @@
+extends SceneTree
+## Headless UI test: main menu screens, server list storage, settings persistence.
+## Run: godot --headless --path <project> --script res://tests/ui_test.gd
+
+const ServerStore := preload("res://scripts/server_store.gd")
+
+var fails := 0
+var step := 0
+var menu
+var settings
+var frames := 0
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _process(_delta: float) -> bool:
+	frames += 1
+	if frames == 1:
+		settings = root.get_node("/root/Settings")
+		change_scene_to_file("res://scenes/menu.tscn")
+		return false
+	if frames < 5:
+		return false
+	menu = current_scene
+	# Server address parsing.
+	var p := ServerStore.parse_address("play.example.com", 8910)
+	check("address without port uses default", p.get("host") == "play.example.com" and p.get("port") == 8910)
+	p = ServerStore.parse_address(" 10.0.0.5:9000 ", 8910)
+	check("address with port parsed", p.get("host") == "10.0.0.5" and p.get("port") == 9000)
+	check("bad port rejected", ServerStore.parse_address("host:abc", 8910).is_empty())
+	check("port out of range rejected", ServerStore.parse_address("host:70000", 8910).is_empty())
+	check("empty address rejected", ServerStore.parse_address("", 8910).is_empty())
+	check("address with spaces rejected", ServerStore.parse_address("a b", 8910).is_empty())
+
+	# Saved list round trip.
+	var list: Array = []
+	ServerStore.add(list, "Home", "10.0.0.5", 9000)
+	ServerStore.add(list, "Home renamed", "10.0.0.5", 9000)
+	check("duplicate address updates, not duplicates", list.size() == 1 and list[0]["name"] == "Home renamed")
+	var backup := ServerStore.load_all()
+	ServerStore.save_all(list)
+	var loaded := ServerStore.load_all()
+	check("server list saves and loads", loaded.size() == 1 and loaded[0]["port"] == 9000)
+	ServerStore.save_all(backup)
+
+	# Menu screens.
+	check("menu scene is the main menu", menu != null and menu.get_script() != null)
+	var screens: Dictionary = menu._screens
+	check("four screens exist", screens.size() == 4, str(screens.keys()))
+	check("main screen shown first", screens["main"].visible and not screens["servers"].visible)
+	menu._show("servers")
+	check("servers screen shows", screens["servers"].visible and not screens["main"].visible)
+	menu._show("settings")
+	check("settings screen shows", screens["settings"].visible)
+	menu._show("main")
+
+	# Settings persistence.
+	var old_master: float = settings.master
+	settings.master = 0.25
+	settings.view_distance = 2
+	settings.left_handed = true
+	settings.apply()
+	settings.master = 1.0
+	settings.view_distance = 0
+	settings.left_handed = false
+	settings.load_settings()
+	check("settings reload from disk", is_equal_approx(settings.master, 0.25) and settings.view_distance == 2 and settings.left_handed)
+	check("view distance maps to chunk radius", settings.load_radius() == 3)
+	check("audio buses exist", AudioServer.get_bus_index("Music") != -1 and AudioServer.get_bus_index("SFX") != -1)
+	settings.master = old_master
+	settings.view_distance = 1
+	settings.left_handed = false
+	settings.apply()
+
+	# Version handshake constants.
+	var net = root.get_node("/root/Net")
+	check("game version set", net.GAME_VERSION != "" and net.PROTOCOL >= 1)
+	check("host counts as verified", net.is_verified(1))
+	check("unknown peer is not verified", not net.is_verified(12345))
+
+	print("---- ui done: ", fails, " failure(s) ----")
+	quit(1 if fails > 0 else 0)
+	return true

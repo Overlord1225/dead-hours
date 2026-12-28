@@ -6,6 +6,7 @@ extends CanvasLayer
 const CharData := preload("res://scripts/character_data.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SLOTS := ["head", "torso", "legs", "feet"]
+const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 
 var player
 var controls
@@ -37,7 +38,9 @@ var _cook_box: VBoxContainer
 var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
-var _shadow_btn: Button
+var _pause_btn: Button
+var _pause_menu: Control
+var _pause_settings: Control
 
 var _death: Control
 var _respawn_btn: Button
@@ -59,6 +62,7 @@ func setup(p, c: Control) -> void:
 	_build_overlays()
 	_build_panel()
 	_build_creation()
+	_build_pause_menu()
 	_death = _build_screen("You died", false)
 	_over = _build_screen("", true)
 	player.inv.changed.connect(_refresh)
@@ -148,6 +152,15 @@ func _build_overlays() -> void:
 	_bag_btn.pressed.connect(func(): toggle_panel())
 	add_child(_bag_btn)
 
+	_pause_btn = _button("II", 70, 70)
+	_pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_pause_btn.offset_left = -236
+	_pause_btn.offset_right = -166
+	_pause_btn.offset_top = 14
+	_pause_btn.offset_bottom = 84
+	_pause_btn.pressed.connect(func(): toggle_pause())
+	add_child(_pause_btn)
+
 
 ## Adds a titled, scrollable column; returns the VBox that holds its rows.
 func _column(parent: Control, title: String) -> VBoxContainer:
@@ -200,12 +213,6 @@ func _build_panel() -> void:
 	_weight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_weight_label)
-	_shadow_btn = _button("Shadows: off", 170, 54)
-	_shadow_btn.pressed.connect(_toggle_shadows)
-	top.add_child(_shadow_btn)
-	var leave := _button("Leave game", 170, 54)
-	leave.pressed.connect(func(): get_tree().current_scene.leave_game())
-	top.add_child(leave)
 	var close := _button("Close", 110, 54)
 	close.pressed.connect(func(): toggle_panel(false))
 	top.add_child(close)
@@ -226,6 +233,54 @@ func _build_panel() -> void:
 	var cook := _tab_root(root)
 	_cook_box = _column(cook, "Cooking")
 	_set_tab(0)
+
+
+func _build_pause_menu() -> void:
+	_pause_menu = ColorRect.new()
+	(_pause_menu as ColorRect).color = Color(0, 0, 0, 0.75)
+	_pause_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_menu.visible = false
+	add_child(_pause_menu)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.custom_minimum_size = Vector2(460, 0)
+	box.position = Vector2(-230, -170)
+	box.add_theme_constant_override("separation", 16)
+	_pause_menu.add_child(box)
+	var title := _label("Paused", 44)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var resume := _button("Resume", 0, 76)
+	resume.pressed.connect(func(): toggle_pause(false))
+	box.add_child(resume)
+	var settings := _button("Settings", 0, 76)
+	settings.pressed.connect(func(): _pause_settings.visible = true)
+	box.add_child(settings)
+	var leave := _button("Leave server", 0, 76)
+	leave.pressed.connect(func(): get_tree().current_scene.leave_game())
+	box.add_child(leave)
+
+	_pause_settings = ColorRect.new()
+	(_pause_settings as ColorRect).color = Color(0.08, 0.09, 0.1, 0.98)
+	_pause_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_settings.visible = false
+	_pause_menu.add_child(_pause_settings)
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 80
+	scroll.offset_right = -80
+	scroll.offset_top = 20
+	scroll.offset_bottom = -20
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pause_settings.add_child(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(col)
+	col.add_child(_label("Settings", 44))
+	col.add_child(SettingsPanelScript.new())
+	var back := _button("Back", 0, 64)
+	back.pressed.connect(func(): _pause_settings.visible = false)
+	col.add_child(back)
 
 
 func _build_screen(text: String, is_over: bool) -> Control:
@@ -389,10 +444,13 @@ func show_game_over(days: int) -> void:
 	controls.enabled = false
 
 
-func _toggle_shadows() -> void:
-	var on := not _shadow_btn.text.ends_with("on")
-	_shadow_btn.text = "Shadows: on" if on else "Shadows: off"
-	get_tree().current_scene.set_shadows(on)
+func toggle_pause(force = null) -> void:
+	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
+	if want:
+		toggle_panel(false)
+	_pause_menu.visible = want
+	_pause_settings.visible = false
+	controls.enabled = not want and not _create.visible and not _panel.visible
 
 
 # ---------------------------------------------------------------- tabs and refresh
@@ -630,7 +688,7 @@ func _process(delta: float) -> void:
 	_tutorial.visible = _tutorial_t > 0.0
 	_vehicle.visible = _vehicle.text != ""
 
-	controls.blocked = [_bag_btn.get_global_rect()]
+	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
 	if _death.visible:
 		var others := false
 		for p in get_tree().get_nodes_in_group("players"):

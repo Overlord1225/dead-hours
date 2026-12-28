@@ -1,7 +1,7 @@
 extends Control
 ## On-screen controls: floating joystick on the left half, attack on the right half.
 
-const RADIUS := 90.0
+const BASE_RADIUS := 90.0
 
 var move_vector := Vector2.ZERO
 var attack_held := false
@@ -19,9 +19,18 @@ var _interact_flag := false
 const INTERACT_R := 55.0
 
 
+func _radius() -> float:
+	return BASE_RADIUS * Settings.joystick_size
+
+
+## Mirrors an x position for the left-handed layout.
+func _mx(x: float) -> float:
+	return get_viewport_rect().size.x - x if Settings.left_handed else x
+
+
 func _interact_pos() -> Vector2:
 	var s := get_viewport_rect().size
-	return Vector2(s.x - 300, s.y - 110)
+	return Vector2(_mx(s.x - 300), s.y - 110)
 
 
 ## True once per interact tap.
@@ -47,17 +56,18 @@ func _input(e: InputEvent) -> void:
 		return
 	var half := get_viewport_rect().size.x * 0.5
 	if e is InputEventScreenTouch:
+		var on_stick_side: bool = (e.position.x < half) != Settings.left_handed
 		if e.pressed:
 			for r in blocked:
 				if r.has_point(e.position):
 					return
-			if e.position.x < half and _stick_id == -1:
+			if on_stick_side and _stick_id == -1:
 				_stick_id = e.index
 				_origin = e.position
 				_pos = e.position
-			elif e.position.x >= half and e.position.distance_to(_interact_pos()) < INTERACT_R:
+			elif not on_stick_side and e.position.distance_to(_interact_pos()) < INTERACT_R:
 				_interact_flag = true
-			elif e.position.x >= half and _attack_id == -1:
+			elif not on_stick_side and _attack_id == -1:
 				_attack_id = e.index
 				attack_held = true
 		else:
@@ -70,16 +80,16 @@ func _input(e: InputEvent) -> void:
 		queue_redraw()
 	elif e is InputEventScreenDrag and e.index == _stick_id:
 		_pos = e.position
-		move_vector = ((_pos - _origin) / RADIUS).limit_length(1.0)
+		move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
 		queue_redraw()
 
 
 func _draw() -> void:
 	var s := get_viewport_rect().size
-	var btn := Vector2(s.x - 130, s.y - 130)
+	var btn := Vector2(_mx(s.x - 130), s.y - 130)
 	draw_circle(btn, 70, Color(1, 0.3, 0.3, 0.55 if attack_held else 0.3))
 	draw_circle(_interact_pos(), INTERACT_R, Color(0.3, 0.8, 1, 0.3))
 	draw_string(ThemeDB.fallback_font, _interact_pos() + Vector2(-14, 10), "USE", HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 	if _stick_id != -1:
-		draw_circle(_origin, RADIUS, Color(1, 1, 1, 0.15))
-		draw_circle(_origin + (_pos - _origin).limit_length(RADIUS), 36, Color(1, 1, 1, 0.45))
+		draw_circle(_origin, _radius(), Color(1, 1, 1, 0.15))
+		draw_circle(_origin + (_pos - _origin).limit_length(_radius()), 36.0 * Settings.joystick_size, Color(1, 1, 1, 0.45))
