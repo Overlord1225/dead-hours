@@ -5,6 +5,7 @@ extends SceneTree
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
+const MapData := preload("res://scripts/map_data.gd")
 
 const REQUIRED := ["name", "seats", "max_fuel", "burn_100m", "idle_burn", "max_speed", "reverse_speed", "accel", "turn", "drag",
 	"open", "hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
@@ -159,6 +160,54 @@ func _process(_delta: float) -> bool:
 		var m: Node3D = VehicleModel.build(t, Color(0.4, 0.4, 0.4))
 		check(t + ": model has 4 lamp materials for the lights", (m.get_meta("lamp_mats", []) as Array).size() == 4)
 		m.free()
+	# Fuel pumps (Phase 7.6).
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var total := 0.0
+	var dry := 0
+	var lo := 999.0
+	var hi := 0.0
+	for i in 4000:
+		var l := VehicleDB.pump_litres(rng.randf(), rng.randf())
+		total += l
+		lo = minf(lo, l)
+		hi = maxf(hi, l)
+		if l < 20.0:
+			dry += 1
+	check("pump litres average about 100", total / 4000.0 > 85.0 and total / 4000.0 < 115.0, str(total / 4000.0))
+	check("pump litres stay between 0 and 180", lo >= 0.0 and hi <= 180.0)
+	check("about 15% of the pumps are nearly dry", dry > 4000 * 0.1 and dry < 4000 * 0.2, str(dry))
+	check("a can is 10 L", VehicleDB.CAN_LITRES == 10.0)
+	var city = MapData.load_map("city")
+	check("city loads for the pump check", city.ok(), str(city.errors))
+	var pumps := 0
+	for tid in ["gas_station", "gas_station_b"]:
+		var np: int = (city.templates[tid].get("pumps", []) as Array).size()
+		check(tid + " has pumps", np >= 2)
+		pumps += np
+	var in_city := 0
+	var found := {}
+	for c in city.data_chunks():
+		for ct in city.plan(c)["containers"]:
+			if ct["kind"] == "pump":
+				in_city += 1
+				found[ct["id"]] = true
+		city.drop_plan(c)
+	check("the City has pumps at its 4 gas stations", in_city >= 8 and found.size() == in_city, str(in_city))
+	check("the City fuel budget is about 1000 L in pumps", float(in_city) * 100.0 > 700.0 and float(in_city) * 100.0 < 1300.0)
+	var db_items = load("res://scripts/loot_tables.gd")
+	var ok_items := true
+	for table in db_items.LOOT:
+		for e in db_items.LOOT[table]:
+			if str(e[0]).begins_with("fuel_can") and not (str(e[0]) in ["fuel_can", "fuel_can_empty"]):
+				ok_items = false
+	check("loot tables use only the two fuel can items", ok_items)
+	var full_weight := 0
+	for table in db_items.LOOT:
+		for e in db_items.LOOT[table]:
+			if e[0] == "fuel_can":
+				full_weight += int(e[1])
+	check("full cans are rare in loot (only in car trunks)", full_weight <= 2, str(full_weight))
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

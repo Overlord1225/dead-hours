@@ -290,6 +290,7 @@ func _process(_delta: float) -> bool:
 			player._task_car = null
 			car.hp = float(car.stats["hp"])
 			world.vehicle_state[car.id]["hp"] = car.hp
+			_check_fuel()
 			# Zombies and time.
 			wait_until = frames + 900
 			step = 14
@@ -463,6 +464,67 @@ func _check_container_state() -> void:
 	gs.day = day_was
 	check("an emptied container stays empty for good", st["items"].is_empty() and world.container_state[cid]["items"].is_empty())
 	st["items"] = emptied
+
+
+## Fuel pumps, cans, the tank and siphoning (Phase 7.6). The test map has no pumps, so one is made up here.
+func _check_fuel() -> void:
+	var here := Vector2(player.position.x, player.position.z)
+	world.container_meta["test_pump"] = {"kind": "pump", "table": "", "tags": [], "pos": here}
+	car.position = player.position + Vector3(3, 0, 0)
+	car.flipped = false
+	var vid: String = car.id
+	var maxf: float = car.max_fuel
+	car.fuel = 5.0
+	world.vehicle_state[vid]["fuel"] = 5.0
+	world.pump_state["test_pump"] = 30.0
+	check("a pump with a vehicle beside it offers FILL", world.pump_verb("test_pump", player) == "FILL")
+	world.use_pump("test_pump", player)
+	check("the pump fills the vehicle from its own litres", absf(car.fuel - 35.0) < 0.2 and absf(float(world.pump_state["test_pump"])) < 0.2 and absf(float(world.vehicle_state[vid]["fuel"]) - car.fuel) < 0.01,
+		"fuel=%.1f pump=%.1f" % [car.fuel, float(world.pump_state["test_pump"])])
+	world.use_pump("test_pump", player)
+	check("a dry pump gives nothing, and stays dry", absf(car.fuel - 35.0) < 0.2 and float(world.pump_state["test_pump"]) < 0.2)
+	# Cans: the vehicle moves away, the player has an empty can.
+	car.position = player.position + Vector3(300, 0, 0)
+	world.pump_state["test_pump"] = 25.0
+	player.inv.add("fuel_can_empty", 1)
+	check("an empty can in the bag offers FILL", world.pump_verb("test_pump", player) == "FILL")
+	world.use_pump("test_pump", player)
+	check("the pump fills an empty can with 10 L", player.inv.count_of("fuel_can") == 1 and player.inv.count_of("fuel_can_empty") == 0 and absf(float(world.pump_state["test_pump"]) - 15.0) < 0.2)
+	world.pump_state["test_pump"] = 6.0
+	player.inv.remove("fuel_can", 1)
+	player.inv.add("fuel_can_empty", 1)
+	world.use_pump("test_pump", player)
+	check("a pump with less than a can left cannot fill one", player.inv.count_of("fuel_can") == 0 and player.inv.count_of("fuel_can_empty") == 1 and absf(float(world.pump_state["test_pump"]) - 6.0) < 0.2)
+	world.request_pump_can("far_pump")
+	check("an unknown pump does nothing", player.inv.count_of("fuel_can") == 0)
+	# The tank: pour a full can in, siphon one out.
+	car.position = player.position + Vector3(3, 0, 0)
+	var tank = null
+	for ch in car.get_children():
+		if "vehicle" in ch:
+			tank = ch
+	check("every vehicle has a fuel tank point", tank != null)
+	player.inv.remove("fuel_can_empty", 1)
+	player.inv.add("fuel_can", 1)
+	car.fuel = 5.0
+	world.vehicle_state[vid]["fuel"] = 5.0
+	check("a full can offers REFUEL at the tank", tank.verb(player) == "REFUEL")
+	tank.interact(player)
+	check("pouring a can adds 10 L and returns an empty can", absf(car.fuel - 15.0) < 0.2 and player.inv.count_of("fuel_can") == 0 and player.inv.count_of("fuel_can_empty") == 1)
+	check("an empty can offers SIPHON when the tank has fuel", tank.verb(player) == "SIPHON")
+	tank.interact(player)
+	check("siphoning takes 10 L and gives a full can", absf(car.fuel - 5.0) < 0.2 and player.inv.count_of("fuel_can") == 1 and player.inv.count_of("fuel_can_empty") == 0)
+	player.inv.remove("fuel_can", 1)
+	player.inv.add("fuel_can_empty", 1)
+	tank.interact(player)
+	check("a tank with under 10 L cannot be siphoned", absf(car.fuel - 5.0) < 0.2 and player.inv.count_of("fuel_can_empty") == 1)
+	car.fuel = maxf
+	world.vehicle_state[vid]["fuel"] = maxf
+	player.inv.remove("fuel_can_empty", 1)
+	world.container_meta.erase("test_pump")
+	world.pump_state.erase("test_pump")
+	var saved: Dictionary = world._save_data()
+	check("pumps are saved", saved.has("pumps"))
 
 
 ## Engine noise, the horn and the headlights of the car the player is driving (Phase 7.5).

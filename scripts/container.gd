@@ -12,10 +12,11 @@ const SIZES := {
 	"bed": Vector3(2.0, 0.5, 1.0),
 	"stove": Vector3(0.9, 0.95, 0.7),
 	"sink": Vector3(0.9, 0.95, 0.5),
+	"pump": Vector3(0.7, 1.5, 0.6),
 }
 const COLORS := {
 	"fridge": "#d8dde0", "cupboard": "#8a6a45", "wardrobe": "#6e5236", "cabinet": "#c9d3d6",
-	"toolbox": "#b03a2e", "shelf": "#7a5c3a", "bed": "#4b6a9b", "stove": "#2b2b30", "sink": "#a9b7bd",
+	"toolbox": "#b03a2e", "shelf": "#7a5c3a", "bed": "#4b6a9b", "stove": "#2b2b30", "sink": "#a9b7bd", "pump": "#c0392b",
 }
 
 var id := ""
@@ -46,7 +47,7 @@ func _ready() -> void:
 
 
 func _known_empty() -> bool:
-	return table != "" and get_tree().current_scene.is_known_empty(id)
+	return kind != "pump" and table != "" and get_tree().current_scene.is_known_empty(id)
 
 
 func prompt() -> String:
@@ -57,6 +58,8 @@ func prompt() -> String:
 			return "Cook on the stove"
 		"sink":
 			return "Get water from the sink"
+		"pump":
+			return get_tree().current_scene.pump_prompt(id)
 	return ("Search %s (empty)" if _known_empty() else "Search %s") % kind
 
 
@@ -69,6 +72,8 @@ func verb(_player: Node) -> String:
 			return "COOK"
 		"sink":
 			return "WATER"
+		"pump":
+			return get_tree().current_scene.pump_verb(id, _player)
 	return "EMPTY" if _known_empty() else "SEARCH"
 
 
@@ -84,5 +89,7 @@ func interact(player: Node) -> void:
 				player.toast("The stove has no power")
 		"sink":
 			world.request_water.rpc_id(1)
+		"pump":
+			world.use_pump(id, player)
 		_:
 			world.open_container.rpc_id(1, id, table)

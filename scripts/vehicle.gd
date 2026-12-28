@@ -7,6 +7,7 @@ const TrunkScript := preload("res://scripts/vehicle_trunk.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
+const TankScript := preload("res://scripts/vehicle_tank.gd")
 
 
 var id := ""
@@ -57,6 +58,12 @@ func _ready() -> void:
 	trunk.vehicle_id = id
 	trunk.position = Vector3(0, 0.8, -stats["size"].z * 0.5 - 0.2)
 	add_child(trunk)
+
+	var tank := Node3D.new()
+	tank.set_script(TankScript)
+	tank.vehicle = self
+	tank.position = Vector3(float(stats["size"].x) * 0.5 + 0.35, 0.7, -float(stats["size"].z) * 0.25)
+	add_child(tank)
 
 	_engine = AudioStreamPlayer.new()
 	_engine.bus = "SFX"
@@ -286,8 +293,6 @@ func verb(player: Node) -> String:
 		return "RIGHT" if player.inv.count_of("pipe") > 0 else "FLIPPED"
 	if _can_repair(player):
 		return "REPAIR"
-	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
-		return "REFUEL"
 	if free_seats() == 0:
 		return "FULL"
 	return "RIDE" if driver != 0 else "DRIVE"
@@ -303,11 +308,6 @@ func interact(player: Node) -> void:
 		return
 	if _can_repair(player):
 		player.start_task(self, "repair")
-		return
-	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
-		player.inv.remove("fuel_can", 1)
-		world.request_refuel.rpc_id(1, id)
-		player.toast("Refueled the car")
 		return
 	if free_seats() == 0:
 		return

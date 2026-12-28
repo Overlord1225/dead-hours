@@ -58,6 +58,8 @@ var container_meta := {}  # id -> {kind, table, tags, pos} of containers in load
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
+var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
+var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float, driver: int}
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
@@ -1308,11 +1310,168 @@ func _apply_hp(vid: String, hp: float) -> void:
 		v.hp = hp
 
 
+func _near_peer(peer: int, pos: Vector3, radius: float) -> bool:
+	var pl := entities.get_node_or_null(str(peer))
+	return pl != null and Vector2(pl.position.x - pos.x, pl.position.z - pos.z).length() <= radius
+
+
+## Someone poured a full can into a parked vehicle (they took the can out of their bag first).
 @rpc("any_peer", "call_local", "reliable")
 func request_refuel(vid: String) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
-	_apply_fuel.rpc(vid, minf(float(VehicleDB.stats(str(vehicle_state[vid].get("type", "sedan")))["max_fuel"]), float(vehicle_state[vid]["fuel"]) + 15.0))
+	var st: Dictionary = vehicle_state[vid]
+	if int((st["seats"] as Array)[0]) != 0 or not _near_peer(_sender(), _vehicle_pos(vid), VEHICLE_ENTER_RANGE):
+		return
+	var max_fuel: float = float(VehicleDB.stats(str(st.get("type", "sedan")))["max_fuel"])
+	_apply_fuel.rpc(vid, minf(max_fuel, float(st["fuel"]) + VehicleDB.CAN_LITRES))
+
+
+## Someone siphons one can out of a parked vehicle. The host takes the fuel, the client then swaps its empty can.
+@rpc("any_peer", "call_local", "reliable")
+func request_siphon(vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid):
+		return
+	var st: Dictionary = vehicle_state[vid]
+	var who := _sender()
+	if int((st["seats"] as Array)[0]) != 0 or not _near_peer(who, _vehicle_pos(vid), VEHICLE_ENTER_RANGE):
+		return
+	if float(st["fuel"]) < VehicleDB.CAN_LITRES:
+		_toast.rpc_id(who, "Not enough fuel left to fill a can")
+		return
+	_apply_fuel.rpc(vid, float(st["fuel"]) - VehicleDB.CAN_LITRES)
+	_fuel_can_swap.rpc_id(who, "fuel_can_empty", "fuel_can")
+
+
+## Host to one client: trade one item of its bag for another (an empty can for a full one). Nothing happens
+## if the bag has no `from` item, so a client cannot make fuel out of nothing.
+@rpc("authority", "call_local", "reliable")
+func _fuel_can_swap(from_id: String, to_id: String) -> void:
+	var p := local_player()
+	if p and p.inv.remove(from_id, 1):
+		p.inv.add(to_id, 1)
+		p.toast("You filled a fuel can")
+
+
+# ---------------------------------------------------------------- fuel pumps
+
+## Host: litres left in a pump. A pump rolls its litres once (seeded by the world and its id) and is saved.
+func _pump_litres(cid: String) -> float:
+	if not pump_state.has(cid):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = absi(GameState.world_seed ^ cid.hash()) + 7
+		pump_state[cid] = VehicleDB.pump_litres(rng.randf(), rng.randf())
+	return float(pump_state[cid])
+
+
+func _valid_pump(cid: String, peer: int) -> bool:
+	var meta: Dictionary = container_meta.get(cid, {})
+	if meta.is_empty() or str(meta["kind"]) != "pump":
+		return false
+	var p: Vector2 = meta["pos"]
+	return _near_peer(peer, Vector3(p.x, 0.0, p.y), 6.0)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_pump_info(cid: String) -> void:
+	if not multiplayer.is_server() or not _valid_pump(cid, _sender()):
+		return
+	_pump_info.rpc_id(_sender(), cid, _pump_litres(cid))
+
+
+@rpc("authority", "call_local", "reliable")
+func _pump_info(cid: String, litres: float) -> void:
+	_pump_seen[cid] = {"litres": litres, "asked": Time.get_ticks_msec()}
+
+
+## Litres this client last heard for a pump, -1 if unknown. Asks the host again now and then, never every frame.
+func pump_litres_known(cid: String) -> float:
+	var e: Dictionary = _pump_seen.get(cid, {})
+	if Time.get_ticks_msec() - int(e.get("asked", -100000)) > 3000:
+		_pump_seen[cid] = {"litres": float(e.get("litres", -1.0)), "asked": Time.get_ticks_msec()}
+		request_pump_info.rpc_id(1, cid)
+	return float(e.get("litres", -1.0))
+
+
+func pump_prompt(cid: String) -> String:
+	var l := pump_litres_known(cid)
+	if l < 0.0:
+		return "Fuel pump"
+	if l < 0.5:
+		return "Fuel pump (dry)"
+	return "Fuel pump (%d L left)" % int(l)
+
+
+## The nearest parked vehicle with room in its tank within reach of a pump, or null.
+func _pump_vehicle(cid: String) -> Node3D:
+	var meta: Dictionary = container_meta.get(cid, {})
+	if meta.is_empty():
+		return null
+	var p: Vector2 = meta["pos"]
+	var best: Node3D = null
+	var best_d := VehicleDB.PUMP_VEHICLE_RANGE
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		var d := Vector2(v.position.x - p.x, v.position.z - p.y).length()
+		if d < best_d and v.driver == 0 and not v.flipped and v.fuel < v.max_fuel - 0.5:
+			best = v
+			best_d = d
+	return best
+
+
+func pump_verb(cid: String, player: Node) -> String:
+	if _pump_vehicle(cid) != null or player.inv.count_of("fuel_can_empty") > 0:
+		return "FILL"
+	return "PUMP"
+
+
+## The USE button on a pump: fill the parked vehicle beside it, else fill an empty can from the bag.
+func use_pump(cid: String, player: Node) -> void:
+	var car := _pump_vehicle(cid)
+	if car != null:
+		request_pump_vehicle.rpc_id(1, cid, car.id)
+	elif player.inv.count_of("fuel_can_empty") > 0:
+		request_pump_can.rpc_id(1, cid)
+	else:
+		player.toast("Park a vehicle next to the pump, or bring an empty fuel can")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_pump_vehicle(cid: String, vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid) or not _valid_pump(cid, _sender()):
+		return
+	var who := _sender()
+	var st: Dictionary = vehicle_state[vid]
+	var p: Vector2 = container_meta[cid]["pos"]
+	var vpos := _vehicle_pos(vid)
+	if int((st["seats"] as Array)[0]) != 0 or bool(st["flipped"]) or Vector2(vpos.x - p.x, vpos.z - p.y).length() > VehicleDB.PUMP_VEHICLE_RANGE:
+		return
+	var left := _pump_litres(cid)
+	var max_fuel: float = float(VehicleDB.stats(str(st.get("type", "sedan")))["max_fuel"])
+	var amount := minf(left, max_fuel - float(st["fuel"]))
+	if left < 0.5:
+		_toast.rpc_id(who, "The pump is dry")
+		return
+	if amount < 0.5:
+		_toast.rpc_id(who, "The tank is full")
+		return
+	pump_state[cid] = snappedf(left - amount, 0.1)
+	_apply_fuel.rpc(vid, float(st["fuel"]) + amount)
+	_pump_info.rpc_id(who, cid, float(pump_state[cid]))
+	_toast.rpc_id(who, "Filled %d L (%d L left in the pump)" % [roundi(amount), int(pump_state[cid])])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_pump_can(cid: String) -> void:
+	if not multiplayer.is_server() or not _valid_pump(cid, _sender()):
+		return
+	var who := _sender()
+	var left := _pump_litres(cid)
+	if left < VehicleDB.CAN_LITRES:
+		_toast.rpc_id(who, "The pump is dry" if left < 0.5 else "Not enough fuel left in the pump to fill a can (%d L)" % int(left))
+		return
+	pump_state[cid] = snappedf(left - VehicleDB.CAN_LITRES, 0.1)
+	_pump_info.rpc_id(who, cid, float(pump_state[cid]))
+	_fuel_can_swap.rpc_id(who, "fuel_can_empty", "fuel_can")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1379,7 +1538,7 @@ func _save_data() -> Dictionary:
 	return {
 		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
-		"ground": g, "built": bl, "vehicles": veh, "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "players": saved_players, "next_id": _next_id,
 	}
 
 
@@ -1403,6 +1562,9 @@ func _load_save(data: Dictionary) -> void:
 		var e: Dictionary = data["built"][k]
 		built[int(k)] = {"type": str(e["type"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]),
 			"hp": int(e["hp"]), "extra": e.get("extra", {})}
+	pump_state = {}
+	for k in data.get("pumps", {}):
+		pump_state[str(k)] = float(data["pumps"][k])
 	vehicle_state = {}
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]

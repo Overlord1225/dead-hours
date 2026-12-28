@@ -58,7 +58,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 - Old saves with `taken_at` still load, the field is ignored.
 - Update `tests/loot_unit.gd` and the loop test: remove the refill tests, add one that checks an emptied container stays empty after a long clock advance.
 - Check loot amounts. With one pass of loot the City must still be survivable. Run the loot-per-building count and compare with the v0.4.0 numbers. If the totals feel thin, raise the table counts, never add a refill. Report the totals to you before 7.1.
-- **Result (done):** the first roll is unchanged, so totals equal v0.4.0. About 9,660 containers and 16,550 stacks in the City: food 7,000, drink 4,700, medical 1,850, ammo 3,400, firearms 108, fuel cans 439. Plenty for one pass. **Problem for 7.6:** 439 loot cans is about 4,400 L at 10 L each, far above the 250 L can budget, so 7.6 must cut the `fuel_can` weights in the loot tables (to about 25 cans), and empty cans become the common find.
+- **Result (done):** the first roll is unchanged, so totals equal v0.4.0. About 9,660 containers and 16,550 stacks in the City: food 7,000, drink 4,700, medical 1,850, ammo 3,400, firearms 108, fuel cans 439. Plenty for one pass. **Problem for 7.6:** 439 loot cans is about 4,400 L at 10 L each, far above the 250 L can budget, so 7.6 must cut the `fuel_can` weights in the loot tables (to about 25 cans), and empty cans become the common find. **Done in 7.6:** full cans now come only from car trunks (at most about 30 City-wide, 300 L if every trunk is opened), empty cans are common in garages, hardware stores, warehouses, stores and trunks.
 - Update `PHASE6_PLAN.md` with a note that refill was removed in Phase 7. Update the ROADMAP line that mentions it.
 
 ### 7.1 Vehicle data and models
@@ -88,7 +88,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 - Spotlights, night auto switch, driver toggle, the cap of 4 lit vehicles.
 - Tests: noise wakes a zombie in range and not outside the range. A headless light count check.
 
-### 7.6 Fuel: pumps, cans, siphon
+### 7.6 Fuel: pumps, cans, siphon (done: the tank flap is its own interaction point on the vehicle, pumps are template `pumps` entries that become `pump` containers, 10 pumps in the City)
 - Pump object, state, template placement in both gas stations, `fuel_can_empty` item, fill and siphon RPCs, the HUD fuel bar. Fuel is finite, no recovery.
 - Pumps appear in the map checker rules (every gas station template has a pump).
 - Tests: fill a can, fuel a car at the pump, siphon a parked car, a pump runs dry and stays dry.

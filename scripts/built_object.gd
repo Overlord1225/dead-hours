@@ -201,6 +201,7 @@ func interact(player: Node) -> void:
 			var e := _extra()
 			if player.inv.count_of("fuel_can") > 0 and float(e.get("fuel", 0.0)) <= 10.0:
 				player.inv.remove("fuel_can", 1)
+				player.inv.add("fuel_can_empty", 1)
 				world.request_gen.rpc_id(1, bid, true)
 				player.toast("Generator refueled")
 			else:

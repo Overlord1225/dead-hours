@@ -164,6 +164,12 @@ func _build_plan(c: Vector2i) -> Dictionary:
 				"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
 				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", [])})
 			idx += 1
+		for pp in tpl.get("pumps", []):
+			out["containers"].append({
+				"id": "c_%d_%d_%d" % [c.x, c.y, idx],
+				"pos": Vector2(ox + float(pp[0]), oz + float(pp[1])),
+				"kind": "pump", "table": "", "tags": []})
+			idx += 1
 		n += 1
 	var vi := 0
 	for v in raw.get("vehicles", []):
@@ -344,6 +350,9 @@ func _check_template(id: String, t: Variant) -> void:
 	for tag in t.get("tags", []):
 		if not ITEM_DB.TAG_LOOT.has(str(tag)):
 			_fail("template %s: unknown loot tag '%s'" % [id, str(tag)])
+	for pp in t.get("pumps", []):
+		if float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
+			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
 	for ct in t.get("containers", []):
 		var p: Array = ct["pos"]
 		if float(p[0]) < 0.0 or float(p[1]) < 0.0 or float(p[0]) > w or float(p[1]) > d:

@@ -25,7 +25,8 @@ const ITEMS := {
 	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 6, "color": "#a47148"},
 	"nails": {"name": "Nails", "type": "material", "weight": 0.02, "stack": 60, "color": "#777777"},
 	"hammer": {"name": "Hammer", "type": "tool", "weight": 1.0, "stack": 1, "color": "#555555"},
-	"fuel_can": {"name": "Fuel can", "type": "fuel", "weight": 3.0, "stack": 1, "color": "#c0392b"},
+	"fuel_can": {"name": "Fuel can (10 L)", "type": "fuel", "weight": 8.0, "stack": 1, "color": "#c0392b"},
+	"fuel_can_empty": {"name": "Empty fuel can", "type": "fuel", "weight": 0.8, "stack": 1, "color": "#7a4a42"},
 	"seed_potato": {"name": "Potato seeds", "type": "seed", "weight": 0.02, "stack": 10, "crop": "potato", "color": "#8a6d3b"},
 	# --- weapons
 	# class: blunt = short wide swing, blade/sword = longer narrower swing. arc = swing half-angle (rad).

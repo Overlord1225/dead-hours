@@ -40,9 +40,11 @@ def row(kind, table, xs, z):
     return [c(kind, table, x, z) for x in xs]
 
 
-def tpl(kind, w, d, door_x, rooms, walls=(), containers=(), tags=()):
+def tpl(kind, w, d, door_x, rooms, walls=(), containers=(), tags=(), pumps=()):
     t = {"kind": kind, "size": [w, d], "door_x": door_x, "partition": None,
          "rooms": rooms, "walls": [list(s) for s in walls], "containers": list(containers)}
+    if pumps:
+        t["pumps"] = [list(p) for p in pumps]  # fuel pumps on the forecourt, in front of the door (z beyond the building depth)
     if tags:
         t["tags"] = list(tags)  # loot tags (ItemDB.TAG_LOOT): extra items for every container in the building
     return t
@@ -100,7 +102,8 @@ T["gas_station"] = tpl(
     "gas", 12, 8, 6, [room(0, 0, 12, 3, "garage"), room(0, 3, 12, 5, "store")],
     h(3, 0, 12, [5]),
     [c("toolbox", "garage", 2.0, 1.0), c("shelf", "garage", 4.0, 1.0), c("shelf", "garage", 9.0, 1.0),
-     c("shelf", "store", 2.0, 4.0), c("shelf", "store", 4.0, 4.0), c("fridge", "kitchen", 10.5, 4.5)])
+     c("shelf", "store", 2.0, 4.0), c("shelf", "store", 4.0, 4.0), c("fridge", "kitchen", 10.5, 4.5)],
+    pumps=[[2.5, 12.5], [9.5, 12.5]])
 
 # --- apartment --------------------------------------------------------------------------------
 T["apartment_block"] = tpl(
@@ -229,7 +232,7 @@ T["gas_station_b"] = tpl(
     h(3, 0, 16, [7]),
     [c("toolbox", "garage", 2.0, 1.0), c("shelf", "garage", 5.0, 1.0), c("shelf", "garage", 11.0, 1.0),
      c("shelf", "garage", 14.0, 1.0)] + row("shelf", "store", [3.0, 5.0, 11.0, 13.0], 5.0) +
-    [c("fridge", "kitchen", 14.5, 4.0)])
+    [c("fridge", "kitchen", 14.5, 4.0)], pumps=[[3.5, 13.5], [12.5, 13.5], [8.0, 16.5]])
 
 
 

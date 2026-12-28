@@ -88,3 +88,15 @@ static func pick_type(district: String, r: float) -> String:
 		if r * total < acc:
 			return str(k)
 	return DEFAULT_TYPE
+
+
+## Fuel cans hold this many litres. A pump or a tank gives or takes one can at a time.
+const CAN_LITRES := 10.0
+## A parked vehicle this close to a pump (metres) is the one the pump fills.
+const PUMP_VEHICLE_RANGE := 8.0
+
+
+## Litres a pump starts the world with (nothing refills it). `r_dry` and `r` are random values in [0, 1): 15% of the
+## pumps are nearly dry (0 to 15 L), the rest hold 50 to 180 L. About 100 L per pump on average.
+static func pump_litres(r_dry: float, r: float) -> float:
+	return snappedf(r * 15.0 if r_dry < 0.15 else 50.0 + r * 130.0, 0.1)
