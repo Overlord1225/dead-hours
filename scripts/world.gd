@@ -18,6 +18,7 @@ const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
 const GROUND_SCRIPT := preload("res://scripts/ground_item.gd")
 const BUILT_SCRIPT := preload("res://scripts/built_object.gd")
 const VEHICLE_SCRIPT := preload("res://scripts/vehicle.gd")
+const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
 const WALL_T := 0.3
 const WALL_H := 2.4
@@ -1047,7 +1048,7 @@ func _world_tick() -> void:
 func _init_vehicles() -> void:
 	for v in map.all_vehicles():
 		if not vehicle_state.has(v["id"]):
-			vehicle_state[v["id"]] = {"pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
+			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
 
 
 func _make_vehicle(vid: String) -> void:
@@ -1120,7 +1121,7 @@ func _apply_exit(vid: String, pos: Vector3, rot: float, fuel: float) -> void:
 func request_refuel(vid: String) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
-	_apply_fuel.rpc(vid, minf(VEHICLE_SCRIPT.MAX_FUEL, float(vehicle_state[vid]["fuel"]) + 15.0))
+	_apply_fuel.rpc(vid, minf(float(VehicleDB.stats(str(vehicle_state[vid].get("type", "sedan")))["max_fuel"]), float(vehicle_state[vid]["fuel"]) + 15.0))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1183,7 +1184,7 @@ func _save_data() -> Dictionary:
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
-		veh[vid] = {"pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
+		veh[vid] = {"type": st.get("type", "sedan"), "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
 		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
@@ -1214,7 +1215,7 @@ func _load_save(data: Dictionary) -> void:
 	vehicle_state = {}
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]
-		vehicle_state[k] = {"pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
+		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
 	saved_players = data.get("players", {})
 	_next_id = int(data.get("next_id", 1))
 

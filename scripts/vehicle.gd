@@ -6,18 +6,15 @@ extends CharacterBody3D
 const TrunkScript := preload("res://scripts/vehicle_trunk.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
+const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 
-const MAX_FUEL := 60.0
-const ACCEL := 7.0
-const MAX_SPEED := 13.0
-const REVERSE_SPEED := 4.0
-const TURN := 1.8
-const DRAG := 2.5
 
 var id := ""
 var type := "sedan"  # key of VehicleDB.TYPES, set before the node enters the tree
 var driver := 0  # peer id, 0 = parked
 var fuel := 20.0
+var max_fuel := 50.0  # litres, from the type
+var stats: Dictionary = {}  # VehicleDB stats of `type`
 var speed := 0.0
 
 var _engine: AudioStreamPlayer
@@ -29,6 +26,8 @@ func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	add_to_group("vehicles")
 	add_to_group("interactables")
+	stats = VehicleDB.stats(type)
+	max_fuel = float(stats["max_fuel"])
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
@@ -44,7 +43,7 @@ func _ready() -> void:
 	var trunk := Node3D.new()
 	trunk.set_script(TrunkScript)
 	trunk.vehicle_id = id
-	trunk.position = Vector3(0, 0.8, -VehicleDB.stats(type)["size"].z * 0.5 - 0.2)
+	trunk.position = Vector3(0, 0.8, -stats["size"].z * 0.5 - 0.2)
 	add_child(trunk)
 
 	_engine = AudioStreamPlayer.new()
@@ -55,7 +54,7 @@ func _ready() -> void:
 
 
 func _build_body() -> void:
-	var size: Vector3 = VehicleDB.stats(type)["size"]
+	var size: Vector3 = stats["size"]
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -76,22 +75,15 @@ func set_driver(peer: int) -> void:
 
 
 ## Runs on the driver's peer every physics frame. Returns crash impact speed (0 = none).
+## Input: x steers (right is positive), y is the joystick (up = -1 = gas, down = brake, then reverse).
 func drive(input: Vector2, delta: float) -> float:
 	var throttle := -input.y
-	if fuel <= 0.0:
-		throttle = 0.0
-	if throttle > 0.05:
-		speed += throttle * ACCEL * delta
-	elif throttle < -0.05:
-		speed += throttle * ACCEL * 1.4 * delta
-	else:
-		speed = move_toward(speed, 0.0, DRAG * delta)
-	speed = clampf(speed, -REVERSE_SPEED, MAX_SPEED)
-	rotation.y -= input.x * TURN * delta * clampf(speed / 4.0, -1.0, 1.0)
+	speed = VehicleSim.step_speed(speed, throttle, stats, delta, fuel > 0.0)
+	rotation.y += VehicleSim.yaw_delta(input.x, speed, stats, delta)
 	velocity = Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed
 	move_and_slide()
-	position.y = 0.0
-	fuel = maxf(0.0, fuel - (0.005 + absf(throttle) * 0.03) * delta)
+	position.y = 0.0  # the City is flat, bridges included
+	fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta))
 
 	var impact := 0.0
 	for i in get_slide_collision_count():
@@ -118,7 +110,7 @@ func _process(delta: float) -> void:
 	if driver != 0:
 		if not _engine.playing:
 			_engine.play()
-		_engine.pitch_scale = 0.6 + clampf(_est_speed / MAX_SPEED, 0.0, 1.0) * 1.2
+		_engine.pitch_scale = 0.6 + clampf(_est_speed / float(stats["max_speed"]), 0.0, 1.0) * 1.2
 		_engine.volume_db = Sfx.volume_db_for(position) - 8.0
 	elif _engine.playing:
 		_engine.stop()
@@ -127,13 +119,13 @@ func _process(delta: float) -> void:
 func prompt() -> String:
 	if driver != 0:
 		return "Car is occupied"
-	return "Enter car (fuel %d/%d)" % [int(fuel), int(MAX_FUEL)]
+	return "Enter car (fuel %d/%d)" % [int(fuel), int(max_fuel)]
 
 
 func verb(player: Node) -> String:
 	if driver != 0:
 		return "BUSY"
-	if player.inv.count_of("fuel_can") > 0 and fuel < MAX_FUEL - 10.0:
+	if player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		return "REFUEL"
 	return "ENTER"
 
@@ -142,7 +134,7 @@ func interact(player: Node) -> void:
 	var world := get_tree().current_scene
 	if driver != 0:
 		return
-	if player.inv.count_of("fuel_can") > 0 and fuel < MAX_FUEL - 10.0:
+	if player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		player.inv.remove("fuel_can", 1)
 		world.request_refuel.rpc_id(1, id)
 		player.toast("Refueled the car")

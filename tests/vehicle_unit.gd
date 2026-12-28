@@ -4,6 +4,7 @@ extends SceneTree
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
+const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 
 const REQUIRED := ["name", "seats", "max_fuel", "burn_100m", "idle_burn", "max_speed", "reverse_speed", "accel", "turn", "drag",
 	"hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
@@ -72,6 +73,44 @@ func _process(_delta: float) -> bool:
 	check("market spawns mostly jeepneys and tricycles", int(counts.get("jeepney", 0)) > 300 and int(counts.get("tricycle", 0)) > 200 and counts.has("van"))
 	check("district picks cover only listed types", VehicleDB.pick_type("housing", 0.999) in VehicleDB.SPAWN_WEIGHTS["housing"])
 	check("fuel shares add up to 1", absf(VehicleDB.FUEL_SHARE_PUMPS + VehicleDB.FUEL_SHARE_CARS + VehicleDB.FUEL_SHARE_CANS - 1.0) < 0.001)
+	# Driving maths (Phase 7.2): run one second of full gas, brake, reverse, steering and fuel per type.
+	var cross := {}
+	for t in VehicleDB.TYPES:
+		var s: Dictionary = VehicleDB.TYPES[t]
+		var sp := 0.0
+		for i in 600:  # 10 s at 60 Hz, full gas
+			sp = VehicleSim.step_speed(sp, 1.0, s, 1.0 / 60.0, true)
+		check(t + ": full gas reaches the top speed", absf(sp - float(s["max_speed"])) < 0.01, str(sp))
+		var half := 0.0
+		for i in 60:
+			half = VehicleSim.step_speed(half, 1.0, s, 1.0 / 60.0, true)
+		check(t + ": one second of gas gives accel m/s", absf(half - float(s["accel"])) < 0.05, str(half))
+		var braked := sp
+		for i in 30:
+			braked = VehicleSim.step_speed(braked, -1.0, s, 1.0 / 60.0, true)
+		check(t + ": half a second of brake slows it by 1 accel", absf((sp - braked) - float(s["accel"]) * VehicleSim.BRAKE_FACTOR * 0.5) < 0.05, str(braked))
+		var rv := 0.0
+		for i in 600:
+			rv = VehicleSim.step_speed(rv, -1.0, s, 1.0 / 60.0, true)
+		check(t + ": reverse stops at the reverse speed", absf(rv + float(s["reverse_speed"])) < 0.01, str(rv))
+		var coast := sp
+		for i in 60 * 30:
+			coast = VehicleSim.step_speed(coast, 0.0, s, 1.0 / 60.0, true)
+		check(t + ": letting go of the stick stops it", coast == 0.0)
+		var dry := sp
+		for i in 60 * 30:
+			dry = VehicleSim.step_speed(dry, 1.0, s, 1.0 / 60.0, false)
+		check(t + ": no fuel means no gas, the car rolls to a stop", dry == 0.0)
+		check(t + ": no steering at a standstill", VehicleSim.yaw_delta(1.0, 0.0, s, 0.1) == 0.0)
+		check(t + ": right steer turns clockwise, reversing flips it", VehicleSim.yaw_delta(1.0, 8.0, s, 0.1) < 0.0 and VehicleSim.yaw_delta(1.0, -3.0, s, 0.1) > 0.0)
+		cross[t] = VehicleSim.yaw_delta(1.0, minf(float(s["max_speed"]), 6.0), s, 1.0)
+		var litres := 0.0
+		for i in 60 * 10:  # 10 s at the top speed
+			litres += VehicleSim.fuel_burn(float(s["max_speed"]), s, 1.0 / 60.0)
+		var metres: float = float(s["max_speed"]) * 10.0
+		check(t + ": fuel burn matches litres per 100 m", absf(litres - (metres * float(s["burn_100m"]) / 100.0 + float(s["idle_burn"]) * 10.0)) < 0.01, str(litres))
+		check(t + ": a full tank drives at least 5 km", float(s["max_fuel"]) / (float(s["burn_100m"]) / 100.0) >= 5000.0)
+	check("the tricycle turns tighter than the jeepney", absf(cross["tricycle"]) > absf(cross["jeepney"]))
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

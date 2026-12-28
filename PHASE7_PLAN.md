@@ -68,7 +68,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 
 ### 7.2 Driving model per type
 - `vehicle.gd` reads accel, speed, turn, drag and burn from the type. Reverse and brake feel the same on all types, steering is speed-scaled.
-- Replace `position.y = 0.0` ground snap with a cheaper rule that still works on the bridge.
+- Ground snap stays `position.y = 0.0`: the City is flat, bridges included, so no new rule is needed (checked in 7.2).
 - Unit test: the top speed, the turn rate and the fuel burn per type, in a headless physics step.
 
 ### 7.3 Seats and passengers
