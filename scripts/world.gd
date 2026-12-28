@@ -58,6 +58,7 @@ var container_meta := {}  # id -> {kind, table, tags, pos} of containers in load
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
+var key_slots := {}  # host: container id -> key item ids waiting inside it for its first opening
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float, driver: int}
@@ -640,6 +641,9 @@ func open_container(cid: String, table: String) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = absi(GameState.world_seed ^ cid.hash()) + 1
 		var items: Array = ItemDB.roll_loot(table, rng, _scarcity(), meta.get("tags", []))
+		for kid in key_slots.get(cid, []):
+			items.append(ItemDB.make_stack(str(kid), 1))  # a vehicle key hidden here
+		key_slots.erase(cid)
 		container_state[cid] = {"items": items}
 	var st: Dictionary = container_state[cid]
 	if not meta.is_empty() and not st.has("pos"):
@@ -1057,9 +1061,59 @@ func _world_tick() -> void:
 # ---------------------------------------------------------------- vehicles
 
 func _init_vehicles() -> void:
-	for v in map.all_vehicles():
+	var scan: Dictionary = map.scan_world()
+	var fresh: Array = []
+	for v in scan["vehicles"]:
 		if not vehicle_state.has(v["id"]):
-			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "seats": _new_seats(str(v.get("type", "sedan"))), "hp": float(v.get("hp", VehicleDB.stats(str(v.get("type", "sedan")))["hp"])), "flipped": false, "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
+			var type := str(v.get("type", "sedan"))
+			vehicle_state[v["id"]] = {"type": type, "seats": _new_seats(type), "hp": float(v.get("hp", VehicleDB.stats(type)["hp"])), "flipped": false,
+				"keyed": false, "locked": false, "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
+			fresh.append(v)
+	if not fresh.is_empty():
+		_place_keys(fresh, scan["containers"])
+
+
+## New world: most vehicles need a key, and each key is hidden in a container of a building near its vehicle.
+## A vehicle with no building near it is left unlocked.
+func _place_keys(fresh: Array, containers: Array) -> void:
+	var grid := {}
+	for ct in containers:
+		var pos: Vector2 = ct["pos"]
+		var cell := Vector2i(floori(pos.x / 32.0), floori(pos.y / 32.0))
+		if not grid.has(cell):
+			grid[cell] = []
+		grid[cell].append(ct)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(GameState.world_seed ^ "keys".hash()) + 3
+	for v in fresh:
+		var keyed: bool = bool(v["locked"]) if v.has("locked") else rng.randf() < VehicleDB.KEYED_SHARE
+		if not keyed:
+			continue
+		var vpos := Vector2((v["pos"] as Vector3).x, (v["pos"] as Vector3).z)
+		var cid := _key_container(grid, vpos, rng)
+		if cid == "":
+			continue
+		var st: Dictionary = vehicle_state[v["id"]]
+		st["keyed"] = true
+		st["locked"] = true
+		if not key_slots.has(cid):
+			key_slots[cid] = []
+		key_slots[cid].append(VehicleDB.key_id(str(st["type"]), str(v["id"])))
+
+
+func _key_container(grid: Dictionary, vpos: Vector2, rng: RandomNumberGenerator) -> String:
+	for radius in [VehicleDB.KEY_RADIUS, VehicleDB.KEY_RADIUS_WIDE]:
+		var near: Array = []
+		var reach := ceili(radius / 32.0)
+		var cell := Vector2i(floori(vpos.x / 32.0), floori(vpos.y / 32.0))
+		for dx in range(-reach, reach + 1):
+			for dz in range(-reach, reach + 1):
+				for ct in grid.get(cell + Vector2i(dx, dz), []):
+					if (ct["pos"] as Vector2).distance_to(vpos) < radius:
+						near.append(ct["id"])
+		if not near.is_empty():
+			return str(near[rng.randi() % near.size()])
+	return ""
 
 
 func _make_vehicle(vid: String) -> void:
@@ -1072,6 +1126,8 @@ func _make_vehicle(vid: String) -> void:
 	v.type = str(st.get("type", "sedan"))
 	v.fuel = st["fuel"]
 	v.hp = float(st.get("hp", 100.0))
+	v.keyed = bool(st.get("keyed", false))
+	v.locked = bool(st.get("locked", false))
 	v.flipped = bool(st.get("flipped", false))
 	v.position = st["pos"]
 	v.rotation.y = st["rot"]
@@ -1104,7 +1160,7 @@ func _vehicle_pos(vid: String) -> Vector3:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func request_enter(vid: String) -> void:
+func request_enter(vid: String, has_key: bool) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
 	var who := _sender()
@@ -1114,6 +1170,14 @@ func request_enter(vid: String) -> void:
 	var vpos := _vehicle_pos(vid)
 	if pl == null or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
 		return
+	var vst: Dictionary = vehicle_state[vid]
+	if bool(vst["flipped"]):
+		return
+	if bool(vst["locked"]):
+		if not has_key:
+			_toast.rpc_id(who, "The vehicle is locked")
+			return
+		_apply_lock.rpc(vid, true, false)  # the key opens it, and it stays open while somebody is inside
 	var free: int = (vehicle_state[vid]["seats"] as Array).find(0)  # the driver seat first
 	if free < 0:
 		_toast.rpc_id(who, "No free seat")
@@ -1138,6 +1202,8 @@ func _apply_seat(vid: String, seat: int, peer: int) -> void:
 		v.set_seat(seat, peer)
 		if seat == 0 and peer != 0 and multiplayer.is_server() and v.engine_ok():
 			noise(v.position, VehicleSim.start_noise_radius(v.stats))  # starting the engine is heard
+	if peer == 0 and multiplayer.is_server() and bool(st["keyed"]) and not bool(st["locked"]) and seats.count(0) == seats.size():
+		_apply_lock.rpc(vid, true, true)  # the last one out locks it again
 	if peer != 0 and peer == multiplayer.get_unique_id():
 		var p := local_player()
 		if p and v:
@@ -1313,6 +1379,40 @@ func _apply_hp(vid: String, hp: float) -> void:
 func _near_peer(peer: int, pos: Vector3, radius: float) -> bool:
 	var pl := entities.get_node_or_null(str(peer))
 	return pl != null and Vector2(pl.position.x - pos.x, pl.position.z - pos.z).length() <= radius
+
+
+## Everyone: this vehicle needs a key (or not) and is locked (or not).
+@rpc("authority", "call_local", "reliable")
+func _apply_lock(vid: String, keyed: bool, locked: bool) -> void:
+	if not vehicle_state.has(vid):
+		return
+	vehicle_state[vid]["keyed"] = keyed
+	vehicle_state[vid]["locked"] = locked
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v:
+		v.keyed = keyed
+		v.locked = locked
+
+
+## Somebody starts working on a locked vehicle's ignition: it is loud.
+@rpc("any_peer", "call_local", "reliable")
+func request_hotwire_noise(vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid) or not bool(vehicle_state[vid]["locked"]):
+		return
+	if _near_peer(_sender(), _vehicle_pos(vid), VEHICLE_ENTER_RANGE):
+		noise(_vehicle_pos(vid), VehicleSim.HOTWIRE_NOISE_START)
+
+
+## The hotwire is done (the client did the work on its own device, the host checks range and that it was locked).
+## The ignition is ruined: the key is useless from now on and anyone can drive it.
+@rpc("any_peer", "call_local", "reliable")
+func request_hotwire(vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid) or not bool(vehicle_state[vid]["locked"]):
+		return
+	if not _near_peer(_sender(), _vehicle_pos(vid), VEHICLE_ENTER_RANGE):
+		return
+	_apply_lock.rpc(vid, false, false)
+	noise(_vehicle_pos(vid), VehicleSim.HOTWIRE_NOISE_DONE)
 
 
 ## Someone poured a full can into a parked vehicle (they took the can out of their bag first).
@@ -1534,11 +1634,11 @@ func _save_data() -> Dictionary:
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
-		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
+		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
 		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
-		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "players": saved_players, "next_id": _next_id,
 	}
 
 
@@ -1562,13 +1662,16 @@ func _load_save(data: Dictionary) -> void:
 		var e: Dictionary = data["built"][k]
 		built[int(k)] = {"type": str(e["type"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]),
 			"hp": int(e["hp"]), "extra": e.get("extra", {})}
+	key_slots = {}
+	for k in data.get("key_slots", {}):
+		key_slots[str(k)] = (data["key_slots"][k] as Array).duplicate()
 	pump_state = {}
 	for k in data.get("pumps", {}):
 		pump_state[str(k)] = float(data["pumps"][k])
 	vehicle_state = {}
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]
-		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "hp": float(e.get("hp", VehicleDB.stats(str(e.get("type", "sedan")))["hp"])), "flipped": bool(e.get("flipped", false)), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
+		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "hp": float(e.get("hp", VehicleDB.stats(str(e.get("type", "sedan")))["hp"])), "flipped": bool(e.get("flipped", false)), "keyed": bool(e.get("keyed", false)), "locked": bool(e.get("locked", false)), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
 	saved_players = data.get("players", {})
 	_next_id = int(data.get("next_id", 1))
 

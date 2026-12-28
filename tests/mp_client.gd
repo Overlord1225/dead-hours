@@ -170,6 +170,7 @@ func _process(_delta: float) -> bool:
 				advance()
 			else:
 				if now() - sf > 1200 and player.driving == null and not player.in_car:
+					player.inv.add("key:%s:%s" % [car.type, car.id], 1)  # vehicles need their key
 					car.interact(player)
 				until(player.driving != null, 8000, "client enters car")
 		11:

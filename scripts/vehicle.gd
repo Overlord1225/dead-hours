@@ -15,6 +15,8 @@ var type := "sedan"  # key of VehicleDB.TYPES, set before the node enters the tr
 var driver := 0  # peer id of seat 0, 0 = nobody is driving
 var seats: Array = []  # peer id per seat, 0 = free. Seat 0 is the driver
 var fuel := 20.0
+var keyed := false  # needs its key (or a hotwire) to be entered
+var locked := false  # currently locked: a keyed vehicle with nobody in it
 var hp := 100.0  # replicated: the driver peer changes it while driving, the host when parked
 var lights := false  # replicated: headlights on
 var flipped := false  # replicated: lying on its side, engine dead until it is righted
@@ -277,11 +279,26 @@ func prompt() -> String:
 	var extra := (", " + cond) if cond != "" else ""
 	if flipped:
 		return "%s is on its side" % n
+	if locked:
+		return "%s is locked%s" % [n, extra]
 	if free_seats() == 0:
 		return "%s is full" % n
 	if driver != 0:
 		return "Ride in the %s (%d free%s)" % [n, free_seats(), extra]
 	return "Drive the %s (fuel %d/%d%s)" % [n, int(fuel), int(max_fuel), extra]
+
+
+func has_key(player: Node) -> bool:
+	return player.inv.count_of(VehicleDB.key_id(type, id)) > 0
+
+
+func can_hotwire(player: Node) -> bool:
+	if player.skills.lvl("crafting") < VehicleDB.HOTWIRE_CRAFTING:
+		return false
+	for tool_id in VehicleDB.HOTWIRE_TOOLS:
+		if player.inv.count_of(tool_id) > 0:
+			return true
+	return false
 
 
 func _can_repair(player: Node) -> bool:
@@ -293,6 +310,8 @@ func verb(player: Node) -> String:
 		return "RIGHT" if player.inv.count_of("pipe") > 0 else "FLIPPED"
 	if _can_repair(player):
 		return "REPAIR"
+	if locked and not has_key(player):
+		return "HOTWIRE" if can_hotwire(player) else "LOCKED"
 	if free_seats() == 0:
 		return "FULL"
 	return "RIDE" if driver != 0 else "DRIVE"
@@ -309,6 +328,12 @@ func interact(player: Node) -> void:
 	if _can_repair(player):
 		player.start_task(self, "repair")
 		return
+	if locked and not has_key(player):
+		if can_hotwire(player):
+			player.start_task(self, "hotwire")
+		else:
+			player.toast("It is locked. Find its key, or hotwire it (Crafting 2 and a pipe, hammer or knife).")
+		return
 	if free_seats() == 0:
 		return
-	world.request_enter.rpc_id(1, id)
+	world.request_enter.rpc_id(1, id, has_key(player))

@@ -93,7 +93,7 @@ Each step ends with `tests/run_all.ps1` passing and a commit.
 - Pumps appear in the map checker rules (every gas station template has a pump).
 - Tests: fill a can, fuel a car at the pump, siphon a parked car, a pump runs dry and stays dry.
 
-### 7.6b Keys and hotwire
+### 7.6b Keys and hotwire  (done: keys are dynamic items `key:<type>:<vid>`, 80% of vehicles keyed, hotwire needs Crafting 2 and pipe/hammer/knife)
 - `key` item bound to a vehicle id, seeded placement in nearby containers at world creation, `locked` flag, enter check on the host, hotwire action with noise.
 - Tests: a locked car refuses entry, the right key opens it, the wrong key does not, hotwire needs the skill and the tool, keys survive save and load.
 

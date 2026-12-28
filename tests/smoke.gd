@@ -3,6 +3,9 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path <project> --script res://tests/smoke.gd
 ## Hosts a game, loads the world, and exercises the main systems, printing PASS/FAIL lines.
 
+const VehicleDB := preload("res://scripts/vehicle_db.gd")
+const VehicleSim := preload("res://scripts/vehicle_sim.gd")
+
 var frames := 0
 var step := 0
 var wait_until := 0
@@ -243,10 +246,13 @@ func _process(_delta: float) -> bool:
 				break
 			check("a vehicle exists", car != null)
 			if car:
+				_check_locks()
 				player.position = car.position + Vector3(60, 0, 0)
-				world.request_enter(car.id)
+				world.request_enter(car.id, false)
 				check("cannot get into a car from 60 m away", player.driving == null and car.driver == 0 and car.free_seats() == car.seats.size())
 				player.position = car.position + Vector3(2, 0, 0)
+				world._apply_lock(car.id, true, true)  # locked again: now the key is needed
+				player.inv.add(VehicleDB.key_id(car.type, car.id), 1)
 				car.interact(player)
 			wait_until = frames + 20
 			step = 11
@@ -271,6 +277,7 @@ func _process(_delta: float) -> bool:
 			step = 13
 		13:
 			check("thrown out of the rolled car", player.driving == null and not player.in_car)
+			check("the last one out locks a keyed vehicle again", car.locked and car.keyed and world.vehicle_state[car.id]["locked"])
 			check("rolled car is flipped, parked and empty", car.flipped and world.vehicle_state[car.id]["flipped"] and car.driver == 0 and car.free_seats() == car.seats.size())
 			check("rolling costs a quarter of the hp", absf(car.hp - (float(get_meta("hp_before")) - float(car.stats["hp"]) * 0.25)) < 0.5, "hp=%.1f before=%.1f" % [car.hp, float(get_meta("hp_before"))])
 			check("a flipped car shows its state", car.condition() == "flipped" and car.verb(player) in ["RIGHT", "FLIPPED"])
@@ -466,6 +473,86 @@ func _check_container_state() -> void:
 	st["items"] = emptied
 
 
+## Locked vehicles, keys and hotwiring (Phase 7.6b). Runs before the car is entered.
+func _check_locks() -> void:
+	var VDB := preload("res://scripts/vehicle_db.gd")
+	var kid: String = VDB.key_id(car.type, car.id)
+	var idb = root.get_node("ItemDB")
+	var info: Dictionary = idb.info(kid)
+	check("a key is an item named after its vehicle", info.get("name", "") == "%s key" % car.stats["name"] and info.get("type", "") == "key" and idb.category(kid) == "tools", str(info))
+	check("a key survives the inventory", player.inv.add(kid, 1) == 1 and player.inv.count_of(kid) == 1)
+	player.inv.remove(kid, 1)
+	world._apply_lock(car.id, true, true)
+	player.position = car.position + Vector3(2, 0, 0)
+	var xp_before: float = float(player.skills.xp.get("crafting", 0.0))
+	player.skills.xp["crafting"] = 0.0  # no Crafting skill: no hotwire
+	check("a locked vehicle shows as locked to someone without its key", car.locked and car.verb(player) == "LOCKED" and car.prompt().contains("locked"), car.verb(player))
+	world.request_enter(car.id, false)
+	check("it refuses a driver without a key", player.driving == null and car.driver == 0 and car.locked)
+	player.inv.add(kid, 1)
+	check("with its key the button reads DRIVE", car.verb(player) == "DRIVE")
+	player.inv.remove(kid, 1)
+	player.inv.add("key:sedan:v_9_9_9", 1)
+	check("the wrong key does not help", car.verb(player) == "LOCKED")
+	player.inv.remove("key:sedan:v_9_9_9", 1)
+	var near_before: Vector3 = player.position
+	player.position = car.position + Vector3(50, 0, 0)
+	world.request_hotwire(car.id)
+	check("hotwiring from far away does nothing", car.locked)
+	player.position = near_before
+	world.request_hotwire(car.id)
+	check("hotwiring unlocks it for good", not car.locked and not car.keyed and not world.vehicle_state[car.id]["keyed"])
+	world.request_hotwire(car.id)
+	check("an unlocked vehicle has nothing to hotwire", not car.locked)
+	check("hotwire time shrinks with Crafting, never below 8 s", VehicleSim.hotwire_seconds(5) < VehicleSim.hotwire_seconds(2) and VehicleSim.hotwire_seconds(50) == 8.0)
+	check("hotwire needs Crafting 2 and a tool", not car.can_hotwire(player))
+	world._apply_lock(car.id, true, true)
+	player.skills.grant_level("crafting", 2)
+	var had_pipe: int = player.inv.count_of("pipe")
+	if had_pipe > 0:
+		player.inv.remove("pipe", had_pipe)
+	var others := 0
+	for t in VDB.HOTWIRE_TOOLS:
+		others += player.inv.count_of(t)
+	check("Crafting 2 without a tool is not enough", others > 0 or not car.can_hotwire(player))
+	player.inv.add("pipe", 1)
+	check("Crafting 2 and a pipe can hotwire", car.can_hotwire(player) and car.verb(player) == "HOTWIRE")
+	player.inv.remove("pipe", 1)
+	if had_pipe > 0:
+		player.inv.add("pipe", had_pipe)
+	player.skills.xp["crafting"] = xp_before
+	world._apply_lock(car.id, true, true)  # back to a keyed, locked vehicle for the rest of the run
+
+
+## Keys are hidden in containers of nearby buildings when the world is made.
+func _check_keys() -> void:
+	var VDB := preload("res://scripts/vehicle_db.gd")
+	var keyed := 0
+	for vid in world.vehicle_state:
+		if bool(world.vehicle_state[vid]["keyed"]):
+			keyed += 1
+	check("most vehicles need a key", keyed > 0 and keyed <= world.vehicle_state.size(), "%d of %d" % [keyed, world.vehicle_state.size()])
+	check("every key is waiting in a container (or already taken)", world.key_slots.size() > 0)
+	if world.key_slots.is_empty():
+		return
+	var cid: String = world.key_slots.keys()[0]
+	var kid: String = world.key_slots[cid][0]
+	var parts := kid.split(":")
+	check("a key names its vehicle and type", VDB.is_key_id(kid) and world.vehicle_state.has(parts[2]) and str(world.vehicle_state[parts[2]]["type"]) == parts[1])
+	var vpos: Vector3 = world.vehicle_state[parts[2]]["pos"]
+	var meta: Dictionary = world.container_meta.get(cid, {})
+	if not meta.is_empty():
+		check("the key is in a container within 120 m of its vehicle", (meta["pos"] as Vector2).distance_to(Vector2(vpos.x, vpos.z)) < 120.0)
+	world.open_container(cid, "")
+	var found := false
+	for s in world.container_state[cid]["items"]:
+		if str(s["id"]) == kid:
+			found = true
+	check("opening that container gives the key", found and not world.key_slots.has(cid))
+	var saved: Dictionary = world._save_data()
+	check("keys waiting in containers and vehicle locks are saved", saved.has("key_slots") and saved["vehicles"].values()[0].has("keyed"))
+
+
 ## Fuel pumps, cans, the tank and siphoning (Phase 7.6). The test map has no pumps, so one is made up here.
 func _check_fuel() -> void:
 	var here := Vector2(player.position.x, player.position.z)
@@ -522,6 +609,7 @@ func _check_fuel() -> void:
 	world.vehicle_state[vid]["fuel"] = maxf
 	player.inv.remove("fuel_can_empty", 1)
 	world.container_meta.erase("test_pump")
+	_check_keys()
 	world.pump_state.erase("test_pump")
 	var saved: Dictionary = world._save_data()
 	check("pumps are saved", saved.has("pumps"))

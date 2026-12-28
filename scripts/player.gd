@@ -524,11 +524,17 @@ func start_task(car: Node3D, kind: String) -> void:
 	if _task_car != null:
 		return
 	var lvl: int = skills.lvl("crafting")
-	_task_total = VehicleSim.repair_seconds(lvl) if kind == "repair" else VehicleSim.right_seconds(lvl)
+	if kind == "repair":
+		_task_total = VehicleSim.repair_seconds(lvl)
+	elif kind == "hotwire":
+		_task_total = VehicleSim.hotwire_seconds(lvl)
+		_world().request_hotwire_noise.rpc_id(1, car.id)
+	else:
+		_task_total = VehicleSim.right_seconds(lvl)
 	_task_car = car
 	_task_kind = kind
 	_task_t = 0.0
-	toast("Repairing... stand still" if kind == "repair" else "Turning it back over... stand still")
+	toast({"repair": "Repairing... stand still", "hotwire": "Hotwiring... stand still, it is noisy"}.get(kind, "Turning it back over... stand still"))
 
 
 func _tick_task(delta: float, input: Vector2) -> void:
@@ -541,7 +547,7 @@ func _tick_task(delta: float, input: Vector2) -> void:
 		toast("You stopped")
 		return
 	_task_t += delta
-	hud.set_vehicle_text("%s %d%%" % ["Repairing" if _task_kind == "repair" else "Righting", int(_task_t / _task_total * 100.0)])
+	hud.set_vehicle_text("%s %d%%" % [{"repair": "Repairing", "hotwire": "Hotwiring"}.get(_task_kind, "Righting"), int(_task_t / _task_total * 100.0)])
 	if _task_t < _task_total:
 		return
 	var car := _task_car
@@ -553,6 +559,10 @@ func _tick_task(delta: float, input: Vector2) -> void:
 			_world().request_repair.rpc_id(1, car.id, VehicleSim.repair_amount(lvl))
 			skills.add_xp("crafting", 8.0)
 			toast("Repaired")
+	elif _task_kind == "hotwire":
+		_world().request_hotwire.rpc_id(1, car.id)
+		skills.add_xp("crafting", 12.0)
+		toast("The engine catches. Anyone can drive it now.")
 	else:
 		_world().request_right.rpc_id(1, car.id)
 		skills.add_xp("crafting", 6.0)
@@ -936,6 +946,8 @@ func use_stack(s: Dictionary) -> void:
 			wear_stack(s)
 		"fuel":
 			toast("Use it on a car or a generator")
+		"key":
+			toast("Walk up to its vehicle and press USE")
 
 
 func _eat(s: Dictionary, info: Dictionary) -> void:

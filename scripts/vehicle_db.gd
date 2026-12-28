@@ -100,3 +100,33 @@ const PUMP_VEHICLE_RANGE := 8.0
 ## pumps are nearly dry (0 to 15 L), the rest hold 50 to 180 L. About 100 L per pump on average.
 static func pump_litres(r_dry: float, r: float) -> float:
 	return snappedf(r * 15.0 if r_dry < 0.15 else 50.0 + r * 130.0, 0.1)
+
+
+# ---------------------------------------------------------------- keys and hotwiring (Phase 7.6b)
+
+## Share of vehicles that need a key. The rest are left unlocked. The City author tool can set `locked` per vehicle.
+const KEYED_SHARE := 0.8
+## A key is placed in a container of a building within this many metres of its vehicle (then the wider radius).
+const KEY_RADIUS := 60.0
+const KEY_RADIUS_WIDE := 120.0
+## Hotwiring needs one of these tools in the bag and this Crafting level.
+const HOTWIRE_TOOLS := ["pipe", "hammer", "knife"]
+const HOTWIRE_CRAFTING := 2
+
+
+## Item id of the key of one vehicle: "key:<type>:<vehicle id>".
+static func key_id(type: String, vid: String) -> String:
+	return "key:%s:%s" % [type, vid]
+
+
+static func is_key_id(id: String) -> bool:
+	return id.begins_with("key:") and id.split(":").size() == 3
+
+
+## Item data for a key id (the item database asks for this), {} for anything that is not a key.
+static func key_info(id: String) -> Dictionary:
+	if not is_key_id(id):
+		return {}
+	var parts := id.split(":")
+	return {"name": "%s key" % str(stats(parts[1])["name"]), "type": "key", "weight": 0.05, "stack": 1, "color": "#d4af37",
+		"key_for": parts[2]}

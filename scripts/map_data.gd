@@ -173,10 +173,13 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		n += 1
 	var vi := 0
 	for v in raw.get("vehicles", []):
-		out["vehicles"].append({
+		var entry := {
 			"id": "v_%d_%d_%d" % [c.x, c.y, vi],
 			"pos": Vector3(float(v["x"]), 0.0, float(v["z"])),
-			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0))})
+			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0))}
+		if v.has("locked"):
+			entry["locked"] = bool(v["locked"])  # the author decides; without it a seeded share needs a key
+		out["vehicles"].append(entry)
 		vi += 1
 	return out
 
@@ -188,6 +191,21 @@ func all_vehicles() -> Array:
 		out.append_array(plan(c)["vehicles"])
 		drop_plan(c)
 	return out
+
+
+## Every vehicle spawn and every lootable container of the map, in one pass over the chunks (a new world uses it
+## to put the vehicle keys into buildings). Containers: {id, pos: Vector2, kind, table}; only those with a loot table.
+func scan_world() -> Dictionary:
+	var vehicles: Array = []
+	var containers: Array = []
+	for c in _chunk_paths:
+		var p := plan(c)
+		vehicles.append_array(p["vehicles"])
+		for ct in p["containers"]:
+			if str(ct["table"]) != "" and str(ct["table"]) != "bed":
+				containers.append({"id": ct["id"], "pos": ct["pos"], "kind": ct["kind"], "table": ct["table"]})
+		drop_plan(c)
+	return {"vehicles": vehicles, "containers": containers}
 
 
 func _read_chunk(c: Vector2i) -> Dictionary:

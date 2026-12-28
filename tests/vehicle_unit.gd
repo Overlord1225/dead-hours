@@ -208,6 +208,12 @@ func _process(_delta: float) -> bool:
 			if e[0] == "fuel_can":
 				full_weight += int(e[1])
 	check("full cans are rare in loot (only in car trunks)", full_weight <= 2, str(full_weight))
+	# Keys (Phase 7.6b).
+	var kid := VehicleDB.key_id("jeepney", "v_1_2_3")
+	check("key ids round trip", VehicleDB.is_key_id(kid) and VehicleDB.key_info(kid)["name"] == "Jeepney key" and VehicleDB.key_info(kid)["key_for"] == "v_1_2_3")
+	check("ordinary ids are not keys", not VehicleDB.is_key_id("fuel_can") and not VehicleDB.is_key_id("key:sedan") and VehicleDB.key_info("plank").is_empty())
+	check("about 4 in 5 vehicles need a key", VehicleDB.KEYED_SHARE == 0.8 and VehicleDB.KEY_RADIUS < VehicleDB.KEY_RADIUS_WIDE)
+	check("hotwire tools exist as items", VehicleDB.HOTWIRE_TOOLS.size() >= 3 and VehicleDB.HOTWIRE_CRAFTING == 2)
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

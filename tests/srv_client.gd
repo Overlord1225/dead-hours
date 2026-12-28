@@ -133,9 +133,11 @@ func _process(_delta: float) -> bool:
 		7:  # A takes the driver seat, then B takes a passenger seat (the host needs a moment to see our positions)
 			var p = get_first_node_in_group("local_player")
 			if role == "A" and now() - sf > 1500:
+				p.inv.add("key:%s:%s" % [car.type, car.id], 1)  # vehicles need their key
 				car.interact(p)
 				goto(8)
 			elif role == "B" and now() - sf > 1500 and int(_seats()[0]) != 0:
+				p.inv.add("key:%s:%s" % [car.type, car.id], 1)
 				car.interact(p)
 				goto(8)
 			elif now() - sf > 20000:

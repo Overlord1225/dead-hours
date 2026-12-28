@@ -4,6 +4,9 @@ extends Node
 ## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
 ## clothing: "slot" (head/torso/legs/feet), "warmth", "protect", "rain" (waterproof).
 
+const VehicleDB := preload("res://scripts/vehicle_db.gd")
+
+var _key_info := {}  # key item id -> item data (keys are made up per vehicle)
 const ITEMS := {
 	# --- food and drink
 	"canned_beans": {"name": "Canned beans", "type": "food", "weight": 0.5, "stack": 6, "hunger": 35.0, "color": "#c98a2b"},
@@ -116,7 +119,13 @@ const LOOT_BAG_OPEN_HOURS := 72.0
 
 
 func info(id: String) -> Dictionary:
-	return ITEMS.get(id, {})
+	if ITEMS.has(id):
+		return ITEMS[id]
+	if id.begins_with("key:"):
+		if not _key_info.has(id):
+			_key_info[id] = VehicleDB.key_info(id)
+		return _key_info[id]
+	return {}
 
 
 func item_name(id: String) -> String:
@@ -208,7 +217,7 @@ const CATEGORY_LABELS := {"food": "Food", "drink": "Drink", "medical": "Medical"
 	"tools": "Tools", "materials": "Materials", "clothing": "Clothing", "ammo": "Ammo"}
 const TYPE_CATEGORY := {"food": "food", "drink": "drink", "medical": "medical", "melee": "weapons", "firearm": "weapons",
 	"tool": "tools", "kit": "tools", "fuel": "tools", "material": "materials", "seed": "materials",
-	"clothing": "clothing", "ammo": "ammo"}
+	"clothing": "clothing", "ammo": "ammo", "key": "tools"}
 
 
 func category(id: String) -> String:

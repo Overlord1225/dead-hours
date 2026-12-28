@@ -130,3 +130,13 @@ static func noise_radius(speed: float, s: Dictionary, hp: float) -> float:
 ## Burst of noise when somebody starts the engine.
 static func start_noise_radius(s: Dictionary) -> float:
 	return float(s["noise_idle"]) * 1.6
+
+
+# ---------------------------------------------------------------- hotwiring (Phase 7.6b)
+
+const HOTWIRE_NOISE_START := 30.0  # metres, heard when somebody starts working on the ignition
+const HOTWIRE_NOISE_DONE := 45.0  # metres, heard when the engine catches
+
+
+static func hotwire_seconds(crafting: int) -> float:
+	return maxf(8.0, 17.0 - float(crafting))
