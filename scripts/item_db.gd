@@ -23,6 +23,7 @@ const ITEMS := {
 	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 6, "heal": 3.0, "treat": "wound", "color": "#eeeeee"},
 	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 3, "treat": "fracture", "color": "#c8b08a"},
 	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 4, "cure_infection": true, "color": "#e9a8d0"},
+	"rehydration_salts": {"name": "Rehydration salts", "type": "medical", "weight": 0.1, "stack": 6, "cure_sick": true, "color": "#9ad0e9"},
 	# --- materials and tools
 	"cloth": {"name": "Cloth", "type": "material", "weight": 0.1, "stack": 10, "color": "#9aa0a6"},
 	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 6, "color": "#a47148"},

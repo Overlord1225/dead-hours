@@ -14,7 +14,8 @@ var controls
 
 var _bars := {}
 var _weapon: Label
-var _status: Label
+var _status: HBoxContainer
+var _status_ids := ""
 var _clock: Label
 var _prompt: Label
 var _toast: Label
@@ -48,8 +49,7 @@ var _pause_settings: Control
 
 var _death: Control
 var _respawn_btn: Button
-var _over: Control
-var _over_label: Label
+var _death_label: Label
 
 var _create: Control
 var _create_editor
@@ -64,8 +64,7 @@ func setup(p, c: Control) -> void:
 	_build_panel()
 	_build_creation()
 	_build_pause_menu()
-	_death = _build_screen("You died", false)
-	_over = _build_screen("", true)
+	_death = _build_screen("You died")
 	player.inv.changed.connect(_refresh)
 	player.skills.leveled.connect(func(_s, _l): _refresh())
 	_refresh()
@@ -107,8 +106,8 @@ func _build_stats() -> void:
 		row.add_child(bar)
 		box.add_child(row)
 		_bars[e[0]] = bar
-	_status = _label("", 20)
-	_status.modulate = Color(1, 0.55, 0.4)
+	_status = HBoxContainer.new()
+	_status.add_theme_constant_override("separation", 6)
 	box.add_child(_status)
 	_weapon = _label("", 20)
 	box.add_child(_weapon)
@@ -291,7 +290,7 @@ func _build_pause_menu() -> void:
 	col.add_child(back)
 
 
-func _build_screen(text: String, is_over: bool) -> Control:
+func _build_screen(text: String) -> Control:
 	var root := ColorRect.new()
 	root.color = Color(0, 0, 0, 0.7)
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -306,15 +305,16 @@ func _build_screen(text: String, is_over: bool) -> Control:
 	var l := _label(text, 44)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(l)
-	if is_over:
-		_over_label = l
-		var menu := _button("Main menu", 0, 76)
-		menu.pressed.connect(func(): get_tree().current_scene.leave_game())
-		box.add_child(menu)
-	else:
-		_respawn_btn = _button("Respawn as a new survivor", 0, 76)
-		_respawn_btn.pressed.connect(func(): player.respawn())
-		box.add_child(_respawn_btn)
+	_death_label = _label("", 22)
+	_death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_death_label)
+	_respawn_btn = _button("Respawn as a new survivor", 0, 76)
+	_respawn_btn.pressed.connect(func(): player.respawn())
+	box.add_child(_respawn_btn)
+	var menu := _button("Main menu", 0, 76)
+	menu.pressed.connect(func(): get_tree().current_scene.leave_game())
+	box.add_child(menu)
 	return root
 
 
@@ -447,22 +447,15 @@ func hide_creation() -> void:
 	controls.enabled = not _panel.visible
 
 
-func show_death() -> void:
+func show_death(had_items: bool = true) -> void:
 	toggle_panel(false)
+	_death_label.text = ("Your things are in a loot bag where you fell. Only you can open it for %d days.\n" % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0) if had_items else "You had nothing on you.\n") \
+		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
 	_death.visible = true
 
 
 func hide_death() -> void:
 	_death.visible = false
-
-
-func show_game_over(days: int) -> void:
-	toggle_panel(false)
-	_death.visible = false
-	_create.visible = false
-	_over_label.text = "Everyone is gone.\nYou survived %d day%s." % [days, "" if days == 1 else "s"]
-	_over.visible = true
-	controls.enabled = false
 
 
 func toggle_pause(force = null) -> void:
@@ -612,10 +605,14 @@ func _refresh_bag() -> void:
 
 func _refresh_body() -> void:
 	_clear(_wound_box)
-	if player.wounds.is_empty() and not player.infected:
+	var effects: Array = player.status_effects()
+	if effects.is_empty() and player.wounds.is_empty():
 		_wound_box.add_child(_label("No wounds. You feel fine.", 20))
-	if player.infected:
-		_wound_box.add_child(_label("INFECTED: take antibiotics.", 20))
+	for e in effects:
+		var el := _label("%s: %s %s" % [str(e["name"]).to_upper(), e["cause"], e["cure"]], 18)
+		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		el.modulate = (e["color"] as Color).lightened(0.3)
+		_wound_box.add_child(el)
 	for wd in player.wounds:
 		var row := HBoxContainer.new()
 		var state := "treated" if wd["treated"] else ("broken" if wd["type"] == "fracture" else "bleeding")
@@ -631,8 +628,8 @@ func _refresh_body() -> void:
 		_wound_box.add_child(row)
 
 	_clear(_gear_box)
-	_gear_box.add_child(_label("Outside %d C   Comfort %d C   Wet %d%%" % [
-		int(GameState.temperature()), int(player.comfort), int(player.wet)], 20))
+	_gear_box.add_child(_label("Outside %d C, %s.%s" % [int(GameState.temperature()), GameState.weather,
+		"  The heat makes you thirsty." if player.heat > 1.0 else ""], 20))
 	for slot in SLOTS:
 		var row2 := HBoxContainer.new()
 		var worn: Variant = player.inv.worn.get(slot)
@@ -645,7 +642,7 @@ func _refresh_body() -> void:
 			rm.pressed.connect(player.take_off.bind(slot))
 			row2.add_child(rm)
 		_gear_box.add_child(row2)
-	_gear_box.add_child(_label("Wear items from the Bag tab. Warmer clothes fight the cold, tougher ones stop bites.", 18))
+	_gear_box.add_child(_label("Wear items from the Bag tab. Tougher clothes stop bites.", 18))
 
 
 func _refresh_skills() -> void:
@@ -757,36 +754,52 @@ func _take(i: int) -> void:
 	get_tree().current_scene.take_from_container.rpc_id(1, _cont_id, i, fit, str(s["id"]))
 
 
+## One chip per status effect: a coloured icon letter and its name. Rebuilt only when the set changes.
+func _refresh_status(effects: Array) -> void:
+	var key := ""
+	for e in effects:
+		key += str(e["id"]) + str(e["name"]) + ","
+	if key == _status_ids:
+		return
+	_status_ids = key
+	_clear(_status)
+	for e in effects:
+		var chip := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0.55)
+		sb.set_corner_radius_all(6)
+		sb.content_margin_left = 4
+		sb.content_margin_right = 8
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		chip.add_theme_stylebox_override("panel", sb)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var icon := PanelContainer.new()
+		var isb := StyleBoxFlat.new()
+		isb.bg_color = e["color"]
+		isb.set_corner_radius_all(12)
+		isb.content_margin_left = 8
+		isb.content_margin_right = 8
+		icon.add_theme_stylebox_override("panel", isb)
+		var il := _label(str(e["icon"]), 18)
+		il.add_theme_color_override("font_color", Color(0, 0, 0))
+		icon.add_child(il)
+		row.add_child(icon)
+		row.add_child(_label(str(e["name"]), 18))
+		chip.add_child(row)
+		_status.add_child(chip)
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
 	for k in _bars:
 		_bars[k].value = player.get(k)
-	var flags: Array = []
-	if player.bleeding:
-		flags.append("BLEEDING")
-	if player.infected:
-		flags.append("INFECTED")
-	for wd in player.wounds:
-		if wd["type"] == "fracture":
-			flags.append("BROKEN BONE" if not wd["treated"] else "SPLINTED")
-			break
-	if player.cold_level == 2:
-		flags.append("FREEZING")
-	elif player.cold_level == 1:
-		flags.append("COLD")
-	if player.wet > 30.0:
-		flags.append("WET")
-	if player.hunger < 30.0:
-		flags.append("HUNGRY")
-	if player.thirst < 30.0:
-		flags.append("THIRSTY")
-	if player.fatigue < 30.0:
-		flags.append("TIRED")
-	_status.text = " ".join(flags)
+	_refresh_status(player.status_effects())
 	_weapon.text = _weapon_text()
 	_clock.text = GameState.clock_text() + ("  (night)" if GameState.is_night() else "") \
-		+ ("  rain" if GameState.weather == "rain" else ("  fog" if GameState.weather == "fog" else ""))
+		+ ("" if GameState.weather == "clear" else "  " + GameState.weather)
 	_prompt.text = player.near_prompt if not _panel.visible and not player.dead else ""
 	if controls:
 		controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
@@ -798,9 +811,4 @@ func _process(delta: float) -> void:
 	_vehicle.visible = _vehicle.text != ""
 
 	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
-	if _death.visible:
-		var others := false
-		for p in get_tree().get_nodes_in_group("players"):
-			if p != player and not p.dead:
-				others = true
-		_respawn_btn.visible = others
+	_respawn_btn.disabled = player.respawning

@@ -236,8 +236,40 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 240
 			step = 10
 		10:
-			check("rain makes you wet outdoors", player.wet > 0.0, "wet=%.1f" % player.wet)
-			check("temperature responds to weather", gs.temperature() < 20.0)
+			var rain_t: float = gs.temperature()
+			gs.weather = "clear"
+			check("rain cools the air", rain_t < gs.temperature() - 3.0)
+			gs.weather = "clear"
+			gs.time = 13.0
+			check("a clear day is hot and makes you thirstier", gs.temperature() > 30.0 and gs.heat_mult() > 1.1 and player.heat >= 1.0)
+			gs.time = 2.0
+			check("a warm night has no heat penalty", gs.heat_mult() == 1.0 and gs.temperature() > 22.0)
+			gs.time = 8.0
+			# Status effects: sick, heavy load, cure.
+			player.inv.add("rehydration_salts", 1)
+			player.sick = 30.0
+			var effs: Array = player.status_effects()
+			check("sick is a status effect with a cause and a cure", effs.any(func(e): return e["id"] == "sick" and e["cause"] != "" and e["cure"] != "" and e["icon"] != ""))
+			check("sickness doubles thirst loss", player._thirst_mult() >= 2.0 * player.heat - 0.001)
+			for st in player.inv.stacks:
+				if st["id"] == "rehydration_salts":
+					player.use_stack(st)
+					break
+			check("rehydration salts cure it", player.sick == 0.0 and player.inv.count_of("rehydration_salts") == 0)
+			player.inv.add("rehydration_salts", 1)
+			player.inv.max_weight = 0.1
+			player._tick_body(0.1)
+			check("a nearly full bag makes you heavy and slower", player.heavy and player.status_effects().any(func(e): return e["id"] == "heavy"))
+			var slow_speed: float = player._move_speed()
+			player.inv.remove("rehydration_salts", 1)
+			player._apply_modifiers()
+			player._tick_body(0.1)
+			check("a light bag is not heavy and is faster", not player.heavy and player._move_speed() > slow_speed)
+			player.hud._refresh_status([{"id": "x", "name": "Test", "icon": "T", "color": Color.RED, "cause": "", "cure": ""}])
+			check("the HUD draws one chip per effect", player.hud._status.get_child_count() == 1)
+			player.hud._refresh_status([])
+			check("weather table rows add up to 1 and only name real weather", gs.WEATHER_NEXT.size() == gs.WEATHERS.size() and gs.WEATHER_NEXT.values().all(func(r): return absf(r.reduce(func(a, b): return a + b, 0.0) - 1.0) < 0.001))
+			check("every weather can be rolled and none is fog", gs.next_weather("clear", 0.0) == "clear" and gs.next_weather("clear", 0.999) == "storm" and not gs.WEATHERS.has("fog"))
 			gs.weather = "clear"
 			# Vehicle.
 			car = null
@@ -303,7 +335,7 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 900
 			step = 14
 		14:
-			print("DIAG counter=", world._zombie_counter, " pos=", player.position, " spawn_t=", world._spawn_timer, " children=", world.entities.get_child_count(), " dead=", player.dead, " health=", player.health, " infected=", player.infected, " hunger=", player.hunger, " thirst=", player.thirst, " over=", world._game_over_sent, " day=", gs.day, " cap=", gs.zombie_cap())
+			print("DIAG counter=", world._zombie_counter, " pos=", player.position, " spawn_t=", world._spawn_timer, " children=", world.entities.get_child_count(), " dead=", player.dead, " health=", player.health, " infected=", player.infected, " hunger=", player.hunger, " thirst=", player.thirst, " day=", gs.day, " cap=", gs.zombie_cap())
 			var z := get_nodes_in_group("zombies").size()
 			check("zombies spawned", z > 0, "zombies=%d" % z)
 			check("time advances", gs.time != gs.START_TIME or gs.day > 1)
@@ -406,21 +438,61 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 5
 			step = 16
 		16:
-			# Player death and respawn.
+			# Player death: the bag becomes a loot bag, respawn asks the host where to wake up.
 			player.invulnerable = false
+			player.inv.clear()
+			player.inv.add("bandage", 2)
+			set_meta("bags", _count_lootbags())
+			set_meta("death_pos", player.position)
 			player.health = 0.0
 			player._die()
-			wait_until = frames + 10
+			wait_until = frames + 30
 			step = 17
 		17:
 			check("player dead", player.dead)
-			wait_until = frames + 1100
+			check("the death screen is up", player.hud._death.visible and player.hud._death_label.text.contains("loot bag"))
+			check("dying leaves a loot bag", _count_lootbags() == int(get_meta("bags")) + 1)
+			var bag_items := 0
+			for cid in world.container_state:
+				if str(cid).begins_with("s_") and world.built.has(int(str(cid).substr(2))) and world.built[int(str(cid).substr(2))]["type"] == "lootbag":
+					for it in world.container_state[cid]["items"]:
+						if it["id"] == "bandage":
+							bag_items += int(it["count"])
+			check("the loot bag holds what the player carried", bag_items == 2, str(bag_items))
+			check("the dead player's bag is empty", player.inv.stacks.is_empty())
+			var uid: String = world._uid_of(1)
+			check("a player with no bed wakes at a random start", not world.respawn_point(uid)["bed"])
+			world.beds[uid] = {"id": "bed_x", "x": 10.0, "z": 12.0}
+			var rp: Dictionary = world.respawn_point(uid)
+			check("a player with a bed wakes beside it", rp["bed"] and absf(rp["pos"].x - 11.6) < 0.01 and absf(rp["pos"].z - 12.0) < 0.01, str(rp))
+			world.built[987654] = {"type": "crate", "pos": Vector3(10.5, 0, 12.0), "rot": 0.0, "hp": 5, "extra": {}}
+			check("building over a bed destroys it as a spawn point", not world.respawn_point(uid)["bed"] and not world.beds.has(uid))
+			world.built.erase(987654)
+			check("the save holds the weather and the beds", world._save_data().has("beds") and world._save_data()["weather"] == gs.weather)
+			world.beds[uid] = {"id": "bed_y", "x": 3.0, "z": 4.0}
+			var data: Dictionary = world._save_data()
+			world.beds = {}
+			gs.weather = "storm"
+			world._load_save(data)
+			check("a load brings the bed and the weather back", world.beds.has(uid) and gs.weather == data["weather"])
+			world.beds = {}
+			player.respawn()
+			wait_until = frames + 30
 			step = 18
 		18:
-			check("game over fires when all dead", world._game_over_sent)
+			check("respawn brings the character back", not player.dead and not player.created and not player.respawning)
+			check("the death screen is gone", not player.hud._death.visible)
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false
+
+
+func _count_lootbags() -> int:
+	var n := 0
+	for bid in world.built:
+		if world.built[bid]["type"] == "lootbag":
+			n += 1
+	return n
 
 
 class SaveSystemHelper:

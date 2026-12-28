@@ -82,6 +82,7 @@ func interact(player: Node) -> void:
 	match kind:
 		"bed":
 			player.rest()
+			world.request_claim_bed.rpc_id(1, id)
 		"stove":
 			if world.building_powered(global_position):
 				player.hud.show_cook("stove")

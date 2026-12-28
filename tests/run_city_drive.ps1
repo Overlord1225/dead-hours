@@ -82,6 +82,7 @@ if ($worlds.Count -eq 1 -and (Test-Path $result)) {
 		$dx = [double]$v.pos[0] - [double]$exp.x
 		$dz = [double]$v.pos[2] - [double]$exp.z
 		Check "saved position matches where it was parked" ([Math]::Sqrt($dx * $dx + $dz * $dz) -lt 0.5)
+		Check "save is version 5 with weather and beds" (($save.version -eq 5) -and ($null -ne $save.weather) -and ($null -ne $save.beds))
 		Check "saved fuel matches" ([Math]::Abs([double]$v.fuel - [double]$exp.fuel) -lt 0.2)
 	}
 } else {

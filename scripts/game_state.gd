@@ -10,15 +10,26 @@ const ZOMBIE_PER_DAY := 1
 const ZOMBIE_MAX := 40
 const POWER_DAYS := 7  # the grid fails after this many days
 const WATER_DAYS := 12  # the water supply fails after this many days
+## Summer weather: always warm to hot. Heat raises thirst, rain and storms fill barrels, a storm adds lightning.
+const WEATHERS := ["clear", "overcast", "rain", "storm"]
+## Chance of the next weather after each one (same order as WEATHERS).
+const WEATHER_NEXT := {
+	"clear": [0.55, 0.30, 0.13, 0.02],
+	"overcast": [0.30, 0.30, 0.30, 0.10],
+	"rain": [0.15, 0.35, 0.35, 0.15],
+	"storm": [0.05, 0.35, 0.50, 0.10],
+}
+const WEATHER_TEMP := {"clear": 1.0, "overcast": -1.0, "rain": -4.0, "storm": -5.0}
+const HEAT_FROM := 28.0  # degrees C above which the heat makes you thirstier
 
 var world_seed := 0
 var map_name := "town"  # folder under res://maps
 var day := 1
 var time := START_TIME
-var weather := "clear"  # clear, rain, fog
+var weather := "clear"  # one of WEATHERS
 var running := false
 var _sync_timer := 0.0
-var _weather_until := 10.0  # absolute game hour the next weather roll happens
+var weather_until := 10.0  # absolute game hour the next weather roll happens
 
 
 func start_new(new_seed: int) -> void:
@@ -26,7 +37,7 @@ func start_new(new_seed: int) -> void:
 	day = 1
 	time = START_TIME
 	weather = "clear"
-	_weather_until = 10.0
+	weather_until = 10.0
 	running = true
 
 
@@ -56,14 +67,29 @@ func daylight() -> float:
 	return smoothstep(-0.2, 0.4, s)
 
 
-## Outdoor temperature in degrees C.
+## Outdoor temperature in degrees C: warm nights, hot days, cooler in rain.
 func temperature() -> float:
-	var t := 8.0 + 12.0 * daylight()
-	if weather == "rain":
-		t -= 5.0
-	elif weather == "fog":
-		t -= 2.0
-	return t
+	return 25.0 + 8.0 * daylight() + float(WEATHER_TEMP.get(weather, 0.0))
+
+
+## Thirst multiplier from the heat for someone out in the open (1.0 when it is not hot).
+func heat_mult() -> float:
+	return 1.0 + clampf((temperature() - HEAT_FROM) * 0.05, 0.0, 0.4)
+
+
+## True when rain is falling.
+func is_wet_weather() -> bool:
+	return weather == "rain" or weather == "storm"
+
+
+## The weather that follows `current` for a random value r in [0, 1).
+static func next_weather(current: String, r: float) -> String:
+	var row: Array = WEATHER_NEXT.get(current, WEATHER_NEXT["clear"])
+	for i in WEATHERS.size():
+		r -= float(row[i])
+		if r < 0.0:
+			return WEATHERS[i]
+	return WEATHERS[0]
 
 
 func zombie_cap() -> int:
@@ -87,7 +113,7 @@ func _process(delta: float) -> void:
 		time -= 24.0
 		day += 1
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
-		if abs_hours() >= _weather_until:
+		if abs_hours() >= weather_until:
 			_roll_weather()
 		_sync_timer -= delta
 		if _sync_timer <= 0.0:
@@ -96,9 +122,8 @@ func _process(delta: float) -> void:
 
 
 func _roll_weather() -> void:
-	var r := randf()
-	weather = "clear" if r < 0.6 else ("rain" if r < 0.85 else "fog")
-	_weather_until = abs_hours() + randf_range(3.0, 8.0)
+	weather = next_weather(weather, randf())
+	weather_until = abs_hours() + randf_range(3.0, 8.0)
 
 
 @rpc("authority", "unreliable")

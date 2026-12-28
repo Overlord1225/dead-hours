@@ -30,6 +30,9 @@ const GENERATOR_HP := 12
 const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
 const VEHICLE_NOISE_SECONDS := 1.0  # how often running engines make noise
+const MAX_DEATH_STACKS := 200  # stacks a loot bag from a death can hold
+const BED_BLOCK_RADIUS := 1.6  # a built object this close to a bed destroys it as a spawn point
+const LIGHTNING_FLASH := 0.25  # seconds a lightning flash lasts
 const VEHICLE_ENTER_RANGE := 8.0  # metres from the vehicle centre to get in
 const GENERATOR_RANGE := 22.0
 const AUTOSAVE_SECONDS := 60.0
@@ -93,11 +96,13 @@ var _wanted: Array = []  # chunks to load, nearest first
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
-var _over_timer := 2.0
-var _game_over_sent := false
+var beds := {}  # host: player uid -> {id, x, z} of the bed they respawn at
+var has_bed_claim := false  # client: the host holds a bed for me
 var _sun: DirectionalLight3D
 var _env: Environment
 var _rain: CPUParticles3D
+var _bolt_timer := 8.0  # seconds until the next flash of lightning (storm only, drawn on every client)
+var _flash := 0.0
 
 
 func _ready() -> void:
@@ -197,16 +202,33 @@ func _build_environment() -> void:
 
 func _update_lighting() -> void:
 	var dl := GameState.daylight()
-	var bad := GameState.weather != "clear"
-	if bad:
-		dl *= 0.75
+	var gloom: float = {"clear": 1.0, "overcast": 0.8, "rain": 0.65, "storm": 0.45}.get(GameState.weather, 1.0)
+	dl *= gloom
 	_sun.light_energy = lerpf(0.05, 0.95, dl)
 	_sun.rotation_degrees = Vector3(lerpf(-20.0, -58.0, dl), 35.0, 0.0)
+	_sun.light_color = Color.WHITE.lerp(Color(1.0, 0.62, 0.4), clampf(1.0 - dl * 1.8, 0.0, 1.0) * 0.8)  # warm at dawn and dusk
 	_env.ambient_light_energy = lerpf(0.2, 0.7, dl)
 	_env.ambient_light_color = Color(0.35, 0.4, 0.6).lerp(Color(0.65, 0.68, 0.75), dl)
 	_env.background_color = Color(0.02, 0.03, 0.06).lerp(Color(0.35, 0.5, 0.65), dl)
-	_env.fog_density = 0.05 if GameState.weather == "fog" else (0.015 if GameState.weather == "rain" else 0.003)
+	_env.fog_density = {"clear": 0.003, "overcast": 0.006, "rain": 0.015, "storm": 0.025}.get(GameState.weather, 0.003)
 	_env.fog_light_color = Color(0.1, 0.12, 0.16).lerp(Color(0.6, 0.65, 0.7), dl)
+	if _flash > 0.0:
+		var k := _flash / LIGHTNING_FLASH
+		_sun.light_energy += 2.5 * k
+		_env.ambient_light_energy += 1.0 * k
+		_env.ambient_light_color = _env.ambient_light_color.lerp(Color(0.85, 0.9, 1.0), k)
+
+
+## Storms flash now and then, and the thunder follows a moment later. Purely visual and audible, so every client rolls its own.
+func _tick_lightning(delta: float) -> void:
+	_flash = maxf(0.0, _flash - delta)
+	if GameState.weather != "storm":
+		return
+	_bolt_timer -= delta
+	if _bolt_timer <= 0.0:
+		_bolt_timer = randf_range(7.0, 20.0)
+		_flash = LIGHTNING_FLASH
+		get_tree().create_timer(randf_range(0.4, 2.5)).timeout.connect(func(): Sfx.play("thunder", Vector3.INF, -4.0))
 
 
 func _apply_settings() -> void:
@@ -340,7 +362,7 @@ func _update_roofs() -> void:
 
 
 func _update_building_lights() -> void:
-	var dark := GameState.daylight() < 0.55 or GameState.weather == "rain"
+	var dark := GameState.daylight() < 0.55 or GameState.is_wet_weather()
 	for l in get_tree().get_nodes_in_group("bldg_lights"):
 		l.visible = dark and building_powered(l.global_position)
 
@@ -454,6 +476,7 @@ func _client_ready(uid: String) -> void:
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
+	_bed_state.rpc_id(id, beds.has(uid))
 	if not saved.is_empty() and not saved.get("dead", false):
 		_restore_player.rpc_id(id, saved)
 	for e in entities.get_children():
@@ -1042,7 +1065,7 @@ func request_harvest(bid: int, bonus: int) -> void:
 
 ## Host-only slow tick: barrels fill, generators burn fuel and make noise.
 func _world_tick() -> void:
-	var raining := GameState.weather == "rain"
+	var rain_fill: float = {"rain": 0.5, "storm": 1.0}.get(GameState.weather, 0.0)
 	for bid in built.keys():
 		var b: Dictionary = built[bid]
 		var e: Dictionary = b["extra"]
@@ -1052,7 +1075,7 @@ func _world_tick() -> void:
 				_remove_built.rpc(bid)
 		elif b["type"] == "barrel":
 			var before := int(float(e.get("water", 0.0)))
-			e["water"] = minf(BARREL_MAX, float(e.get("water", 0.0)) + 0.1 + (0.5 if raining else 0.0))
+			e["water"] = minf(BARREL_MAX, float(e.get("water", 0.0)) + 0.1 + rain_fill)
 			if int(float(e["water"])) != before:
 				_apply_extra.rpc(bid, e)
 		elif b["type"] == "generator" and e.get("on", false):
@@ -1687,7 +1710,8 @@ func _save_data() -> Dictionary:
 		var st: Dictionary = vehicle_state[vid]
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
-		"version": 4, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"version": 5, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "players": saved_players, "next_id": _next_id,
 	}
@@ -1697,6 +1721,13 @@ func _load_save(data: Dictionary) -> void:
 	GameState.start_new(int(data["seed"]))
 	GameState.day = int(data.get("day", 1))
 	GameState.time = float(data.get("time", GameState.START_TIME))
+	var w := str(data.get("weather", "clear"))
+	GameState.weather = w if GameState.WEATHERS.has(w) else "clear"  # saves from before 0.6 may say fog
+	GameState.weather_until = float(data.get("weather_until", GameState.abs_hours() + 4.0))
+	beds = {}
+	for k in data.get("beds", {}):
+		var b: Dictionary = data["beds"][k]
+		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"])}
 	door_state = data.get("doors", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
@@ -1728,7 +1759,7 @@ func _load_save(data: Dictionary) -> void:
 
 
 func save_now() -> void:
-	if multiplayer.is_server() and _world_ready and not _game_over_sent:
+	if multiplayer.is_server() and _world_ready:
 		SaveSystem.save_world(_save_data())
 
 
@@ -1748,6 +1779,7 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- game loop
 
 func _process(delta: float) -> void:
+	_tick_lightning(delta)
 	_update_lighting()
 	if not _world_ready:
 		return
@@ -1760,12 +1792,13 @@ func _process(delta: float) -> void:
 	var lp := local_player()
 	if lp:
 		_rain.global_position = lp.position + Vector3(0, 10, 0)
-	_rain.emitting = GameState.weather == "rain"
+	_rain.emitting = GameState.is_wet_weather()
+	_rain.amount = 350 if GameState.weather == "rain" else 700
 	_fx_timer -= delta
 	if _fx_timer <= 0.0:
 		_fx_timer = 1.0
 		_update_building_lights()
-		Sfx.set_ambience(GameState.weather == "rain", GameState.daylight())
+		Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight())
 	if not multiplayer.is_server():
 		return
 	_tick_timer -= delta
@@ -1784,31 +1817,81 @@ func _process(delta: float) -> void:
 	if _vehicle_noise_timer <= 0.0:
 		_vehicle_noise_timer = VEHICLE_NOISE_SECONDS
 		_vehicle_noise_tick()
-	_over_timer -= delta
-	if _over_timer <= 0.0:
-		_over_timer = 1.0
-		_check_game_over()
 
 
-func _check_game_over() -> void:
-	if _game_over_sent or Net.dedicated:  # a dedicated server never ends: players leave and rejoin
+# ---------------------------------------------------------------- death, respawn, beds
+
+## A player died: their whole bag becomes a loot bag where they fell. Only they can open it for 3 game days.
+## The client already emptied its bag. The stacks are cleaned here, and a bag with nothing in it is not made.
+@rpc("any_peer", "call_local", "reliable")
+func request_death(pos: Vector3, items: Array) -> void:
+	if not multiplayer.is_server():
 		return
-	var players := get_tree().get_nodes_in_group("players")
-	if players.is_empty():
+	var clean: Array = []
+	for s in items.slice(0, MAX_DEATH_STACKS):
+		if s is Dictionary and not ItemDB.info(str(s.get("id", ""))).is_empty() and int(s.get("count", 0)) > 0:
+			clean.append({"id": str(s["id"]), "count": int(s["count"]), "dur": int(s.get("dur", 0)), "t": float(s.get("t", 0.0))})
+	if not clean.is_empty():
+		spawn_loot_bag(pos, _uid_of(_sender()), clean)
+
+
+## Sleeping in a bed makes it the player's respawn point (one bed per player).
+@rpc("any_peer", "call_local", "reliable")
+func request_claim_bed(cid: String) -> void:
+	if not multiplayer.is_server():
 		return
-	for p in players:
-		if not p.dead:
-			return
-	_game_over_sent = true
-	SaveSystem.delete_world(GameState.world_seed)
-	_game_over.rpc(GameState.day)
+	var meta: Dictionary = container_meta.get(cid, {})
+	var who := _sender()
+	if meta.is_empty() or str(meta["kind"]) != "bed" or not _near_peer(who, Vector3(meta["pos"].x, 0.0, meta["pos"].y), 6.0):
+		return
+	var uid := _uid_of(who)
+	if uid == "":
+		return
+	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y}
+	_bed_state.rpc_id(who, true)
+	_toast.rpc_id(who, "This bed is now your respawn point")
+
+
+## Client: does the host hold a bed for me? Shown on the death screen.
+@rpc("authority", "call_local", "reliable")
+func _bed_state(has_bed: bool) -> void:
+	has_bed_claim = has_bed
+
+
+## Where a player wakes up after dying: beside their bed, or a random start when they have none or it was
+## built over (a built object within BED_BLOCK_RADIUS of it). Returns {pos, bed}.
+func respawn_point(uid: String) -> Dictionary:
+	var b: Dictionary = beds.get(uid, {})
+	if not b.is_empty():
+		var at := Vector2(float(b["x"]), float(b["z"]))
+		var blocked := false
+		for bid in built:
+			var bp: Vector3 = built[bid]["pos"]
+			if built[bid]["type"] != "lootbag" and Vector2(bp.x, bp.z).distance_to(at) < BED_BLOCK_RADIUS:
+				blocked = true
+				break
+		if not blocked:
+			return {"pos": Vector3(at.x + 1.6, 0.0, at.y), "bed": true}
+		beds.erase(uid)
+	return {"pos": spawn_pos(), "bed": false}
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_respawn() -> void:
+	if not multiplayer.is_server():
+		return
+	var who := _sender()
+	var r := respawn_point(_uid_of(who))
+	if not bool(r["bed"]):
+		_bed_state.rpc_id(who, false)
+	_respawn_at.rpc_id(who, r["pos"], r["bed"])
 
 
 @rpc("authority", "call_local", "reliable")
-func _game_over(days: int) -> void:
+func _respawn_at(pos: Vector3, at_bed: bool) -> void:
 	var p := local_player()
 	if p:
-		p.hud.show_game_over(days)
+		p.finish_respawn(pos, at_bed)
 
 
 func _physics_process(delta: float) -> void:

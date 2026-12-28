@@ -29,6 +29,7 @@ func _ready() -> void:
 	_streams["horn"] = _horn(0.6)
 	_streams["wind"] = _loop_noise(2.0, 0.08)
 	_streams["rain"] = _loop_noise(2.0, 0.5)
+	_streams["thunder"] = _noise(1.8, 2.2, 0.85, 0.9)
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()

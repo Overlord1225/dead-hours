@@ -37,6 +37,11 @@ const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
 
+const SICK_ROTTEN := 120.0  # seconds sick after rotten food
+const SICK_RISKY := 90.0  # after raw food or dirty water (when it makes you sick)
+const HEAVY_FRACTION := 0.75
+const HEAVY_SPEED := 0.85
+
 const FIST_DAMAGE := 10
 const FIST_RANGE := 1.5
 const FIST_NOISE := 4.0
@@ -75,10 +80,11 @@ var stamina := 100.0
 var exhausted := false  # out of breath: no sprinting until stamina recovers
 var aiming := false  # aim stick or mouse is active this frame
 var aim_dir := Vector3(0, 0, 1)
-var wet := 0.0
-var comfort := 20.0
-var cold_level := 0  # 0 fine, 1 cold, 2 freezing
 var bleeding := false
+var respawning := false  # asked the host where to wake up, waiting for the answer
+var sick := 0.0  # seconds of food poisoning left
+var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
+var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
 var wounds: Array = []
 var profession := ""
@@ -355,7 +361,7 @@ func _tick_stance(delta: float) -> void:
 		exhausted = false
 	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
 	if sprinting:
-		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * delta)
+		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * (1.4 if heavy else 1.0) * delta)
 		_stamina_wait = STAMINA_DELAY
 		if stamina <= 0.0:
 			exhausted = true
@@ -475,6 +481,8 @@ func _move_speed() -> float:
 		s *= CROUCH_MULT
 	if fatigue <= 0.0:
 		s *= 0.6
+	if heavy:
+		s *= HEAVY_SPEED
 	for w in wounds:
 		if w["type"] == "fracture":
 			s *= 0.8 if w["treated"] else 0.5
@@ -643,27 +651,51 @@ func take_crash(impact: float) -> void:
 		_add_wound("legs", "fracture")
 
 
-# ---------------------------------------------------------------- body: weather, cold, clothing
+# ---------------------------------------------------------------- body: heat
 
-func _tick_body(delta: float) -> void:
-	var w := _world()
-	var outdoors: bool = not w.is_indoors(position) and not in_car
-	var torso: Variant = inv.worn.get("torso")
-	var rainproof: bool = torso != null and bool(ItemDB.info(torso["id"]).get("rain", false))
-	if GameState.weather == "rain" and outdoors and not rainproof:
-		wet = minf(100.0, wet + 2.5 * delta)
-	else:
-		wet = maxf(0.0, wet - (1.0 if outdoors else 2.0) * delta)
+## True out in the open (not under a roof, not in a vehicle): where the heat and the rain reach you.
+func _outdoors() -> bool:
+	return not _world().is_indoors(position) and not in_car
 
-	var ambient := GameState.temperature()
-	if not outdoors:
-		ambient += 4.0
-	ambient += w.fire_heat(position)
-	var warmth := 0.0
-	for slot in inv.worn:
-		warmth += float(ItemDB.info(inv.worn[slot]["id"]).get("warmth", 0.0))
-	comfort = ambient + warmth * 16.0 - wet * 0.12
-	cold_level = 2 if comfort < 0.0 else (1 if comfort < 8.0 else 0)
+
+func _tick_body(_delta: float) -> void:
+	heat = GameState.heat_mult() if _outdoors() else 1.0
+	var now_heavy: bool = inv.weight() > inv.max_weight * HEAVY_FRACTION
+	if now_heavy != heavy:
+		heavy = now_heavy
+		toast("You are carrying a lot: you move slower and tire faster" if heavy else "Your load is lighter")
+
+
+## Everything that is wrong with the character right now, for the HUD: id, name, icon letter, colour, cause and cure.
+func status_effects() -> Array:
+	var out: Array = []
+	if bleeding:
+		out.append({"id": "bleeding", "name": "Bleeding", "icon": "B", "color": Color(0.85, 0.2, 0.2),
+			"cause": "An open wound.", "cure": "Bandage the wound."})
+	for wd in wounds:
+		if wd["type"] == "fracture":
+			out.append({"id": "fracture", "name": "Broken bone" if not wd["treated"] else "Splinted", "icon": "F", "color": Color(0.9, 0.55, 0.2),
+				"cause": "A hard fall or crash.", "cure": "Splint it and let it heal." if not wd["treated"] else "Wait for it to heal."})
+			break
+	if infected:
+		out.append({"id": "infected", "name": "Infected", "icon": "I", "color": Color(0.6, 0.8, 0.2),
+			"cause": "A zombie bite.", "cure": "Take antibiotics."})
+	if sick > 0.0:
+		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": Color(0.5, 0.75, 0.4),
+			"cause": "Rotten or raw food, or dirty water.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
+	if heavy:
+		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": Color(0.7, 0.6, 0.4),
+			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
+	if hunger < 30.0:
+		out.append({"id": "hungry", "name": "Hungry", "icon": "F", "color": Color(0.9, 0.7, 0.2),
+			"cause": "You have not eaten.", "cure": "Eat. Cooked food feeds more."})
+	if thirst < 30.0:
+		out.append({"id": "thirsty", "name": "Thirsty", "icon": "W", "color": Color(0.3, 0.6, 0.95),
+			"cause": "You have not drunk. Heat makes it worse.", "cure": "Drink clean water."})
+	if fatigue < 30.0:
+		out.append({"id": "tired", "name": "Tired", "icon": "Z", "color": Color(0.7, 0.5, 0.9),
+			"cause": "You have been awake a long time.", "cure": "Rest on a bed."})
+	return out
 
 
 func _update_look() -> void:
@@ -723,28 +755,29 @@ func _tick_wounds_and_survival(delta: float) -> void:
 		drain += 0.6
 	if fatigue <= 0.0:
 		drain += 0.1
-	if cold_level == 2:
-		drain += 0.15
 	if infected:
 		drain += 0.15
+	if sick > 0.0:
+		sick = maxf(0.0, sick - delta)
+		drain += 0.12
+		if sick == 0.0:
+			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
-	elif hunger > 50.0 and thirst > 50.0 and cold_level == 0 and health < 100.0:
+	elif hunger > 50.0 and thirst > 50.0 and health < 100.0:
 		health = minf(100.0, health + 0.2 * delta)
 
 
 func _hunger_mult() -> float:
-	return 1.0
+	return 1.5 if sick > 0.0 else 1.0
 
 
 func _thirst_mult() -> float:
-	return 1.0
+	return heat * (2.0 if sick > 0.0 else 1.0)
 
 
 func _fatigue_mult() -> float:
 	var m: float = 1.0 - 0.1 * skills.lvl("fitness")
-	if cold_level >= 1:
-		m *= 2.0
 	return m
 
 
@@ -808,34 +841,46 @@ func _die() -> void:
 		exit_vehicle()
 	dead = true
 	health = 0.0
-	var w := _world()
-	for s in inv.stacks.duplicate():
-		w.request_drop.rpc_id(1, s["id"], s["count"], s["dur"],
-			position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)))
+	var items: Array = []
+	for s in inv.stacks:
+		items.append({"id": s["id"], "count": s["count"], "dur": s["dur"], "t": s.get("t", 0.0)})
+	if not items.is_empty():
+		_world().request_death.rpc_id(1, position, items)
 	inv.clear()
 	wounds.clear()
 	bleeding = false
 	infected = false
+	sick = 0.0
 	_resting = 0.0
 	report_state()
-	hud.show_death()
+	hud.show_death(not items.is_empty())
 
 
+## The respawn button: ask the host where this character wakes up (their bed or a random start).
 func respawn() -> void:
+	if respawning:
+		return
+	respawning = true
+	_world().request_respawn.rpc_id(1)
+
+
+func finish_respawn(pos: Vector3, at_bed: bool) -> void:
+	respawning = false
 	health = 100.0
 	hunger = 100.0
 	thirst = 100.0
 	fatigue = 100.0
-	wet = 0.0
 	bleeding = false
 	infected = false
+	sick = 0.0
 	wounds.clear()
 	dead = false
 	created = false
-	position = _world().spawn_pos()
+	position = pos
 	inv.clear()
 	hud.hide_death()
 	hud.show_creation()
+	toast("You wake up beside your bed" if at_bed else "You wake up somewhere new")
 
 
 ## Called by the HUD when the player confirms their character. `choice` is a character_data dictionary
@@ -1016,15 +1061,22 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	var h := float(info.get("hunger", 0.0)) * bonus
 	var t := float(info.get("thirst", 0.0))
 	if fresh == "rotten":
-		toast("It is rotten! You feel ill.")
-		health -= 12.0
+		toast("It is rotten! You feel sick.")
+		health -= 4.0
+		sick = maxf(sick, SICK_ROTTEN)
 		h *= 0.2
 	elif info.get("raw", false):
-		toast("Raw food... you feel queasy.")
-		health -= 8.0
+		if randf() < 0.5:
+			toast("Raw food... you feel sick.")
+			sick = maxf(sick, SICK_RISKY)
+		else:
+			toast("Raw food. You got away with it.")
 	elif info.get("dirty", false):
-		toast("Dirty water... you feel queasy. Boil it first.")
-		health -= 6.0
+		if randf() < 0.6:
+			toast("Dirty water... you feel sick. Boil it first.")
+			sick = maxf(sick, SICK_RISKY)
+		else:
+			toast("Dirty water. You got away with it. Boil it first.")
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
@@ -1044,6 +1096,14 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		skills.add_xp("survival", 10.0)
 		inv.remove_ref(s, 1)
 		toast("You treat your wounds")
+		return
+	if info.get("cure_sick", false):
+		if sick <= 0.0:
+			toast("You are not sick")
+			return
+		sick = 0.0
+		toast("Your stomach settles")
+		inv.remove_ref(s, 1)
 		return
 	if info.get("cure_infection", false):
 		if not infected:
@@ -1226,7 +1286,7 @@ func to_save() -> Dictionary:
 			"age": wd["age"], "heal": wd["heal"]})
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
-		"thirst": thirst, "fatigue": fatigue, "infected": infected, "wet": wet,
+		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
@@ -1240,7 +1300,7 @@ func load_save(d: Dictionary) -> void:
 	thirst = float(d.get("thirst", 100.0))
 	fatigue = float(d.get("fatigue", 100.0))
 	infected = bool(d.get("infected", false))
-	wet = float(d.get("wet", 0.0))
+	sick = float(d.get("sick", 0.0))
 	profession = str(d.get("profession", ""))
 	look_base = CharData.sanitize(d.get("look", {}))
 	skills.load_save(d.get("skills", {}))

@@ -10,8 +10,8 @@ const GAME_PORT := 8910
 const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
-const GAME_VERSION := "0.5.1"
-const PROTOCOL := 4  # raise when the network messages change in a way old clients cannot understand
+const GAME_VERSION := "0.6.0"
+const PROTOCOL := 5  # raise when the network messages change in a way old clients cannot understand
 
 var games := {}  # ip -> {name, port, seen (msec)}
 

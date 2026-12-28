@@ -13,7 +13,7 @@ const COMMANDS := {
 	"unban": {"usage": "/unban <player>", "info": "Lift a ban.", "admin": true, "later": true},
 	"say": {"usage": "/say <text>", "info": "Broadcast a message.", "admin": true, "later": true},
 	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true, "later": true},
-	"weather": {"usage": "/weather <clear|rain|fog>", "info": "Set the weather.", "admin": true, "later": true},
+	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true, "later": true},
 	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true, "later": true},
 }
 
