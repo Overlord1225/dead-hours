@@ -40,6 +40,7 @@ var _cook_box: VBoxContainer
 var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
+var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
 var _cont_filter := ""  # "" = all, else an ItemDB category
 var _pause_btn: Button
 var _pause_menu: Control
@@ -382,6 +383,7 @@ func toggle_panel(force = null) -> void:
 	controls.enabled = not want_open and not _create.visible
 	if not want_open:
 		_cont_id = ""
+		_cont_cap = 0.0
 		_cont_items = []
 		_cook_source = ""
 		if _tab == 3:
@@ -389,10 +391,11 @@ func toggle_panel(force = null) -> void:
 	_set_tab(_tab)
 
 
-func show_container(cid: String, contents: Array) -> void:
+func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	if cid != _cont_id:
 		_cont_filter = ""
 	_cont_id = cid
+	_cont_cap = cap
 	_cont_items = contents
 	_cook_source = ""
 	if not _panel.visible:
@@ -509,6 +512,10 @@ func _refresh_bag() -> void:
 			var eq := _button("Unequip" if player.inv.is_equipped(s) else "Equip", 100, 50)
 			eq.pressed.connect(player.equip_stack.bind(s))
 			row.add_child(eq)
+		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
+			var store := _button("Store", 80, 50)
+			store.pressed.connect(_store.bind(s))
+			row.add_child(store)
 		var drop := _button("Drop", 70, 50)
 		drop.pressed.connect(player.drop_stack.bind(s))
 		row.add_child(drop)
@@ -651,6 +658,8 @@ func _free_weight() -> float:
 func _build_container_header() -> void:
 	var top := HBoxContainer.new()
 	var wl := _label("Bag %.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight], 20)
+	if _cont_cap > 0.0:
+		wl.text += "   Stored %.1f / %.0f kg" % [ItemDB.stacks_weight(_cont_items), _cont_cap]
 	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(wl)
 	var all := _button("Take all", 130, 50)
@@ -671,6 +680,15 @@ func _build_container_header() -> void:
 func _set_filter(cat: String) -> void:
 	_cont_filter = cat
 	_refresh()
+
+
+## Puts a whole stack from the bag into the open crate or locker.
+func _store(s: Dictionary) -> void:
+	var id: String = str(s["id"])
+	var count: int = int(s["count"])
+	var dur: int = int(s.get("dur", 0))
+	player.inv.remove_ref(s, count)
+	get_tree().current_scene.store_in_container.rpc_id(1, _cont_id, id, count, dur)
 
 
 func _take_all() -> void:

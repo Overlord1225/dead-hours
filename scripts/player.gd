@@ -916,7 +916,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 10 * carp, {})
 			skills.add_xp("crafting", 12.0)
 			toast("Wall built")
-		"barrel", "campfire", "generator":
+		"barrel", "campfire", "generator", "crate", "locker":
 			var extra := {}
 			if action == "generator":
 				extra = {"fuel": 0.0, "on": false}

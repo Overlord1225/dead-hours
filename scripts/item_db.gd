@@ -47,6 +47,8 @@ const ITEMS := {
 	"wall_kit": {"name": "Wall kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "wall", "color": "#8b5a2b"},
 	"rain_barrel_kit": {"name": "Rain barrel kit", "type": "kit", "weight": 3.0, "stack": 1, "action": "barrel", "color": "#3b6ea5"},
 	"campfire_kit": {"name": "Campfire kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "campfire", "color": "#d35400"},
+	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
+	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
 	# --- clothing
 	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "color": "#d6d6d6"},
@@ -76,7 +78,16 @@ const RECIPES := [
 	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "crafting"},
 	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting"},
 	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting"},
+	{"out": "crate_kit", "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting"},
+	{"out": "locker_kit", "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting"},
 ]
+
+## Player storage: carrying capacity in kg of each placeable container (the bag holds 25).
+const STORAGE_CAP := {"crate": 40.0, "locker": 100.0}
+## Loot bag (made when a character dies): only its owner can open it for this many game hours, then anyone
+## can for this many more, then it despawns.
+const LOOT_BAG_OWNER_HOURS := 72.0
+const LOOT_BAG_OPEN_HOURS := 72.0
 
 ## Cooking at a campfire or powered stove: input item becomes output item.
 const COOK := [
@@ -152,6 +163,34 @@ const TYPE_CATEGORY := {"food": "food", "drink": "drink", "medical": "medical", 
 
 func category(id: String) -> String:
 	return str(TYPE_CATEGORY.get(str(info(id).get("type", "")), "materials"))
+
+
+func stacks_weight(items: Array) -> float:
+	var w := 0.0
+	for s in items:
+		w += float(info(str(s["id"])).get("weight", 0.1)) * int(s["count"])
+	return w
+
+
+## Adds `count` of an item to a list of stacks, topping up existing stacks first. Durable items (weapons)
+## never stack. No weight check: the caller decides what fits.
+func add_to_stacks(items: Array, id: String, count: int, dur: int) -> void:
+	var inf := info(id)
+	var max_stack: int = int(inf.get("stack", 1))
+	var durable: bool = inf.has("durability")
+	var left := count
+	if not durable:
+		for s in items:
+			if s["id"] == id and int(s["count"]) < max_stack:
+				var n := mini(max_stack - int(s["count"]), left)
+				s["count"] = int(s["count"]) + n
+				left -= n
+				if left == 0:
+					return
+	while left > 0:
+		var n2 := 1 if durable else mini(max_stack, left)
+		items.append({"id": id, "count": n2, "dur": dur if durable else 0, "t": 0.0})
+		left -= n2
 
 
 ## Moves what fits in `free` kg out of `items` (stacks, edited in place) and returns

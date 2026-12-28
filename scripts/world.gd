@@ -620,6 +620,9 @@ func noise(pos: Vector3, radius: float) -> void:
 func open_container(cid: String, table: String) -> void:
 	if not multiplayer.is_server():
 		return
+	if cid.begins_with("s_"):
+		_open_storage(_sender(), cid)
+		return
 	var meta: Dictionary = container_meta.get(cid, {})
 	if not meta.is_empty():
 		table = str(meta["table"])  # the host's data wins over what the client sent
@@ -635,18 +638,24 @@ func open_container(cid: String, table: String) -> void:
 		st["table"] = meta["table"]
 		st["tags"] = meta["tags"]
 		st["pos"] = [mp.x, mp.y]
-	_show_container.rpc_id(_sender(), cid, st["items"])
+	_send_container(_sender(), cid)
+
+
+## Sends a container's contents to one player. `cap` is the carrying capacity in kg of player storage, 0 otherwise.
+func _send_container(who: int, cid: String) -> void:
+	var st: Dictionary = container_state.get(cid, {})
+	_show_container.rpc_id(who, cid, st.get("items", []), float(st.get("cap", 0.0)))
 
 
 @rpc("authority", "call_local", "reliable")
-func _show_container(cid: String, contents: Array) -> void:
+func _show_container(cid: String, contents: Array, cap: float) -> void:
 	if contents.is_empty():
 		_empty_seen[cid] = GameState.abs_hours()
 	else:
 		_empty_seen.erase(cid)
 	var p := local_player()
 	if p:
-		p.hud.show_container(cid, contents)
+		p.hud.show_container(cid, contents, cap)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -658,7 +667,7 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 	var who := _sender()
 	# The list may have changed since the player's screen drew it (another player took something).
 	if idx < 0 or idx >= arr.size() or (expect_id != "" and str(arr[idx]["id"]) != expect_id):
-		_show_container.rpc_id(who, cid, arr)
+		_send_container(who, cid)
 		return
 	var s: Dictionary = arr[idx]
 	var n: int = int(s["count"]) if count <= 0 else mini(count, int(s["count"]))
@@ -669,7 +678,8 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 		arr.remove_at(idx)
 	st["taken_at"] = GameState.abs_hours()
 	_grant_loot.rpc_id(who, s["id"], n, dur)
-	_show_container.rpc_id(who, cid, arr)
+	_send_container(who, cid)
+	_after_take(cid)
 
 
 ## Take everything that fits in `free` kg (the player's spare carrying weight), optionally one category only.
@@ -690,7 +700,8 @@ func _do_take_all(who: int, cid: String, free: float, cat: String) -> Dictionary
 		return r
 	st["taken_at"] = GameState.abs_hours()
 	_grant_many.rpc_id(who, r["taken"], int(r["left"]))
-	_show_container.rpc_id(who, cid, arr)
+	_send_container(who, cid)
+	_after_take(cid)
 	return r
 
 
@@ -715,6 +726,92 @@ func _grant_many(stacks: Array, left: int) -> void:
 	if left + lost > 0:
 		msg += ". Too heavy: %d left behind" % (left + lost)
 	p.toast(msg)
+
+
+# --- player storage (crate, locker) and loot bags. Contents live in container_state["s_<built id>"].
+
+func _uid_of(peer: int) -> String:
+	if peer == 1 and not Net.dedicated:
+		return Net.player_uid
+	return str(Net.peer_uids.get(peer, ""))
+
+
+## The state of a storage object's contents, created on first use. {} if there is no such object.
+func _storage_state(cid: String) -> Dictionary:
+	var bid := int(cid.substr(2))
+	var b: Dictionary = built.get(bid, {})
+	if b.is_empty():
+		return {}
+	var type: String = str(b["type"])
+	if type == "crate" or type == "locker":
+		if not container_state.has(cid):
+			container_state[cid] = {"items": [], "taken_at": -1.0, "cap": float(ItemDB.STORAGE_CAP[type])}
+		return container_state[cid]
+	if type == "lootbag":
+		return container_state.get(cid, {})
+	return {}
+
+
+func _open_storage(who: int, cid: String) -> void:
+	var st := _storage_state(cid)
+	if st.is_empty():
+		return
+	var b: Dictionary = built[int(cid.substr(2))]
+	if b["type"] == "lootbag":
+		var e: Dictionary = b["extra"]
+		var wait: float = float(e["locked_until"]) - GameState.abs_hours()
+		if wait > 0.0 and str(e["owner"]) != _uid_of(who):
+			_toast.rpc_id(who, "This bag belongs to someone else. It opens to everyone in %d h." % ceili(wait))
+			return
+	_send_container(who, cid)
+
+
+## A player puts items into a crate or locker. The client has already taken them out of its bag.
+## What does not fit goes back to the player.
+@rpc("any_peer", "call_local", "reliable")
+func store_in_container(cid: String, item_id: String, count: int, dur: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var who := _sender()
+	var st: Dictionary = _storage_state(cid) if cid.begins_with("s_") else {}
+	var inf := ItemDB.info(item_id)
+	if inf.is_empty() or count <= 0:
+		return
+	if not st.has("cap"):
+		_grant.rpc_id(who, item_id, count, dur)  # not a storage object: give it back
+		return
+	var unit: float = float(inf.get("weight", 0.1))
+	var room: float = float(st["cap"]) - ItemDB.stacks_weight(st["items"])
+	var fit: int = count if unit <= 0.0 else clampi(int(floor(room / unit + 0.0001)), 0, count)
+	if fit > 0:
+		ItemDB.add_to_stacks(st["items"], item_id, fit, dur)
+	if fit < count:
+		_grant.rpc_id(who, item_id, count - fit, dur)
+		_toast.rpc_id(who, "Full: %d left in your bag" % (count - fit))
+	_send_container(who, cid)
+
+
+## A loot bag disappears once its last item is taken.
+func _after_take(cid: String) -> void:
+	if not cid.begins_with("s_"):
+		return
+	var bid := int(cid.substr(2))
+	if built.has(bid) and built[bid]["type"] == "lootbag" and container_state.get(cid, {}).get("items", [1]).is_empty():
+		container_state.erase(cid)
+		_remove_built.rpc(bid)
+
+
+## Host: drops a loot bag holding `items` (stacks) at `pos` for the player with device uid `owner`.
+## Phase 8 calls this when a character dies. Returns the built id.
+func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
+	var bid := _next_id
+	_next_id += 1
+	var now := GameState.abs_hours()
+	var extra := {"owner": owner, "locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
+		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
+	container_state["s_%d" % bid] = {"items": _norm_stacks(items), "taken_at": -1.0}
+	_apply_built.rpc(bid, "lootbag", Vector3(pos.x, 0.0, pos.z), 0.0, 1, extra)
+	return bid
 
 
 ## True if this client saw the container empty less than 12 game hours ago (every refill delay is longer).
@@ -860,7 +957,7 @@ func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra:
 			hp = BARREL_HP
 		"generator":
 			hp = GENERATOR_HP
-		"campfire", "crop":
+		"campfire", "crop", "crate", "locker":
 			hp = 1
 		_:
 			return
@@ -954,7 +1051,11 @@ func _world_tick() -> void:
 	for bid in built.keys():
 		var b: Dictionary = built[bid]
 		var e: Dictionary = b["extra"]
-		if b["type"] == "barrel":
+		if b["type"] == "lootbag":
+			if GameState.abs_hours() >= float(e["despawn"]):
+				container_state.erase("s_%d" % bid)
+				_remove_built.rpc(bid)
+		elif b["type"] == "barrel":
 			var before := int(float(e.get("water", 0.0)))
 			e["water"] = minf(BARREL_MAX, float(e.get("water", 0.0)) + 0.1 + (0.5 if raining else 0.0))
 			if int(float(e["water"])) != before:
@@ -1084,6 +1185,8 @@ func _norm_container(v) -> Dictionary:
 	if v is Array:
 		return {"items": _norm_stacks(v), "taken_at": GameState.abs_hours()}
 	var d := {"items": _norm_stacks(v.get("items", [])), "taken_at": float(v.get("taken_at", -1.0))}
+	if v.has("cap"):
+		d["cap"] = float(v["cap"])
 	if v.has("pos"):
 		d["pos"] = [float(v["pos"][0]), float(v["pos"][1])]
 		d["kind"] = str(v.get("kind", ""))

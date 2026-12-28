@@ -1,5 +1,5 @@
 extends StaticBody3D
-## Player-built object: wall, barrel (rain collector), campfire, crop, generator.
+## Player-built object: wall, barrel (rain collector), campfire, crop, generator, crate, locker. Also the loot bag a dead player leaves.
 ## State lives in world.gd's `built` dictionary (bid -> {type, pos, rot, hp, extra}); this node is the
 ## visual and the interaction. Zombies bash walls, barrels and generators via the "bash_id" meta.
 
@@ -46,6 +46,15 @@ func _ready() -> void:
 		"crop":
 			size = Vector3(0.5, 0.6, 0.5)
 			color = Color(0.2, 0.55, 0.2)
+		"crate":
+			size = Vector3(0.9, 0.7, 0.7)
+			color = Color(0.55, 0.38, 0.2)
+		"locker":
+			size = Vector3(0.7, 1.9, 0.5)
+			color = Color(0.4, 0.48, 0.56)
+		"lootbag":
+			size = Vector3(0.7, 0.45, 0.5)
+			color = Color(0.3, 0.22, 0.15)
 
 	if type != "crop":
 		var col := CollisionShape3D.new()
@@ -86,7 +95,7 @@ func _ready() -> void:
 	add_child(mesh)
 
 	match type:
-		"barrel", "generator":
+		"barrel", "generator", "crate", "locker", "lootbag":
 			add_to_group("interactables")
 		"campfire":
 			add_to_group("interactables")
@@ -133,6 +142,12 @@ func prompt() -> String:
 			return "Harvest potatoes" if _progress() >= 1.0 else "Potatoes growing (%d%%)" % int(_progress() * 100.0)
 		"generator":
 			return "Generator: %s, fuel %d" % ["running" if e.get("on", false) else "off", int(float(e.get("fuel", 0.0)))]
+		"crate":
+			return "Open the crate"
+		"locker":
+			return "Open the locker"
+		"lootbag":
+			return "Open the loot bag"
 	return ""
 
 
@@ -148,12 +163,18 @@ func verb(player: Node) -> String:
 			if player.inv.count_of("fuel_can") > 0 and float(_extra().get("fuel", 0.0)) <= 10.0:
 				return "REFUEL"
 			return "POWER"
+		"crate", "locker":
+			return "STORE"
+		"lootbag":
+			return "LOOT"
 	return "USE"
 
 
 func interact(player: Node) -> void:
 	var world := _world()
 	match type:
+		"crate", "locker", "lootbag":
+			world.open_container.rpc_id(1, "s_%d" % bid, "")
 		"barrel":
 			world.request_barrel.rpc_id(1, bid)
 		"campfire":

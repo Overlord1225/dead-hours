@@ -88,6 +88,17 @@ func _process(_delta: float) -> bool:
 	items = [mk.call("pistol", 1)]
 	r = db.take_fitting(items, 0.5, "")
 	check("take_fitting leaves an item that is too heavy", r["taken"].is_empty() and r["left"] == 1 and items.size() == 1)
+	# Stack helpers used by storage.
+	var pile: Array = []
+	db.add_to_stacks(pile, "bandage", 8, 0)  # stack size 6
+	check("add_to_stacks splits at the stack size", pile.size() == 2 and pile[0]["count"] == 6 and pile[1]["count"] == 2)
+	db.add_to_stacks(pile, "bandage", 3, 0)
+	check("add_to_stacks tops up existing stacks", pile.size() == 3 and pile[1]["count"] == 5 and pile[2]["count"] == 0 or pile.size() == 2 and pile[1]["count"] == 5)
+	db.add_to_stacks(pile, "pipe", 1, 33)
+	db.add_to_stacks(pile, "pipe", 1, 20)
+	check("weapons never stack and keep their durability", pile.size() >= 4 and pile[pile.size() - 2]["dur"] == 33 and pile[pile.size() - 1]["dur"] == 20)
+	check("stacks_weight adds item weights", is_equal_approx(db.stacks_weight([{"id": "plank", "count": 3}, {"id": "bandage", "count": 2}]), 3.2))
+	check("storage capacities are set", db.STORAGE_CAP["crate"] == 40.0 and db.STORAGE_CAP["locker"] == 100.0)
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

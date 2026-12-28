@@ -120,6 +120,7 @@ func _process(_delta: float) -> bool:
 				check("take from container works", player.inv.stacks.size() >= get_meta("inv_before"))
 			_check_take_all()
 			_check_container_refill()
+			_check_storage()
 			player.hud.toggle_panel(false)
 			player.hud.toggle_pause(true)
 			check("pause menu opens and stops the joystick", player.hud._pause_menu.visible and not player.controls.enabled)
@@ -400,7 +401,7 @@ func _check_take_all() -> void:
 	gs.day += 1
 	check("empty memory expires after 12 game hours", container.verb(player) == "SEARCH")
 	gs.day -= 1
-	world._show_container(cid, [{"id": "bandage", "count": 1, "dur": 0, "t": 0.0}])
+	world._show_container(cid, [{"id": "bandage", "count": 1, "dur": 0, "t": 0.0}], 0.0)
 	check("a non-empty container says SEARCH", container.verb(player) == "SEARCH")
 	check("door verb matches its state", door != null and door.verb(player) == ("CLOSE" if door.open else "OPEN"))
 	player.controls.set_use("OPEN")
@@ -436,3 +437,73 @@ func _check_container_refill() -> void:
 	gs.day = day_was
 	check("refill happens when no player is near", far >= 1 and float(st["taken_at"]) != 0.0, "far=%d" % far)
 	check("refill counter counts it", world.containers_refilled >= 1)
+
+
+## Crates, lockers and the loot bag.
+func _check_storage() -> void:
+	var net = root.get_node("/root/Net")
+	var bag_before: Dictionary = player.inv.to_save()  # restored at the end so later checks see the same bag
+	var spot := Vector3(floorf(player.position.x) + 0.5, 0.0, floorf(player.position.z) + 0.5) + Vector3(6, 0, 0)
+	world.request_place("crate", spot, 0.0, 0, {})
+	var crate_id := 0
+	for bid in world.built:
+		if world.built[bid]["type"] == "crate":
+			crate_id = bid
+	check("a crate can be placed", crate_id != 0)
+	if crate_id == 0:
+		return
+	var cid := "s_%d" % crate_id
+	world.open_container(cid, "")
+	check("crate opens with a 40 kg capacity", player.hud._cont_id == cid and is_equal_approx(player.hud._cont_cap, 40.0), str(player.hud._cont_cap))
+	world.store_in_container(cid, "plank", 6, 0)
+	check("storing puts items in the crate", idb.stacks_weight(world.container_state[cid]["items"]) == 6.0)
+	world.store_in_container(cid, "plank", 45, 0)
+	check("a full crate refuses the surplus", is_equal_approx(idb.stacks_weight(world.container_state[cid]["items"]), 40.0), str(idb.stacks_weight(world.container_state[cid]["items"])))
+	world.store_in_container("s_99999", "plank", 1, 0)
+	check("storing into nothing creates nothing", not world.container_state.has("s_99999"))
+	world.store_in_container("c_0_0_0", "plank", 1, 0)
+	check("storing into a world container is refused", not world.container_state.get("c_0_0_0", {}).has("cap"))
+	var rt: Dictionary = world._norm_container(JSON.parse_string(JSON.stringify(world.container_state[cid])))
+	check("crate contents and capacity survive a save", is_equal_approx(rt["cap"], 40.0) and idb.stacks_weight(rt["items"]) == idb.stacks_weight(world.container_state[cid]["items"]))
+	var before: int = player.inv.count_of("plank")
+	world._do_take_all(1, cid, 100.0, "")
+	check("take all empties a crate and it never refills", world.container_state[cid]["items"].is_empty() and not world.container_state[cid].has("pos") and player.inv.count_of("plank") > before)
+	world.request_place("locker", spot + Vector3(2, 0, 0), 0.0, 0, {})
+	var locker_id := 0
+	for bid in world.built:
+		if world.built[bid]["type"] == "locker":
+			locker_id = bid
+	world.open_container("s_%d" % locker_id, "")
+	check("locker opens with a 100 kg capacity", is_equal_approx(player.hud._cont_cap, 100.0), str(player.hud._cont_cap))
+	player.inv.add("plank", 2)
+	var planks := 0
+	for st2 in player.inv.stacks:
+		if st2["id"] == "plank":
+			player.hud._store(st2)
+			break
+	var lcid := "s_%d" % locker_id
+	for it in world.container_state.get(lcid, {}).get("items", []):
+		planks += int(it["count"]) if it["id"] == "plank" else 0
+	check("the Store button moves a stack from the bag into the locker", planks >= 2, str(planks))
+	check("crate and locker kits exist with recipes", idb.ITEMS.has("crate_kit") and idb.ITEMS.has("locker_kit"))
+
+	# Loot bag: owner-only at first, then open, gone when emptied, gone when it times out.
+	var mk := func(id: String, n: int, d: int) -> Dictionary: return {"id": id, "count": n, "dur": d, "t": 0.0}
+	var bag: int = world.spawn_loot_bag(spot + Vector3(0, 0, 4), "someone_else", [mk.call("bandage", 2, 0), mk.call("pipe", 1, 50)])
+	var bcid := "s_%d" % bag
+	player.hud._cont_id = ""
+	world.open_container(bcid, "")
+	check("a locked loot bag refuses a stranger", player.hud._cont_id == "")
+	world.built[bag]["extra"]["locked_until"] = 0.0
+	world.open_container(bcid, "")
+	check("an unlocked loot bag opens for anyone, with no storage capacity", player.hud._cont_id == bcid and player.hud._cont_cap == 0.0)
+	world._do_take_all(1, bcid, 50.0, "")
+	check("an emptied loot bag disappears", not world.built.has(bag) and not world.container_state.has(bcid))
+	var mine: int = world.spawn_loot_bag(spot + Vector3(0, 0, 4), net.player_uid, [mk.call("bandage", 1, 0)])
+	player.hud._cont_id = ""
+	world.open_container("s_%d" % mine, "")
+	check("the owner opens their own loot bag at once", player.hud._cont_id == "s_%d" % mine)
+	world.built[mine]["extra"]["despawn"] = 0.0
+	world._world_tick()
+	check("a loot bag despawns after its time", not world.built.has(mine) and not world.container_state.has("s_%d" % mine))
+	player.inv.load_save(bag_before)
