@@ -125,6 +125,21 @@ func _process(_delta: float) -> bool:
 		kits[rec["out"]] = str(rec.get("station", ""))
 	check("crate and locker kits need a workbench", kits["crate_kit"] == "workbench" and kits["locker_kit"] == "workbench")
 	check("the workbench itself can be made anywhere", kits.has("workbench_kit") and kits["workbench_kit"] == "")
+	# Cost of one refill scan slice (world.gd looks at 300 containers every 5 s) with all of them due and 8 players.
+	var states: Array = []
+	for i in 300:
+		states.append({"items": [], "taken_at": float(i % 50), "kind": "shelf", "table": "store", "pos": [float(i % 70) * 20.0, float(i / 70) * 20.0]})
+	var crowd: Array = []
+	for i in 8:
+		crowd.append(Vector2(100.0 + i * 150.0, 300.0))
+	var t0 := Time.get_ticks_usec()
+	var due := 0
+	for state in states:
+		if db.refill_due(state, 500.0, crowd):
+			due += 1
+	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	print("refill scan slice of 300 containers: %.2f ms, %d due" % [ms, due])
+	check("a refill scan slice stays under 2 ms", ms < 2.0, "%.2f ms" % ms)
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

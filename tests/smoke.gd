@@ -122,6 +122,7 @@ func _process(_delta: float) -> bool:
 			_check_container_refill()
 			_check_storage()
 			_check_crafting()
+			_check_loop()
 			player.hud.toggle_panel(false)
 			player.hud.toggle_pause(true)
 			check("pause menu opens and stops the joystick", player.hud._pause_menu.visible and not player.controls.enabled)
@@ -560,4 +561,51 @@ func _check_crafting() -> void:
 		if r["in"] == "dirty_water":
 			player.cook(r)
 	check("boiling dirty water gives a water bottle", player.inv.count_of("dirty_water") == 0 and player.inv.count_of("water_bottle") >= 1)
+	player.inv.load_save(bag_before)
+
+
+## The Phase 6 loop on one real container: search, filter, take all, store in a crate, empty, refill, search again.
+func _check_loop() -> void:
+	if container == null:
+		check("loop test has a container", false)
+		return
+	var bag_before: Dictionary = player.inv.to_save()
+	player.inv.clear()
+	var cid: String = container.id
+	player.position = container.position + Vector3(0, 0, 1.2)
+	container.interact(player)  # search
+	var st: Dictionary = world.container_state.get(cid, {})
+	check("loop: searching opens the container", player.hud._cont_id == cid and st.has("items"))
+	st["items"] = [{"id": "canned_beans", "count": 3, "dur": 0, "t": 0.0}, {"id": "bandage", "count": 2, "dur": 0, "t": 0.0},
+		{"id": "pipe", "count": 1, "dur": 50, "t": 0.0}]
+	world._send_container(1, cid)
+	player.hud._cont_filter = "food"
+	check("loop: the filter narrows the list", player.hud._filtered_indices().size() == 1)
+	world._do_take_all(1, cid, 100.0, "food")
+	check("loop: take all with a filter takes only food", player.inv.count_of("canned_beans") == 3 and player.inv.count_of("bandage") == 0)
+	world._do_take_all(1, cid, 100.0, "")
+	check("loop: take all empties the container", st["items"].is_empty() and player.inv.count_of("pipe") == 1)
+	check("loop: the empty container reads EMPTY", container.verb(player) == "EMPTY")
+	var spot := Vector3(floorf(player.position.x) + 1.5, 0.0, floorf(player.position.z) + 3.5)
+	world.request_place("crate", spot, 0.0, 0, {})
+	var crate_cid := ""
+	for bid in world.built:
+		if world.built[bid]["type"] == "crate":
+			crate_cid = "s_%d" % bid
+	world.open_container(crate_cid, "")
+	var beans: Dictionary = {}
+	for stack in player.inv.stacks:
+		if stack["id"] == "canned_beans":
+			beans = stack
+	player.hud._store(beans)
+	check("loop: stored food is in the crate and out of the bag", player.inv.count_of("canned_beans") == 0 and world.container_state[crate_cid]["items"].size() == 1)
+	# Wait for the refill: a day passes while nobody is near, then someone comes back.
+	var day_was: int = gs.day
+	gs.day += 6
+	var here: Vector3 = player.position
+	player.position = Vector3(5000, 0, 5000)
+	var n: int = world._refill_containers()
+	player.position = here
+	check("loop: the container refills while nobody is near", n >= 1 and (not st["items"].is_empty() or float(st["taken_at"]) >= 0.0))
+	gs.day = day_was
 	player.inv.load_save(bag_before)

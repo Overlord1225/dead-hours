@@ -54,6 +54,8 @@ var container_meta := {}  # id -> {kind, table, tags, pos} of containers in load
 var _empty_seen := {}  # client side: container id -> game hour it was last seen empty
 var containers_refilled := 0  # counter, for tests and logs
 var _refill_timer := 0.0
+var _refill_keys: Array = []  # container ids the refill scan is working through
+var _refill_pos := 0
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
 var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float, driver: int}
@@ -824,23 +826,30 @@ func _scarcity() -> float:
 	return clampf((GameState.day - 1) * 0.05, 0.0, 0.6)
 
 
-## Host, once a minute: refill every looted container that is due and has no player within 60 m.
+## Host, every 5 s: refill looted containers that are due and have no player within 60 m, looking at
+## `budget` containers per call so a world with thousands of looted containers never causes a hitch.
 ## Leftovers are replaced by a fresh roll. Returns how many refilled.
-func _refill_containers() -> int:
+func _refill_containers(budget: int = 300) -> int:
+	if _refill_pos >= _refill_keys.size():
+		_refill_keys = container_state.keys()
+		_refill_pos = 0
 	var players: Array = []
 	for p in get_tree().get_nodes_in_group("players"):
 		players.append(Vector2(p.position.x, p.position.z))
 	var now := GameState.abs_hours()
 	var n := 0
-	for cid in container_state:
-		var st: Dictionary = container_state[cid]
-		if not ItemDB.refill_due(st, now, players):
+	var end := mini(_refill_pos + budget, _refill_keys.size())
+	for i in range(_refill_pos, end):
+		var cid: String = _refill_keys[i]
+		var st: Dictionary = container_state.get(cid, {})
+		if st.is_empty() or not ItemDB.refill_due(st, now, players):
 			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = absi(GameState.world_seed ^ cid.hash() ^ int(now * 10.0)) + 1
 		st["items"] = ItemDB.roll_loot(str(st["table"]), rng, _scarcity(), st.get("tags", []))
 		st["taken_at"] = now if st["items"].is_empty() else -1.0
 		n += 1
+	_refill_pos = end
 	containers_refilled += n
 	return n
 
@@ -1291,7 +1300,7 @@ func _process(delta: float) -> void:
 		_world_tick()
 	_refill_timer -= delta
 	if _refill_timer <= 0.0:
-		_refill_timer = 60.0
+		_refill_timer = 5.0
 		_refill_containers()
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
