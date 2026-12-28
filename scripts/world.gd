@@ -29,6 +29,7 @@ const BARREL_HP := 8
 const GENERATOR_HP := 12
 const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
+const VEHICLE_NOISE_SECONDS := 1.0  # how often running engines make noise
 const VEHICLE_ENTER_RANGE := 8.0  # metres from the vehicle centre to get in
 const GENERATOR_RANGE := 22.0
 const AUTOSAVE_SECONDS := 60.0
@@ -69,6 +70,8 @@ var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
 var _built_nodes := {}
 var _vehicle_nodes := {}
+var _vehicle_noise_timer := 0.0
+var _horn_at := {}  # vehicle id -> msec of its last horn blast (host)
 var _mat_cache := {}
 var _builder
 var _next_id := 1
@@ -1131,6 +1134,8 @@ func _apply_seat(vid: String, seat: int, peer: int) -> void:
 	var v: Node3D = _vehicle_nodes.get(vid)
 	if v:
 		v.set_seat(seat, peer)
+		if seat == 0 and peer != 0 and multiplayer.is_server() and v.engine_ok():
+			noise(v.position, VehicleSim.start_noise_radius(v.stats))  # starting the engine is heard
 	if peer != 0 and peer == multiplayer.get_unique_id():
 		var p := local_player()
 		if p and v:
@@ -1171,6 +1176,37 @@ func _apply_park(vid: String, pos: Vector3, rot: float, fuel: float, hp: float) 
 		v.rotation.y = rot
 		v.fuel = fuel
 		v.hp = hp
+
+
+## Host, once a second: every running engine makes noise that zombies hear. Quiet at idle, loud at speed.
+func _vehicle_noise_tick() -> void:
+	for vid in _vehicle_nodes:
+		var v: Node3D = _vehicle_nodes[vid]
+		if v.driver != 0 and v.engine_ok():
+			noise(v.position, VehicleSim.noise_radius(v._est_speed, v.stats, v.hp))
+
+
+## The driver sounds the horn. It carries far, which makes it a lure as well as a warning.
+@rpc("any_peer", "call_local", "reliable")
+func request_horn(vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid):
+		return
+	var seats: Array = vehicle_state[vid]["seats"]
+	if seats.is_empty() or int(seats[0]) != _sender():
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_horn_at.get(vid, -100000)) < int(VehicleSim.HORN_COOLDOWN * 1000.0):
+		return
+	_horn_at[vid] = now
+	noise(_vehicle_pos(vid), VehicleSim.HORN_NOISE)
+	_horn_fx.rpc(vid)
+
+
+@rpc("authority", "call_local", "reliable")
+func _horn_fx(vid: String) -> void:
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v:
+		Sfx.play("horn", v.position, 6.0, 90.0)
 
 
 ## The driver hit something hard. Everyone in the car is hurt (the driver already took its own share), and the
@@ -1424,6 +1460,10 @@ func _process(delta: float) -> void:
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_SECONDS
 		save_now()
+	_vehicle_noise_timer -= delta
+	if _vehicle_noise_timer <= 0.0:
+		_vehicle_noise_timer = VEHICLE_NOISE_SECONDS
+		_vehicle_noise_tick()
 	_over_timer -= delta
 	if _over_timer <= 0.0:
 		_over_timer = 1.0

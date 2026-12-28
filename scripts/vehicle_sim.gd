@@ -111,3 +111,22 @@ static func right_seconds(crafting: int) -> float:
 
 static func repair_amount(crafting: int) -> float:
 	return 40.0 + 10.0 * float(crafting)
+
+
+# ---------------------------------------------------------------- noise and lights (Phase 7.5)
+
+const HORN_NOISE := 80.0  # metres: zombies this close to a sounding horn come to it
+const HORN_COOLDOWN := 2.0  # seconds between two horn blasts of one vehicle
+const MAX_LIT_VEHICLES := 4  # headlight spots drawn at once, nearest first
+
+
+## How far zombies hear a running engine: quiet at idle, loud at full speed, louder when damaged.
+static func noise_radius(speed: float, s: Dictionary, hp: float) -> float:
+	var f := clampf(absf(speed) / float(s["max_speed"]), 0.0, 1.0)
+	var r := lerpf(float(s["noise_idle"]), float(s["noise_full"]), f)
+	return r * (1.25 if hp_state(hp, s) == "damaged" else 1.0)
+
+
+## Burst of noise when somebody starts the engine.
+static func start_noise_radius(s: Dictionary) -> float:
+	return float(s["noise_idle"]) * 1.6

@@ -15,6 +15,7 @@ var driver := 0  # peer id of seat 0, 0 = nobody is driving
 var seats: Array = []  # peer id per seat, 0 = free. Seat 0 is the driver
 var fuel := 20.0
 var hp := 100.0  # replicated: the driver peer changes it while driving, the host when parked
+var lights := false  # replicated: headlights on
 var flipped := false  # replicated: lying on its side, engine dead until it is righted
 var max_fuel := 50.0  # litres, from the type
 var stats: Dictionary = {}  # VehicleDB stats of `type`
@@ -25,6 +26,9 @@ var _last := Vector3.ZERO
 var _est_speed := 0.0
 var _model: Node3D
 var _smoke: CPUParticles3D
+var _lights_override := -1  # -1 automatic (on when dark), 0 off, 1 on: the driver chose
+var _lamps_lit := false
+var _spots: Array = []
 var _roll := 0.0  # build-up of flip danger, see VehicleSim.roll_step
 
 
@@ -39,7 +43,7 @@ func _ready() -> void:
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:hp", ^".:flipped"]:
+	for prop in [^".:position", ^".:rotation", ^".:hp", ^".:flipped", ^".:fuel", ^".:lights"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -74,6 +78,16 @@ func _build_body() -> void:
 		paint = Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.8)  # bright, as jeepneys are
 	_model = VehicleModel.build(type, paint)
 	add_child(_model)
+	for lamp_name in ["LampL", "LampR"]:
+		var spot := SpotLight3D.new()
+		spot.spot_range = 24.0
+		spot.spot_angle = 38.0
+		spot.light_energy = 3.0
+		spot.shadow_enabled = false
+		spot.rotation = Vector3(-0.1, PI, 0.0)  # the lamps look along +Z, a spot looks along -Z; tilted a little down
+		spot.visible = false
+		_model.get_node(lamp_name).add_child(spot)
+		_spots.append(spot)
 	_smoke = CPUParticles3D.new()
 	_smoke.amount = 14
 	_smoke.lifetime = 1.6
@@ -102,6 +116,10 @@ func _build_body() -> void:
 
 ## Host/authority hands the wheel to `peer` (0 = nobody drives, the host owns the car).
 func set_driver(peer: int) -> void:
+	if peer != driver:
+		_lights_override = -1
+		if peer == 0:
+			lights = false
 	driver = peer
 	set_multiplayer_authority(peer if peer != 0 else 1)
 	speed = 0.0
@@ -125,6 +143,32 @@ func seat_world_pos(seat: int) -> Vector3:
 	return global_transform * ((stats["seat_pos"][seat] as Vector3) - Vector3(0.0, 0.55, 0.0))
 
 
+## The driver flips the headlights. This overrides the automatic setting until the driver leaves.
+func toggle_lights() -> void:
+	lights = not lights
+	_lights_override = 1 if lights else 0
+
+
+## Headlight spots are costly, so only the nearest few lit vehicles get real light.
+func _spot_allowed() -> bool:
+	var lp := get_tree().get_first_node_in_group("local_player")
+	var here: Vector3 = lp.global_position if lp else global_position
+	var d := position.distance_squared_to(here)
+	var closer := 0
+	for other in get_tree().get_nodes_in_group("vehicles"):
+		if other != self and other.lights and other.position.distance_squared_to(here) < d:
+			closer += 1
+	return closer < VehicleSim.MAX_LIT_VEHICLES
+
+
+func _set_lamps(on: bool) -> void:
+	_lamps_lit = on
+	for pair in _model.get_meta("lamp_mats", []):
+		var mat: StandardMaterial3D = pair[0]
+		mat.emission_energy_multiplier = 2.5 if on else 0.0
+		mat.albedo_color = (pair[1] as Color) if on else (pair[1] as Color).darkened(0.35)
+
+
 ## True when the engine can run: fuel, not wrecked, not on its side.
 func engine_ok() -> bool:
 	return fuel > 0.0 and hp > 0.0 and not flipped
@@ -143,6 +187,8 @@ func drive(input: Vector2, delta: float) -> float:
 	position.y = 0.0  # the City is flat, bridges included
 	if running:
 		fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta))
+	if _lights_override == -1:
+		lights = GameState.daylight() < 0.5  # dark: lamps on by themselves
 	_roll = VehicleSim.roll_step(_roll, input.x, speed, stats, delta)
 
 	var impact := 0.0
@@ -185,6 +231,11 @@ func _process(delta: float) -> void:
 	if delta > 0.0:
 		_est_speed = lerpf(_est_speed, (position - _last).length() / delta, 0.2)
 	_last = position
+	if lights != _lamps_lit:
+		_set_lamps(lights)
+	var spots_on := lights and _spot_allowed()
+	for spot in _spots:
+		spot.visible = spots_on
 	# Roll onto the side when flipped, and back when righted.
 	var body: Node3D = _model.get_node("Body") if _model else null
 	if body:

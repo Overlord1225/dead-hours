@@ -26,6 +26,7 @@ func _ready() -> void:
 	_streams["groan"] = _groan(0.9)
 	_streams["hurt"] = _tone(0.25, 300.0, 120.0, 6.0)
 	_streams["engine"] = _engine(0.5)
+	_streams["horn"] = _horn(0.6)
 	_streams["wind"] = _loop_noise(2.0, 0.08)
 	_streams["rain"] = _loop_noise(2.0, 0.5)
 
@@ -53,22 +54,22 @@ func stream(sound: String) -> AudioStream:
 
 
 ## Volume (dB) for a sound at world_pos, relative to the local player. -80 = inaudible.
-func volume_db_for(pos: Vector3) -> float:
+func volume_db_for(pos: Vector3, hear: float = HEAR_DISTANCE) -> float:
 	var lp := get_tree().get_first_node_in_group("local_player")
 	if lp == null:
 		return -6.0
 	var d: float = lp.global_position.distance_to(pos)
-	if d >= HEAR_DISTANCE:
+	if d >= hear:
 		return -80.0
-	return linear_to_db(1.0 - d / HEAR_DISTANCE)
+	return linear_to_db(1.0 - d / hear)
 
 
-func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0) -> void:
+func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear: float = HEAR_DISTANCE) -> void:
 	if not _streams.has(sound):
 		return
 	var db := base_db
 	if pos != Vector3.INF:
-		db += volume_db_for(pos)
+		db += volume_db_for(pos, hear)
 	if db < -50.0:
 		return
 	var p := _pool[_pool_i]
@@ -164,6 +165,20 @@ func _engine(length: float) -> AudioStreamWAV:
 		var ph := TAU * cycles * t
 		s[i] = (sin(ph) * 0.4 + sin(ph * 2.0) * 0.25 + sin(ph * 3.0) * 0.1) * 0.7
 	return _make(s, true)
+
+
+## Two-tone car horn (a major third), a little rough, with a short attack and release.
+func _horn(length: float) -> AudioStreamWAV:
+	var n := int(length * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.02) * minf(1.0, (length - t) / 0.06)
+		var a := signf(sin(TAU * 392.0 * t)) * 0.5 + sin(TAU * 392.0 * t) * 0.3
+		var b := signf(sin(TAU * 494.0 * t)) * 0.5 + sin(TAU * 494.0 * t) * 0.3
+		s[i] = (a + b) * 0.35 * env
+	return _make(s)
 
 
 func _loop_noise(length: float, bright: float) -> AudioStreamWAV:

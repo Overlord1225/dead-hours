@@ -60,10 +60,25 @@ static func _wheels4(parent: Node3D, x: float, z_front: float, z_back: float, r:
 			_wheel(parent, Vector3(sx * x, r, z), r)
 
 
+## Lamp meshes get their own materials (not the shared cache) so one vehicle can switch its lamps on. The pairs
+## [material, lit colour] are kept in the root's meta "lamp_mats".
+static func _lamp_box(root: Node3D, body: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
+	var m := _box(body, size, pos, color)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color.darkened(0.35)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 0.0
+	m.material_override = mat
+	var list: Array = root.get_meta("lamp_mats", [])
+	list.append([mat, color])
+	root.set_meta("lamp_mats", list)
+
+
 static func _lamps(root: Node3D, body: Node3D, front_z: float, back_z: float, x: float, y: float) -> void:
 	for sx in [-1.0, 1.0]:
-		_box(body, Vector3(0.32, 0.2, 0.08), Vector3(sx * x, y, front_z), LAMP, true)
-		_box(body, Vector3(0.28, 0.16, 0.06), Vector3(sx * x, y, back_z), TAIL, true)
+		_lamp_box(root, body, Vector3(0.32, 0.2, 0.08), Vector3(sx * x, y, front_z), LAMP)
+		_lamp_box(root, body, Vector3(0.28, 0.16, 0.06), Vector3(sx * x, y, back_z), TAIL)
 	var l := Marker3D.new()
 	l.name = "LampL"
 	l.position = Vector3(x, y, front_z + 0.1)

@@ -143,6 +143,22 @@ func _process(_delta: float) -> bool:
 	check("only the fastest types can flip at all, the sedan only near top speed", cross["flip_sedan"] > 11.0 and cross["flip_tricycle"] < 8.0, str(cross))
 	check("crafting shortens repair and righting, and adds hp", VehicleSim.repair_seconds(3) < VehicleSim.repair_seconds(0) and VehicleSim.right_seconds(5) < VehicleSim.right_seconds(0)
 		and VehicleSim.repair_amount(5) > VehicleSim.repair_amount(0))
+	# Noise and lights (Phase 7.5).
+	for t in VehicleDB.TYPES:
+		var s: Dictionary = VehicleDB.TYPES[t]
+		check(t + ": noise grows with speed from idle to full", VehicleSim.noise_radius(0.0, s, float(s["hp"])) == float(s["noise_idle"])
+			and VehicleSim.noise_radius(float(s["max_speed"]), s, float(s["hp"])) == float(s["noise_full"])
+			and VehicleSim.noise_radius(float(s["max_speed"]) * 0.5, s, float(s["hp"])) > float(s["noise_idle"]))
+		check(t + ": a damaged engine is louder", VehicleSim.noise_radius(5.0, s, float(s["hp"]) * 0.3) > VehicleSim.noise_radius(5.0, s, float(s["hp"])))
+		check(t + ": reversing is as loud as going forward", VehicleSim.noise_radius(-5.0, s, float(s["hp"])) == VehicleSim.noise_radius(5.0, s, float(s["hp"])))
+		check(t + ": starting the engine is louder than idling", VehicleSim.start_noise_radius(s) > float(s["noise_idle"]))
+	check("the horn carries farther than any engine", VehicleSim.HORN_NOISE > float(VehicleDB.TYPES["jeepney"]["noise_full"]))
+	check("the jeepney is the loudest and the tricycle the quietest", VehicleDB.TYPES["jeepney"]["noise_full"] > VehicleDB.TYPES["sedan"]["noise_full"]
+		and VehicleDB.TYPES["tricycle"]["noise_full"] < VehicleDB.TYPES["sedan"]["noise_full"])
+	for t in VehicleDB.TYPES:
+		var m: Node3D = VehicleModel.build(t, Color(0.4, 0.4, 0.4))
+		check(t + ": model has 4 lamp materials for the lights", (m.get_meta("lamp_mats", []) as Array).size() == 4)
+		m.free()
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

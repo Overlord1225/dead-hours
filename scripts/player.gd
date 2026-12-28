@@ -102,6 +102,8 @@ var _task_total := 0.0
 var _near: Node3D
 var _e_was := false
 var _i_was := false
+var _h_was := false
+var _l_was := false
 var _attack_cd := 0.0
 var _resting := 0.0
 var _report_t := REPORT_SECONDS
@@ -429,7 +431,7 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 	_resting = 0.0
 	if seat == 0:
 		driving = car
-		toast("Joystick: left and right steer, up is gas, down brakes then reverses. USE to get out.")
+		toast("Stick: left and right steer, up is gas, down brakes then reverses. HORN and LIGHTS buttons (H and L). USE to get out.")
 	else:
 		riding = car
 		toast("You are riding. USE to get out.")
@@ -437,6 +439,17 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	var impact: float = driving.drive(input, delta)
+	var h_down := Input.is_key_pressed(KEY_H)
+	if (h_down and not _h_was) or (controls and controls.take_horn()):
+		_world().request_horn.rpc_id(1, driving.id)
+	_h_was = h_down
+	var l_down := Input.is_key_pressed(KEY_L)
+	if (l_down and not _l_was) or (controls and controls.take_lights()):
+		driving.toggle_lights()
+	_l_was = l_down
+	if controls:
+		controls.vehicle_mode = true
+		controls.lights_on = driving.lights
 	position = driving.seat_world_pos(0)
 	rotation.y = driving.rotation.y
 	if impact > 0.0:
@@ -455,7 +468,7 @@ func _ride(_delta: float, interact: bool) -> void:
 	rotation.y = riding.rotation.y
 	near_prompt = "Get out"
 	near_verb = "EXIT"
-	hud.set_vehicle_text("Riding   Speed %d" % int(riding._est_speed * 3.6))
+	hud.set_vehicle_text("Riding   Fuel %d   Speed %d" % [int(riding.fuel), int(riding._est_speed * 3.6)])
 	if interact:
 		exit_vehicle()
 
@@ -476,6 +489,8 @@ func exit_vehicle() -> void:
 	seat_idx = -1
 	in_car = false
 	seated_open = false
+	if controls:
+		controls.vehicle_mode = false
 	hud.set_vehicle_text("")
 	_world().request_exit.rpc_id(1, car.id, seat, car.position, car.rotation.y, car.fuel if was_driver else -1.0, car.hp)
 
@@ -492,6 +507,8 @@ func eject_from_vehicle() -> void:
 	seat_idx = -1
 	in_car = false
 	seated_open = false
+	if controls:
+		controls.vehicle_mode = false
 	hud.set_vehicle_text("")
 	toast("The vehicle rolled over!")
 	if invulnerable:

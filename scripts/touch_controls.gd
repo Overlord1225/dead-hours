@@ -14,6 +14,8 @@ const BTN_R := 48.0
 var move_vector := Vector2.ZERO
 var aim_vector := Vector2.ZERO  # screen axes, length 0..1
 var sprint_held := false
+var vehicle_mode := false  # driving: the RUN and SNEAK buttons become HORN and LIGHTS
+var lights_on := false
 var crouch_on := false  # shown highlighted; the player owns the real state
 
 ## Set false while a full-screen UI is open. blocked: screen Rect2s (HUD buttons) that ignore touches here.
@@ -33,6 +35,8 @@ var _interact_flag := false
 var use_label := "USE"  # shown on the USE button: the action for what is in reach
 var use_active := false  # something is in reach
 var _crouch_flag := false
+var _horn_flag := false
+var _lights_flag := false
 var _tap_flag := false
 
 
@@ -95,6 +99,20 @@ func take_crouch() -> bool:
 	return f
 
 
+## True once per HORN tap (while driving).
+func take_horn() -> bool:
+	var f := _horn_flag
+	_horn_flag = false
+	return f
+
+
+## True once per LIGHTS tap (while driving).
+func take_lights() -> bool:
+	var f := _lights_flag
+	_lights_flag = false
+	return f
+
+
 ## True once per quick tap on the aim side (a single shot or swing forward).
 func take_tap() -> bool:
 	var f := _tap_flag
@@ -136,9 +154,14 @@ func _input(e: InputEvent) -> void:
 			elif not on_stick_side and e.position.distance_to(_interact_pos()) < INTERACT_R:
 				_interact_flag = true
 			elif not on_stick_side and e.position.distance_to(_crouch_pos()) < BTN_R:
-				_crouch_flag = true
+				if vehicle_mode:
+					_lights_flag = true
+				else:
+					_crouch_flag = true
 			elif not on_stick_side and e.position.distance_to(_sprint_pos()) < BTN_R:
-				if _sprint_id == -1:
+				if vehicle_mode:
+					_horn_flag = true
+				elif _sprint_id == -1:
 					_sprint_id = e.index
 					sprint_held = true
 			elif not on_stick_side and _aim_id == -1:
@@ -183,8 +206,12 @@ func _button(center: Vector2, radius: float, text: String, on: bool, color: Colo
 func _draw() -> void:
 	var s := get_viewport_rect().size
 	_button(_interact_pos(), INTERACT_R, use_label, use_active, Color(0.3, 0.8, 1))
-	_button(_sprint_pos(), BTN_R, "RUN", sprint_held, Color(1, 0.8, 0.2))
-	_button(_crouch_pos(), BTN_R, "SNEAK", crouch_on, Color(0.5, 0.9, 0.5))
+	if vehicle_mode:
+		_button(_sprint_pos(), BTN_R, "HORN", true, Color(1, 0.8, 0.2))
+		_button(_crouch_pos(), BTN_R, "LIGHTS", lights_on, Color(0.9, 0.9, 0.5))
+	else:
+		_button(_sprint_pos(), BTN_R, "RUN", sprint_held, Color(1, 0.8, 0.2))
+		_button(_crouch_pos(), BTN_R, "SNEAK", crouch_on, Color(0.5, 0.9, 0.5))
 	if _stick_id != -1:
 		draw_circle(_origin, _radius(), Color(1, 1, 1, 0.15))
 		draw_circle(_origin + (_pos - _origin).limit_length(_radius()), 36.0 * Settings.joystick_size, Color(1, 1, 1, 0.45))

@@ -253,6 +253,7 @@ func _process(_delta: float) -> bool:
 		11:
 			check("entered vehicle", player.driving != null)
 			if player.driving:
+				_check_vehicle_noise_and_lights()
 				var start: Vector3 = car.position
 				player.controls.move_vector = Vector2(0, -1)
 				set_meta("car_start", start)
@@ -463,6 +464,59 @@ func _check_container_state() -> void:
 	check("an emptied container stays empty for good", st["items"].is_empty() and world.container_state[cid]["items"].is_empty())
 	st["items"] = emptied
 
+
+## Engine noise, the horn and the headlights of the car the player is driving (Phase 7.5).
+func _check_vehicle_noise_and_lights() -> void:
+	var src := GDScript.new()
+	src.source_code = "extends Node3D\nvar heard := 0\nfunc hear(_p):\n\theard += 1\n"
+	src.reload()
+	var idle: float = car.stats["noise_idle"]
+	var full: float = car.stats["noise_full"]
+	var horn := 80.0
+	var stubs := {}
+	for key in ["near", "mid", "far"]:
+		var z := Node3D.new()
+		z.set_script(src)
+		z.add_to_group("zombies")
+		world.add_child(z)
+		z.position = car.position + Vector3({"near": idle * 0.5, "mid": (full + horn) * 0.5, "far": horn + 300.0}[key], 0, 0)
+		stubs[key] = z
+	car._est_speed = 0.0
+	world._vehicle_noise_tick()
+	check("an idling engine is heard close by only", stubs["near"].heard == 1 and stubs["mid"].heard == 0 and stubs["far"].heard == 0,
+		"near=%d mid=%d far=%d" % [stubs["near"].heard, stubs["mid"].heard, stubs["far"].heard])
+	car._est_speed = float(car.stats["max_speed"])
+	world._vehicle_noise_tick()
+	check("a fast engine is heard farther", stubs["near"].heard == 2 and stubs["mid"].heard == 0, "mid=%d" % stubs["mid"].heard)
+	car._est_speed = 0.0
+	world.request_horn(car.id)
+	check("the horn carries far and lures zombies", stubs["mid"].heard == 1 and stubs["far"].heard == 0, "mid=%d far=%d" % [stubs["mid"].heard, stubs["far"].heard])
+	world.request_horn(car.id)
+	check("the horn has a cooldown", stubs["mid"].heard == 1)
+	for z in stubs.values():
+		z.queue_free()
+	# Headlights: on by themselves when dark, the driver can override, spots follow.
+	var time_was: float = gs.time
+	gs.time = 23.0
+	car._lights_override = -1
+	car.drive(Vector2.ZERO, 0.0)
+	car._process(0.016)
+	check("lights come on by themselves at night", car.lights and car._spots[0].visible and car._spots[1].visible)
+	car.toggle_lights()
+	car.drive(Vector2.ZERO, 0.0)
+	car._process(0.016)
+	check("the driver can switch them off", not car.lights and not car._spots[0].visible)
+	gs.time = 12.0
+	car._lights_override = -1
+	car.drive(Vector2.ZERO, 0.0)
+	car._process(0.016)
+	check("lights stay off in daylight", not car.lights)
+	car.toggle_lights()
+	car._process(0.016)
+	check("the driver can switch them on by day", car.lights and car._spots[0].visible)
+	car._lights_override = -1
+	car.drive(Vector2.ZERO, 0.0)
+	gs.time = time_was
 
 ## Crates, lockers and the loot bag.
 func _check_storage() -> void:
