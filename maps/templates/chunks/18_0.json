@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   576,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "sari_sari",
+   "x": 588,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

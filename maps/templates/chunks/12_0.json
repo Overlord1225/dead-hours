@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "school",
-   "x": 386,
+   "template": "market_stalls",
+   "x": 388,
    "z": 1
   }
  ],

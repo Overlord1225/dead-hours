@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   704,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "shop_generic",
+   "x": 714,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

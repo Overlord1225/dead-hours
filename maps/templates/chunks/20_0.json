@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   640,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "shack_a",
+   "x": 653,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "sari_sari",
-   "x": 364,
+   "template": "house_garage",
+   "x": 361,
    "z": 1
   }
  ],

@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   544,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "rowhouse",
+   "x": 557,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

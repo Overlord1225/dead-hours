@@ -1,0 +1,55 @@
+extends RefCounted
+## Loot tables, building-tag tables and refill delays. Plain data with no autoload references, so map
+## validation (map_data.gd) can read it. ItemDB exposes the same constants (ItemDB.LOOT and so on).
+
+## Loot tables per room type: [item id, weight, min count, max count].
+const LOOT := {
+	"kitchen": [["canned_beans", 10, 1, 3], ["crackers", 8, 1, 2], ["water_bottle", 8, 1, 2], ["soda", 6, 1, 2],
+		["knife", 2, 1, 1], ["machete", 1, 1, 1], ["raw_chicken", 4, 1, 2], ["bread", 5, 1, 2], ["seed_potato", 2, 2, 4]],
+	"bedroom": [["cloth", 8, 1, 3], ["bandage", 3, 1, 2], ["bat", 1, 1, 1], ["crackers", 3, 1, 1],
+		["tshirt", 6, 1, 1], ["jeans", 5, 1, 1], ["jacket", 3, 1, 1], ["beanie", 3, 1, 1], ["sneakers", 3, 1, 1], ["boots", 2, 1, 1]],
+	"bathroom": [["bandage", 6, 1, 3], ["antibiotics", 3, 1, 1], ["water_bottle", 3, 1, 1], ["cloth", 4, 1, 2], ["splint", 2, 1, 1]],
+	"garage": [["plank", 8, 1, 3], ["nails", 8, 5, 20], ["hammer", 4, 1, 1], ["bat", 3, 1, 1], ["pistol", 1, 1, 1],
+		["ammo_9mm", 2, 5, 15], ["pipe", 3, 1, 1], ["machete", 1, 1, 1], ["shotgun", 1, 1, 1], ["ammo_shell", 2, 3, 8], ["fuel_can", 5, 1, 1], ["generator", 1, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1]],
+	"living": [["crackers", 5, 1, 2], ["soda", 5, 1, 2], ["cloth", 5, 1, 3], ["bandage", 2, 1, 1],
+		["cap", 2, 1, 1], ["tshirt", 3, 1, 1], ["raincoat", 1, 1, 1]],
+	"store": [["canned_beans", 8, 1, 4], ["water_bottle", 8, 1, 3], ["soda", 6, 1, 3], ["bandage", 4, 1, 3],
+		["antibiotics", 2, 1, 1], ["plank", 3, 1, 3], ["nails", 3, 5, 20], ["pistol", 1, 1, 1], ["ammo_9mm", 3, 5, 20], ["rifle", 1, 1, 1], ["ammo_rifle", 2, 3, 10], ["ammo_shell", 1, 3, 8], ["pipe", 2, 1, 1], ["sword", 1, 1, 1],
+		["jacket", 2, 1, 1], ["raincoat", 2, 1, 1], ["leather_jacket", 1, 1, 1], ["splint", 2, 1, 1],
+		["fuel_can", 2, 1, 1], ["seed_potato", 2, 2, 4], ["bread", 3, 1, 2], ["cargo_pants", 2, 1, 1]],
+	"trunk": [["fuel_can", 4, 1, 1], ["cloth", 4, 1, 3], ["plank", 3, 1, 2], ["nails", 3, 5, 12],
+		["canned_beans", 3, 1, 2], ["water_bottle", 3, 1, 2], ["bandage", 2, 1, 1]],
+	"pharmacy": [["bandage", 12, 1, 4], ["antibiotics", 8, 1, 2], ["splint", 4, 1, 2], ["water_bottle", 5, 1, 2],
+		["cloth", 3, 1, 2], ["soda", 2, 1, 1]],
+	"hardware": [["plank", 10, 1, 4], ["nails", 10, 5, 25], ["hammer", 6, 1, 1], ["pipe", 4, 1, 1], ["fuel_can", 4, 1, 1],
+		["generator", 1, 1, 1], ["barricade_kit", 2, 1, 1], ["wall_kit", 1, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1]],
+	"restaurant": [["raw_chicken", 6, 1, 3], ["raw_potato", 6, 1, 3], ["bread", 5, 1, 2], ["canned_beans", 6, 1, 3],
+		["soda", 6, 1, 3], ["water_bottle", 5, 1, 2], ["knife", 3, 1, 1], ["crackers", 3, 1, 2]],
+	"supermarket": [["canned_beans", 10, 1, 4], ["crackers", 8, 1, 3], ["bread", 5, 1, 2], ["water_bottle", 8, 1, 3],
+		["soda", 8, 1, 3], ["raw_potato", 3, 1, 3], ["seed_potato", 2, 2, 4], ["bandage", 2, 1, 2], ["tshirt", 2, 1, 1], ["cloth", 2, 1, 2]],
+	"classroom": [["cloth", 4, 1, 2], ["crackers", 3, 1, 2], ["bandage", 2, 1, 1], ["cap", 2, 1, 1], ["tshirt", 3, 1, 1],
+		["bat", 1, 1, 1], ["water_bottle", 2, 1, 1]],
+	"ward": [["bandage", 10, 1, 3], ["splint", 4, 1, 1], ["antibiotics", 5, 1, 1], ["cloth", 4, 1, 2], ["water_bottle", 3, 1, 1]],
+	"warehouse": [["plank", 6, 1, 4], ["nails", 6, 5, 20], ["fuel_can", 4, 1, 1], ["cloth", 4, 1, 3], ["hammer", 2, 1, 1],
+		["canned_beans", 3, 1, 3], ["water_bottle", 3, 1, 2], ["pipe", 2, 1, 1], ["boots", 2, 1, 1], ["cargo_pants", 2, 1, 1],
+		["generator", 1, 1, 1], ["barricade_kit", 1, 1, 1]],
+	"police": [["pistol", 3, 1, 1], ["ammo_9mm", 6, 5, 20], ["shotgun", 1, 1, 1], ["ammo_shell", 2, 3, 8], ["rifle", 1, 1, 1],
+		["ammo_rifle", 1, 3, 8], ["bandage", 3, 1, 2], ["leather_jacket", 2, 1, 1], ["boots", 2, 1, 1], ["cap", 2, 1, 1],
+		["water_bottle", 2, 1, 1], ["knife", 2, 1, 1]],
+	"church": [["cloth", 4, 1, 2], ["bread", 3, 1, 2], ["water_bottle", 3, 1, 1], ["bandage", 2, 1, 1], ["crackers", 3, 1, 2], ["tshirt", 2, 1, 1]],
+	"office": [["cloth", 3, 1, 2], ["crackers", 3, 1, 2], ["soda", 4, 1, 2], ["water_bottle", 3, 1, 2], ["bandage", 2, 1, 1],
+		["cap", 2, 1, 1], ["jacket", 2, 1, 1]],
+}
+
+## Building tags (from the template) add these entries to the pool of every container in that building.
+const TAG_LOOT := {
+	"medical": [["bandage", 6, 1, 3], ["antibiotics", 3, 1, 1], ["splint", 2, 1, 1]],
+	"food": [["canned_beans", 6, 1, 3], ["crackers", 4, 1, 2], ["water_bottle", 4, 1, 2]],
+	"hardware": [["plank", 5, 1, 3], ["nails", 5, 5, 15], ["hammer", 2, 1, 1]],
+	"police": [["pistol", 2, 1, 1], ["ammo_9mm", 3, 5, 12]],
+}
+
+## Game hours until a looted container refills. Key "kind:table" beats "kind" beats "default".
+const REFILL_HOURS := {"default": 72.0, "fridge": 120.0, "shelf:store": 48.0, "cabinet:ward": 96.0}
+## A container only refills when no player is closer than this (metres, on the ground plane).
+const REFILL_CLEAR_RADIUS := 60.0

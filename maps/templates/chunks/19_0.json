@@ -1,0 +1,19 @@
+{
+ "roads": [
+  [
+   608,
+   26,
+   32,
+   6
+  ]
+ ],
+ "buildings": [
+  {
+   "template": "school",
+   "x": 610,
+   "z": 1
+  }
+ ],
+ "trees": [],
+ "vehicles": []
+}

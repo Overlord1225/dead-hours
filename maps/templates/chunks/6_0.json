@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "house_concrete",
-   "x": 203,
+   "template": "hardware_store",
+   "x": 201,
    "z": 1
   }
  ],

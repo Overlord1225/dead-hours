@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "rowhouse",
-   "x": 333,
+   "template": "house_duplex",
+   "x": 331,
    "z": 1
   }
  ],

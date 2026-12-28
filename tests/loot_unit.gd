@@ -55,7 +55,7 @@ func _process(_delta: float) -> bool:
 	check("shelf in a store refills in 48 h", db.refill_hours("shelf", "store") == 48.0)
 	check("shelf elsewhere uses the default 72 h", db.refill_hours("shelf", "garage") == 72.0)
 	check("fridge refills in 120 h", db.refill_hours("fridge", "kitchen") == 120.0)
-	check("hospital cabinet refills in 96 h", db.refill_hours("cabinet", "bathroom") == 96.0)
+	check("hospital cabinet refills in 96 h", db.refill_hours("cabinet", "ward") == 96.0)
 	check("unknown kind uses the default", db.refill_hours("crate", "x") == 72.0)
 
 	# Refill rules.

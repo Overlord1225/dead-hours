@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "hospital",
-   "x": 162,
+   "template": "grocery",
+   "x": 166,
    "z": 1
   }
  ],

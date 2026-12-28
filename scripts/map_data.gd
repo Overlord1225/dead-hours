@@ -14,6 +14,7 @@ extends RefCounted
 
 const CHUNK := 32
 const FORMAT := 1
+const ITEM_DB := preload("res://scripts/loot_tables.gd")  # loot tables and tags that templates must name
 const DEFAULT_BASE := "res://maps"
 
 var map_name := ""
@@ -338,10 +339,18 @@ func _check_template(id: String, t: Variant) -> void:
 			_fail("template %s: interior wall %s is not a straight line" % [id, str(wl)])
 		elif a < 0 or b < 0 or e > w or f > d or a > e or b > f or (a == e and (a < 1 or a > w - 1)) or (b == f and (b < 1 or b > d - 1)):
 			_fail("template %s: interior wall %s is not inside the building" % [id, str(wl)])
+	if t.get("containers", []).is_empty():
+		_fail("template %s: has no containers, so it can never hold loot" % id)
+	for tag in t.get("tags", []):
+		if not ITEM_DB.TAG_LOOT.has(str(tag)):
+			_fail("template %s: unknown loot tag '%s'" % [id, str(tag)])
 	for ct in t.get("containers", []):
 		var p: Array = ct["pos"]
 		if float(p[0]) < 0.0 or float(p[1]) < 0.0 or float(p[0]) > w or float(p[1]) > d:
 			_fail("template %s: container '%s' is outside the building" % [id, ct.get("kind", "?")])
+		var table := str(ct.get("table", ""))
+		if table != "" and table != "bed" and not ITEM_DB.LOOT.has(table):
+			_fail("template %s: container '%s' has unknown loot table '%s'" % [id, ct.get("kind", "?"), table])
 
 
 func _check_chunk(c: Vector2i, raw: Dictionary) -> void:

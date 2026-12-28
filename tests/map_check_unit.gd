@@ -27,7 +27,8 @@ func _write(path: String, data: Variant) -> void:
 ## One 32 m chunk with a road along its north edge. `chunk` overrides keys of the chunk file.
 func _problems(name: String, chunk: Dictionary, spawns: Array = [[2, 2]], templates: Dictionary = {}) -> Array:
 	var tpls := {"hut": {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
-		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "containers": []}}
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}],
+		"containers": [{"pos": [6.5, 2.5], "kind": "cupboard", "table": "living"}]}}
 	tpls.merge(templates, true)
 	var c := {"roads": [[0, 0, 32, 4]], "buildings": [{"template": "hut", "x": 10, "z": 10}], "trees": [], "vehicles": []}
 	c.merge(chunk, true)
@@ -67,7 +68,8 @@ func _process(_delta: float) -> bool:
 	p = _problems("doorblocked", {"trees": [[14.5, 17.5], [13.5, 17.5], [15.5, 17.5], [12.5, 17.5], [16.5, 17.5]]})
 	check("door blocked from outside found", _has(p, "cannot be reached from the spawn points"), str(p))
 	var split := {"kind": "house", "size": [8, 6], "door_x": 4, "partition": {"x": 4, "gap_z": 1},
-		"rooms": [{"rect": [0, 0, 4, 6], "type": "living"}, {"rect": [4, 0, 4, 6], "type": "bedroom"}], "containers": []}
+		"rooms": [{"rect": [0, 0, 4, 6], "type": "living"}, {"rect": [4, 0, 4, 6], "type": "bedroom"}],
+		"containers": [{"pos": [6.5, 3.5], "kind": "cupboard", "table": "living"}]}
 	p = _problems("partdoor", {"buildings": [{"template": "split", "x": 10, "z": 10}]}, [[2, 2]], {"split": split})
 	check("partition blocking the door found", _has(p, "through the door"), str(p))
 

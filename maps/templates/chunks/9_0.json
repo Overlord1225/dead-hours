@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "port_warehouse",
-   "x": 290,
+   "template": "house_concrete",
+   "x": 299,
    "z": 1
   }
  ],

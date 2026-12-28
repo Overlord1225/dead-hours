@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "grocery",
-   "x": 134,
+   "template": "gas_station_b",
+   "x": 136,
    "z": 1
   }
  ],

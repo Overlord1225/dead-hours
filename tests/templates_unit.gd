@@ -8,8 +8,9 @@ const MapChecker := preload("res://scripts/map_checker.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const REQUIRED := ["shack_a", "house_concrete", "rowhouse", "sari_sari", "apartment_block", "market_stalls",
 	"grocery", "church", "school", "hospital", "police_station", "port_warehouse", "barangay_hall", "gas_station",
-	"shop_generic"]
-const LOOT_TABLES := ["kitchen", "bedroom", "bathroom", "garage", "living", "store", "bed", ""]
+	"shop_generic", "pharmacy", "hardware_store", "supermarket", "restaurant", "house_bungalow", "house_duplex",
+	"house_garage", "gas_station_b"]
+const ITEM_DB := preload("res://scripts/loot_tables.gd")
 
 var fails := 0
 
@@ -28,6 +29,15 @@ func _process(_delta: float) -> bool:
 	check("showroom chunks valid", m.validate_all().is_empty(), str(m.errors))
 	for id in REQUIRED:
 		check("template " + id + " exists", m.templates.has(id))
+	var tag_of := {"pharmacy": "medical", "hospital": "medical", "hardware_store": "hardware", "supermarket": "food",
+		"restaurant": "food", "grocery": "food", "police_station": "police", "port_warehouse": "hardware"}
+	for id in tag_of:
+		check(id + " carries the " + tag_of[id] + " tag", tag_of[id] in m.templates[id].get("tags", []))
+	var houses := 0
+	for id in m.templates:
+		if m.templates[id]["kind"] in ["house", "shack", "rowhouse"]:
+			houses += 1
+	check("at least 7 house and shack templates", houses >= 7, str(houses))
 	var problems: Array = MapChecker.check(m)
 	check("map checker passes", problems.is_empty(), "\n".join(problems))
 
@@ -56,7 +66,7 @@ func _check_inside(b: Dictionary, cts: Array) -> void:
 	var boxed := {}
 	for ct in cts:
 		boxed[Vector2i(floori(ct["pos"].x), floori(ct["pos"].y))] = true
-		check(id + " loot table '" + ct["table"] + "' exists", ct["table"] in LOOT_TABLES)
+		check(id + " loot table '" + ct["table"] + "' exists", ct["table"] in ["", "bed"] or ITEM_DB.LOOT.has(ct["table"]))
 	var r: Rect2i = b["rect"]
 	var seen := {}
 	var queue: Array = [GEOM.door_inside(b)]
@@ -93,7 +103,20 @@ func _walls_validation() -> void:
 	out._check_template("t", {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
 		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "walls": [[0, 3, 9, 3]]})
 	check("interior wall outside building rejected", not out.errors.is_empty())
+	var notable := MapData.new()
+	notable._check_template("t", {"kind": "store", "size": [8, 6], "door_x": 4, "partition": null, "tags": ["nope"],
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "store"}], "containers": [{"pos": [2.5, 2.5], "kind": "shelf", "table": "store"}]})
+	check("unknown loot tag rejected", not notable.errors.is_empty())
+	var notbl := MapData.new()
+	notbl._check_template("t", {"kind": "store", "size": [8, 6], "door_x": 4, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "store"}], "containers": [{"pos": [2.5, 2.5], "kind": "shelf", "table": "nope"}]})
+	check("unknown loot table rejected", not notbl.errors.is_empty())
+	var nocont := MapData.new()
+	nocont._check_template("t", {"kind": "store", "size": [8, 6], "door_x": 4, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "store"}], "containers": []})
+	check("template without containers rejected", not nocont.errors.is_empty())
 	var good := MapData.new()
 	good._check_template("t", {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
-		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "walls": [[0, 3, 3, 3], [5, 3, 8, 3]]})
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "walls": [[0, 3, 3, 3], [5, 3, 8, 3]],
+		"containers": [{"pos": [2.5, 2.5], "kind": "cupboard", "table": "living"}]})
 	check("valid interior walls accepted", good.errors.is_empty(), str(good.errors))

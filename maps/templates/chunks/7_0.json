@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "market_stalls",
-   "x": 228,
+   "template": "hospital",
+   "x": 226,
    "z": 1
   }
  ],

@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "shop_generic",
-   "x": 490,
+   "template": "port_warehouse",
+   "x": 482,
    "z": 1
   }
  ],

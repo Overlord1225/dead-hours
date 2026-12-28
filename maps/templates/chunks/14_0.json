@@ -9,8 +9,8 @@
  ],
  "buildings": [
   {
-   "template": "shack_b",
-   "x": 461,
+   "template": "police_station",
+   "x": 455,
    "z": 1
   }
  ],
