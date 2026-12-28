@@ -263,12 +263,32 @@ func _process(_delta: float) -> bool:
 			if player.driving:
 				var d: float = car.position.distance_to(get_meta("car_start"))
 				check("vehicle drives", d > 1.0, "moved=%.2f fuel=%.2f" % [d, car.fuel])
-				player.exit_vehicle()
+				set_meta("hp_before", car.hp)
+				world.request_crash(car.id, 12.0)  # the host accepts a crash report from the driver
+				world.request_flip(car.id, car.position, car.rotation.y, car.fuel, car.hp)  # the car rolls over
 			wait_until = frames + 20
 			step = 13
 		13:
-			check("exited vehicle", player.driving == null)
-			check("car parked after exit", car.driver == 0 and car.free_seats() == car.seats.size())
+			check("thrown out of the rolled car", player.driving == null and not player.in_car)
+			check("rolled car is flipped, parked and empty", car.flipped and world.vehicle_state[car.id]["flipped"] and car.driver == 0 and car.free_seats() == car.seats.size())
+			check("rolling costs a quarter of the hp", absf(car.hp - (float(get_meta("hp_before")) - float(car.stats["hp"]) * 0.25)) < 0.5, "hp=%.1f before=%.1f" % [car.hp, float(get_meta("hp_before"))])
+			check("a flipped car shows its state", car.condition() == "flipped" and car.verb(player) in ["RIGHT", "FLIPPED"])
+			check("an engine cannot run on its side", not car.engine_ok())
+			world.request_right(car.id)
+			check("righting turns it back over", not car.flipped and not world.vehicle_state[car.id]["flipped"])
+			car.hp = 20.0
+			world.vehicle_state[car.id]["hp"] = 20.0
+			world.request_repair(car.id, 1000.0)  # the host caps what a client claims
+			check("repair is capped at the vehicle's max hp", car.hp <= float(car.stats["hp"]) and car.hp > 20.0 and car.hp == float(world.vehicle_state[car.id]["hp"]), "hp=%.1f" % car.hp)
+			car.hp = 30.0
+			world.vehicle_state[car.id]["hp"] = 30.0
+			player.inv.add("repair_kit", 1)
+			check("a damaged car offers REPAIR to someone with a kit", car.verb(player) == "REPAIR")
+			car.interact(player)
+			check("repair starts as a timed task", player._task_car == car)
+			player._task_car = null
+			car.hp = float(car.stats["hp"])
+			world.vehicle_state[car.id]["hp"] = car.hp
 			# Zombies and time.
 			wait_until = frames + 900
 			step = 14

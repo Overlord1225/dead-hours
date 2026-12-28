@@ -7,8 +7,8 @@ const REVERSE_FACTOR := 1.0
 
 
 ## New signed speed (m/s, negative is reverse) after one step.
-static func step_speed(speed: float, throttle: float, s: Dictionary, delta: float, has_fuel: bool) -> float:
-	if not has_fuel:
+static func step_speed(speed: float, throttle: float, s: Dictionary, delta: float, engine_ok: bool, top_mult: float = 1.0) -> float:
+	if not engine_ok:
 		throttle = minf(throttle, 0.0)  # no engine: no gas, but the brake and the reverse still push
 		if throttle == 0.0:
 			return move_toward(speed, 0.0, float(s["drag"]) * delta)
@@ -25,7 +25,7 @@ static func step_speed(speed: float, throttle: float, s: Dictionary, delta: floa
 			speed += throttle * accel * REVERSE_FACTOR * delta
 	else:
 		speed = move_toward(speed, 0.0, float(s["drag"]) * delta)
-	return clampf(speed, -float(s["reverse_speed"]), float(s["max_speed"]))
+	return clampf(speed, -float(s["reverse_speed"]), float(s["max_speed"]) * top_mult)
 
 
 ## Yaw change in radians for one step. `steer` is in [-1, 1], positive is right. Steering needs speed, is
@@ -39,3 +39,75 @@ static func yaw_delta(steer: float, speed: float, s: Dictionary, delta: float) -
 ## Litres burnt in one step with the engine running. The burn grows with the distance covered.
 static func fuel_burn(speed: float, s: Dictionary, delta: float) -> float:
 	return (float(s["idle_burn"]) + absf(speed) * float(s["burn_100m"]) / 100.0) * delta
+
+
+# ---------------------------------------------------------------- damage, flipping, repair (Phase 7.4)
+
+const DAMAGED_BELOW := 0.5  # hp fraction: below it the vehicle smokes and loses top speed
+const DAMAGED_TOP_MULT := 0.75
+const ROLL_REF_SPEED := 15.0  # m/s, the sedan's top speed: stress 1.0 is full lock at this speed on a vehicle with roll_limit 1
+const ROLL_STRESS := 0.85  # steering stress above this builds up towards a flip
+const ROLL_FLIP := 0.03  # built-up amount that flips the vehicle
+const SIDE_FLIP := 0.6  # side impact stress that flips it
+const FLIP_HP_LOSS := 0.25  # fraction of max hp lost when flipping
+
+
+## "ok", "damaged" or "wrecked".
+static func hp_state(hp: float, s: Dictionary) -> String:
+	if hp <= 0.0:
+		return "wrecked"
+	return "damaged" if hp < float(s["hp"]) * DAMAGED_BELOW else "ok"
+
+
+static func top_mult(hp: float, s: Dictionary) -> float:
+	return DAMAGED_TOP_MULT if hp_state(hp, s) == "damaged" else 1.0
+
+
+## Hit points lost hitting something solid at `impact` m/s. A heavy vehicle loses less.
+static func crash_hp(impact: float, s: Dictionary) -> float:
+	return maxf(0.0, impact - 4.0) * 7.0 / sqrt(float(s["mass"]))
+
+
+## Damage a zombie takes when run over at `speed`. Below 3 m/s the vehicle only pushes.
+static func zombie_damage(speed: float) -> int:
+	if absf(speed) < 3.0:
+		return 0
+	return int(clampf(absf(speed) * 14.0, 0.0, 200.0))
+
+
+static func zombie_hp_cost(speed: float, s: Dictionary) -> float:
+	return 0.35 * absf(speed) / float(s["mass"])
+
+
+## Speed factor after hitting a zombie. A light vehicle is slowed more.
+static func zombie_slow(s: Dictionary) -> float:
+	return clampf(1.0 - 0.15 / float(s["mass"]), 0.5, 0.95)
+
+
+static func roll_stress(steer: float, speed: float, s: Dictionary) -> float:
+	return absf(steer) * absf(speed) / (ROLL_REF_SPEED * float(s["roll_limit"]))
+
+
+## Build-up of flip danger: grows while the steering stress is high, fades when it is not.
+static func roll_step(acc: float, steer: float, speed: float, s: Dictionary, delta: float) -> float:
+	var stress := roll_stress(steer, speed, s)
+	if stress > ROLL_STRESS:
+		return acc + (stress - ROLL_STRESS) * delta
+	return maxf(0.0, acc - 0.5 * delta)
+
+
+## A hit from the side: `lateral` is how much of the hit direction is sideways (0..1).
+static func side_flips(speed: float, lateral: float, s: Dictionary) -> bool:
+	return lateral > 0.7 and absf(speed) * lateral / (ROLL_REF_SPEED * float(s["roll_limit"])) > SIDE_FLIP
+
+
+static func repair_seconds(crafting: int) -> float:
+	return maxf(3.0, 6.0 - float(crafting))
+
+
+static func right_seconds(crafting: int) -> float:
+	return maxf(4.0, 10.0 - float(crafting))
+
+
+static func repair_amount(crafting: int) -> float:
+	return 40.0 + 10.0 * float(crafting)

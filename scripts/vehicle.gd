@@ -14,6 +14,8 @@ var type := "sedan"  # key of VehicleDB.TYPES, set before the node enters the tr
 var driver := 0  # peer id of seat 0, 0 = nobody is driving
 var seats: Array = []  # peer id per seat, 0 = free. Seat 0 is the driver
 var fuel := 20.0
+var hp := 100.0  # replicated: the driver peer changes it while driving, the host when parked
+var flipped := false  # replicated: lying on its side, engine dead until it is righted
 var max_fuel := 50.0  # litres, from the type
 var stats: Dictionary = {}  # VehicleDB stats of `type`
 var speed := 0.0
@@ -21,6 +23,9 @@ var speed := 0.0
 var _engine: AudioStreamPlayer
 var _last := Vector3.ZERO
 var _est_speed := 0.0
+var _model: Node3D
+var _smoke: CPUParticles3D
+var _roll := 0.0  # build-up of flip danger, see VehicleSim.roll_step
 
 
 func _ready() -> void:
@@ -34,7 +39,7 @@ func _ready() -> void:
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation"]:
+	for prop in [^".:position", ^".:rotation", ^".:hp", ^".:flipped"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -67,7 +72,32 @@ func _build_body() -> void:
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.5, 0.65)
 	if type == "jeepney":
 		paint = Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.8)  # bright, as jeepneys are
-	add_child(VehicleModel.build(type, paint))
+	_model = VehicleModel.build(type, paint)
+	add_child(_model)
+	_smoke = CPUParticles3D.new()
+	_smoke.amount = 14
+	_smoke.lifetime = 1.6
+	_smoke.direction = Vector3.UP
+	_smoke.spread = 25.0
+	_smoke.initial_velocity_min = 1.0
+	_smoke.initial_velocity_max = 2.0
+	_smoke.gravity = Vector3(0, 0.6, 0)
+	_smoke.scale_amount_min = 0.5
+	_smoke.scale_amount_max = 1.1
+	var puff := SphereMesh.new()
+	puff.radius = 0.22
+	puff.height = 0.44
+	puff.radial_segments = 6
+	puff.rings = 3
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff_mat.albedo_color = Color(0.55, 0.55, 0.55, 0.6)
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff.material = puff_mat
+	_smoke.mesh = puff
+	_smoke.position = Vector3(0, size.y + 0.1, size.z * 0.5 - 0.7)
+	_smoke.emitting = false
+	add_child(_smoke)
 
 
 ## Host/authority hands the wheel to `peer` (0 = nobody drives, the host owns the car).
@@ -95,32 +125,59 @@ func seat_world_pos(seat: int) -> Vector3:
 	return global_transform * ((stats["seat_pos"][seat] as Vector3) - Vector3(0.0, 0.55, 0.0))
 
 
+## True when the engine can run: fuel, not wrecked, not on its side.
+func engine_ok() -> bool:
+	return fuel > 0.0 and hp > 0.0 and not flipped
+
+
 ## Runs on the driver's peer every physics frame. Returns crash impact speed (0 = none).
 ## Input: x steers (right is positive), y is the joystick (up = -1 = gas, down = brake, then reverse).
 func drive(input: Vector2, delta: float) -> float:
+	var running := engine_ok()
 	var throttle := -input.y
-	speed = VehicleSim.step_speed(speed, throttle, stats, delta, fuel > 0.0)
+	speed = VehicleSim.step_speed(speed, throttle, stats, delta, running, VehicleSim.top_mult(hp, stats))
 	rotation.y += VehicleSim.yaw_delta(input.x, speed, stats, delta)
 	velocity = Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed
+	var v_before := velocity
 	move_and_slide()
 	position.y = 0.0  # the City is flat, bridges included
-	fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta))
+	if running:
+		fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta))
+	_roll = VehicleSim.roll_step(_roll, input.x, speed, stats, delta)
 
 	var impact := 0.0
+	var side_hit := false
 	for i in get_slide_collision_count():
-		var c := get_slide_collision(i).get_collider() as Node
+		var col := get_slide_collision(i)
+		var c := col.get_collider() as Node
 		if c == null:
 			continue
 		if c.is_in_group("zombies"):
-			if absf(speed) > 3.0:
-				c.damage.rpc_id(1, 100)
+			var dmg := VehicleSim.zombie_damage(speed)
+			if dmg > 0:
+				c.damage.rpc_id(1, dmg)
 				Sfx.play("hit", position)
-				speed *= 0.85
-		elif absf(speed) > 6.0:
-			impact = absf(speed)
-			speed *= 0.2
+				hp = maxf(0.0, hp - VehicleSim.zombie_hp_cost(speed, stats))
+				speed *= VehicleSim.zombie_slow(stats)
 		else:
-			speed *= 0.6
+			# Only the part of the speed that points into the surface counts: scraping along a wall is not a crash.
+			var into := absf(v_before.dot(col.get_normal()))
+			if into > 6.0:
+				impact = maxf(impact, into)
+				var lateral := absf(col.get_normal().dot(global_transform.basis.x))
+				if VehicleSim.side_flips(into, lateral, stats):
+					side_hit = true
+				speed *= 0.2
+			elif into > 1.5:
+				speed *= 0.6
+	if impact > 0.0:
+		hp = maxf(0.0, hp - VehicleSim.crash_hp(impact, stats))
+		get_tree().current_scene.request_crash.rpc_id(1, id, impact)
+	if (side_hit or _roll > VehicleSim.ROLL_FLIP) and not flipped:
+		flipped = true
+		_roll = 0.0
+		speed = 0.0
+		get_tree().current_scene.request_flip.rpc_id(1, id, position, rotation.y, fuel, hp)
 	return impact
 
 
@@ -128,7 +185,18 @@ func _process(delta: float) -> void:
 	if delta > 0.0:
 		_est_speed = lerpf(_est_speed, (position - _last).length() / delta, 0.2)
 	_last = position
-	if driver != 0:
+	# Roll onto the side when flipped, and back when righted.
+	var body: Node3D = _model.get_node("Body") if _model else null
+	if body:
+		var side: float = float(stats["size"].x) * 0.5
+		body.rotation.z = lerp_angle(body.rotation.z, PI * 0.5 if flipped else 0.0, minf(1.0, delta * 6.0))
+		body.position.y = lerpf(body.position.y, side if flipped else 0.0, minf(1.0, delta * 6.0))
+	if _smoke:
+		var state := VehicleSim.hp_state(hp, stats)
+		_smoke.emitting = state != "ok"
+		_smoke.amount = 14 if state == "damaged" else 30
+		(_smoke.mesh.material as StandardMaterial3D).albedo_color = Color(0.55, 0.55, 0.55, 0.6) if state == "damaged" else Color(0.12, 0.12, 0.12, 0.75)
+	if driver != 0 and engine_ok():
 		if not _engine.playing:
 			_engine.play()
 		_engine.pitch_scale = 0.6 + clampf(_est_speed / float(stats["max_speed"]), 0.0, 1.0) * 1.2
@@ -137,16 +205,36 @@ func _process(delta: float) -> void:
 		_engine.stop()
 
 
+## One word for the vehicle's condition, shown in prompts and the HUD.
+func condition() -> String:
+	if flipped:
+		return "flipped"
+	var st := VehicleSim.hp_state(hp, stats)
+	return "engine dead" if st == "wrecked" else ("damaged" if st == "damaged" else "")
+
+
 func prompt() -> String:
 	var n: String = stats["name"]
+	var cond := condition()
+	var extra := (", " + cond) if cond != "" else ""
+	if flipped:
+		return "%s is on its side" % n
 	if free_seats() == 0:
 		return "%s is full" % n
 	if driver != 0:
-		return "Ride in the %s (%d free)" % [n, free_seats()]
-	return "Drive the %s (fuel %d/%d)" % [n, int(fuel), int(max_fuel)]
+		return "Ride in the %s (%d free%s)" % [n, free_seats(), extra]
+	return "Drive the %s (fuel %d/%d%s)" % [n, int(fuel), int(max_fuel), extra]
+
+
+func _can_repair(player: Node) -> bool:
+	return driver == 0 and hp < float(stats["hp"]) * 0.9 and player.inv.count_of("repair_kit") > 0
 
 
 func verb(player: Node) -> String:
+	if flipped:
+		return "RIGHT" if player.inv.count_of("pipe") > 0 else "FLIPPED"
+	if _can_repair(player):
+		return "REPAIR"
 	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		return "REFUEL"
 	if free_seats() == 0:
@@ -156,6 +244,15 @@ func verb(player: Node) -> String:
 
 func interact(player: Node) -> void:
 	var world := get_tree().current_scene
+	if flipped:
+		if player.inv.count_of("pipe") > 0:
+			player.start_task(self, "right")
+		else:
+			player.toast("It needs a lead pipe as a lever to turn it back over")
+		return
+	if _can_repair(player):
+		player.start_task(self, "repair")
+		return
 	if driver == 0 and player.inv.count_of("fuel_can") > 0 and fuel < max_fuel - 10.0:
 		player.inv.remove("fuel_can", 1)
 		world.request_refuel.rpc_id(1, id)

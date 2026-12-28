@@ -10,6 +10,7 @@ const ModelScript := preload("res://scripts/character_model.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 const Combat := preload("res://scripts/combat.gd")
+const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 
 const SPEED := 5.0
@@ -93,6 +94,10 @@ var near_verb := ""  # short word for the USE button, "" when nothing is in reac
 var driving: Node3D  # the vehicle, when this player is in seat 0
 var riding: Node3D  # the vehicle, when this player sits in another seat
 var seat_idx := -1
+var _task_car: Node3D  # vehicle being repaired or righted
+var _task_kind := ""
+var _task_t := 0.0
+var _task_total := 0.0
 
 var _near: Node3D
 var _e_was := false
@@ -266,6 +271,7 @@ func _physics_process(delta: float) -> void:
 		aiming = false
 		_drive(input, delta, interact)
 		return
+	_tick_task(delta, input)
 	if riding:
 		sprinting = false
 		crouching = false
@@ -437,7 +443,8 @@ func _drive(input: Vector2, delta: float, interact: bool) -> void:
 		take_crash(impact)
 	near_prompt = "Exit car"
 	near_verb = "EXIT"
-	hud.set_vehicle_text("Fuel %d   Speed %d" % [int(driving.fuel), int(absf(driving.speed) * 3.6)])
+	var cond: String = driving.condition()
+	hud.set_vehicle_text("Fuel %d   Speed %d%s" % [int(driving.fuel), int(absf(driving.speed) * 3.6), ("   " + cond.to_upper()) if cond != "" else ""])
 	if interact:
 		exit_vehicle()
 
@@ -470,7 +477,69 @@ func exit_vehicle() -> void:
 	in_car = false
 	seated_open = false
 	hud.set_vehicle_text("")
-	_world().request_exit.rpc_id(1, car.id, seat, car.position, car.rotation.y, car.fuel if was_driver else -1.0)
+	_world().request_exit.rpc_id(1, car.id, seat, car.position, car.rotation.y, car.fuel if was_driver else -1.0, car.hp)
+
+
+## The vehicle rolled over: thrown out onto the road, hurt. The host frees the seat on its own.
+func eject_from_vehicle() -> void:
+	var car: Node3D = driving if driving else riding
+	if car == null:
+		return
+	var side: Vector3 = car.global_transform.basis.x * ((car.stats["size"] as Vector3).x * 0.5 + 1.6)
+	position = car.position + Vector3(side.x, 0.0, side.z)
+	driving = null
+	riding = null
+	seat_idx = -1
+	in_car = false
+	seated_open = false
+	hud.set_vehicle_text("")
+	toast("The vehicle rolled over!")
+	if invulnerable:
+		return
+	health -= 22.0
+	Sfx.play("hit", position)
+	if randf() < 0.3:
+		_add_wound("legs", "fracture")
+
+
+## Starts a timed job on a vehicle: "repair" (uses a repair kit) or "right" (needs a lead pipe as a lever).
+func start_task(car: Node3D, kind: String) -> void:
+	if _task_car != null:
+		return
+	var lvl: int = skills.lvl("crafting")
+	_task_total = VehicleSim.repair_seconds(lvl) if kind == "repair" else VehicleSim.right_seconds(lvl)
+	_task_car = car
+	_task_kind = kind
+	_task_t = 0.0
+	toast("Repairing... stand still" if kind == "repair" else "Turning it back over... stand still")
+
+
+func _tick_task(delta: float, input: Vector2) -> void:
+	if _task_car == null:
+		return
+	var far: bool = not is_instance_valid(_task_car) or position.distance_to(_task_car.position) > 7.0
+	if far or input.length() > 0.3 or driving or riding:
+		_task_car = null
+		hud.set_vehicle_text("")
+		toast("You stopped")
+		return
+	_task_t += delta
+	hud.set_vehicle_text("%s %d%%" % ["Repairing" if _task_kind == "repair" else "Righting", int(_task_t / _task_total * 100.0)])
+	if _task_t < _task_total:
+		return
+	var car := _task_car
+	_task_car = null
+	hud.set_vehicle_text("")
+	var lvl: int = skills.lvl("crafting")
+	if _task_kind == "repair":
+		if inv.remove("repair_kit", 1):
+			_world().request_repair.rpc_id(1, car.id, VehicleSim.repair_amount(lvl))
+			skills.add_xp("crafting", 8.0)
+			toast("Repaired")
+	else:
+		_world().request_right.rpc_id(1, car.id)
+		skills.add_xp("crafting", 6.0)
+		toast("The vehicle is back on its wheels")
 
 
 ## Test hook: headless tests set this so random zombies or crashes cannot end a run.

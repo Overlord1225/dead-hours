@@ -111,6 +111,38 @@ func _process(_delta: float) -> bool:
 		check(t + ": fuel burn matches litres per 100 m", absf(litres - (metres * float(s["burn_100m"]) / 100.0 + float(s["idle_burn"]) * 10.0)) < 0.01, str(litres))
 		check(t + ": a full tank drives at least 5 km", float(s["max_fuel"]) / (float(s["burn_100m"]) / 100.0) >= 5000.0)
 	check("the tricycle turns tighter than the jeepney", absf(cross["tricycle"]) > absf(cross["jeepney"]))
+	# Damage, flipping and repair (Phase 7.4).
+	for t in VehicleDB.TYPES:
+		var s: Dictionary = VehicleDB.TYPES[t]
+		check(t + ": hp states", VehicleSim.hp_state(float(s["hp"]), s) == "ok" and VehicleSim.hp_state(float(s["hp"]) * 0.49, s) == "damaged" and VehicleSim.hp_state(0.0, s) == "wrecked")
+		check(t + ": a damaged vehicle is slower", VehicleSim.top_mult(float(s["hp"]) * 0.3, s) < 1.0 and VehicleSim.top_mult(float(s["hp"]), s) == 1.0)
+		var sp := 0.0
+		for i in 600:
+			sp = VehicleSim.step_speed(sp, 1.0, s, 1.0 / 60.0, true, VehicleSim.DAMAGED_TOP_MULT)
+		check(t + ": damaged top speed is 75%", absf(sp - float(s["max_speed"]) * 0.75) < 0.01)
+		check(t + ": a slow bump costs nothing, a hard hit costs hp", VehicleSim.crash_hp(4.0, s) == 0.0 and VehicleSim.crash_hp(float(s["max_speed"]), s) > 0.0)
+		check(t + ": one crash at top speed does not wreck it from full", VehicleSim.crash_hp(float(s["max_speed"]), s) < float(s["hp"]))
+		check(t + ": running over a zombie at speed costs a little hp", VehicleSim.zombie_hp_cost(float(s["max_speed"]), s) < float(s["hp"]) * 0.2)
+		# Steering at one speed for 3 s: find the lowest speed at which full lock flips it.
+		var flip_speed := 99.0
+		for k in range(40, 200):
+			var v: float = float(k) / 10.0
+			var acc := 0.0
+			for i in 180:
+				acc = VehicleSim.roll_step(acc, 1.0, v, s, 1.0 / 60.0)
+			if acc > VehicleSim.ROLL_FLIP:
+				flip_speed = v
+				break
+		cross["flip_" + t] = flip_speed
+		check(t + ": steering gently never flips it", VehicleSim.roll_step(0.0, 0.3, float(s["max_speed"]), s, 3.0) <= VehicleSim.ROLL_FLIP)
+		check(t + ": a hard side hit flips it, a glancing one does not", VehicleSim.side_flips(15.0, 0.95, s) and not VehicleSim.side_flips(15.0, 0.3, s) and not VehicleSim.side_flips(2.0, 0.95, s))
+	check("zombie damage: nothing when slow, a kill when fast", VehicleSim.zombie_damage(2.0) == 0 and VehicleSim.zombie_damage(8.0) >= 100)
+	check("a light vehicle loses more speed on a zombie", VehicleSim.zombie_slow(VehicleDB.TYPES["tricycle"]) < VehicleSim.zombie_slow(VehicleDB.TYPES["jeepney"]))
+	check("flip order: tricycle < pickup < jeepney < van < sedan", cross["flip_tricycle"] < cross["flip_pickup"] and cross["flip_pickup"] < cross["flip_jeepney"]
+		and cross["flip_jeepney"] < cross["flip_van"] and cross["flip_van"] < cross["flip_sedan"], str([cross["flip_tricycle"], cross["flip_pickup"], cross["flip_jeepney"], cross["flip_van"], cross["flip_sedan"]]))
+	check("only the fastest types can flip at all, the sedan only near top speed", cross["flip_sedan"] > 11.0 and cross["flip_tricycle"] < 8.0, str(cross))
+	check("crafting shortens repair and righting, and adds hp", VehicleSim.repair_seconds(3) < VehicleSim.repair_seconds(0) and VehicleSim.right_seconds(5) < VehicleSim.right_seconds(0)
+		and VehicleSim.repair_amount(5) > VehicleSim.repair_amount(0))
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true

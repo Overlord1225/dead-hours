@@ -180,7 +180,7 @@ func _process(_delta: float) -> bool:
 					p.exit_vehicle()
 					goto(11)
 				elif now() - sf > 10000:
-					check("A exits", false, "timeout")
+					check("A exits", false, "timeout driving=%s flipped=%s hp=%.1f seats=%s" % [p.driving, car.flipped, car.hp, str(_seats())])
 					quit(1)
 			elif now() - sf > 2500:
 				check("seat freed after B got out", int(_seats()[1]) == 0)

@@ -19,6 +19,7 @@ const GROUND_SCRIPT := preload("res://scripts/ground_item.gd")
 const BUILT_SCRIPT := preload("res://scripts/built_object.gd")
 const VEHICLE_SCRIPT := preload("res://scripts/vehicle.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
+const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 
 const WALL_T := 0.3
 const WALL_H := 2.4
@@ -526,7 +527,7 @@ func _remove_player(id: int) -> void:
 			if int(seats[i]) == id:
 				if i == 0 and _vehicle_nodes.has(vid):
 					var v: Node3D = _vehicle_nodes[vid]
-					_apply_park.rpc(vid, v.position, v.rotation.y, minf(v.fuel, float(vehicle_state[vid]["fuel"])))
+					_apply_park.rpc(vid, v.position, v.rotation.y, minf(v.fuel, float(vehicle_state[vid]["fuel"])), minf(v.hp, float(vehicle_state[vid]["hp"])))
 				_apply_seat.rpc(vid, i, 0)
 	var p := entities.get_node_or_null(str(id))
 	if p:
@@ -1053,7 +1054,7 @@ func _world_tick() -> void:
 func _init_vehicles() -> void:
 	for v in map.all_vehicles():
 		if not vehicle_state.has(v["id"]):
-			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "seats": _new_seats(str(v.get("type", "sedan"))), "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
+			vehicle_state[v["id"]] = {"type": str(v.get("type", "sedan")), "seats": _new_seats(str(v.get("type", "sedan"))), "hp": float(v.get("hp", VehicleDB.stats(str(v.get("type", "sedan")))["hp"])), "flipped": false, "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0}
 
 
 func _make_vehicle(vid: String) -> void:
@@ -1065,6 +1066,8 @@ func _make_vehicle(vid: String) -> void:
 	v.id = vid
 	v.type = str(st.get("type", "sedan"))
 	v.fuel = st["fuel"]
+	v.hp = float(st.get("hp", 100.0))
+	v.flipped = bool(st.get("flipped", false))
 	v.position = st["pos"]
 	v.rotation.y = st["rot"]
 	dynamic_root.add_child(v)
@@ -1134,9 +1137,9 @@ func _apply_seat(vid: String, seat: int, peer: int) -> void:
 			p.enter_vehicle(v, seat)
 
 
-## A rider asks to leave. The driver also reports where the car stopped and how much fuel is left.
+## A rider asks to leave. The driver also reports where the car stopped and how much fuel and hp are left.
 @rpc("any_peer", "call_local", "reliable")
-func request_exit(vid: String, seat: int, pos: Vector3, rot: float, fuel: float) -> void:
+func request_exit(vid: String, seat: int, pos: Vector3, rot: float, fuel: float, hp: float) -> void:
 	if not multiplayer.is_server() or not vehicle_state.has(vid):
 		return
 	var seats: Array = vehicle_state[vid]["seats"]
@@ -1148,24 +1151,125 @@ func request_exit(vid: String, seat: int, pos: Vector3, rot: float, fuel: float)
 			pos = here  # a client cannot move the car by reporting a faraway stop
 			var v: Node3D = _vehicle_nodes.get(vid)
 			rot = v.rotation.y if v else rot
-		_apply_park.rpc(vid, Vector3(pos.x, 0.0, pos.z), rot, clampf(fuel, 0.0, float(vehicle_state[vid]["fuel"])))
+		_apply_park.rpc(vid, Vector3(pos.x, 0.0, pos.z), rot, clampf(fuel, 0.0, float(vehicle_state[vid]["fuel"])), clampf(hp, 0.0, float(vehicle_state[vid]["hp"])))
 	_apply_seat.rpc(vid, seat, 0)
 
 
-## Everyone: the car stands at this place with this much fuel (it only gets less while driving).
+## Everyone: the car stands at this place with this much fuel and hp (both only get less while driving).
 @rpc("authority", "call_local", "reliable")
-func _apply_park(vid: String, pos: Vector3, rot: float, fuel: float) -> void:
+func _apply_park(vid: String, pos: Vector3, rot: float, fuel: float, hp: float) -> void:
 	if not vehicle_state.has(vid):
 		return
 	var st: Dictionary = vehicle_state[vid]
 	st["pos"] = pos
 	st["rot"] = rot
 	st["fuel"] = fuel
+	st["hp"] = hp
 	var v: Node3D = _vehicle_nodes.get(vid)
 	if v:
 		v.position = pos
 		v.rotation.y = rot
 		v.fuel = fuel
+		v.hp = hp
+
+
+## The driver hit something hard. Everyone in the car is hurt (the driver already took its own share), and the
+## noise draws zombies.
+@rpc("any_peer", "call_local", "reliable")
+func request_crash(vid: String, impact: float) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid):
+		return
+	var seats: Array = vehicle_state[vid]["seats"]
+	if seats.is_empty() or int(seats[0]) != _sender():
+		return
+	impact = clampf(impact, 0.0, 30.0)
+	noise(_vehicle_pos(vid), 25.0 + impact)
+	_crash_fx.rpc(vid, impact)
+
+
+@rpc("authority", "call_local", "reliable")
+func _crash_fx(vid: String, impact: float) -> void:
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v == null:
+		return
+	Sfx.play("hit", v.position)
+	var p := local_player()
+	if p and p.riding == v:
+		p.take_crash(impact * 0.6)  # passengers are hurt less than the driver
+
+
+## The driver reports a roll-over. The car is parked where it lies, loses hp, and everyone is thrown out.
+@rpc("any_peer", "call_local", "reliable")
+func request_flip(vid: String, pos: Vector3, rot: float, fuel: float, hp: float) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid):
+		return
+	var st: Dictionary = vehicle_state[vid]
+	var seats: Array = st["seats"]
+	if seats.is_empty() or int(seats[0]) != _sender() or bool(st["flipped"]):
+		return
+	var here := _vehicle_pos(vid)
+	if Vector2(pos.x - here.x, pos.z - here.z).length() > 5.0:
+		pos = here
+	var max_hp: float = float(VehicleDB.stats(str(st["type"]))["hp"])
+	var left := maxf(0.0, minf(hp, float(st["hp"])) - max_hp * VehicleSim.FLIP_HP_LOSS)
+	_apply_park.rpc(vid, Vector3(pos.x, 0.0, pos.z), rot, clampf(fuel, 0.0, float(st["fuel"])), left)
+	_apply_flip.rpc(vid, true)
+	noise(_vehicle_pos(vid), 35.0)
+	for i in seats.size():
+		if int(seats[i]) != 0:
+			_apply_seat.rpc(vid, i, 0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_flip(vid: String, flipped: bool) -> void:
+	if not vehicle_state.has(vid):
+		return
+	vehicle_state[vid]["flipped"] = flipped
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v == null:
+		return
+	v.flipped = flipped
+	if flipped:
+		var p := local_player()
+		if p and (p.driving == v or p.riding == v):
+			p.eject_from_vehicle()
+
+
+## Someone turned a flipped vehicle back over (they did the work on their own device, the host checks the range).
+@rpc("any_peer", "call_local", "reliable")
+func request_right(vid: String) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid) or not bool(vehicle_state[vid]["flipped"]):
+		return
+	var pl := entities.get_node_or_null(str(_sender()))
+	var vpos := _vehicle_pos(vid)
+	if pl == null or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
+		return
+	_apply_flip.rpc(vid, false)
+
+
+## Someone repaired a vehicle with a repair kit. `amount` is capped here, the skill bonus is the client's claim.
+@rpc("any_peer", "call_local", "reliable")
+func request_repair(vid: String, amount: float) -> void:
+	if not multiplayer.is_server() or not vehicle_state.has(vid):
+		return
+	var st: Dictionary = vehicle_state[vid]
+	if int((st["seats"] as Array)[0]) != 0:
+		return
+	var pl := entities.get_node_or_null(str(_sender()))
+	var vpos := _vehicle_pos(vid)
+	if pl == null or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
+		return
+	var max_hp: float = float(VehicleDB.stats(str(st["type"]))["hp"])
+	_apply_hp.rpc(vid, minf(max_hp, float(st["hp"]) + clampf(amount, 0.0, 100.0)))
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_hp(vid: String, hp: float) -> void:
+	if vehicle_state.has(vid):
+		vehicle_state[vid]["hp"] = hp
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v:
+		v.hp = hp
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1235,7 +1339,7 @@ func _save_data() -> Dictionary:
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
-		veh[vid] = {"type": st.get("type", "sedan"), "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
+		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
 		"version": 3, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
@@ -1266,7 +1370,7 @@ func _load_save(data: Dictionary) -> void:
 	vehicle_state = {}
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]
-		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
+		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "hp": float(e.get("hp", VehicleDB.stats(str(e.get("type", "sedan")))["hp"])), "flipped": bool(e.get("flipped", false)), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
 	saved_players = data.get("players", {})
 	_next_id = int(data.get("next_id", 1))
 
