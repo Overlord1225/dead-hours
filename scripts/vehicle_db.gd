@@ -1,0 +1,89 @@
+extends RefCounted
+## Vehicle types as plain data (no autoload references, so map tools and tests can read it).
+## Units: metres, seconds, litres, kg. A vehicle faces +Z. The driver sits on the left (+X).
+## `size` is the collision box (width, height, length). `seat_pos` are local positions, seat 0 is the driver.
+## `roll_limit`: how hard a turn or side hit must be to flip it (1.0 = the sedan, lower flips more easily).
+
+const TYPES := {
+	"sedan": {
+		"name": "Sedan", "seats": 4, "max_fuel": 50.0, "burn_100m": 0.45, "idle_burn": 0.004,
+		"max_speed": 15.0, "reverse_speed": 4.5, "accel": 7.5, "turn": 1.9, "drag": 2.5,
+		"hp": 100.0, "trunk_kg": 40.0, "mass": 1.0, "roll_limit": 1.0,
+		"noise_idle": 14.0, "noise_full": 55.0, "size": Vector3(1.8, 1.3, 4.4),
+		"seat_pos": [Vector3(0.45, 0.9, 0.5), Vector3(-0.45, 0.9, 0.5), Vector3(0.45, 0.9, -0.7), Vector3(-0.45, 0.9, -0.7)],
+	},
+	"pickup": {
+		"name": "Pickup", "seats": 3, "max_fuel": 70.0, "burn_100m": 0.6, "idle_burn": 0.005,
+		"max_speed": 13.5, "reverse_speed": 4.0, "accel": 6.5, "turn": 1.6, "drag": 2.5,
+		"hp": 140.0, "trunk_kg": 120.0, "mass": 1.4, "roll_limit": 0.7,
+		"noise_idle": 16.0, "noise_full": 58.0, "size": Vector3(1.9, 1.5, 5.0),
+		"seat_pos": [Vector3(0.55, 1.0, 0.9), Vector3(0.0, 1.0, 0.9), Vector3(-0.55, 1.0, 0.9)],
+	},
+	"jeepney": {
+		"name": "Jeepney", "seats": 8, "max_fuel": 80.0, "burn_100m": 0.8, "idle_burn": 0.006,
+		"max_speed": 11.0, "reverse_speed": 3.5, "accel": 4.5, "turn": 1.25, "drag": 2.2,
+		"hp": 200.0, "trunk_kg": 60.0, "mass": 2.2, "roll_limit": 0.8,
+		"noise_idle": 20.0, "noise_full": 70.0, "size": Vector3(2.0, 2.1, 6.2),
+		"seat_pos": [Vector3(0.5, 1.05, 1.9), Vector3(-0.5, 1.05, 1.9),
+			Vector3(0.75, 0.9, 0.6), Vector3(0.75, 0.9, -0.4), Vector3(0.75, 0.9, -1.4),
+			Vector3(-0.75, 0.9, 0.6), Vector3(-0.75, 0.9, -0.4), Vector3(-0.75, 0.9, -1.4)],
+	},
+	"tricycle": {
+		"name": "Tricycle", "seats": 2, "max_fuel": 20.0, "burn_100m": 0.25, "idle_burn": 0.002,
+		"max_speed": 8.5, "reverse_speed": 2.5, "accel": 4.5, "turn": 2.4, "drag": 2.8,
+		"hp": 60.0, "trunk_kg": 0.0, "mass": 0.5, "roll_limit": 0.5,
+		"noise_idle": 12.0, "noise_full": 45.0, "size": Vector3(1.6, 1.4, 3.0),
+		"seat_pos": [Vector3(0.0, 1.0, 0.4), Vector3(-0.85, 0.75, -0.2)],
+	},
+	"van": {
+		"name": "Van", "seats": 5, "max_fuel": 65.0, "burn_100m": 0.65, "idle_burn": 0.005,
+		"max_speed": 12.5, "reverse_speed": 4.0, "accel": 5.5, "turn": 1.5, "drag": 2.4,
+		"hp": 160.0, "trunk_kg": 150.0, "mass": 1.8, "roll_limit": 0.9,
+		"noise_idle": 16.0, "noise_full": 58.0, "size": Vector3(2.0, 2.1, 5.2),
+		"seat_pos": [Vector3(0.5, 1.1, 1.3), Vector3(-0.5, 1.1, 1.3), Vector3(0.5, 1.1, 0.0), Vector3(-0.5, 1.1, 0.0),
+			Vector3(0.0, 1.1, -1.3)],
+	},
+}
+
+const DEFAULT_TYPE := "sedan"
+
+## Spawn weights per district (the districts of tools/author_city.py). Wrecks use the highway row.
+const SPAWN_WEIGHTS := {
+	"housing": {"sedan": 5.0, "tricycle": 3.0, "pickup": 1.5, "van": 0.5},
+	"cbd": {"sedan": 3.0, "jeepney": 3.0, "van": 2.0, "tricycle": 1.0},
+	"market": {"jeepney": 4.0, "tricycle": 3.0, "van": 2.0, "sedan": 1.0},
+	"civic": {"sedan": 4.0, "van": 2.0, "pickup": 2.0, "jeepney": 1.0},
+	"informal": {"tricycle": 5.0, "sedan": 1.0},
+	"port": {"pickup": 4.0, "van": 3.0, "sedan": 1.0},
+	"outskirts": {"pickup": 3.0, "sedan": 3.0, "tricycle": 2.0},
+	"highway": {"sedan": 3.0, "pickup": 2.0, "van": 2.0, "jeepney": 1.0},
+}
+
+## Fuel in the whole City, in litres, and how it is split. Nothing replenishes. Tuned after playtests.
+const CITY_FUEL_TOTAL := 1600.0
+const FUEL_SHARE_PUMPS := 0.60
+const FUEL_SHARE_CARS := 0.25
+const FUEL_SHARE_CANS := 0.15
+
+
+static func has_type(type: String) -> bool:
+	return TYPES.has(type)
+
+
+## Stats of a type; an unknown type gives the default one.
+static func stats(type: String) -> Dictionary:
+	return TYPES.get(type, TYPES[DEFAULT_TYPE])
+
+
+## Picks a type from a weight table (district name) with a random value `r` in [0, 1).
+static func pick_type(district: String, r: float) -> String:
+	var w: Dictionary = SPAWN_WEIGHTS.get(district, SPAWN_WEIGHTS["housing"])
+	var total := 0.0
+	for k in w:
+		total += float(w[k])
+	var acc := 0.0
+	for k in w:
+		acc += float(w[k])
+		if r * total < acc:
+			return str(k)
+	return DEFAULT_TYPE

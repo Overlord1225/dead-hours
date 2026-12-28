@@ -1057,6 +1057,7 @@ func _make_vehicle(vid: String) -> void:
 	var v := VEHICLE_SCRIPT.new()
 	v.name = vid  # same node path on every peer, needed for replication
 	v.id = vid
+	v.type = str(st.get("type", "sedan"))
 	v.fuel = st["fuel"]
 	v.position = st["pos"]
 	v.rotation.y = st["rot"]

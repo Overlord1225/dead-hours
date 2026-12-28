@@ -90,6 +90,14 @@ if (-not $p11.WaitForExit(60000)) { Stop-Process -Id $p11.Id -Force; Write-Outpu
 Get-Content $lu | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $lu | Select-String "loot unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== vehicle unit test =="
+$vu = Join-Path $env:TEMP "dh_vehicle.txt"
+$pv = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $vu -RedirectStandardError "$vu.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/vehicle_unit.gd"
+if (-not $pv.WaitForExit(60000)) { Stop-Process -Id $pv.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $vu | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $vu | Select-String "vehicle unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== city map test =="
 $ct = Join-Path $env:TEMP "dh_city.txt"
 $p9 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $ct -RedirectStandardError "$ct.err" `

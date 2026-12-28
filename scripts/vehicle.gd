@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## The car faces +Z (like players), so heading = (sin(rotation.y), 0, cos(rotation.y)).
 
 const TrunkScript := preload("res://scripts/vehicle_trunk.gd")
+const VehicleDB := preload("res://scripts/vehicle_db.gd")
+const VehicleModel := preload("res://scripts/vehicle_model.gd")
 
 const MAX_FUEL := 60.0
 const ACCEL := 7.0
@@ -13,6 +15,7 @@ const TURN := 1.8
 const DRAG := 2.5
 
 var id := ""
+var type := "sedan"  # key of VehicleDB.TYPES, set before the node enters the tree
 var driver := 0  # peer id, 0 = parked
 var fuel := 20.0
 var speed := 0.0
@@ -41,7 +44,7 @@ func _ready() -> void:
 	var trunk := Node3D.new()
 	trunk.set_script(TrunkScript)
 	trunk.vehicle_id = id
-	trunk.position = Vector3(0, 0.8, -2.4)
+	trunk.position = Vector3(0, 0.8, -VehicleDB.stats(type)["size"].z * 0.5 - 0.2)
 	add_child(trunk)
 
 	_engine = AudioStreamPlayer.new()
@@ -51,32 +54,18 @@ func _ready() -> void:
 	_last = position
 
 
-func _box(size: Vector3, pos: Vector3, color: Color) -> void:
-	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
-	m.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	m.material_override = mat
-	add_child(m)
-
-
 func _build_body() -> void:
+	var size: Vector3 = VehicleDB.stats(type)["size"]
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.9, 1.2, 4.0)
+	shape.size = size
 	col.shape = shape
-	col.position.y = 0.75
+	col.position.y = size.y * 0.5 + 0.1
 	add_child(col)
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.5, 0.65)
-	_box(Vector3(1.9, 0.7, 4.0), Vector3(0, 0.65, 0), paint)
-	_box(Vector3(1.6, 0.6, 2.0), Vector3(0, 1.25, -0.2), paint.darkened(0.15))
-	_box(Vector3(1.62, 0.4, 1.9), Vector3(0, 1.28, -0.2), Color(0.2, 0.3, 0.4))
-	for x in [-0.95, 0.95]:
-		for z in [-1.3, 1.3]:
-			_box(Vector3(0.2, 0.55, 0.55), Vector3(x, 0.28, z), Color(0.08, 0.08, 0.08))
+	if type == "jeepney":
+		paint = Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.8)  # bright, as jeepneys are
+	add_child(VehicleModel.build(type, paint))
 
 
 ## Host/authority hands the wheel to `peer` (0 = parked, host owns it).
