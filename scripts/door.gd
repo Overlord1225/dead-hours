@@ -48,6 +48,7 @@ func _ready() -> void:
 	_planks.material_override = pmat
 	_planks.visible = false
 	add_child(_planks)
+	apply_state(open, barricade, true)
 
 
 func apply_state(is_open: bool, bar: int, silent: bool = false) -> void:
@@ -55,6 +56,8 @@ func apply_state(is_open: bool, bar: int, silent: bool = false) -> void:
 		Sfx.play("door", global_position)
 	open = is_open
 	barricade = bar
+	if _col == null:
+		return  # not in the tree yet (chunk builder sets the state first): _ready applies it
 	_col.set_deferred("disabled", open)
 	_pivot.rotation.y = -PI * 0.5 if open else 0.0
 	_planks.visible = barricade > 0 and not open

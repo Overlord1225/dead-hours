@@ -178,6 +178,15 @@ func _build_mode(title: String, note: String, solo: bool) -> Control:
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD
 	n.modulate = Color(1, 1, 1, 0.7)
 	box.add_child(n)
+	var pick := OptionButton.new()
+	pick.add_theme_font_size_override("font_size", 28)
+	pick.custom_minimum_size = Vector2(0, 64)
+	pick.add_item("Map: Town (small)")
+	pick.add_item("Map: Bayanihan Bay (City, 1.5 km)")
+	pick.set_item_metadata(0, "town")
+	pick.set_item_metadata(1, "city")
+	box.add_child(pick)
+	_map_pick[solo] = pick
 	var new_game := _button("New game")
 	new_game.pressed.connect(_start_local.bind(solo, false))
 	box.add_child(new_game)
@@ -443,6 +452,9 @@ func _on_rejected(reason: String) -> void:
 	_status.text = reason
 
 
+var _map_pick := {}  # solo flag -> OptionButton on that mode screen
+
+
 func _start_local(solo: bool, continue_game: bool) -> void:
 	SaveSystem.dir = "user://saves_solo" if solo else "user://saves"
 	Net.pending_load = {}
@@ -452,6 +464,10 @@ func _start_local(solo: bool, continue_game: bool) -> void:
 			_status.text = "No saved game found."
 			return
 		Net.pending_load = data
+		GameState.map_name = str(data.get("map", "town"))
+	else:
+		var pick: OptionButton = _map_pick[solo]
+		GameState.map_name = str(pick.get_item_metadata(pick.selected))
 	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return

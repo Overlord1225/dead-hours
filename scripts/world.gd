@@ -68,6 +68,7 @@ var _next_id := 1
 var _zombie_counter := 0
 var _spawn_timer := 3.0
 var _rng := RandomNumberGenerator.new()
+var chunk_stats := {"built": 0, "total_ms": 0.0, "max_ms": 0.0}  # main-thread cost of building chunk nodes (tools/benchmark.gd)
 var _chunk_timer := 0.0
 var _wanted: Array = []  # chunks to load, nearest first
 var _fx_timer := 0.0
@@ -281,6 +282,7 @@ func _stream_one_chunk() -> void:
 
 
 func _load_chunk(c: Vector2i) -> void:
+	var t0 := Time.get_ticks_usec()
 	var solid: Array = []
 	var weighted: Array = []
 	var rects: Array = []
@@ -292,6 +294,10 @@ func _load_chunk(c: Vector2i) -> void:
 	_set_cells(solid, true)
 	_set_weights(weighted, 4.0)
 	_chunks[c] = chunk
+	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	chunk_stats["built"] += 1
+	chunk_stats["total_ms"] += ms
+	chunk_stats["max_ms"] = maxf(chunk_stats["max_ms"], ms)
 
 
 func _unload_chunk(c: Vector2i) -> void:
