@@ -47,7 +47,7 @@ save_dir="server_data"
 |---|---|
 | `name` | Shown in the server list. 40 characters at most. |
 | `description` | Short text. 120 characters at most. |
-| `map` | Only `town` exists for now. More maps arrive with the handcrafted maps. |
+| `map` | `town` (small test map, default) or `city` (Bayanihan Bay, 1.5 km, work in progress until the Phase 5.8 performance pass). |
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |

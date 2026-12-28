@@ -7,7 +7,7 @@ extends RefCounted
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}]}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
-## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], buildings: [{template, x, z}], trees: [[x, z]],
+## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
 
 const CHUNK := 32
@@ -62,7 +62,7 @@ func data_chunks() -> Array:
 
 
 ## Plan for one chunk, ready for the chunk builder:
-## {cell, roads: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table}],
+## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table}],
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
 ##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]],
 ##               rooms: [{rect, type}]}]}
@@ -122,10 +122,12 @@ func validate_all() -> Array[String]:
 
 
 func _build_plan(c: Vector2i) -> Dictionary:
-	var out := {"cell": c, "roads": [], "trees": [], "containers": [], "vehicles": [], "buildings": []}
+	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": []}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+	for r in raw.get("water", []):
+		out["water"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
 	for t in raw.get("trees", []):
 		out["trees"].append(Vector2(float(t[0]), float(t[1])))
 	var idx := 0

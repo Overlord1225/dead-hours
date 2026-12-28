@@ -12,6 +12,7 @@ const GROUND := Color(0.13, 0.17, 0.12)
 const ROAD := Color(0.36, 0.36, 0.38)
 const WALL := Color(0.05, 0.05, 0.06)
 const DOOR := Color(1.0, 0.85, 0.1)
+const WATER := Color(0.1, 0.25, 0.5)
 const TREE := Color(0.08, 0.32, 0.12)
 const CONTAINER := Color(0.1, 0.9, 0.9)
 const VEHICLE := Color(0.25, 0.45, 1.0)
@@ -47,6 +48,9 @@ static func render(map, area: Rect2i, scale: int) -> Image:
 			var c := Vector2i(cx, cz)
 			if map.in_bounds(c):
 				plans.append(map.plan(c))
+	for p in plans:
+		for r in p["water"]:
+			_rect(img, area, scale, r, WATER)
 	for p in plans:
 		for r in p["roads"]:
 			_rect(img, area, scale, r, ROAD)

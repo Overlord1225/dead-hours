@@ -21,6 +21,8 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	_build_ground(chunk, c)
 	for r in plan["roads"]:
 		_build_road(chunk, r)
+	for wr in plan["water"]:
+		_build_water(chunk, wr, solid)
 	for b in plan["buildings"]:
 		_build_building(chunk, b, solid, weighted, rects)
 	for ct in plan["containers"]:
@@ -58,6 +60,29 @@ func _build_road(chunk: Node3D, r: Rect2i) -> void:
 	m.material_override = world._mat(Color(0.12, 0.12, 0.13))
 	m.position = Vector3(r.position.x + r.size.x * 0.5, 0.01, r.position.y + r.size.y * 0.5)
 	chunk.add_child(m)
+
+
+## Water: a flat blue slab plus an invisible wall box so nobody walks in (swimming is out of scope).
+func _build_water(chunk: Node3D, r: Rect2i, solid: Array) -> void:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(r.size.x, 0.04, r.size.y)
+	m.mesh = box
+	m.material_override = world._mat(Color(0.1, 0.25, 0.4))
+	var mid := Vector3(r.position.x + r.size.x * 0.5, 0.02, r.position.y + r.size.y * 0.5)
+	m.position = mid
+	chunk.add_child(m)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(r.size.x, 3.0, r.size.y)
+	col.shape = shape
+	body.position = Vector3(mid.x, 1.5, mid.z)
+	body.add_child(col)
+	chunk.add_child(body)
+	for x in range(r.position.x, r.end.x):
+		for z in range(r.position.y, r.end.y):
+			solid.append(Vector2i(x, z))
 
 
 func _add_floor(chunk: Node3D, r: Rect2i, color: Color) -> void:

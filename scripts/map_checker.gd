@@ -1,12 +1,13 @@
 extends RefCounted
 ## Finds layout mistakes in a map that the loader cannot see. Returns readable problems, empty if clean.
 ## Run it with tools/check_map.gd. Checks, in order:
+##   - water: not under roads or buildings (a bridge is a road over a gap in the water)
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##   - no two containers on one cell, none on a wall
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
 ##     container and vehicle must be reachable
-## Not checked yet: water and bridges, zones (they arrive with later steps).
+## Not checked yet: zones (they arrive with later steps).
 
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
@@ -14,6 +15,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const SOLID := 1
 const FOOTPRINT := 2
 const SEEN := 4
+const WATER := 8
 
 const MAX_LISTED := 40  # per rule, so a broken map does not print thousands of lines
 
@@ -40,6 +42,7 @@ static func check(map) -> Array[String]:
 	var containers: Array = []
 	var vehicles: Array = []
 	var trees: Array = []
+	var water: Array = []
 	for c in chunks:
 		var p: Dictionary = map.plan(c)
 		buildings.append_array(p["buildings"])
@@ -47,18 +50,30 @@ static func check(map) -> Array[String]:
 		containers.append_array(p["containers"])
 		vehicles.append_array(p["vehicles"])
 		trees.append_array(p["trees"])
+		water.append_array(p["water"])
 		map.drop_plan(c)
 
 	var rule := _Report.new()
 
+	for r in water:
+		if not world.encloses(r):
+			rule.add("water %s sticks out of the map" % str(r))
+			continue
+		for z in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				grid[(z - world.position.y) * width + x - world.position.x] |= SOLID | WATER
 	for r in roads:
 		if not world.encloses(r):
 			rule.add("road %s sticks out of the map" % str(r))
+		elif _any_flag(grid, world, r, WATER):
+			rule.add("road %s lies in water" % str(r))
 	for b in buildings:
 		var rect: Rect2i = b["rect"]
 		if not world.encloses(rect):
 			rule.add("building %s at %s sticks out of the map" % [b["id"], str(rect.position)])
 			continue
+		if _any_flag(grid, world, rect, WATER):
+			rule.add("building %s at %s stands in water" % [b["id"], str(rect.position)])
 		for z in range(rect.position.y, rect.end.y):
 			for x in range(rect.position.x, rect.end.x):
 				grid[(z - world.position.y) * width + x - world.position.x] |= FOOTPRINT
@@ -91,8 +106,8 @@ static func check(map) -> Array[String]:
 		var cell := Vector2i(floori(t.x), floori(t.y))
 		if not world.has_point(cell):
 			rule.add("tree at %s is outside the map" % str(t))
-		elif _flags(grid, world, cell) & FOOTPRINT:
-			rule.add("tree at %s stands inside a building" % str(t))
+		elif _flags(grid, world, cell) & (FOOTPRINT | WATER):
+			rule.add("tree at %s stands inside a building or in water" % str(t))
 		else:
 			_mark(grid, world, cell, SOLID)
 	for v in vehicles:
@@ -158,6 +173,14 @@ class _Report:
 		if _hidden > 0:
 			out.append("... and %d more problems" % _hidden)
 		return out
+
+
+static func _any_flag(grid: PackedByteArray, world: Rect2i, r: Rect2i, flag: int) -> bool:
+	for z in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if grid[(z - world.position.y) * world.size.x + x - world.position.x] & flag:
+				return true
+	return false
 
 
 static func _idx(world: Rect2i, cell: Vector2i) -> int:

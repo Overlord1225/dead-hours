@@ -74,6 +74,14 @@ if (-not $p8.WaitForExit(60000)) { Stop-Process -Id $p8.Id -Force; Write-Output 
 Get-Content $tt | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $tt | Select-String "templates unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== city map test =="
+$ct = Join-Path $env:TEMP "dh_city.txt"
+$p9 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $ct -RedirectStandardError "$ct.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/city_unit.gd"
+if (-not $p9.WaitForExit(180000)) { Stop-Process -Id $p9.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $ct | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $ct | Select-String "city unit done: 0 failure").Count -eq 0) { $failed++ }
+
 $srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1") -Godot $Godot
 $srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($srvOut | Select-String "SERVER TEST PASSED").Count -eq 0) { $failed++ }

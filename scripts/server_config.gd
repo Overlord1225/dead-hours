@@ -1,7 +1,7 @@
 extends RefCounted
 ## Dedicated server settings, read from an ini-style file (see SERVER.md).
 
-const MAPS := ["town"]  # maps this build can run. More arrive with the handcrafted maps.
+const MAPS := ["town", "city"]  # maps this build can run. More arrive with the handcrafted maps.
 const DEFAULT_TEXT := """; Dead Hours dedicated server. Edit, then restart the server.
 [server]
 name="A Dead Hours server"
