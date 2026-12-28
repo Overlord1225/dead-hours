@@ -15,9 +15,9 @@
  ],
  "buildings": [
   {
-   "template": "store_a",
-   "x": -56,
-   "z": -51
+   "template": "store_b",
+   "x": -57,
+   "z": -45
   }
  ],
  "trees": [],

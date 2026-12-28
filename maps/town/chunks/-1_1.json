@@ -16,8 +16,8 @@
  "buildings": [
   {
    "template": "store_b",
-   "x": -23,
-   "z": 50
+   "x": -16,
+   "z": 42
   }
  ],
  "trees": [],

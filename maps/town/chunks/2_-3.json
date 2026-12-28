@@ -15,18 +15,18 @@
  ],
  "buildings": [
   {
-   "template": "house_small_c",
-   "x": 87,
-   "z": -80
+   "template": "house_small_b",
+   "x": 73,
+   "z": -87
   }
  ],
  "trees": [],
  "vehicles": [
   {
-   "x": 84.9,
+   "x": 81.1,
    "z": -93.0,
    "rot": 1.5708,
-   "fuel": 26.6
+   "fuel": 11.0
   }
  ]
 }

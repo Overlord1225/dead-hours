@@ -39,8 +39,8 @@ templates = {
     "house_small_a": tpl("house", 8, 7, [room(0, 0, 8, 7, "kitchen")]),
     "house_small_b": tpl("house", 9, 6, [room(0, 0, 9, 6, "living")]),
     "house_small_c": tpl("house", 8, 8, [room(0, 0, 8, 8, "bedroom")]),
-    "house_split_a": tpl("house", 11, 8, [room(0, 0, 5, 8, "kitchen"), room(5, 0, 6, 8, "bedroom")],
-                         {"x": 5, "gap_z": 2}),
+    "house_split_a": tpl("house", 11, 8, [room(0, 0, 6, 8, "kitchen"), room(6, 0, 5, 8, "bedroom")],
+                         {"x": 6, "gap_z": 2}),
     "house_split_b": tpl("house", 12, 9, [room(0, 0, 7, 9, "living"), room(7, 0, 5, 9, "garage")],
                          {"x": 7, "gap_z": 4}),
     "store_a": tpl("store", 13, 11, [room(0, 0, 13, 11, "store")]),
@@ -71,7 +71,7 @@ for cx in range(LO, HI + 1):
             t = rng.choice(ids)
             w, d = templates[t]["size"]
             bx = lx + 1 + rng.randint(0, ls - 2 - w)
-            bz = lz + 1 + rng.randint(0, ls - 2 - d)
+            bz = lz + 1 + rng.randint(0, ls - 4 - d)  # the door faces +z: keep its outside cell inside this chunk
             ch["buildings"].append({"template": t, "x": bx, "z": bz})
         if rng.random() < 0.4:
             ch["vehicles"].append({"x": round(ox + 8.0 + rng.random() * 14.0, 1), "z": oz + 3.0,

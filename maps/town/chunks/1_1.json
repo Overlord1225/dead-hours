@@ -15,9 +15,9 @@
  ],
  "buildings": [
   {
-   "template": "house_split_a",
-   "x": 44,
-   "z": 53
+   "template": "house_split_b",
+   "x": 42,
+   "z": 39
   }
  ],
  "trees": [],

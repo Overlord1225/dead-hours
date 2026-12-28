@@ -1,0 +1,103 @@
+extends SceneTree
+## Headless unit test: the map checker finds each kind of layout mistake and passes the real map.
+## Run: godot --headless --path <project> --script res://tests/map_check_unit.gd
+
+const MapData := preload("res://scripts/map_data.gd")
+const MapChecker := preload("res://scripts/map_checker.gd")
+const BASE := "user://check_maps"
+
+var fails := 0
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _write(path: String, data: Variant) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+## One 32 m chunk with a road along its north edge. `chunk` overrides keys of the chunk file.
+func _problems(name: String, chunk: Dictionary, spawns: Array = [[2, 2]], templates: Dictionary = {}) -> Array:
+	var tpls := {"hut": {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "containers": []}}
+	tpls.merge(templates, true)
+	var c := {"roads": [[0, 0, 32, 4]], "buildings": [{"template": "hut", "x": 10, "z": 10}], "trees": [], "vehicles": []}
+	c.merge(chunk, true)
+	var dir := "%s/%s" % [BASE, name]
+	_write(dir + "/map.json", {"name": name, "format": 1, "chunk_min": [0, 0], "chunk_max": [0, 0], "spawn_points": spawns})
+	_write(dir + "/buildings.json", tpls)
+	_write(dir + "/chunks/0_0.json", c)
+	return MapChecker.check(MapData.load_map(name, BASE))
+
+
+func _has(list: Array, text: String) -> bool:
+	for e in list:
+		if str(e).contains(text):
+			return true
+	return false
+
+
+func _process(_delta: float) -> bool:
+	var real := MapChecker.check(MapData.load_map("town"))
+	check("town passes the checker", real.is_empty(), str(real))
+	var p := _problems("clean", {})
+	check("clean test map passes", p.is_empty(), str(p))
+
+	p = _problems("overlap", {"buildings": [{"template": "hut", "x": 10, "z": 10}, {"template": "hut", "x": 14, "z": 12}]})
+	check("overlapping buildings found", _has(p, "overlap"), str(p))
+	p = _problems("onroad", {"buildings": [{"template": "hut", "x": 10, "z": 2}]})
+	check("building on a road found", _has(p, "lies on a road"), str(p))
+	p = _problems("edgedoor", {"buildings": [{"template": "hut", "x": 10, "z": 26}]})
+	check("door facing the map edge found", _has(p, "faces the map edge"), str(p))
+	p = _problems("spawnwall", {}, [[2, 2], [10, 10]])
+	check("spawn point on a wall found", _has(p, "spawn point (10, 10)"), str(p))
+	p = _problems("spawninside", {}, [[2, 2], [13, 13]])
+	check("spawn point inside a building found", _has(p, "spawn point (13, 13)"), str(p))
+	p = _problems("spawnout", {}, [[2, 2], [99, 99]])
+	check("spawn point outside the map found", _has(p, "outside the map"), str(p))
+
+	p = _problems("doorblocked", {"trees": [[14.5, 17.5], [13.5, 17.5], [15.5, 17.5], [12.5, 17.5], [16.5, 17.5]]})
+	check("door blocked from outside found", _has(p, "cannot be reached from the spawn points"), str(p))
+	var split := {"kind": "house", "size": [8, 6], "door_x": 4, "partition": {"x": 4, "gap_z": 1},
+		"rooms": [{"rect": [0, 0, 4, 6], "type": "living"}, {"rect": [4, 0, 4, 6], "type": "bedroom"}], "containers": []}
+	p = _problems("partdoor", {"buildings": [{"template": "split", "x": 10, "z": 10}]}, [[2, 2]], {"split": split})
+	check("partition blocking the door found", _has(p, "through the door"), str(p))
+
+	var shelf := {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "store"}],
+		"containers": [{"pos": [2.5, 2.5], "kind": "shelf", "table": "store"}, {"pos": [2.5, 2.5], "kind": "shelf", "table": "store"}]}
+	p = _problems("twocont", {"buildings": [{"template": "shelf", "x": 10, "z": 10}]}, [[2, 2]], {"shelf": shelf})
+	check("two containers on one cell found", _has(p, "share the cell"), str(p))
+	var wallc := shelf.duplicate(true)
+	wallc["containers"] = [{"pos": [0.5, 2.5], "kind": "shelf", "table": "store"}]
+	p = _problems("wallcont", {"buildings": [{"template": "shelf", "x": 10, "z": 10}]}, [[2, 2]], {"shelf": wallc})
+	check("container on a wall found", _has(p, "sits on a wall"), str(p))
+	var boxed := shelf.duplicate(true)
+	boxed["containers"] = [{"pos": [3.5, 5.5], "kind": "shelf", "table": "store"}, {"pos": [4.5, 5.5], "kind": "shelf", "table": "store"},
+		{"pos": [3.5, 4.5], "kind": "shelf", "table": "store"}, {"pos": [4.5, 4.5], "kind": "shelf", "table": "store"}]
+	p = _problems("boxed", {"buildings": [{"template": "shelf", "x": 10, "z": 10}]}, [[2, 2]], {"shelf": boxed})
+	check("walled-in doorway found", _has(p, "through the door"), str(p))
+
+	p = _problems("veh", {"vehicles": [{"x": 13.5, "z": 13.5, "rot": 0, "fuel": 10}]})
+	check("vehicle inside a building found", _has(p, "vehicle"), str(p))
+	p = _problems("tree", {"trees": [[12.5, 12.5]]})
+	check("tree inside a building found", _has(p, "inside a building"), str(p))
+	p = _problems("island", {}, [[2, 2], [25, 25]])
+	check("plain open ground is reachable", p.is_empty(), str(p))
+	p = _problems("ring", {"trees": [[24.5, 25.5], [26.5, 25.5], [25.5, 24.5], [25.5, 26.5]]}, [[2, 2], [25, 25]])
+	check("spawn point walled in by trees found", _has(p, "cannot reach the first spawn point"), str(p))
+
+	var bad := MapChecker.check(MapData.load_map("nope"))
+	check("missing map is a problem", not bad.is_empty())
+
+	print("map check unit done: %d failure(s)" % fails)
+	quit(fails)
+	return true

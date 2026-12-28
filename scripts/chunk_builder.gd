@@ -3,6 +3,7 @@ extends RefCounted
 ## the shared materials, scripts and door state.
 
 const MAP := preload("res://scripts/map_data.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
 
 var world: Node
@@ -102,17 +103,8 @@ func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array
 	var dx: int = b["door_x"]
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
-	_seg(chunk, Vector2i(x0, z0), Vector2i(x1, z0), solid)
-	_seg(chunk, Vector2i(x0, z0), Vector2i(x0, z1), solid)
-	_seg(chunk, Vector2i(x1, z0), Vector2i(x1, z1), solid)
-	_seg(chunk, Vector2i(x0, z1), Vector2i(dx - 1, z1), solid)
-	_seg(chunk, Vector2i(dx + 1, z1), Vector2i(x1, z1), solid)
-	var part: Dictionary = b["partition"]
-	if not part.is_empty():
-		var px: int = part["x"]
-		var gz: int = part["gap_z"]
-		_seg(chunk, Vector2i(px, z0), Vector2i(px, gz), solid)
-		_seg(chunk, Vector2i(px, gz + 2), Vector2i(px, z1), solid)
+	for seg in GEOM.wall_segments(b):
+		_seg(chunk, seg[0], seg[1], solid)
 
 	var d = world.DOOR_SCRIPT.new()
 	d.id = b["door_id"]
