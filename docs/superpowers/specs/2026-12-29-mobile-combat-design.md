@@ -53,3 +53,17 @@ Builder's calls until the owner changes them:
 
 - Holding attacks only when a zombie is in reach along the aim, so ammo, stamina and weapon wear are not wasted. A tap attacks once even with nothing there.
 - Shove happens by itself when a zombie is pressed against the player; a downed zombie is stomped.
+
+## Changed again by the owner (2026-12-29): no tap, guns lock on
+
+This replaces the sections above where they differ.
+
+- No tap attack. The player holds ATTACK and drags it like a joystick to aim.
+- Guns (like Mini DayZ on mobile): while held and dragged, an aim line appears, locks onto a zombie, or a player when PvP is on, and shoots by itself.
+- Melee: the same hold and drag, attacking by itself when a target is in reach.
+
+Proposed by the builder, waiting for the owner:
+
+- The line locks only onto a target close to the dragged direction and not behind a wall, and changes look when locked.
+- A short delay between locking and the first shot, so a sweep of the stick does not waste ammo.
+- With PvP on, a zombie is preferred over a player when both are in the line.
