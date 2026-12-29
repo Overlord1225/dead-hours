@@ -29,7 +29,7 @@ func setup(initial: Dictionary) -> void:
 	for id in CharData.PROFESSIONS:
 		var p: Dictionary = CharData.PROFESSIONS[id]
 		var skill_text := "" if p["skill"] == "" else " (%s 1)" % SkillsData.LABELS[p["skill"]]
-		var b := _button("%s%s: %s" % [p["name"], skill_text, p["desc"]], 60, 22)
+		var b := _button("%s%s: %s\n%s" % [p["name"], skill_text, p["desc"], CharData.perks_text(id)], 60, 22)
 		b.toggle_mode = true
 		b.button_group = group
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -23,6 +23,7 @@ const LEGACY := {"fitness": "fitness", "strength": "fitness", "melee": "combat",
 	"carpentry": "crafting", "cooking": "survival", "farming": "survival", "medicine": "survival"}
 
 var xp := {}  # skill -> total xp
+var xp_mult := 1.0  # the profession's XP modifier, set by the player
 
 
 func _init() -> void:
@@ -56,7 +57,7 @@ func add_xp(skill: String, amount: float) -> void:
 	if not xp.has(skill) or lvl(skill) >= MAX_LEVEL or amount <= 0.0:
 		return
 	var before := lvl(skill)
-	xp[skill] = minf(float(XP_TOTAL[MAX_LEVEL]), float(xp[skill]) + amount)
+	xp[skill] = minf(float(XP_TOTAL[MAX_LEVEL]), float(xp[skill]) + amount * xp_mult)
 	if lvl(skill) > before:
 		leveled.emit(skill, lvl(skill))
 

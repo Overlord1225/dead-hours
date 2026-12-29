@@ -83,7 +83,8 @@ func _run() -> void:
 	if player == null:
 		_finish()
 		return
-	player.create_character({"profession": "carpenter"})
+	# Not the carpenter: these walks are timed for the usual walking speed.
+	player.create_character({"profession": "security_guard"})
 	player.invulnerable = true
 	await _frames(120)
 

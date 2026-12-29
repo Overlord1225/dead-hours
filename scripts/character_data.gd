@@ -1,6 +1,6 @@
 extends RefCounted
 ## Character creation data: professions, appearance options and validation.
-## Traits are gone. A profession gives level 1 in its own skill and a few starting items.
+## Traits are gone. A profession gives level 1 in its own skill, a few starting items, a buff and a debuff.
 
 const GENDERS := ["male", "female"]
 const HAIR_STYLES := ["short", "long", "buzz", "bun", "bald"]
@@ -13,26 +13,59 @@ const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 
 ## "skill": the skill that starts at level 1. Unemployed has none: it is the challenge start.
+## "mods": multipliers that last for the character's life, on top of skill effects (see mod()).
+##   xp, stamina_drain, melee_damage, rest_drain, hunger_drain, thirst_drain, notice (how far zombies
+##   notice you), carry, build_hp (walls and barricades), material_cost (crafting), run_speed.
+## "buff" and "debuff" are what the character and skills screens say about them.
 const PROFESSIONS := {
 	"unemployed": {"name": "Unemployed", "skill": "",
 		"desc": "The challenge start: no skills at all.",
+		"buff": "All skills gain XP 30% faster",
+		"debuff": "Stamina drains 15% faster",
+		"mods": {"xp": 1.3, "stamina_drain": 1.15},
 		"items": [["canned_beans", 1], ["water_bottle", 1]]},
 	"security_guard": {"name": "Security guard", "skill": "combat",
 		"desc": "Trained to fight. Starts with a baseball bat.",
+		"buff": "Melee hits do 10% more damage",
+		"debuff": "Rest drains 20% faster",
+		"mods": {"melee_damage": 1.1, "rest_drain": 1.2},
 		"items": [["bat", 1], ["boots", 1], ["bandage", 1]]},
 	"athlete": {"name": "Athlete", "skill": "fitness",
 		"desc": "Fit and quick. Starts with sneakers and water.",
+		"buff": "Stamina drains 25% slower",
+		"debuff": "Food drains 20% faster",
+		"mods": {"stamina_drain": 0.75, "hunger_drain": 1.2},
 		"items": [["sneakers", 1], ["water_bottle", 2]]},
 	"burglar": {"name": "Burglar", "skill": "stealth",
 		"desc": "Quiet and light-fingered. Starts with a knife.",
+		"buff": "Zombies notice you from 20% less far",
+		"debuff": "Carries 15% less weight",
+		"mods": {"notice": 0.8, "carry": 0.85},
 		"items": [["knife", 1], ["cloth", 2], ["beanie", 1]]},
 	"park_ranger": {"name": "Park ranger", "skill": "survival",
 		"desc": "Knows the wild. Starts with food, seeds and first aid.",
+		"buff": "Food and water drain 15% slower",
+		"debuff": "Your walls and barricades are 15% weaker",
+		"mods": {"hunger_drain": 0.85, "thirst_drain": 0.85, "build_hp": 0.85},
 		"items": [["canned_beans", 2], ["seed_potato", 3], ["bandage", 2], ["boots", 1]]},
 	"carpenter": {"name": "Carpenter", "skill": "crafting",
 		"desc": "Handy with tools. Starts with a hammer and wood.",
+		"buff": "Building and crafting cost 25% fewer materials",
+		"debuff": "Runs 10% slower",
+		"mods": {"material_cost": 0.75, "run_speed": 0.9},
 		"items": [["hammer", 1], ["nails", 20], ["plank", 2]]},
 }
+
+
+## The profession's multiplier for `key`; 1.0 when it has none (or there is no such profession).
+static func mod(profession: String, key: String) -> float:
+	return float(PROFESSIONS.get(profession, {}).get("mods", {}).get(key, 1.0))
+
+
+## "+ buff" and "- debuff" lines for the character and skills screens.
+static func perks_text(profession: String) -> String:
+	var p: Dictionary = PROFESSIONS[profession]
+	return "+ %s\n- %s" % [p["buff"], p["debuff"]]
 
 
 static func defaults() -> Dictionary:

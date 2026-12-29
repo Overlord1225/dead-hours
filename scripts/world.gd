@@ -13,6 +13,7 @@ const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
@@ -837,7 +838,13 @@ func _apply_door(id: String, open_now: bool, barricade: int) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func request_barricade(id: String, hp: int) -> void:
 	if multiplayer.is_server():
-		_apply_door.rpc(id, false, clampi(hp, 1, 80))
+		_apply_door.rpc(id, false, _built_hp(clampi(hp, 1, 80)))
+
+
+## Host only. A wall or barricade's hp with its builder's profession applied.
+func _built_hp(hp: int) -> int:
+	var builder := entities.get_node_or_null(str(_sender()))
+	return maxi(1, roundi(hp * CharData.mod(builder.profession if builder else "", "build_hp")))
 
 
 ## Host only. Called by zombies hitting a closed door or a built object.
@@ -1213,7 +1220,7 @@ func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra:
 	var hp := 1
 	match type:
 		"wall":
-			hp = WALL_HP + clampi(hp_bonus, 0, 60)
+			hp = _built_hp(WALL_HP + clampi(hp_bonus, 0, 60))
 		"barrel":
 			hp = BARREL_HP
 		"generator":

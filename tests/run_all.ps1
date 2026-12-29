@@ -70,6 +70,14 @@ if (-not $pre.WaitForExit(90000)) { Stop-Process -Id $pre.Id -Force; Write-Outpu
 Get-Content $re | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $re | Select-String "reach unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== professions test =="
+$pn = Join-Path $env:TEMP "dh_professions.txt"
+$ppr = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $pn -RedirectStandardError "$pn.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/professions_unit.gd"
+if (-not $ppr.WaitForExit(90000)) { Stop-Process -Id $ppr.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $pn | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $pn | Select-String "professions unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== map unit test =="
 $mu = Join-Path $env:TEMP "dh_map.txt"
 $p5 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mu -RedirectStandardError "$mu.err" `

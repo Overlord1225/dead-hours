@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const ModelScript := preload("res://scripts/character_model.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const CharData := preload("res://scripts/character_data.gd")
 
 const SPEED := 2.2
 const SIGHT := 14.0
@@ -106,6 +107,7 @@ func _physics_process(delta: float) -> void:
 		if not GEOM.same_level(p.position.y, position.y):
 			continue  # no sight (so no bite) through a floor
 		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
+		sm *= CharData.mod(p.profession, "notice")
 		if p.crouching:
 			sm *= 0.5  # a crouched player is harder to see
 		if d < minf(best, SIGHT * sm) and (d < NEAR_SENSE * sm or forward.angle_to(to) < SIGHT_CONE):

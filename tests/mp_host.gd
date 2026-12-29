@@ -33,6 +33,7 @@ var order := [
 	"car released after client exit",
 	"client disconnect removes its player",
 	"client look replicates (gender, hair, skin)",
+	"client profession replicates (the host applies its modifiers)",
 ]
 var fails := 0
 var _disc := false
@@ -136,6 +137,7 @@ func _watch() -> void:
 		mark(order[0], client_far > 2.0)
 		mark(order[1], str(client_node.display_name) == "MPClient")
 		mark(order[9], client_node.look_gender == "female" and client_node.look_hair == "long" and client_node.look_skin == "#5a3520")
+		mark(order[10], client_node.profession == "security_guard")
 	var other_door := false
 	for id in world.door_state:
 		if id != host_door:

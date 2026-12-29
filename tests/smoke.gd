@@ -906,7 +906,8 @@ func _check_crafting() -> void:
 	check("a skill-gated recipe is refused without the skill", not player.can_craft(wall))
 	player.skills.xp["crafting"] = 500.0
 	player.craft(wall)
-	check("crafting at the workbench makes the kit", player.inv.count_of("locker_kit") == 1 and player.inv.count_of("plank") == 0)
+	check("crafting at the workbench makes the kit", player.inv.count_of("locker_kit") == 1
+		and player.inv.count_of("plank") == 10 - player.recipe_ins(wall)["plank"])
 
 	# Repair: a damaged pipe and a repair kit.
 	player.inv.add("repair_kit", 1)

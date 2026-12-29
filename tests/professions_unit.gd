@@ -1,0 +1,273 @@
+extends SceneTree
+## Headless profession test: every buff and debuff in the design table, measured where the game applies it.
+## Run: godot --headless --path <project> --script res://tests/professions_unit.gd
+
+const SPOT := Vector3(30, 0, 14)  # open ground on the lab map
+const EAST := Vector3(1, 0, 0)
+const NONE := ""  # no profession: no modifiers, the baseline
+
+var fails := 0
+var world
+var p
+var made := 0
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _initialize() -> void:
+	_run()
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+## The player as a fresh `prof` with every skill at 0, so only the profession's modifiers differ.
+func become(prof: String) -> void:
+	p.create_character({"profession": prof if prof != NONE else "unemployed"})
+	p.profession = prof
+	p.skills.reset()
+	p.inv.clear()
+	p._apply_modifiers()
+
+
+func xp_gain(skill: String) -> float:
+	p.skills.xp[skill] = 0.0
+	p.skills.add_xp(skill, 10.0)
+	return p.skills.xp[skill]
+
+
+func sprint_drain() -> float:
+	p.controls.sprint_held = true
+	p._moving = true
+	p.crouching = false
+	p.exhausted = false
+	p.stamina = 100.0
+	p._tick_stance(1.0)
+	p.controls.sprint_held = false
+	p.sprinting = false
+	return 100.0 - p.stamina
+
+
+## {hunger, thirst, fatigue} lost over 100 seconds.
+func survival_drain() -> Dictionary:
+	p.hunger = 100.0
+	p.thirst = 100.0
+	p.fatigue = 100.0
+	p.sick = 0.0
+	p.heat = 1.0
+	p._tick_wounds_and_survival(100.0)
+	return {"hunger": 100.0 - p.hunger, "thirst": 100.0 - p.thirst, "fatigue": 100.0 - p.fatigue}
+
+
+func walk_speed() -> float:
+	p.sprinting = false
+	p.crouching = false
+	p.heavy = false
+	p.fatigue = 100.0
+	p.wounds.clear()
+	return p._move_speed()
+
+
+func zombie(at: Vector3) -> Node3D:
+	var z = load("res://scripts/zombie.gd").new()
+	made += 1
+	z.name = "Prof%d" % made
+	z.position = at
+	world.entities.add_child(z)
+	z.set_physics_process(false)
+	z.add_to_group("zombies")
+	return z
+
+
+## Hp one punch takes off a zombie in front of the player.
+func punch_damage() -> int:
+	p.position = SPOT
+	var z := zombie(SPOT + EAST * 1.2)
+	await frames(3)
+	p.aiming = true
+	p.aim_dir = EAST
+	p._attack()
+	await frames(3)
+	var lost: int = 50 - z.hp
+	z.free()
+	p.aiming = false
+	return lost
+
+
+## True when a zombie `dist` m away and looking at the player takes up the chase.
+func seen_from(dist: float) -> bool:
+	p.position = SPOT
+	var z := zombie(SPOT + EAST * dist)
+	z.rotation.y = -PI * 0.5
+	z._physics_process(0.016)
+	var seen: bool = z._chased == p
+	z.free()
+	return seen
+
+
+## True when a zombie `dist` m away hears the player's sprinting feet.
+func heard_from(dist: float) -> bool:
+	p.position = SPOT
+	var z := zombie(SPOT + EAST * dist)
+	p._sprint_noise_t = 0.0
+	sprint_drain()
+	var heard: bool = z._investigate_t > 0.0
+	z.free()
+	return heard
+
+
+func wall_hp() -> int:
+	var bid: int = world._next_id
+	world.request_place.rpc_id(1, "wall", SPOT + Vector3(0, 0, 5), 0.0, 20, {})
+	var hp: int = world.built[bid]["hp"]
+	world._remove_built(bid)
+	return hp
+
+
+func barricade_hp() -> int:
+	made += 1
+	var id := "prof_door_%d" % made
+	world.request_barricade.rpc_id(1, id, 40)
+	return world.door_barricade[id]
+
+
+## The bag holds exactly what a carpenter needs for a barricade kit.
+func kit_materials() -> void:
+	p.inv.clear()
+	p.inv.add("hammer", 1)
+	p.inv.add("plank", 2)
+	p.inv.add("nails", 5)
+
+
+func near(a: float, b: float) -> bool:
+	return absf(a - b) < 0.001
+
+
+func ratio(name: String, got: float, base: float, want: float) -> void:
+	check(name, base > 0.0 and near(got / base, want), "got %f, baseline %f, want x%.2f" % [got, base, want])
+
+
+func _run() -> void:
+	await process_frame
+	root.get_node("/root/SaveSystem").dir = "user://professions_test_saves"  # never touch real saves
+	root.get_node("/root/GameState").map_name = "lab"
+	var net = root.get_node("/root/Net")
+	net.pending_load = {}
+	net.host(18986, 1, true)
+	change_scene_to_file("res://scenes/world.tscn")
+	for i in 1200:
+		await process_frame
+		p = get_first_node_in_group("local_player")
+		if p != null and current_scene._world_ready:
+			break
+	check("lab world loads", p != null)
+	if p == null:
+		_end()
+		return
+	world = current_scene
+	become(NONE)
+	p.invulnerable = true
+	world._spawn_timer = 1.0e9
+	p.position = SPOT
+	await frames(120)
+	for z in get_nodes_in_group("zombies"):
+		z.free()
+
+	# The baseline.
+	var xp := xp_gain("combat")
+	var stamina := sprint_drain()
+	var body := survival_drain()
+	var speed := walk_speed()
+	var carry: float = p.inv.max_weight
+	var punch: int = await punch_damage()
+	var wall := wall_hp()
+	var bars := barricade_hp()
+	check("no profession sees and is heard at the usual distances", seen_from(12.5) and heard_from(9.0))
+	var kit: Dictionary = root.get_node("/root/ItemDB").RECIPES.filter(func(r): return r["out"] == "barricade_kit")[0]
+	kit_materials()
+	check("a barricade kit costs more than that without a saving", not p.can_craft(kit))
+
+	become("unemployed")
+	for s in p.skills.NAMES:
+		ratio("unemployed: %s XP 30%% faster" % s, xp_gain(s), xp, 1.3)
+	ratio("unemployed: stamina drains 15% faster", sprint_drain(), stamina, 1.15)
+
+	become("security_guard")
+	check("security guard: melee hits do 10% more", await punch_damage() == int(punch * 1.1), "baseline %d" % punch)
+	ratio("security guard: rest drains 20% faster", survival_drain()["fatigue"], body["fatigue"], 1.2)
+
+	become("athlete")
+	ratio("athlete: stamina drains 25% slower", sprint_drain(), stamina, 0.75)
+	ratio("athlete: food drains 20% faster", survival_drain()["hunger"], body["hunger"], 1.2)
+
+	become("burglar")
+	check("burglar: noticed from 20% less far by sight", not seen_from(12.5) and seen_from(10.5))
+	check("burglar: noticed from 20% less far by sound", not heard_from(9.0) and heard_from(7.5))
+	ratio("burglar: carries 15% less", p.inv.max_weight, carry, 0.85)
+
+	become("park_ranger")
+	var d := survival_drain()
+	ratio("park ranger: food drains 15% slower", d["hunger"], body["hunger"], 0.85)
+	ratio("park ranger: water drains 15% slower", d["thirst"], body["thirst"], 0.85)
+	check("park ranger: walls 15% weaker", wall_hp() == roundi(wall * 0.85), "%d of %d" % [wall_hp(), wall])
+	check("park ranger: barricades 15% weaker", barricade_hp() == roundi(bars * 0.85), str(bars))
+
+	become("carpenter")
+	ratio("carpenter: runs 10% slower", walk_speed(), speed, 0.9)
+	kit_materials()
+	check("carpenter: a barricade kit costs 2 planks and 5 nails", p.can_craft(kit))
+	p.craft(kit)
+	check("carpenter: crafting takes the reduced amounts", p.inv.count_of("barricade_kit") == 1
+		and p.inv.count_of("plank") == 0 and p.inv.count_of("nails") == 0)
+	check("carpenter: no recipe costs nothing of a material", root.get_node("/root/ItemDB").RECIPES.all(
+		func(r): return r["ins"].keys().all(func(id): return p.recipe_ins(r)[id] >= 1)))
+	check("carpenter: one of a material stays one", p.recipe_ins({"ins": {"plank": 1}})["plank"] == 1)
+
+	# The modifiers come back with a save.
+	become("burglar")
+	var saved: Dictionary = p.to_save()
+	become("unemployed")
+	p.load_save(saved)
+	ratio("a loaded burglar still carries less", p.inv.max_weight, carry, 0.85)
+	check("a loaded burglar gains XP as usual", near(xp_gain("combat"), xp))
+
+	# Shown on the character screen and the skills screen.
+	var editor = load("res://scripts/character_editor.gd").new()
+	root.add_child(editor)
+	editor.setup({})
+	var shown := _texts(editor)
+	p.hud._refresh_skills()
+	for id in p.CharData.PROFESSIONS:
+		var prof: Dictionary = p.CharData.PROFESSIONS[id]
+		check("%s: buff and debuff on the character screen" % id,
+			shown.contains(prof.get("buff", "?")) and shown.contains(prof.get("debuff", "?")))
+		p.profession = id
+		p.hud._refresh_skills()
+		await process_frame
+		var skills_text := _texts(p.hud._skills_box)
+		check("%s: buff and debuff on the skills screen" % id,
+			skills_text.contains(prof.get("buff", "?")) and skills_text.contains(prof.get("debuff", "?")))
+	editor.free()
+	_end()
+
+
+func _texts(n: Node) -> String:
+	var out := ""
+	if (n is Label or n is Button) and not n.is_queued_for_deletion():
+		out += n.text + "\n"
+	for c in n.get_children():
+		out += _texts(c)
+	return out
+
+
+func _end() -> void:
+	print("---- professions unit done: ", fails, " failure(s) ----")
+	quit(1 if fails > 0 else 0)

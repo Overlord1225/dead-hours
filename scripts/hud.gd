@@ -613,8 +613,9 @@ func _refresh_bag() -> void:
 	for r in ItemDB.RECIPES:
 		var row3 := HBoxContainer.new()
 		var need := []
-		for id in r["ins"]:
-			need.append("%d %s" % [r["ins"][id], ItemDB.item_name(id)])
+		var ins: Dictionary = player.recipe_ins(r)
+		for id in ins:
+			need.append("%d %s" % [ins[id], ItemDB.item_name(id)])
 		var desc := "%s\n%s" % [ItemDB.item_name(r["out"]), ", ".join(need)]
 		if not str(r["tool"]).is_empty():
 			desc += " (tool: %s)" % ItemDB.item_name(r["tool"])
@@ -698,6 +699,9 @@ func _refresh_skills() -> void:
 	var prof := str(player.profession)
 	if CharData.PROFESSIONS.has(prof):
 		_skills_box.add_child(_label("Profession: " + CharData.PROFESSIONS[prof]["name"], 22))
+		var perks := _label(CharData.perks_text(prof), 18)
+		perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_skills_box.add_child(perks)
 	for sk in SkillsData.NAMES:
 		var lv: int = player.skills.lvl(sk)
 		var pr: Dictionary = player.skills.progress(sk)

@@ -90,7 +90,7 @@ var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
 var wounds: Array = []
-var profession := ""
+var profession := ""  # replicated: the host applies its modifiers to noticing and building
 var look_base: Dictionary = CharData.defaults()  # what the player chose; worn clothes override the colours
 var created := false
 var skills = SkillsScript.new()
@@ -147,7 +147,7 @@ func _ready() -> void:
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
-			^".:stealth_level", ^".:crouching", ^".:sprinting"]:
+			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -385,7 +385,7 @@ func _tick_stance(delta: float) -> void:
 		exhausted = false
 	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
 	if sprinting:
-		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * (1.4 if heavy else 1.0) * delta)
+		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * (1.4 if heavy else 1.0) * _mod("stamina_drain") * delta)
 		_stamina_wait = STAMINA_DELAY
 		if stamina <= 0.0:
 			exhausted = true
@@ -394,7 +394,7 @@ func _tick_stance(delta: float) -> void:
 		_sprint_noise_t -= delta
 		if _sprint_noise_t <= 0.0:
 			_sprint_noise_t = SPRINT_NOISE_EVERY
-			_world().noise.rpc_id(1, position, SPRINT_NOISE_RADIUS * (1.0 - 0.06 * skills.lvl("stealth")))
+			_world().noise.rpc_id(1, position, SPRINT_NOISE_RADIUS * (1.0 - 0.06 * skills.lvl("stealth")) * _mod("notice"))
 	else:
 		_sprint_noise_t = 0.0
 		_stamina_wait -= delta
@@ -523,7 +523,7 @@ func current_spread() -> float:
 
 
 func _move_speed() -> float:
-	var s: float = SPEED * (1.0 + 0.06 * skills.lvl("fitness"))
+	var s: float = SPEED * (1.0 + 0.06 * skills.lvl("fitness")) * _mod("run_speed")
 	if sprinting:
 		s *= SPRINT_MULT
 	elif crouching:
@@ -827,15 +827,15 @@ func _tick_wounds_and_survival(delta: float) -> void:
 
 
 func _hunger_mult() -> float:
-	return 1.5 if sick > 0.0 else 1.0
+	return (1.5 if sick > 0.0 else 1.0) * _mod("hunger_drain")
 
 
 func _thirst_mult() -> float:
-	return heat * (2.0 if sick > 0.0 else 1.0)
+	return heat * (2.0 if sick > 0.0 else 1.0) * _mod("thirst_drain")
 
 
 func _fatigue_mult() -> float:
-	var m: float = 1.0 - 0.1 * skills.lvl("fitness")
+	var m: float = (1.0 - 0.1 * skills.lvl("fitness")) * _mod("rest_drain")
 	return m
 
 
@@ -951,6 +951,7 @@ func create_character(choice: Dictionary) -> void:
 	inv.clear()
 	var data: Dictionary = CharData.PROFESSIONS[profession]
 	skills.grant_level(CharData.starting_skill(c), 1)  # "" (Unemployed) grants nothing
+	_apply_modifiers()  # before the items: the profession sets how much the bag holds
 	inv.add("bandage", 1)
 	inv.add("water_bottle", 1)
 	inv.add("crackers", 1)
@@ -960,7 +961,6 @@ func create_character(choice: Dictionary) -> void:
 		var info: Dictionary = ItemDB.info(s["id"])
 		if info.get("type", "") == "clothing" and not inv.worn.has(info["slot"]):
 			inv.worn[info["slot"]] = s
-	_apply_modifiers()
 	_update_look()
 	created = true
 	hud.hide_creation()
@@ -968,8 +968,13 @@ func create_character(choice: Dictionary) -> void:
 
 
 func _apply_modifiers() -> void:
-	inv.max_weight = 25.0 + 3.0 * skills.lvl("fitness")
+	inv.max_weight = (25.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
 	stealth_level = skills.lvl("stealth")
+	skills.xp_mult = _mod("xp")
+
+
+func _mod(key: String) -> float:
+	return CharData.mod(profession, key)
 
 
 func _on_level_up(skill: String, level: int) -> void:
@@ -1013,7 +1018,7 @@ func _attack() -> void:
 
 	if melee:
 		_attack_cd = float(st["cooldown"]) * (1.0 - 0.06 * combat)
-		dmg *= 1.0 + 0.12 * combat
+		dmg *= (1.0 + 0.12 * combat) * _mod("melee_damage")
 		var victims: Array = []
 		for z in get_tree().get_nodes_in_group("zombies"):
 			if not GEOM.same_level(z.position.y, position.y):
@@ -1326,11 +1331,21 @@ func has_station(station: String) -> bool:
 	return false
 
 
+## What this character needs of each material for a recipe: the profession's saving, to the nearest
+## whole number and never below one.
+func recipe_ins(r: Dictionary) -> Dictionary:
+	var out := {}
+	for id in r["ins"]:
+		out[id] = maxi(1, roundi(int(r["ins"][id]) * _mod("material_cost")))
+	return out
+
+
 func can_craft(r: Dictionary) -> bool:
 	if not has_station(str(r.get("station", ""))):
 		return false
-	for id in r["ins"]:
-		if inv.count_of(id) < int(r["ins"][id]):
+	var ins := recipe_ins(r)
+	for id in ins:
+		if inv.count_of(id) < int(ins[id]):
 			return false
 	for sk in r.get("skill", {}):
 		if skills.lvl(sk) < int(r["skill"][sk]):
@@ -1342,8 +1357,9 @@ func can_craft(r: Dictionary) -> bool:
 func craft(r: Dictionary) -> void:
 	if not can_craft(r):
 		return
-	for id in r["ins"]:
-		inv.remove(id, int(r["ins"][id]))
+	var ins := recipe_ins(r)
+	for id in ins:
+		inv.remove(id, int(ins[id]))
 	var added: int = inv.add(r["out"], int(r["count"]))
 	if added < int(r["count"]):
 		_world().request_drop.rpc_id(1, r["out"], int(r["count"]) - added, 0, position)
