@@ -67,3 +67,11 @@ Proposed by the builder, waiting for the owner:
 - The line locks only onto a target close to the dragged direction and not behind a wall, and changes look when locked.
 - A short delay between locking and the first shot, so a sweep of the stick does not waste ammo.
 - With PvP on, a zombie is preferred over a player when both are in the line.
+
+## Guns use a crosshair (owner, 2026-12-29)
+
+This replaces "an aim line" and "a zombie is preferred over a player" above.
+
+- While ATTACK is held, dragging moves a crosshair over the world, as far as the gun reaches. The player puts it on the target they want, zombie or player (when PvP is on).
+- The crosshair locks onto a target close to it and not behind a wall, changes look when locked, and after a short delay the gun shoots by itself. There is no preference between zombies and players: the player chooses.
+- Melee keeps the direction drag.
