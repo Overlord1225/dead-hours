@@ -9,6 +9,10 @@ const BASE := "user://region_maps"
 const CITY_HASH := "3a3c28cf4e6dcaabbbf91ba7eab956b0c8ff1e1b73b9b25c44f3f2682236f229"
 
 var fails := 0
+var _maps_done := false
+var _boot := -1  # which of _saves() the Town world is being hosted with
+var _old_world := 0  # instance id of the world of the previous boot
+var _frames := 0
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -67,16 +71,73 @@ func _has(list: Array, text: String) -> bool:
 
 
 func _process(_delta: float) -> bool:
-	_two_region_files()
-	_negative()
-	_hash()
-	_zones()
-	_cache()
-	_bad()
-	check("city hash unchanged", MapData.load_map("city").data_hash == CITY_HASH, MapData.load_map("city").data_hash)
+	if not _maps_done:
+		_maps_done = true
+		_two_region_files()
+		_negative()
+		_hash()
+		_zones()
+		_cache()
+		_bad()
+		_rev()
+		check("city hash unchanged", MapData.load_map("city").data_hash == CITY_HASH, MapData.load_map("city").data_hash)
+		var net = root.get_node("/root/Net")
+		net.pending_load = {}
+		root.get_node("/root/GameState").map_name = "town"
+		net.host()
+		_host_next()
+		return false
+	_frames += 1
+	var world = current_scene
+	if world == null or world.name != "World" or world.get_instance_id() == _old_world or not world._world_ready:
+		if _frames < 600:
+			return false
+		check("the Town world loads", false, "timeout")
+	else:
+		_check_hosted(world)
+		_old_world = world.get_instance_id()
+		if _boot < _saves().size() - 1:
+			_host_next()
+			return false
 	print("region unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
+
+
+func _rev() -> void:
+	check("a map without rev is revision 0", _map("norev", [16, 0], _two_regions()).rev == 0)
+	check("rev is read from map.json", _map("rev", [16, 0], _two_regions(), {"rev": 2}).rev == 2)
+
+
+## Saves of the Town (which has no rev, so is revision 0) and whether hosting with each one loads it.
+func _saves() -> Array:
+	var save := {"seed": 4242, "map": "town", "doors": {"d_0_0_0": true}, "containers": {"c_0_0_0": {"items": []}}}
+	return [
+		{"name": "another revision", "save": save.merged({"map_rev": 2}), "loads": false},
+		{"name": "the same revision", "save": save.merged({"map_rev": 0}), "loads": true},
+		{"name": "no revision (before 0.10)", "save": save, "loads": true},
+	]
+
+
+func _host_next() -> void:
+	_boot += 1
+	_frames = 0
+	root.get_node("/root/Net").pending_load = _saves()[_boot]["save"].duplicate(true)
+	change_scene_to_file("res://scenes/world.tscn")
+
+
+func _check_hosted(world: Node) -> void:
+	var c: Dictionary = _saves()[_boot]
+	var doors: bool = world.door_state.has("d_0_0_0")
+	var containers: bool = world.container_state.has("c_0_0_0")
+	var seed_kept: bool = root.get_node("/root/GameState").world_seed == 4242
+	var got := str([doors, containers, seed_kept])
+	if c["loads"]:
+		check("a save with %s is loaded" % c["name"], doors and containers and seed_kept, got)
+	else:
+		check("a save with %s starts a new world" % c["name"],
+			world.door_state.is_empty() and world.container_state.is_empty() and not seed_kept, got)
+	check("the save records the map revision", world._save_data().get("map_rev") == 0)
 
 
 func _two_region_files() -> void:

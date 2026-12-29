@@ -4,6 +4,7 @@ extends RefCounted
 ## Pure data, no nodes. Same files give the same world on every peer; `data_hash` proves it.
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
+##   optional rev: int (0); raise it when a rebuilt map no longer fits old saves (they start a new world)
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
@@ -49,6 +50,7 @@ const REGION := 16  # chunks along each side of a region file
 const REGION_CACHE := 32  # parsed region files kept in memory
 
 var map_name := ""
+var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of the old one are not loaded
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
 var spawn_points: Array[Vector3] = []
@@ -550,6 +552,7 @@ func _load(name: String, base: String) -> void:
 	if int(meta.get("format", 0)) != FORMAT:
 		_fail("map format %s is not supported (need %d)" % [str(meta.get("format")), FORMAT])
 		return
+	rev = int(meta.get("rev", 0))
 	var lo = meta.get("chunk_min")
 	var hi = meta.get("chunk_max")
 	if not (lo is Array and hi is Array and lo.size() == 2 and hi.size() == 2):

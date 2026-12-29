@@ -162,6 +162,9 @@ func _init_host() -> void:
 	if not data.is_empty() and str(data.get("map", "")) != GameState.map_name:
 		push_warning("Save is for map '%s', this is '%s': starting a new world" % [data.get("map", "?"), GameState.map_name])
 		data = {}
+	if not data.is_empty() and int(data.get("map_rev", 0)) != map.rev:
+		push_warning("Save is for revision %d of map '%s', this is revision %d: starting a new world" % [int(data.get("map_rev", 0)), GameState.map_name, map.rev])
+		data = {}
 	if data.is_empty():
 		GameState.start_new(randi() % 900000 + 100000)
 	else:
@@ -2010,7 +2013,7 @@ func _save_data() -> Dictionary:
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	var placed: Array = vehicle_chunks.keys().map(func(c: Vector2i): return [c.x, c.y])
 	return {
-		"version": 5, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
