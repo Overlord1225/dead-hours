@@ -16,8 +16,19 @@ const BITE := 10.0
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
 const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
 const CHASE_MEMORY := 5.0  # s a player lost to the stairs is still followed
+const DOWN_MIN := 2.5  # s a knocked down zombie lies, at least
+const DOWN_MAX := 4.0
+const STAGGER := 0.7  # s a shoved zombie stands dazed
+const PUSH_SECONDS := 0.3  # s a shove takes to move it
 
 var hp := 50
+var downed := false  # replicated: lying on the ground, set on the host
+
+var _down_t := 0.0
+var _stagger_t := 0.0
+var _push := Vector3.ZERO  # the whole way of the shove under way
+var _push_t := 0.0
+var _model: Node3D
 
 var _bite_cd := 0.0
 var _bash_cd := 0.0
@@ -37,7 +48,7 @@ func _ready() -> void:
 	_build_body()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation"]:
+	for prop in [^".:position", ^".:rotation", ^".:downed"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -56,17 +67,21 @@ func _build_body() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
-	var model := ModelScript.new()
-	add_child(model)
+	_model = ModelScript.new()
+	add_child(_model)
 	var shade := float(name.hash() % 100) / 100.0
-	model.setup(
+	_model.setup(
 		Color.from_hsv(0.08 + shade * 0.5, 0.3, 0.35),
 		Color(0.2 + shade * 0.1, 0.22, 0.28),
 		Color(0.55, 0.68, 0.45), true)
-	model.step.connect(func(): Sfx.play("step", global_position, -10.0))
+	_model.step.connect(func(): Sfx.play("step", global_position, -10.0))
 
 
 func _process(delta: float) -> void:
+	# A downed zombie lies on its back, on every peer.
+	var w := 1.0 - exp(-12.0 * delta)
+	_model.rotation.x = lerpf(_model.rotation.x, -PI * 0.5 if downed else 0.0, w)
+	_model.position.y = lerpf(_model.position.y, 0.2 if downed else 0.0, w)
 	var lp := get_tree().get_first_node_in_group("local_player")
 	if lp == null:
 		return
@@ -92,6 +107,11 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 	var world := get_tree().current_scene
+
+	# Before the search for players: a fallen zombie gets up even with nobody alive near.
+	if downed or _stagger_t > 0.0:
+		_reel(delta, world)
+		return
 
 	var target: Node3D = null
 	var best := SIGHT
@@ -191,6 +211,36 @@ func _physics_process(delta: float) -> void:
 				break
 
 
+## Down or staggered: it only slides with the shove, until the time is up.
+func _reel(delta: float, world: Node) -> void:
+	if _push_t > 0.0:
+		velocity = _push * (minf(delta, _push_t) / PUSH_SECONDS / delta)
+		_push_t -= delta
+		move_and_slide()
+		position.y = world.height_at(position)
+	_stagger_t = maxf(0.0, _stagger_t - delta)
+	if downed:
+		_down_t -= delta
+		if _down_t <= 0.0:
+			get_up()
+
+
+## Host only. A zombie already down is left alone, so more hits do not keep it there.
+func knock_down() -> void:
+	if not multiplayer.is_server() or downed:
+		return
+	downed = true
+	_down_t = randf_range(DOWN_MIN, DOWN_MAX)
+
+
+func get_up() -> void:
+	if not downed:
+		return
+	downed = false
+	_down_t = 0.0
+	_bite_cd = 0.5
+
+
 ## False if a floor or the side of a flight may be between here and `goal`, however near it is.
 func _walks_straight(world: Node, goal: Vector3) -> bool:
 	if not GEOM.same_level(goal.y, position.y):
@@ -220,3 +270,25 @@ func damage(amount: int) -> void:
 	hp -= amount
 	if hp <= 0:
 		queue_free()
+
+
+## A weapon hit, which may knock the zombie down.
+@rpc("any_peer", "call_local", "reliable")
+func strike(amount: int, chance: float) -> void:
+	if not multiplayer.is_server():
+		return
+	damage(amount)
+	if hp > 0 and randf() < clampf(chance, 0.0, 1.0):
+		knock_down()
+
+
+## Pushed back and dazed by a player, without harm.
+@rpc("any_peer", "call_local", "reliable")
+func shove(push: Vector3, chance: float) -> void:
+	if not multiplayer.is_server() or downed or hp <= 0 or not push.is_finite():
+		return
+	_push = Vector3(push.x, 0.0, push.z).limit_length(2.0)
+	_push_t = PUSH_SECONDS
+	_stagger_t = STAGGER
+	if randf() < clampf(chance, 0.0, 1.0):
+		knock_down()

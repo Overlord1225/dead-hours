@@ -18,6 +18,7 @@ var start_pos := Vector3.ZERO
 var inv_before := 0
 var entered := false
 var dir_idx := 0
+var fallen: Node3D
 const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
 
@@ -97,6 +98,15 @@ func _process(_delta: float) -> bool:
 		3:
 			until(get_nodes_in_group("zombies").size() > 0, 25000, "zombies replicate to client")
 		4:
+			# A hit sent from here knocks the zombie down on the host, and that comes back to this copy. It is the one
+			# the host adds after we joined: those that were there before do not replicate to a joining client.
+			if not entered:
+				fallen = world.entities.get_node_or_null("Z999")
+				if fallen != null:
+					entered = true
+					fallen.strike.rpc_id(1, 0, 1.0)
+			until(is_instance_valid(fallen) and fallen.downed, 8000, "a zombie knocked down by the client falls on the client too")
+		5:
 			# Walk in the first direction that is not blocked by a wall, tree or zombie.
 			if not entered:
 				entered = true
@@ -107,10 +117,10 @@ func _process(_delta: float) -> bool:
 				var moved: float = player.position.distance_to(start_pos)
 				if moved <= 2.0 and dir_idx < DIRS.size() - 1:
 					dir_idx += 1
-					step = 4
+					step = 5
 				else:
 					check("client moves with joystick", moved > 2.0, "moved=%.2f" % moved)
-		5:
+		6:
 			if not entered:
 				entered = true
 				var doors := get_nodes_in_group("doors")
@@ -123,9 +133,9 @@ func _process(_delta: float) -> bool:
 			if door == null or until(world.door_state.has(door.id), 8000, "client door toggle confirmed by host"):
 				if door == null:
 					advance()
-		6:
-			until(world.door_state.size() >= 2, 25000, "client sees the host's door toggle")
 		7:
+			until(world.door_state.size() >= 2, 25000, "client sees the host's door toggle")
+		8:
 			if not entered:
 				entered = true
 				container = null
@@ -143,11 +153,11 @@ func _process(_delta: float) -> bool:
 				inv_before = player.inv.stacks.size()
 				if player.hud._cont_items.size() > 0:
 					player.hud._take(0)
-		8:
+		9:
 			if pause(1500):
 				check("client takes loot from host container", player.inv.stacks.size() >= inv_before)
 				player.hud.toggle_panel(false)
-		9:
+		10:
 			if not entered:
 				entered = true
 				player.inv.add("campfire_kit", 1)
@@ -156,7 +166,7 @@ func _process(_delta: float) -> bool:
 						player.use_stack(s)
 						break
 			until(world.built.size() > 0, 8000, "client placed object broadcast back")
-		10:
+		11:
 			if not entered:
 				entered = true
 				car = null
@@ -173,7 +183,7 @@ func _process(_delta: float) -> bool:
 					player.inv.add("key:%s:%s" % [car.type, car.id], 1)  # vehicles need their key
 					car.interact(player)
 				until(player.driving != null, 8000, "client enters car")
-		11:
+		12:
 			if not entered:
 				entered = true
 				start_pos = car.position if car else Vector3.ZERO
@@ -184,15 +194,15 @@ func _process(_delta: float) -> bool:
 				check("client drives car", d > 1.0, "moved=%.2f" % d)
 				if player.driving:
 					player.exit_vehicle()
-		12:
-			until(player.driving == null, 5000, "client exits car")
 		13:
+			until(player.driving == null, 5000, "client exits car")
+		14:
 			if pause(4000):
 				check("client still connected at end", world.multiplayer.has_multiplayer_peer())
 				print("client quitting at ", Time.get_ticks_msec(), " ms")
 				print("---- client done: ", fails, " failure(s) ----")
 				get_multiplayer().multiplayer_peer.close()
-		14:
+		15:
 			if pause(1000):
 				quit(1 if fails > 0 else 0)
 	return false

@@ -97,6 +97,7 @@ func _process(_delta: float) -> bool:
 				client_start = client_node.position
 				check("client joined and spawned on host", true)
 				check("client node named after its peer id", int(str(client_node.name)) > 1, str(client_node.name))
+				_add_zombie(client_start + Vector3(20, 0, 0))
 				step = 2
 				sf = now()
 				print("host waiting for client actions")
@@ -120,6 +121,16 @@ func _process(_delta: float) -> bool:
 			elif now() - t_start > TIMEOUT_MS:
 				_finish()
 	return false
+
+
+## A zombie that appears with the client already in: the one it knocks down.
+func _add_zombie(at: Vector3) -> void:
+	var z = world.ZOMBIE_SCENE.instantiate()
+	z.name = "Z999"
+	z.set_meta("kind", "zombie")
+	z.position = at
+	world.entities.add_child(z, true)
+	world._announce_entity(z, "zombie")
 
 
 func _client_players() -> Array:
