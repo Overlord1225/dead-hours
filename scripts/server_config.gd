@@ -10,7 +10,7 @@ map="town"
 ; UDP. Players connect here. The info/ping query listens on this port + 1, so open both.
 port=8910
 max_players=8
-; Device ids of admins, comma separated. A player's id is shown in the game's Character screen.
+; Device ids of admins, comma separated. The server command /players lists the ids of connected players.
 admins=""
 ; Folder for the world save and server.log. Relative paths are relative to where the server starts.
 save_dir="server_data"

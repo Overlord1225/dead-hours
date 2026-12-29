@@ -300,7 +300,7 @@ func _build_pause_menu() -> void:
 	var settings := _button("Settings", 0, 76)
 	settings.pressed.connect(func(): _pause_settings.visible = true)
 	box.add_child(settings)
-	var keys := _label("Keyboard: WASD move, mouse aims, left click fires, Shift run, C sneak, E use, Tab bag, Esc pause, H horn, L lights", 18)
+	var keys := _label("Keyboard: WASD move, mouse aims, left click fires, Shift run, C sneak, E use, Tab bag, Enter chat, Esc pause, H horn, L lights", 18)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(keys)

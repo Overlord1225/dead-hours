@@ -9,6 +9,10 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 - Community server list: [community/README.md](community/README.md)
 - Original design notes: [DESIGN.md](DESIGN.md)
 
+## Playing together
+
+Press Chat (or Enter) to talk to players within 25 m; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
+
 ## Running
 
 Open the folder in Godot 4.8 and press Play. Headless tests live in `tests/` (`tests/run_all.ps1`).

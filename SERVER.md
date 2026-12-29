@@ -100,14 +100,27 @@ Then `sudo systemctl enable --now deadhours`. `systemctl stop` sends a terminati
 
 ## 6. Admin commands
 
-Type them in the server console, one per line. When the server runs as a service and has no console, write the lines to `server_data/console.txt` (in your `save_dir`). The server runs them within a second, answers in `server.log` and deletes the file. Players who are listed in `admins=` will be able to use them from chat once chat arrives.
+Type them in the server console, one per line. When the server runs as a service and has no console, write the lines to `server_data/console.txt` (in your `save_dir`). The server runs them within a second, answers in `server.log` and deletes the file. Players listed in `admins=` can also type them into the in-game chat box, and the reply goes only to them. In a game hosted from a phone, the host is the admin.
 
 | Command | Effect |
 |---|---|
-| `/help` | List the commands. |
+| `/help` | List the commands you can use. |
 | `/players` | Show connected players and their ids. |
+| `/kick <player>` | Remove a player. They can join again. |
+| `/ban <player>` | Remove a connected player and keep them out. The list is `bans.json` in `save_dir`. |
+| `/unban <player or id>` | Lift a ban, by name or device id. |
+| `/say <text>` | Message every player, at any distance. |
+| `/time <hour>` | Set the time of day, 0 to under 24. |
+| `/weather <clear\|overcast\|rain\|storm>` | Set the weather. |
+| `/tp <player> [player]` | Move yourself to a player, or the first player to the second. From the console, name both. |
+| `/save` | Save the world now. |
 | `/stop` | Save the world and shut down. |
-| `/save`, `/kick`, `/ban`, `/unban`, `/say`, `/time`, `/weather`, `/tp` | Accepted and permission-checked already, but they do nothing yet. They are built in a later phase. |
+
+Nobody can kick or ban themselves or the host. Names with spaces work as typed; when two players share a name, the command says so and does nothing.
+
+**Chat.** Players within 25 m see each other's messages (120 characters, 5 messages per 10 seconds). Chat is written to `server.log`, so tell your players.
+
+**Limits of the protection.** Each game reports its own device id and the server trusts it. Someone who learns an admin's id can act as that admin, so keep ids private. A banned player can get a new id by clearing the app's data. There are no passwords and no IP bans.
 
 Ctrl+C or a termination signal also saves before the server exits.
 
