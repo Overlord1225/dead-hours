@@ -4,10 +4,12 @@ extends RefCounted
 ##   - water: not under roads or buildings (a bridge is a road over a gap in the water)
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##     (large buildings are checked whole, not as their chunk pieces)
-##   - no two containers on one cell, none on a wall (ground floor only; upper floors are not checked yet)
+##   - no two containers on one cell of a floor, none on a wall or in the way of a flight of stairs
+##   - no wall on the cell at the foot or top of a flight
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
-##     container and vehicle must be reachable
+##     container, vehicle, room and side of a room door must be reachable. One grid per storey; the fill changes
+##     storey only between the cell at the foot of a flight and the cell at its top.
 ##   - zones: no overlap, and each has reachable open ground.
 
 const MAP := preload("res://scripts/map_data.gd")
@@ -17,6 +19,7 @@ const SOLID := 1
 const FOOTPRINT := 2
 const SEEN := 4
 const WATER := 8
+const LAYERS := 3  # ground and two upper floors
 
 const MAX_LISTED := 40  # per rule, so a broken map does not print thousands of lines
 
@@ -33,8 +36,12 @@ static func check(map) -> Array[String]:
 
 	var world: Rect2i = Rect2i(map.world_rect())
 	var width := world.size.x
-	var grid := PackedByteArray()
+	var grid := PackedByteArray()  # LAYERS grids one after another, ground first
 	grid.resize(width * world.size.y)
+	var above := PackedByteArray()  # upper floors are solid except inside upper floor areas
+	above.resize(grid.size() * (LAYERS - 1))
+	above.fill(SOLID)
+	grid.append_array(above)
 
 	var chunks: Array = map.data_chunks()
 	chunks.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
@@ -48,7 +55,7 @@ static func check(map) -> Array[String]:
 		var p: Dictionary = map.plan(c)
 		buildings.append_array(p["buildings"].filter(func(b): return not b.has("large")))  # pieces: added whole below
 		roads.append_array(p["roads"])
-		containers.append_array(p["containers"].filter(func(ct): return ct["floor"] == 0))  # one ground grid
+		containers.append_array(p["containers"])
 		vehicles.append_array(p["vehicles"])
 		trees.append_array(p["trees"])
 		water.append_array(p["water"])
@@ -92,19 +99,70 @@ static func check(map) -> Array[String]:
 				rule.add("building %s at %s lies on a road" % [buildings[i]["id"], str(a.position)])
 				break
 
+	for b in buildings:
+		var rect: Rect2i = b["rect"]
+		for u in b["upper"]:
+			for z in range(rect.position.y, rect.end.y):
+				for x in range(rect.position.x, rect.end.x):
+					var cell := Vector2i(x, z)
+					if world.has_point(cell):
+						grid[_idx(world, cell, u["floor"])] &= ~SOLID
+			for s in u["segments"]:
+				for cell in GEOM.segment_cells(s[0], s[1]):
+					_mark(grid, world, cell, SOLID, u["floor"])
+
+	# Flights. Keys are Vector3i(cell x, cell z, floor).
+	var in_flight := {}  # footprint cells, on both floors a flight joins
+	var at_end := {}  # the cell at the foot and at the top -> "foot" or "top"
+	var links := {}  # grid index -> grid indices on the other floor
+	for b in buildings:
+		for stair in b["stairs"]:
+			var low := int(stair["floor"])
+			var rect: Rect2i = stair["rect"]
+			for f in [low, low + 1]:
+				for z in range(rect.position.y, rect.end.y):
+					for x in range(rect.position.x, rect.end.x):
+						in_flight[Vector3i(x, z, f)] = true
+			var ends: Dictionary = GEOM.stair_ends(stair)
+			var foot := Vector2i(ends["bottom"].floor())
+			var top := Vector2i(ends["top"].floor())
+			if not (world.has_point(foot) and world.has_point(top)):
+				continue  # the building sticks out of the map, reported above
+			at_end[Vector3i(foot.x, foot.y, low)] = "foot"
+			at_end[Vector3i(top.x, top.y, low + 1)] = "top"
+			var i := _idx(world, foot, low)
+			var j := _idx(world, top, low + 1)
+			for pair in [[i, j], [j, i]]:
+				if not links.has(pair[0]):
+					links[pair[0]] = []
+				links[pair[0]].append(pair[1])
+	for key in at_end:
+		if _flags(grid, world, Vector2i(key.x, key.y), key.z) & SOLID:
+			rule.add("the cell at the %s of the stairs %s on floor %d is a wall"
+				% [at_end[key], str(Vector2i(key.x, key.y)), key.z])
+
 	var used := {}
 	for ct in containers:
 		var cell := Vector2i(floori(ct["pos"].x), floori(ct["pos"].y))
+		var f: int = ct["floor"]
 		if not world.has_point(cell):
 			rule.add("container %s is outside the map" % ct["id"])
 			continue
-		if _flags(grid, world, cell) & SOLID:
-			rule.add("container %s at %s sits on a wall" % [ct["id"], str(cell)])
-		if used.has(cell):
-			rule.add("containers %s and %s share the cell %s" % [used[cell], ct["id"], str(cell)])
-		used[cell] = ct["id"]
+		var key := Vector3i(cell.x, cell.y, f)
+		if at_end.has(key):
+			rule.add("container %s at %s on floor %d stands at the %s of the stairs" % [ct["id"], str(cell), f, at_end[key]])
+		elif in_flight.has(key):
+			rule.add("container %s at %s on floor %d stands inside the stairs" % [ct["id"], str(cell), f])
+		elif _flags(grid, world, cell, f) & SOLID:
+			rule.add("container %s at %s on floor %d sits on a wall" % [ct["id"], str(cell), f])
+		if used.has(key):
+			rule.add("containers %s and %s share the cell %s on floor %d" % [used[key], ct["id"], str(cell), f])
+		used[key] = ct["id"]
 	for ct in containers:
-		_mark(grid, world, Vector2i(floori(ct["pos"].x), floori(ct["pos"].y)), SOLID)
+		_mark(grid, world, Vector2i(floori(ct["pos"].x), floori(ct["pos"].y)), SOLID, ct["floor"])
+	# A blocked flight end is reported above; let the flood through so it is not also every room upstairs.
+	for key in at_end:
+		grid[_idx(world, Vector2i(key.x, key.y), key.z)] &= ~SOLID
 	for t in trees:
 		var cell := Vector2i(floori(t.x), floori(t.y))
 		if not world.has_point(cell):
@@ -133,7 +191,7 @@ static func check(map) -> Array[String]:
 	if starts.is_empty():
 		rule.add("no usable spawn point")
 	else:
-		_flood(grid, world, starts)
+		_flood(grid, world, starts, links)
 		for cell in starts:
 			if not _seen(grid, world, cell):
 				rule.add("spawn point %s cannot reach the first spawn point" % str(cell))
@@ -149,13 +207,32 @@ static func check(map) -> Array[String]:
 					rule.add("door of %s: the cell inside %s cannot be reached through the door" % [b["id"], str(i)])
 		for ct in containers:
 			var cell := Vector2i(floori(ct["pos"].x), floori(ct["pos"].y))
+			var f: int = ct["floor"]
+			if in_flight.has(Vector3i(cell.x, cell.y, f)) or at_end.has(Vector3i(cell.x, cell.y, f)):
+				continue  # already reported
 			var reach := false
 			for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				if _seen(grid, world, cell + off):
+				if _seen(grid, world, cell + off, f):
 					reach = true
 					break
 			if not reach:
-				rule.add("container %s at %s cannot be reached" % [ct["id"], str(cell)])
+				rule.add("container %s at %s on floor %d cannot be reached" % [ct["id"], str(cell), f])
+		for b in buildings:
+			var floors: Array = [{"floor": 0, "rooms": b["rooms"]}]
+			floors.append_array(b["upper"])
+			for u in floors:
+				for room in u["rooms"]:
+					if not _any_flag(grid, world, room["rect"].intersection(world), SEEN, u["floor"]):
+						rule.add("%s of %s at %s on floor %d cannot be reached: no door or gap into it"
+							% [room["type"], b["id"], str(room["rect"].position), u["floor"]])
+			for door in b["room_doors"]:
+				var along := Vector2i(1, 0) if door["axis"] == "h" else Vector2i(0, 1)
+				var across := Vector2i(along.y, along.x)
+				for side in [-across, across]:
+					var near: Vector2i = door["pos"] + side
+					if not (_seen(grid, world, near, door["floor"]) or _seen(grid, world, near - along, door["floor"])):
+						rule.add("room door %s on floor %d: the cells on one side of it %s cannot be reached"
+							% [door["id"], door["floor"], str(near)])
 		for v in vehicles:
 			if not _seen(grid, world, Vector2i(floori(v["pos"].x), floori(v["pos"].z))):
 				rule.add("vehicle %s cannot be reached from the spawn points" % v["id"])
@@ -203,34 +280,34 @@ class _Report:
 		return out
 
 
-static func _any_flag(grid: PackedByteArray, world: Rect2i, r: Rect2i, flag: int) -> bool:
+static func _any_flag(grid: PackedByteArray, world: Rect2i, r: Rect2i, flag: int, f: int = 0) -> bool:
 	for z in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
-			if grid[(z - world.position.y) * world.size.x + x - world.position.x] & flag:
+			if grid[_idx(world, Vector2i(x, z), f)] & flag:
 				return true
 	return false
 
 
-static func _idx(world: Rect2i, cell: Vector2i) -> int:
-	return (cell.y - world.position.y) * world.size.x + cell.x - world.position.x
+static func _idx(world: Rect2i, cell: Vector2i, f: int = 0) -> int:
+	return (f * world.size.y + cell.y - world.position.y) * world.size.x + cell.x - world.position.x
 
 
-static func _mark(grid: PackedByteArray, world: Rect2i, cell: Vector2i, flag: int) -> void:
+static func _mark(grid: PackedByteArray, world: Rect2i, cell: Vector2i, flag: int, f: int = 0) -> void:
 	if world.has_point(cell):
-		grid[_idx(world, cell)] |= flag
+		grid[_idx(world, cell, f)] |= flag
 
 
-static func _flags(grid: PackedByteArray, world: Rect2i, cell: Vector2i) -> int:
-	return grid[_idx(world, cell)] if world.has_point(cell) else SOLID
+static func _flags(grid: PackedByteArray, world: Rect2i, cell: Vector2i, f: int = 0) -> int:
+	return grid[_idx(world, cell, f)] if world.has_point(cell) else SOLID
 
 
-static func _seen(grid: PackedByteArray, world: Rect2i, cell: Vector2i) -> bool:
-	return world.has_point(cell) and (grid[_idx(world, cell)] & SEEN) != 0
+static func _seen(grid: PackedByteArray, world: Rect2i, cell: Vector2i, f: int = 0) -> bool:
+	return world.has_point(cell) and (grid[_idx(world, cell, f)] & SEEN) != 0
 
 
-## Marks every cell reachable from `starts` (4 directions) across cells that are not SOLID.
-## Building interiors are walkable; only walls, containers and trees block.
-static func _flood(grid: PackedByteArray, world: Rect2i, starts: Array) -> void:
+## Marks every cell reachable from the ground cells `starts` (4 directions, plus `links` between floors) across
+## cells that are not SOLID. Building interiors are walkable; only walls, containers and trees block.
+static func _flood(grid: PackedByteArray, world: Rect2i, starts: Array, links: Dictionary) -> void:
 	var w := world.size.x
 	var h := world.size.y
 	var queue := PackedInt32Array()
@@ -243,8 +320,11 @@ static func _flood(grid: PackedByteArray, world: Rect2i, starts: Array) -> void:
 		var i := queue[head]
 		head += 1
 		var x := i % w
-		var z := i / w
-		for n in [i - 1 if x > 0 else -1, i + 1 if x < w - 1 else -1, i - w if z > 0 else -1, i + w if z < h - 1 else -1]:
+		var z := (i / w) % h
+		var near: Array = [i - 1 if x > 0 else -1, i + 1 if x < w - 1 else -1, i - w if z > 0 else -1, i + w if z < h - 1 else -1]
+		if links.has(i):
+			near.append_array(links[i])
+		for n in near:
 			if n >= 0 and (grid[n] & (SOLID | SEEN)) == 0:
 				grid[n] |= SEEN
 				queue.append(n)

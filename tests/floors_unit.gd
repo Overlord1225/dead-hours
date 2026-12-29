@@ -1,10 +1,11 @@
 extends SceneTree
 ## Headless unit test: buildings with several storeys (stairs, upper walls, rooms, room doors and containers),
-## as read from the templates by map_data.gd.
+## as read from the templates by map_data.gd, built by chunk_builder.gd and checked by map_checker.gd.
 ## Run: godot --headless --path <project> --script res://tests/floors_unit.gd
 
 const MapData := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const CHECKER := preload("res://scripts/map_checker.gd")
 const LARGE := preload("res://tests/large_building_unit.gd")  # for its stub world
 const BASE := "user://floor_maps"
 
@@ -103,6 +104,7 @@ func _process(_delta: float) -> bool:
 		_room_doors()
 		_bad_input()
 		_narrow()
+		_checked()
 		_built_house()
 		_built_flat_and_tower()
 		_built_across_chunks()
@@ -389,6 +391,53 @@ func _narrow() -> void:
 		var m = MapData.load_map(name)
 		var errs: Array = m.validate_all() if m.ok() else m.errors
 		check("%s templates load without errors" % name, errs.is_empty(), str(errs))
+
+
+## The map checker finds what cannot be reached upstairs, and containers and walls in the way of a flight.
+func _checked() -> void:
+	var clean := {
+		"house2": _map("check_house", _house2()),
+		"three storeys": _map("check_tower", {"stairs": [{"at": [2, 2], "dir": "n", "floor": 0},
+			{"at": [5, 2], "dir": "n", "floor": 1}], "floors": [_upper(), _upper()]}),
+		"a large house2": _large_map("check_large", _house2()),
+		"the lab map": MapData.load_map("lab"),
+	}
+	for label in clean:
+		var found: Array = CHECKER.check(clean[label])
+		check("checker passes " + label, found.is_empty(), str(found))
+
+	var box := func(at: Array) -> Dictionary: return {"pos": at, "kind": "cupboard", "table": "living"}
+	var rooms := [{"rect": [0, 0, 7, 10], "type": "hall"}, {"rect": [7, 0, 5, 5], "type": "bedroom"},
+		{"rect": [7, 5, 5, 5], "type": "bathroom"}]
+	# Each has exactly one thing wrong with it: {label: [template keys, words the one problem has]}.
+	var cases := {
+		"upper container walled in": [{"floors": [_upper({"walls": [[9, 0, 9, 4], [9, 4, 12, 4]]})]},
+			["cannot be reached", "floor 1"]],
+		"upper container on a wall": [{"floors": [_upper({"walls": [[7, 0, 7, 4]], "containers": [box.call([7, 2])]})]},
+			["sits on a wall", "floor 1"]],
+		"container at the foot of a flight": [{"containers": [box.call([3, 7])]}, ["foot of the stairs"]],
+		"container at the top of a flight": [{"floors": [_upper({"containers": [box.call([3, 1])]})]}, ["top of the stairs"]],
+		"container inside a flight": [{"containers": [box.call([3, 4])]}, ["inside the stairs"]],
+		"upper container inside a flight": [{"floors": [_upper({"containers": [box.call([3, 4])]})]}, ["inside the stairs"]],
+		"upper wall across the top of a flight": [{"floors": [_upper({"walls": [[3, 0, 3, 2]]})]},
+			["top of the stairs", "floor 1"]],
+		"upper room with no way in": [{"floors": [_upper({"rooms": rooms, "containers": [],
+			"walls": [[7, 0, 7, 6], [7, 8, 7, 10], [7, 5, 12, 5]], "room_doors": [{"at": [7, 7], "axis": "v"}]})]},
+			["bedroom", "floor 1"]],
+		"two upper containers on one cell": [{"floors": [_upper({"containers": [box.call([10, 2]), box.call([10, 2])]})]},
+			["share the cell", "floor 1"]],
+	}
+	for label in cases:
+		var found: Array = CHECKER.check(_map("check_bad", cases[label][0]))
+		check("checker: " + label, found.size() == 1 and cases[label][1].all(func(w): return found[0].contains(w))
+			and (found[0].contains("floor") or found[0].contains("stair")), str(found))
+
+	# The bedroom's only door has both cells on the bedroom side taken.
+	var blocked: Array = CHECKER.check(_map("check_door", {"floors": [_upper({"rooms": rooms,
+		"walls": [[7, 0, 7, 1], [7, 3, 7, 6], [7, 8, 7, 10], [7, 5, 12, 5]],
+		"room_doors": [{"at": [7, 2], "axis": "v"}, {"at": [7, 7], "axis": "v"}],
+		"containers": [box.call([8, 1]), box.call([8, 2])]})]}))
+	check("checker: room door blocked on one side", _has(blocked, "room door d_0_0_0_r1_0 on floor 1"), str(blocked))
 
 
 ## house2: the two-storey house with its upper floor split into a hall, a bedroom and a bathroom.
