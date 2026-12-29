@@ -65,7 +65,7 @@ T["shack_b"] = tpl("shack", 6, 4, 3, [room(0, 0, 6, 4, "kitchen")],
 T["house_concrete"] = tpl(
     "house", 10, 8, 5,
     [room(0, 0, 5, 4, "bedroom"), room(5, 0, 5, 4, "kitchen"), room(0, 4, 10, 4, "living")],
-    h(4, 0, 10, [4]) + v(5, 0, 4, [1]),
+    h(4, 0, 10, [2, 6]) + v(5, 0, 4),
     [c("wardrobe", "bedroom", 1.5, 1.0), c("bed", "bed", 3.5, 2.5),
      c("fridge", "kitchen", 6.5, 1.0), c("stove", "", 8.5, 1.0), c("cupboard", "living", 1.5, 5.0)])
 
@@ -216,7 +216,7 @@ T["house_bungalow"] = tpl(
 T["house_duplex"] = tpl(
     "house", 10, 12, 5,
     [room(0, 0, 5, 4, "bedroom"), room(5, 0, 5, 4, "bedroom"), room(0, 4, 10, 4, "kitchen"), room(0, 8, 10, 4, "living")],
-    h(4, 0, 10, [4]) + v(5, 0, 4, [1]) + h(8, 0, 10, [3]),
+    h(4, 0, 10, [3, 5]) + v(5, 0, 4) + h(8, 0, 10, [3]),
     [c("wardrobe", "bedroom", 1.5, 1.0), c("bed", "bed", 3.5, 2.5), c("wardrobe", "bedroom", 6.5, 1.0),
      c("bed", "bed", 8.5, 2.5), c("fridge", "kitchen", 1.5, 5.0), c("stove", "", 3.5, 5.0), c("sink", "", 6.5, 5.0),
      c("cupboard", "kitchen", 8.5, 5.0), c("cupboard", "living", 1.5, 9.5), c("cabinet", "living", 8.5, 9.5)])

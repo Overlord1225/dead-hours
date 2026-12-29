@@ -275,7 +275,8 @@ func _room_doors() -> void:
 	for c in [Vector2i(13, 11), Vector2i(13, 12), Vector2i(13, 16), Vector2i(13, 17)]:
 		check("room door gap open at " + str(c), not c in up)
 
-	m = _map("ground_door", {"walls": [[1, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}]})
+	m = _map("ground_door", {"walls": [[0, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}],
+		"floors": [], "stairs": []})
 	check("ground room door loads", m.ok(), str(m.errors))
 	doors = m.plan(Vector2i.ZERO)["buildings"][0]["room_doors"]
 	check("ground room door", doors == [{"id": "d_0_0_0_r0_0", "pos": Vector2i(10, 18), "axis": "h", "floor": 0}], str(doors))
@@ -319,6 +320,9 @@ func _bad_input() -> void:
 		_rejected("pumps %s" % str(bad), {"pumps": bad}, ["pump"])
 	_rejected("floor checks still run after bad containers", {"containers": 5, "stairs": []}, ["has no stairs"])
 
+	for bad in [5, {}, [], "x", {"x": 7}, {"x": "7", "gap_z": 3}]:
+		_rejected("partition %s" % str(bad), {"partition": bad}, ["partition"])
+
 	var flight := {"at": [2, 2], "dir": "n", "floor": 0}
 	var words := ["stair", "floor"]
 	_rejected("three upper floors", {"floors": [_upper(), _upper(), _upper()],
@@ -361,10 +365,18 @@ func _narrow() -> void:
 		"upper wall beside the flight": {"floors": [_upper({"walls": [[6, 3, 6, 6]]})]},
 		"two flights": {"floors": [_upper(), _upper()],
 			"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}, {"at": [6, 2], "dir": "n", "floor": 1}]},
+		# City's house_concrete: a stub in the middle of a doorway leaves 1 m on each side.
+		"stub in a doorway": {"floors": [], "stairs": [], "walls": [[0, 8, 4, 8], [6, 8, 12, 8], [5, 4, 5, 5], [5, 7, 5, 8]]},
+		"1 m doorway": {"walls": [[7, 0, 7, 4], [7, 5, 7, 10]]},
+		"wall end 1 m short of a wall": {"walls": [[7, 0, 7, 4], [6, 5, 10, 5]]},
+		"wall end 1 m short of the outer wall": {"walls": [[1, 8, 4, 8]]},
+		"upper wall end 1 m short of the flight": {"floors": [_upper({"walls": [[6, 4, 10, 4]]})]},
 	}
 	for label in tight:
 		_rejected("narrow: " + label, tight[label], ["narrow"])
 	var roomy := {
+		"2 m doorway": {"walls": [[7, 0, 7, 3], [7, 5, 7, 10]]},
+		"walls that meet": {"walls": [[7, 0, 7, 5], [7, 5, 12, 5]]},
 		"walls 2 m apart": {"walls": [[7, 0, 7, 4], [9, 0, 9, 4]]},
 		"walls 1 m apart that do not overlap": {"walls": [[7, 0, 7, 3], [8, 3, 8, 6]]},
 		"flights that share a wall line": {"floors": [_upper(), _upper()],
@@ -493,7 +505,8 @@ func _built_house() -> void:
 	_free(built)
 
 	# A ground room door is a ground door, and room doors start in their saved state.
-	var m = _map("built_ground_door", {"walls": [[1, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}]})
+	var m = _map("built_ground_door", {"walls": [[0, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}],
+		"floors": [], "stairs": []})
 	var world = LARGE.StubWorld.new()
 	world.door_state = {"d_0_0_0_r0_0": true}
 	world.door_barricade = {"d_0_0_0_r0_0": 7}

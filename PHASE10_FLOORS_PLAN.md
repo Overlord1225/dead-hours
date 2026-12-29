@@ -20,7 +20,7 @@
 - No jumping or falling from windows.
 - Vehicles stay on the ground floor. Building and placing objects is ground floor only.
 - Saves keep the floor. The network protocol number goes up (6 to 7).
-- The City and Town data files do not change, and their building, door and container ids stay the same.
+- The City and Town data files do not change, and their building, door and container ids stay the same. Exception: the walls of the City templates `house_concrete` and `house_duplex`, which jammed players.
 - Upper floors are divided into rooms (hall, bedrooms, bathroom and so on) with doors that open, close, can be barricaded and can be bashed, as outer doors do. Layouts are our own.
 - Zombies do not spawn upstairs; they only walk up.
 - Every task ends with `powershell -File tests/run_all.ps1` printing `ALL TESTS PASSED` (set `GODOT` to the Windows path of the Godot exe). `reload client finished with no failure` is intermittent: rerun `tests/run_city_drive.ps1` alone before treating it as a break.
@@ -43,7 +43,7 @@
 
 - `"room_doors": [{"at": [x, z], "axis": "h"|"v"}]`, on the ground keys and inside each `floors` entry: a door in an interior wall. `at` is the middle of a 2 m gap; `h` is a wall running along x, `v` along z. Both gap cells must be free and the wall must continue on both sides of them.
 
-**A flight** has a wall along both long sides on both of its floors, a wall across the high end on the lower floor, and a wall across the low end on the upper floor. Flights in one building never share cells, and a flight is at least 2 m from every outer wall. No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart over an overlapping stretch: walls are 0.3 thick, so that leaves 0.7 m, the width of the player, who jams there. The loader rejects such templates as "narrow".
+**A flight** has a wall along both long sides on both of its floors, a wall across the high end on the lower floor, and a wall across the low end on the upper floor. Flights in one building never share cells, and a flight is at least 2 m from every outer wall. No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart over an overlapping stretch: walls are 0.3 thick, so that leaves 0.7 m, the width of the player, who jams there. Nor may a wall end 1 m short of another wall on its own line (a stub in a doorway): openings are 2 m. The loader rejects such templates as "narrow".
 
 ---
 

@@ -18,7 +18,8 @@ extends RefCounted
 ##                  optional stairs: [{at: [x, z], dir: "n"|"s"|"e"|"w", floor: 0|1}] a flight from floor to floor + 1,
 ##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. At least 2 m from the outer
 ##                  walls, across and along; flights never share cells; every upper floor needs one up to it.
-##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart.
+##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart, and no
+##                  wall may end 1 m short of another wall on its own line: openings are 2 m.
 ##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
@@ -204,7 +205,7 @@ func _build_plan(c: Vector2i) -> Dictionary:
 func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: String) -> Dictionary:
 	var size: Array = tpl["size"]
 	var part := {}
-	if tpl.get("partition") != null:
+	if _is_partition(tpl.get("partition")):  # else none, or reported by _check_template
 		part = {"x": ox + int(tpl["partition"]["x"]), "gap_z": oz + int(tpl["partition"]["gap_z"])}
 	var rooms: Array = []
 	for room in _list(tpl["rooms"]):
@@ -310,6 +311,10 @@ static func _stair_rect(st: Dictionary, ox: int, oz: int) -> Rect2i:
 
 static func _is_room_door(door: Variant) -> bool:
 	return door is Dictionary and _is_whole(door.get("at"), 2) and door.get("axis") is String and door["axis"] in ["h", "v"]
+
+
+static func _is_partition(part: Variant) -> bool:
+	return part is Dictionary and _is_number(part.get("x")) and _is_number(part.get("gap_z"))
 
 
 ## True if a template door has a side and a number for `at`, so a building can be made with it.
@@ -613,6 +618,8 @@ func _check_template(id: String, t: Variant) -> void:
 		if taken[side].any(func(other): return absi(at - other) < 2):
 			_fail("template %s: door %s overlaps another door on that wall" % [id, str(door)])
 		taken[side].append(at)
+	if t.get("partition") != null and not _is_partition(t["partition"]):
+		_fail("template %s: partition needs numbers for x and gap_z" % id)
 	_check_rooms("template " + id, t["rooms"], w, d)
 	_check_walls("template " + id, t.get("walls", []), w, d)
 	if _list(t.get("containers", [])).is_empty():
@@ -726,20 +733,30 @@ func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> v
 			_fail("template %s: floor %d has no stairs up to it" % [id, f])
 
 
-## Walls 0.3 m thick on lines 1 m apart leave 0.7 m, the width of the player, who jams there. Reported once per
-## floor and pair of lines.
+## Walls 0.3 m thick 1 m apart leave 0.7 m, the width of the player, who jams there. That is two walls on
+## neighbouring lines, or a wall ending 1 m short of another wall on its own line.
 func _check_narrow(id: String, t: Dictionary) -> void:
 	var b := _make_building(t, 0, 0, "", "")
 	var floors: Array = [GEOM.wall_segments(b)]
 	floors.append_array(b["upper"].map(func(u): return u["segments"]))
 	for f in floors.size():
 		var lines := {}  # [along x, line] -> [[from, to]]
+		var covered := {}  # [along x, start of a metre] with wall on it
+		var points := {}  # every whole point a wall passes or ends at
+		var ends: Array = []  # [end point, one metre on along that wall's line]
 		for s in floors[f]:
 			var a: Vector2i = s[0]
 			var e: Vector2i = s[1]
 			if a == e or (a.x != e.x and a.y != e.y):
 				continue  # reported by _check_walls
 			var h := a.y == e.y
+			var step := (e - a).sign()
+			for n in absi(e.x - a.x) + absi(e.y - a.y):
+				var p := a + step * n
+				covered[[h, p if h and step.x > 0 or not h and step.y > 0 else p + step]] = true
+				points[p] = true
+			points[e] = true
+			ends.append_array([[a, a - step], [e, e + step]])
 			var key := [h, a.y if h else a.x]
 			if not lines.has(key):
 				lines[key] = []
@@ -749,6 +766,14 @@ func _check_narrow(id: String, t: Dictionary) -> void:
 			if lines.get(next, []).any(func(q): return lines[key].any(func(p): return mini(p[1], q[1]) > maxi(p[0], q[0]))):
 				_fail("template %s: narrow space between the walls at %s %d and %d (storey %d)"
 					% [id, "z" if key[0] else "x", key[1], next[1], f])
+		var told := {}  # openings reported
+		for end in ends:
+			var from: Vector2i = end[0]
+			var to: Vector2i = end[1]
+			var metre := [from.y == to.y, from.min(to)]
+			if points.has(to) and not covered.has(metre) and not told.has(metre):
+				told[metre] = true
+				_fail("template %s: narrow opening, 1 m from %s to %s (storey %d)" % [id, from, to, f])
 
 
 ## A room door needs an interior wall line with both gap cells free and the same wall on both sides of them.
