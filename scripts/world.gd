@@ -70,7 +70,7 @@ var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float,
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
-var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: AStarGrid2D}, centered on that player
+var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: [AStarGrid2D per floor]}, centered on that player
 
 var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
 var _chat: Node  # the Chat child
@@ -302,6 +302,28 @@ func height_at(pos: Vector3) -> float:
 	return h
 
 
+## The flight that `pos` is on, or {}.
+func flight_at(pos: Vector3) -> Dictionary:
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))
+	return {} if chunk == null else GEOM.flight_at(chunk.get_meta("stairs"), pos)
+
+
+## True if the straight line between two places on floor `f`, neither on a flight, keeps clear of every flight.
+func clear_of_flights(a: Vector3, b: Vector3) -> bool:
+	for c in [MAP.chunk_of(a), MAP.chunk_of(b)]:
+		if not _chunks.has(c):
+			continue
+		for s in _chunks[c].get_meta("stairs"):
+			var f := GEOM.floor_of(a.y) - int(s["floor"])
+			if f != 0 and f != 1:
+				continue  # no walls of this flight on this floor
+			var r := Rect2(s["rect"]).grow(0.45)  # a wall's half width and a body's radius, less a little
+			var box := AABB(Vector3(r.position.x, -1.0, r.position.y), Vector3(r.size.x, 2.0, r.size.y))
+			if box.intersects_segment(Vector3(a.x, 0.0, a.z), Vector3(b.x, 0.0, b.z)) != null:
+				return false
+	return true
+
+
 # ---------------------------------------------------------------- chunk streaming
 
 ## Every 0.5 s: work out which chunks players need, queue loads (nearest first) and unload what is far.
@@ -364,6 +386,7 @@ func _load_chunk(c: Vector2i) -> void:
 	chunk.set_meta("upper", upper)
 	_set_cells(solid, true)
 	_set_weights(weighted, 4.0)
+	_set_upper(upper, true)
 	_chunks[c] = chunk
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	chunk_stats["built"] += 1
@@ -375,6 +398,7 @@ func _unload_chunk(c: Vector2i) -> void:
 	var chunk: Node3D = _chunks[c]
 	_set_cells(chunk.get_meta("solid"), false)
 	_set_weights(chunk.get_meta("weighted"), 1.0)
+	_set_upper(chunk.get_meta("upper"), false)
 	for cid in chunk.get_meta("container_ids", []):
 		container_meta.erase(cid)
 	chunk.queue_free()
@@ -407,8 +431,9 @@ func _update_building_lights() -> void:
 
 # ---------------------------------------------------------------- zombie path grid (host only)
 
-## Pathfinding grids (host only). A grid per player covers the chunks around them and is rebuilt when
-## they cross into another chunk, so memory stays flat however big the map is.
+## Pathfinding grids (host only). A grid per floor per player covers the chunks around them and is rebuilt when
+## they cross into another chunk, so memory stays flat however big the map is. Upper floors are solid
+## except where a loaded building has a floor.
 func _sync_grids(radius: int) -> void:
 	var seen := {}
 	for p in get_tree().get_nodes_in_group("players"):
@@ -418,66 +443,190 @@ func _sync_grids(radius: int) -> void:
 		var g: Dictionary = _grids.get(id, {})
 		if not g.is_empty() and g["chunk"] == pc and g["radius"] == radius:
 			continue
-		var a := AStarGrid2D.new()
-		a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
-			Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
-		a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-		a.update()
+		var floors: Array = []
+		for f in 3:
+			var a := AStarGrid2D.new()
+			a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
+				Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
+			a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+			a.update()
+			if f > 0:
+				a.fill_solid_region(a.region, true)
+			floors.append(a)
 		for c in _chunks:
 			var chunk: Node3D = _chunks[c]
-			for cell in chunk.get_meta("solid"):
-				if a.is_in_boundsv(cell):
-					a.set_point_solid(cell, true)
-			for cell in chunk.get_meta("weighted"):
-				if a.is_in_boundsv(cell):
-					a.set_point_weight_scale(cell, 4.0)
-		_grids[id] = {"chunk": pc, "radius": radius, "astar": a}
+			_mark_cells(floors[0], chunk.get_meta("solid"), true)
+			_mark_weights(floors[0], chunk.get_meta("weighted"), 4.0)
+			var upper: Dictionary = chunk.get_meta("upper")
+			for f in upper:
+				_mark_floor(floors[f], upper[f], true)
+		_grids[id] = {"chunk": pc, "radius": radius, "astar": floors}
 	for id in _grids.keys():
 		if not seen.has(id):
 			_grids.erase(id)
 
 
+func _mark_cells(a: AStarGrid2D, cells: Array, solid: bool) -> void:
+	for c in cells:
+		if a.is_in_boundsv(c):
+			a.set_point_solid(c, solid)
+
+
+func _mark_weights(a: AStarGrid2D, cells: Array, weight: float) -> void:
+	for c in cells:
+		if a.is_in_boundsv(c):
+			a.set_point_weight_scale(c, weight)
+
+
+## One chunk's share of an upper floor (see chunk_builder). A chunk's floor and walls stay inside its own cells,
+## so unloading it just makes its floor solid again.
+func _mark_floor(a: AStarGrid2D, info: Dictionary, loaded: bool) -> void:
+	for r in info["open"]:
+		a.fill_solid_region(a.region.intersection(r), not loaded)
+	if loaded:
+		_mark_cells(a, info["solid"], true)
+	_mark_weights(a, info["weighted"], 4.0 if loaded else 1.0)
+
+
 func _set_cells(cells: Array, solid: bool) -> void:
 	for id in _grids:
-		var a: AStarGrid2D = _grids[id]["astar"]
-		for c in cells:
-			if a.is_in_boundsv(c):
-				a.set_point_solid(c, solid)
+		_mark_cells(_grids[id]["astar"][0], cells, solid)
 
 
 func _set_weights(cells: Array, weight: float) -> void:
 	for id in _grids:
-		var a: AStarGrid2D = _grids[id]["astar"]
-		for c in cells:
-			if a.is_in_boundsv(c):
-				a.set_point_weight_scale(c, weight)
+		_mark_weights(_grids[id]["astar"][0], cells, weight)
 
 
-## A grid that covers both cells, or null.
-func _grid_for(a: Vector2i, b: Vector2i) -> AStarGrid2D:
+func _set_upper(upper: Dictionary, loaded: bool) -> void:
 	for id in _grids:
-		var g: AStarGrid2D = _grids[id]["astar"]
-		if g.is_in_boundsv(a) and g.is_in_boundsv(b):
-			return g
-	return null
+		for f in upper:
+			_mark_floor(_grids[id]["astar"][f], upper[f], loaded)
+
+
+## The floor grids that cover both cells, or an empty array.
+func _grid_for(a: Vector2i, b: Vector2i) -> Array:
+	for id in _grids:
+		var floors: Array = _grids[id]["astar"]
+		if floors[0].is_in_boundsv(a) and floors[0].is_in_boundsv(b):
+			return floors
+	return []
 
 
 ## True when a path grid covers this cell and the cell is blocked. False if unknown.
-func is_solid_cell(cell: Vector2i) -> bool:
+func is_solid_cell(cell: Vector2i, floor: int = 0) -> bool:
 	for id in _grids:
-		var g: AStarGrid2D = _grids[id]["astar"]
+		var g: AStarGrid2D = _grids[id]["astar"][floor]
 		if g.is_in_boundsv(cell):
 			return g.is_point_solid(cell)
 	return false
 
 
 ## Waypoints (cell centers) from `from` to `to`, excluding the start. Empty = no path, walk straight.
+## Floors come from the heights: between floors the path goes to a flight, crosses it and carries on.
+## Waypoints are flat (y = 0).
 func find_path(from: Vector3, to: Vector3) -> Array:
-	var a := Vector2i(floori(from.x), floori(from.z))
-	var b := Vector2i(floori(to.x), floori(to.z))
-	var astar := _grid_for(a, b)
-	if astar == null:
+	var floors := _grid_for(_cell(from), _cell(to))
+	if floors.is_empty():
 		return []
+	var pos := from
+	var here := GEOM.floor_of(from.y)
+	var out: Array = []
+	var goal_flight := flight_at(to)
+
+	var flight := flight_at(from)
+	if not flight.is_empty():  # first leave the flight, by the end that leads to the goal
+		if flight == goal_flight:
+			return [Vector3(to.x, 0.0, to.z)]
+		var low := int(flight["floor"])
+		var goal_low := GEOM.floor_of(to.y) if goal_flight.is_empty() else int(goal_flight["floor"])
+		var up := goal_low > low and _in_building(flight, to)
+		pos = _flight_end(flight, up)
+		here = low + 1 if up else low
+		out.append(pos)
+
+	var goal_floor := GEOM.floor_of(to.y)
+	for i in 4:  # at most down two flights and up two
+		if not goal_flight.is_empty():
+			goal_floor = int(goal_flight["floor"]) + (0 if here <= int(goal_flight["floor"]) else 1)
+		# Two buildings' upper floors are only joined by way of the ground.
+		var together := here == 0 or _flights().any(func(s): return _in_building(s, pos) and _in_building(s, to))
+		if goal_floor == here and together:
+			break
+		var up := here == 0 or (goal_floor > here and together)
+		var next := _best_flight(here if up else here - 1, up, pos, to)
+		if next.is_empty():
+			break
+		if not _leg(out, floors[here], pos, _flight_end(next, not up)):
+			return out
+		pos = _flight_end(next, up)
+		here += 1 if up else -1
+		out.append(pos)
+
+	if goal_flight.is_empty():
+		out.append_array(_floor_path(floors[here], _cell(pos), _cell(to)))
+	elif _leg(out, floors[here], pos, _flight_end(goal_flight, here > int(goal_flight["floor"]))):
+		out.append(Vector3(to.x, 0.0, to.z))
+	return out
+
+
+func _cell(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x), floori(pos.z))
+
+
+## Where flight `s` is entered from its upper floor (`top`) or its lower one.
+func _flight_end(s: Dictionary, top: bool) -> Vector3:
+	var end: Vector2 = GEOM.stair_ends(s)["top" if top else "bottom"]
+	return Vector3(end.x, 0.0, end.y)
+
+
+## Every flight of the loaded chunks.
+func _flights() -> Array:
+	var out: Array = []
+	for c in _chunks:
+		out.append_array(_chunks[c].get_meta("stairs"))
+	return out
+
+
+func _in_building(flight: Dictionary, pos: Vector3) -> bool:
+	return Rect2(flight["full"]).has_point(Vector2(pos.x, pos.z))
+
+
+## The flight from floor `low` with the shortest walk from `from` to it and from it to `to`, or {}. It is one of
+## the building being climbed into (going up) or out of (going down).
+func _best_flight(low: int, up: bool, from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	var best_walk := INF
+	var flat_from := Vector2(from.x, from.z)
+	var flat_to := Vector2(to.x, to.z)
+	for s in _flights():
+		if int(s["floor"]) != low or not _in_building(s, to if up else from):
+			continue
+		var ends: Dictionary = GEOM.stair_ends(s)
+		var walk: float = flat_from.distance_to(ends["bottom" if up else "top"]) \
+			+ flat_to.distance_to(ends["top" if up else "bottom"])
+		if walk < best_walk:
+			best_walk = walk
+			best = s
+	return best
+
+
+## Appends the way across one floor to the flight end `end`. False if it cannot be reached.
+func _leg(out: Array, astar: AStarGrid2D, from: Vector3, end: Vector3) -> bool:
+	var a := _cell(from)
+	var b := _cell(end)
+	var path := _floor_path(astar, a, b)
+	out.append_array(path)
+	if not path.is_empty() and path[-1] == end:
+		return true
+	if path.is_empty() and maxi(absi(a.x - b.x), absi(a.y - b.y)) <= 1:  # already there
+		out.append(end)
+		return true
+	return false
+
+
+## Waypoints on one floor's grid, excluding the start cell.
+func _floor_path(astar: AStarGrid2D, a: Vector2i, b: Vector2i) -> Array:
 	if astar.is_point_solid(a):
 		var found := false
 		for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:

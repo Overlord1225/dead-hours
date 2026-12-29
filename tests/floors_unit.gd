@@ -545,7 +545,7 @@ func _built_house() -> void:
 		and _all(storeys[0]).filter(func(n): return n is OmniLight3D).size() == 1
 		and lights.map(func(l): return snappedf(l.position.y, 0.01)).max() == 4.8)
 
-	check("chunk stairs", built["stairs"] == [{"rect": Rect2i(8, 12, 3, 5), "dir": "n", "floor": 0}], str(built["stairs"]))
+	check("chunk stairs", built["stairs"] == [{"rect": Rect2i(8, 12, 3, 5), "dir": "n", "floor": 0, "full": Rect2i(6, 10, 12, 10)}], str(built["stairs"]))
 	var up: Dictionary = built["upper"].get(1, {})
 	check("upper floor area", built["upper"].keys() == [1] and up["open"] == [Rect2i(6, 10, 12, 10)], str(built["upper"]))
 	if not up.is_empty():

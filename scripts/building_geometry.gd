@@ -135,20 +135,29 @@ static func stair_ends(stair: Dictionary) -> Dictionary:
 
 ## The height of the ground under `pos`: on a flight it follows the slope, elsewhere it is the floor `pos` is on.
 static func height_at(stairs: Array, pos: Vector3) -> float:
+	var s := flight_at(stairs, pos)
+	return floor_of(pos.y) * STOREY if s.is_empty() else _slope_height(s, pos)
+
+
+## The flight that `pos` is on, or {}.
+static func flight_at(stairs: Array, pos: Vector3) -> Dictionary:
 	for s in stairs:
-		var r := Rect2(s["rect"])
-		if not r.has_point(Vector2(pos.x, pos.z)):
-			continue
-		var t := 0.0  # 0 at the low end, 1 at the high end
-		match s["dir"]:
-			"n": t = (r.end.y - pos.z) / r.size.y
-			"s": t = (pos.z - r.position.y) / r.size.y
-			"w": t = (r.end.x - pos.x) / r.size.x
-			"e": t = (pos.x - r.position.x) / r.size.x
-		var h: float = (int(s["floor"]) + t) * STOREY
-		if absf(h - pos.y) <= STOREY * 0.6:  # else this flight is on another floor
-			return h
-	return floor_of(pos.y) * STOREY
+		if Rect2(s["rect"]).has_point(Vector2(pos.x, pos.z)) \
+				and absf(_slope_height(s, pos) - pos.y) <= STOREY * 0.6:  # else this flight is on another floor
+			return s
+	return {}
+
+
+## The height of the slope of flight `s` at `pos`, which is inside its footprint.
+static func _slope_height(s: Dictionary, pos: Vector3) -> float:
+	var r := Rect2(s["rect"])
+	var t := 0.0  # 0 at the low end, 1 at the high end
+	match s["dir"]:
+		"n": t = (r.end.y - pos.z) / r.size.y
+		"s": t = (pos.z - r.position.y) / r.size.y
+		"w": t = (r.end.x - pos.x) / r.size.x
+		"e": t = (pos.x - r.position.x) / r.size.x
+	return (int(s["floor"]) + t) * STOREY
 
 
 ## Non-overlapping rects that cover `floor_rect` except where `holes` (Rect2i) are.

@@ -91,6 +91,7 @@ func _run() -> void:
 	await _check_blocked()
 	await _check_saving()
 	await _check_no_floor()
+	await _check_follow()
 	await _check_visibility()
 	await _check_same_floor()
 	_finish()
@@ -195,6 +196,91 @@ func _check_no_floor() -> void:
 	check("half a flight over the road comes down", _at_height(0.0), str(player.position))
 	await _put(Vector3(12, 5.6, 12))
 	check("a floor the building does not have puts the player on the ground", _at_height(0.0), str(player.position))
+
+
+# ---------------------------------------------------------------- zombies following
+
+func _shut_doors() -> void:
+	for d in get_nodes_in_group("doors"):
+		world._apply_door(d.id, false, 0)
+
+
+func _near_player(zed: Node3D) -> bool:
+	return absf(zed.position.y - player.position.y) < 0.7 and zed.position.distance_to(player.position) <= 1.5
+
+
+## Puts the player at `at` and a zombie at `from`, keeps telling the zombie where the player is for up to 30 s.
+func _follows(label: String, ename: String, from: Vector3, at: Vector3) -> void:
+	_shut_doors()
+	await _put(at)
+	await _frames(60)  # the path grids follow the player into its chunk
+	var zed := _zombie(ename, from)
+	zed.set_physics_process(true)
+	for i in 1800:
+		if _near_player(zed):
+			break
+		if i % 60 == 0:
+			zed.hear(at)
+		await physics_frame
+	check(label, _near_player(zed), "zombie %s, player %s" % [zed.position, player.position])
+	zed.queue_free()
+	await _frames(3)
+
+
+func _upper_cells() -> Array:
+	var out: Array = []
+	for f in [1, 2]:
+		for x in range(4, 21):
+			for z in range(6, 21):
+				out.append(world.is_solid_cell(Vector2i(x, z), f))
+	return out
+
+
+func _check_follow() -> void:
+	world._spawn_timer = 1.0e9
+	for z in get_nodes_in_group("zombies"):
+		z.queue_free()
+	player.set_physics_process(false)  # the player stays where each check puts it
+
+	await _put(Vector3(12, 0, 16))
+	await _frames(60)
+	check("upstairs the floor of a building is open to paths", not world.is_solid_cell(Vector2i(12, 12), 1))
+	check("upstairs the walls block paths", world.is_solid_cell(Vector2i(13, 12), 1))
+	check("upstairs there is no path outside a building", world.is_solid_cell(Vector2i(2, 22), 1))
+	check("there is no third floor over a two storey house", world.is_solid_cell(Vector2i(12, 12), 2))
+	var before := _upper_cells()
+	world._unload_chunk(Vector2i(0, 0))
+	check("unloading a chunk closes its upper floor", world.is_solid_cell(Vector2i(12, 12), 1))
+	await _frames(120)
+	check("reloading a chunk leaves the upper grid as before", _upper_cells() == before)
+
+	await _follows("a zombie follows from the front door to upstairs", "Z910", Vector3(12, 0, 20), Vector3(12, 2.8, 11))
+	await _follows("a zombie follows from upstairs to the ground", "Z911", Vector3(12, 2.8, 11), Vector3(14, 0, 16))
+	await _follows("a zombie follows from the ground to the third storey", "Z912", Vector3(-16, 0, 20), Vector3(-13, 5.6, 14))
+	await _follows("a zombie follows from the third storey to the ground", "Z913", Vector3(-13, 5.6, 14), Vector3(-10, 0, 16))
+	await _follows("a zombie half way up turns round for a player on the ground", "Z914", Vector3(9.5, 1.4, 12.5), Vector3(14, 0, 16))
+	await _follows("a zombie on the stairs does not stick to the side wall", "Z915", Vector3(9.5, 1.2, 13), Vector3(12, 0, 13))
+	await _follows("a zombie on the stairs carries on to a player upstairs", "Z916", Vector3(9.5, 1.6, 12), Vector3(12, 2.8, 12))
+	await _follows("a zombie beside the stairs goes round to a player on them", "Z917", Vector3(12, 0, 13), Vector3(9.5, 1.2, 13))
+	await _follows("a zombie upstairs bashes a room door to reach the player", "Z918", Vector3(11, 2.8, 15), Vector3(16, 2.8, 15))
+
+	# A zombie that was chasing by sight goes on up after the player, with no noise to tell it.
+	_shut_doors()
+	await _put(Vector3(12, 0, 14))
+	var zed := _zombie("Z919", Vector3(12, 0, 16))
+	zed.rotation.y = PI
+	zed.set_physics_process(true)
+	await _frames(5)
+	player.position = Vector3(12, 2.8, 11)
+	for i in 1800:
+		if _near_player(zed):
+			break
+		await physics_frame
+	check("a zombie follows a player it saw go upstairs", _near_player(zed), str(zed.position))
+	zed.queue_free()
+	_shut_doors()
+	player.set_physics_process(true)
+	await _frames(3)
 
 
 func _check_visibility() -> void:

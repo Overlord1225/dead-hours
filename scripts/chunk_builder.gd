@@ -166,7 +166,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 
 	var area := Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))
 	for s in b["stairs"]:
-		stairs.append(s)
+		stairs.append(s.merged({"full": b["full"]}))  # path finding needs to know whose flight it is
 		_build_steps(own.get(int(s["floor"]), chunk), s, area)
 
 	# A wall-only piece of a large building has no floor here: no roof, light or indoor area.

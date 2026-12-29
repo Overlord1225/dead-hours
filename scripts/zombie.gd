@@ -25,6 +25,7 @@ var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
 var _investigate_t := 0.0
+var _chased: Node3D  # the player last seen, until lost
 var _groan_t := randf_range(4.0, 12.0)
 
 
@@ -115,6 +116,16 @@ func _physics_process(delta: float) -> void:
 	var goal := Vector3.ZERO
 	var has_goal := false
 	if target:
+		_chased = target
+	elif _chased != null:
+		# Lost to the stairs, not to distance: go on after them.
+		if is_instance_valid(_chased) and not _chased.dead and not GEOM.same_level(_chased.position.y, position.y):
+			_investigate = _chased.position
+			_investigate_t = 12.0
+			_path_t = 0.0
+		_chased = null
+
+	if target:
 		goal = target.position
 		has_goal = true
 		_investigate_t = 0.0
@@ -124,15 +135,16 @@ func _physics_process(delta: float) -> void:
 		has_goal = true
 		var flat_i := goal - position
 		flat_i.y = 0.0
-		if flat_i.length() < 1.5:
+		if flat_i.length() < 1.5 and _walks_straight(world, goal):
 			_investigate_t = 0.0
 
 	var dir := Vector3.ZERO
 	if has_goal:
 		var flat := goal - position
 		flat.y = 0.0
-		if flat.length() < 3.0:
+		if flat.length() < 3.0 and _walks_straight(world, goal):
 			dir = flat.normalized()
+			_path_t = 0.0
 		else:
 			_path_t -= delta
 			if _path_t <= 0.0:
@@ -167,6 +179,14 @@ func _physics_process(delta: float) -> void:
 				_bash_cd = 1.0
 				world.bash(c.get_meta("bash_id"), 1)
 				break
+
+
+## False if a floor or the side of a flight may be between here and `goal`, however near it is.
+func _walks_straight(world: Node, goal: Vector3) -> bool:
+	if not GEOM.same_level(goal.y, position.y):
+		return false
+	var flight: Dictionary = world.flight_at(position)
+	return flight == world.flight_at(goal) and (not flight.is_empty() or world.clear_of_flights(position, goal))
 
 
 func _follow_path(goal: Vector3) -> Vector3:
