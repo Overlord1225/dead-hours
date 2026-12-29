@@ -798,9 +798,18 @@ class _Ground:
                 self.near.setdefault(key, []).append(r)
 
 
+def _one_chunk(shape, x, z):
+    """True if a building of `shape` at (x, z), pumps and all, stays in one chunk, so it need not be listed as large."""
+    w, d = shape["size"]
+    cx, cz = x // CHUNK, z // CHUNK
+    return (x + w - 1) // CHUNK == cx and (z + d - 1) // CHUNK == cz \
+        and all((x + px) // CHUNK == cx and (z + pz) // CHUNK == cz for px, pz in shape["pumps"])
+
+
 def place(footprints, terrain, size=6016):
     """([(template name, x, z)], {total, kept, dropped_by_reason}). Landmarks go first, then the biggest
-    footprints. Each takes the nearest template that fits within MOVE of its place."""
+    footprints. Each takes the nearest template that fits within MOVE of its place, at the nearest spot inside one
+    chunk if there is one, since the game holds less for such a building."""
     catalog = Catalog()
     ground = _Ground(terrain, size)
     spots = []
@@ -818,7 +827,8 @@ def place(footprints, terrain, size=6016):
             w, d = shape["size"]
             x, z = math.floor(fp["x"] - w / 2 + 0.5), math.floor(fp["z"] - d / 2 + 0.5)
             far = catalog.template(name)["kind"] == "gas" and fp["kind"] == "fuel"
-            for dx, dz in FUEL_OFFSETS if far else OFFSETS:
+            offsets = FUEL_OFFSETS if far else OFFSETS
+            for dx, dz in sorted(offsets, key=lambda o: not _one_chunk(shape, x + o[0], z + o[1])):  # a stable sort
                 problem = ground.fits(shape, x + dx, z + dz, near)
                 if problem is None:
                     ground.add(shape, x + dx, z + dz)
@@ -1277,10 +1287,7 @@ def build(elements, size, out_dir):
         entry = {"template": name, "x": x, "z": z}
         template = catalog.template(name)
         key = (x // CHUNK, z // CHUNK)
-        w, d = template["size"]
-        if (x + w - 1) // CHUNK == key[0] and (z + d - 1) // CHUNK == key[1] \
-                and all((math.floor((x + px) / CHUNK), math.floor((z + pz) / CHUNK)) == key
-                        for px, pz in template.get("pumps", [])):
+        if _one_chunk(catalog.shape(name), x, z):
             chunks.setdefault(key, {}).setdefault("buildings", []).append(entry)
         else:
             large.append(entry)

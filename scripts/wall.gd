@@ -6,11 +6,14 @@ static var _mat: StandardMaterial3D
 var size := Vector3(1.0, 2.4, 0.3)
 
 
-func _ready() -> void:
+static func material() -> StandardMaterial3D:
 	if _mat == null:
 		_mat = StandardMaterial3D.new()
 		_mat.albedo_color = Color(0.62, 0.57, 0.5)
+	return _mat
 
+
+func _ready() -> void:
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -21,5 +24,5 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	mesh.mesh = box
-	mesh.material_override = _mat
+	mesh.material_override = material()
 	add_child(mesh)

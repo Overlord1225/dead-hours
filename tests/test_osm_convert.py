@@ -241,6 +241,11 @@ class Place(unittest.TestCase):
         got, stats = placed([road, building(1, -3, -4, 6, 8)])
         self.assertEqual((got, stats["kept"]), ([], 0))
 
+    def test_a_building_keeps_to_one_chunk_when_it_can(self):
+        spots, _ = placed([building(1, 27, 6, 6, 8)])  # 1 m over x = 32
+        (_, (x0, z0, x1, z1)), = spots
+        self.assertEqual((x0 // O.CHUNK, z0 // O.CHUNK), ((x1 - 1) // O.CHUNK, (z1 - 1) // O.CHUNK))
+
     def test_shops_and_services_get_their_templates(self):
         for tags, wanted in (({"amenity": "pharmacy"}, ("pharmacy",)), ({"shop": "chemist"}, ("pharmacy",)),
                              ({"amenity": "police"}, ("police_station",)), ({"amenity": "restaurant"}, ("restaurant",)),
@@ -321,7 +326,7 @@ class Place(unittest.TestCase):
 class Build(unittest.TestCase):
     def test_same_input_same_bytes_and_large_entries(self):
         elements = [way(9, [(-120, 0), (120, 0)], highway="residential"),
-                    building(1, 28, 6, 8, 8), building(2, -20, 6, 6, 8),
+                    building(1, 24, 6, 16, 12), building(2, -20, 6, 6, 8),  # the first too wide to leave x = 32
                     way(3, ring(40, 40, 60, 60), landuse="orchard")]
 
         def files(out):

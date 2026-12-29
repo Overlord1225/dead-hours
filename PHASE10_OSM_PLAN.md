@@ -190,4 +190,33 @@ Budgets on this PC: `load_map` 2000 ms, new world ready 3000 ms, no benchmark fr
 
 ## Measurements
 
-Filled in by Task 8.
+Taken on the owner's PC (8 GB RAM, Intel UHD Graphics), Godot 4.8 debug, maps/suburb, view distance 2. Memory is
+Godot's static memory (it does not count GPU memory or the program itself). No phone was measured.
+
+| | Before | After | Budget |
+| --- | --- | --- | --- |
+| `load_map` | 1967 ms | 709 ms | 2000 ms |
+| Memory held by the map after loading | 385 MB | 32 MB | none |
+| Memory peak while loading | 419 MB | 53 MB | none |
+| New world: player in it | 2487 ms | 1158 ms | none |
+| New world ready (every chunk around built) | 2949 ms | 1537 ms | 3000 ms |
+| Worst frame, 198 s drive down the highway | 37.3 ms | 25.3 ms | 100 ms |
+| Frames over 33 ms / over 100 ms | 2 / 0 | 0 / 0 | - / 0 |
+| Frame time p50 / p99 (capped by vsync) | 6.9 / 8.3 ms | 6.9 / 8.4 ms | none |
+| Chunk build, main thread, average / worst | 2.7 / 8.9 ms | 2.5 / 8.6 ms | none |
+| Memory peak / at the end, in the game | 686 / 667 MB | 323 / 304 MB | none |
+| Peak nodes / draw calls | 17853 / 182 | 16642 / 180 | none |
+| Buildings (large, of those) | 78688 (30294) | 78589 (15663) | - |
+| Map files on disk | 11.7 MB | 11.5 MB | - |
+
+APK (debug, arm64): 30.5 MB, against 28.2 MB for 0.8.0; the suburb files are 12.1 MB, 2.7 MB packed.
+
+What changed:
+
+- Only the place of a large building is kept in memory; `map_data.gd` makes it again from its template when a chunk
+  plan needs it. Ids did not change.
+- The converter takes a spot inside one chunk when there is one within reach, so half as many buildings are large.
+  The map was made again (`check_map` 0 problems).
+- Roads, water, soil and free standing walls are one mesh per chunk each, and water and walls one body each, with the
+  same boxes as before.
+- The export leaves out `build/`: the rendered previews had made the APK 52 MB.

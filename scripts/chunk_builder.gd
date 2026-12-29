@@ -9,10 +9,13 @@ const ROOF_OVERHANG := 0.4  # m past the outer walls
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)
 const SOIL_COLOR := Color(0.22, 0.14, 0.08)
+const ROAD_COLOR := Color(0.12, 0.12, 0.13)
+const WATER_COLOR := Color(0.1, 0.25, 0.4)
 const STEPS := 10  # per flight
 
 var world: Node
 var _ground_mat: StandardMaterial3D
+var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
 
 
 func _init(w_: Node) -> void:
@@ -27,17 +30,14 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
 	_build_ground(chunk, c)
-	for s in plan["soil"]:
-		_add_box(chunk, Rect2(s), 0.0, 0.015, SOIL_COLOR)  # under the roads
-	for r in plan["roads"]:
-		_build_road(chunk, r)
-	for wr in plan["water"]:
-		_build_water(chunk, wr, solid)
+	# Soil, roads, water and free standing walls are many: each kind is one mesh (and one body) per chunk.
+	_add_boxes(chunk, "Soil", _slabs(plan["soil"], 0.015), world._mat(SOIL_COLOR))  # under the roads
+	_add_boxes(chunk, "Roads", _slabs(plan["roads"], 0.02), world._mat(ROAD_COLOR))
+	_build_water(chunk, plan["water"], solid)
 	var storeys: Array = []
 	for b in plan["buildings"]:
 		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys)
-	for w in plan["walls"]:
-		_seg(chunk, w[0], w[1], solid)
+	_build_walls(chunk, plan["walls"], solid)
 	var cids: Array = []
 	for ct in plan["containers"]:
 		var f: int = ct["floor"]
@@ -72,37 +72,88 @@ func _build_ground(chunk: Node3D, c: Vector2i) -> void:
 	chunk.add_child(m)
 
 
-func _build_road(chunk: Node3D, r: Rect2i) -> void:
-	var m := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(r.size.x, 0.02, r.size.y)
-	m.mesh = box
-	m.material_override = world._mat(Color(0.12, 0.12, 0.13))
-	m.position = Vector3(r.position.x + r.size.x * 0.5, 0.01, r.position.y + r.size.y * 0.5)
-	chunk.add_child(m)
+## Water: a flat blue slab per rect plus an invisible wall box so nobody walks in (swimming is out of scope).
+func _build_water(chunk: Node3D, water: Array, solid: Array) -> void:
+	if water.is_empty():
+		return
+	_add_boxes(chunk, "Water", _slabs(water, 0.04), world._mat(WATER_COLOR))
+	var walls: Array = []
+	for r in water:
+		walls.append(AABB(Vector3(r.position.x, 0.0, r.position.y), Vector3(r.size.x, 3.0, r.size.y)))
+		for x in range(r.position.x, r.end.x):
+			for z in range(r.position.y, r.end.y):
+				solid.append(Vector2i(x, z))
+	_add_body(chunk, "WaterBody", walls)
 
 
-## Water: a flat blue slab plus an invisible wall box so nobody walks in (swimming is out of scope).
-func _build_water(chunk: Node3D, r: Rect2i, solid: Array) -> void:
+## The free standing walls of a chunk: the same boxes as the walls of buildings, as one mesh and one body.
+func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
+	var boxes: Array = []
+	for w in walls:
+		var size := _wall_size(w[0], w[1])
+		if size == Vector3.ZERO:
+			continue
+		var mid: Vector2 = Vector2(w[0] + w[1]) * 0.5
+		boxes.append(AABB(Vector3(mid.x, world.WALL_H * 0.5, mid.y) - size * 0.5, size))
+		solid.append_array(GEOM.segment_cells(w[0], w[1]))
+	if boxes.is_empty():
+		return
+	_add_boxes(chunk, "Walls", boxes, world.WALL_SCRIPT.material())
+	_add_body(chunk, "WallBody", boxes)
+
+
+## The boxes of flat slabs on the ground, one per rect, `height` thick.
+static func _slabs(rects: Array, height: float) -> Array:
+	return rects.map(func(r): return AABB(Vector3(r.position.x, 0.0, r.position.y), Vector3(r.size.x, height, r.size.y)))
+
+
+## One mesh made of `boxes` (AABB, world meters), in one material.
+func _add_boxes(parent: Node3D, node_name: String, boxes: Array, mat: Material) -> void:
+	if boxes.is_empty():
+		return
+	if _cube.is_empty():
+		_cube = BoxMesh.new().get_mesh_arrays()
+	var unit: PackedVector3Array = _cube[Mesh.ARRAY_VERTEX]
+	var unit_normals: PackedVector3Array = _cube[Mesh.ARRAY_NORMAL]
+	var unit_indices: PackedInt32Array = _cube[Mesh.ARRAY_INDEX]
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for box in boxes:
+		var first := verts.size()
+		var mid: Vector3 = box.get_center()
+		var size: Vector3 = box.size
+		for v in unit:
+			verts.append(mid + v * size)
+		normals.append_array(unit_normals)
+		for i in unit_indices:
+			indices.append(first + i)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var m := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(r.size.x, 0.04, r.size.y)
-	m.mesh = box
-	m.material_override = world._mat(Color(0.1, 0.25, 0.4))
-	var mid := Vector3(r.position.x + r.size.x * 0.5, 0.02, r.position.y + r.size.y * 0.5)
-	m.position = mid
-	chunk.add_child(m)
+	m.name = node_name
+	m.mesh = mesh
+	m.material_override = mat
+	parent.add_child(m)
+
+
+## One static body with a box shape for each of `boxes` (AABB, world meters).
+func _add_body(parent: Node3D, node_name: String, boxes: Array) -> void:
 	var body := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(r.size.x, 3.0, r.size.y)
-	col.shape = shape
-	body.position = Vector3(mid.x, 1.5, mid.z)
-	body.add_child(col)
-	chunk.add_child(body)
-	for x in range(r.position.x, r.end.x):
-		for z in range(r.position.y, r.end.y):
-			solid.append(Vector2i(x, z))
+	body.name = node_name
+	for box in boxes:
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = box.size
+		col.shape = shape
+		col.position = box.get_center()
+		body.add_child(col)
+	parent.add_child(body)
 
 
 ## A flat box over `r`, from height y to y + height.
@@ -122,24 +173,25 @@ func _add_floor(parent: Node3D, r: Rect2i, color: Color, y: float = 0.0) -> void
 
 ## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.
 func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, y: float = 0.0) -> void:
-	var length := maxi(absi(b.x - a.x), absi(b.y - a.y))
-	if length <= 0:
+	var size := _wall_size(a, b)
+	if size == Vector3.ZERO:
 		return
-	var horizontal := a.y == b.y
 	var w = world.WALL_SCRIPT.new()
-	if horizontal:
-		w.size = Vector3(length + world.WALL_T, world.WALL_H, world.WALL_T)
-	else:
-		w.size = Vector3(world.WALL_T, world.WALL_H, length + world.WALL_T)
+	w.size = size
 	var mid := Vector2(a + b) * 0.5
 	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
 	parent.add_child(w)
-	if horizontal:
-		for x in range(mini(a.x, b.x), maxi(a.x, b.x)):
-			solid.append(Vector2i(x, a.y))
-	else:
-		for z in range(mini(a.y, b.y), maxi(a.y, b.y)):
-			solid.append(Vector2i(a.x, z))
+	solid.append_array(GEOM.segment_cells(a, b))
+
+
+## The size of the box of a wall from a to b, zero if it has no length.
+func _wall_size(a: Vector2i, b: Vector2i) -> Vector3:
+	var length := maxi(absi(b.x - a.x), absi(b.y - a.y))
+	if length <= 0:
+		return Vector3.ZERO
+	if a.y == b.y:
+		return Vector3(length + world.WALL_T, world.WALL_H, world.WALL_T)
+	return Vector3(world.WALL_T, world.WALL_H, length + world.WALL_T)
 
 
 ## Each door gap is 2 m wide, centered on the door's pos.

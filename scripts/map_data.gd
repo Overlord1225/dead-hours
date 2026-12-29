@@ -7,7 +7,8 @@ extends RefCounted
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
-##   pieces; ids come from the list index, so they do not depend on the cut.
+##   pieces; ids come from the list index, so they do not depend on the cut. Only where each stands is kept in
+##   memory; the building is made again from its template each time a plan needs it.
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}], tags: [String] (optional)}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
@@ -60,7 +61,9 @@ var _chunk_paths := {}  # Vector2i -> file that holds the data of a chunk (parse
 var _by_region := false
 var _regions := {}  # region file path -> its chunks, the least recently used first
 var _zone_index := {}  # Vector2i -> the zones with a rect in that chunk; read-only after loading
-var _large: Array = []  # {building (whole), containers} per valid "large" entry; read-only after loading
+var _large: Array[Vector4i] = []  # (index in _large_templates, x, z, id number) per valid "large" entry; read-only
+var _large_templates: Array[String] = []  # the template ids that large entries name; read-only after loading
+var _large_reach := {}  # template id -> where its containers and pumps stand, from its origin; only used while loading
 var _large_index := {}  # Vector2i -> indices into _large of what reaches that chunk; read-only after loading
 var _plans := {}  # Vector2i -> plan, filled by plan() or by a worker thread
 var _pending := {}  # Vector2i -> true while a worker thread builds that plan
@@ -106,7 +109,14 @@ func data_chunks() -> Array:
 
 ## Every large building whole, not cut into chunk pieces.
 func large_buildings() -> Array:
-	return _large.map(func(e): return e["building"])
+	return _large.map(func(e): return _make_large(e))
+
+
+## A large building whole, from its entry in _large.
+func _make_large(e: Vector4i) -> Dictionary:
+	var b := _make_building(templates[_large_templates[e.x]], e.y, e.z, "b_L%d" % e.w, "d_L%d" % e.w)
+	b["large"] = true
+	return b
 
 
 ## Plan for one chunk, ready for the chunk builder:
@@ -396,11 +406,11 @@ static func _is_container(ct: Variant) -> bool:
 
 
 ## Adds to plan `out` what chunk `c` holds of a large building: its share of the walls, floor, doors and containers.
-func _add_piece(out: Dictionary, entry: Dictionary, c: Vector2i) -> void:
-	for ct in entry["containers"]:
+func _add_piece(out: Dictionary, e: Vector4i, c: Vector2i) -> void:
+	for ct in _make_containers(templates[_large_templates[e.x]], e.y, e.z, "c_L%d_" % e.w, 0):
 		if chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y)) == c:
 			out["containers"].append(ct)
-	var b: Dictionary = entry["building"]
+	var b := _make_large(e)
 	var area := Rect2i(c * CHUNK, Vector2i(CHUNK, CHUNK))
 	var rect: Rect2i = b["rect"].intersection(area)
 	var segments: Array = GEOM.clip_segments(GEOM.wall_segments(b), c, CHUNK)
@@ -691,7 +701,7 @@ func _load_large(raw: Variant) -> void:
 		_add_large(raw[i], "map.json: large %d" % i, i)
 
 
-## Builds one large building, with ids from `number`, and notes which chunks it reaches. `where` names the entry
+## Notes one large building (its ids come from `number`) and which chunks it reaches. `where` names the entry
 ## in problems.
 func _add_large(e: Variant, where: String, number: int) -> void:
 	if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
@@ -703,29 +713,34 @@ func _add_large(e: Variant, where: String, number: int) -> void:
 	if not templates.has(e["template"]):
 		_fail("%s: unknown template '%s'" % [where, e["template"]])
 		return
-	var tpl = templates[e["template"]]
+	var id: String = e["template"]
+	var tpl = templates[id]
 	if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
 		return  # reported by _check_template
 	var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
 	if not (rot is float and rot == 0.0):
 		_fail("%s: building rotation is not supported yet" % where)
 		return
-	var b := _make_building(tpl, int(e["x"]), int(e["z"]), "b_L%d" % number, "d_L%d" % number)
-	b["large"] = true
-	var containers := _make_containers(tpl, int(e["x"]), int(e["z"]), "c_L%d_" % number, 0)
+	if not _large_reach.has(id):
+		_large_templates.append(id)
+		_large_reach[id] = _make_containers(tpl, 0, 0, "", 0).map(func(ct): return ct["pos"])
+	var origin := Vector2i(int(e["x"]), int(e["z"]))
 	var reached := {}
-	var lo := chunk_of(Vector3(b["rect"].position.x, 0, b["rect"].position.y))
-	var hi := chunk_of(Vector3(b["rect"].end.x, 0, b["rect"].end.y))  # the end too: east and south walls lie on it
+	var lo := chunk_of(Vector3(origin.x, 0, origin.y))
+	var hi := chunk_of(Vector3(origin.x + int(tpl["size"][0]), 0, origin.y + int(tpl["size"][1])))  # the end too: east and south walls lie on it
 	for x in range(lo.x, hi.x + 1):
 		for z in range(lo.y, hi.y + 1):
 			reached[Vector2i(x, z)] = true
-	for ct in containers:
-		reached[chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y))] = true  # a pump stands outside the walls
+	for pos in _large_reach[id]:
+		var p: Vector2 = Vector2(origin) + pos
+		reached[chunk_of(Vector3(p.x, 0, p.y))] = true  # a pump stands outside the walls
 	for c in reached:
 		if not _large_index.has(c):
-			_large_index[c] = []
-		_large_index[c].append(_large.size())
-	_large.append({"building": b, "containers": containers})
+			_large_index[c] = PackedInt32Array()
+		var list: PackedInt32Array = _large_index[c]
+		list.append(_large.size())
+		_large_index[c] = list
+	_large.append(Vector4i(_large_templates.find(id), origin.x, origin.y, number))
 
 
 func _check_template(id: String, t: Variant) -> void:

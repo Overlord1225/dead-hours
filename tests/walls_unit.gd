@@ -145,14 +145,19 @@ func _built() -> void:
 	for z in range(4, 9):
 		want.append(Vector2i(20, z))
 	check("wall cells are solid, soil adds none", solid == want, str(solid))
-	var walls := chunk.get_children().filter(func(n): return n.get_script() == world.WALL_SCRIPT)
-	check("one wall node per wall", walls.size() == 2, str(walls.size()))
-	var soil: Array = []
-	for n in chunk.get_children():
-		if n is MeshInstance3D and n.mesh is BoxMesh and is_equal_approx(n.mesh.size.x, 5.0) and is_equal_approx(n.mesh.size.z, 3.0):
-			soil.append(n)
-	check("soil is one flat box", soil.size() == 1 and soil[0].mesh.size.y < 0.05
-		and is_equal_approx(soil[0].position.x, 4.5) and is_equal_approx(soil[0].position.z, 21.5))
+	# Free walls and soil are merged: one mesh, and one body with a box shape per wall.
+	var body: StaticBody3D = chunk.get_node_or_null("WallBody")
+	var boxes: Array = [] if body == null else body.get_children().map(func(n): return [n.position, n.shape.size])
+	check("one collision box per wall, on the wall", boxes.size() == 2
+		and boxes[0][0].is_equal_approx(Vector3(7, 1.2, 8)) and boxes[0][1].is_equal_approx(Vector3(6.3, 2.4, 0.3))
+		and boxes[1][0].is_equal_approx(Vector3(20, 1.2, 6.5)) and boxes[1][1].is_equal_approx(Vector3(0.3, 2.4, 5.3)), str(boxes))
+	var drawn: AABB = chunk.get_node("Walls").mesh.get_aabb()
+	check("the walls are one mesh over both", drawn.position.is_equal_approx(Vector3(3.85, 0, 3.85))
+		and drawn.end.is_equal_approx(Vector3(20.15, 2.4, 9.15)), str(drawn))
+	var soil: MeshInstance3D = chunk.get_node("Soil")
+	var area: AABB = soil.mesh.get_aabb()
+	check("soil is one flat box", soil.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() == BoxMesh.new().get_mesh_arrays()[Mesh.ARRAY_VERTEX].size()
+		and area.position.is_equal_approx(Vector3(2, 0, 20)) and area.size.is_equal_approx(Vector3(5, 0.015, 3)), str(area))
 	chunk.free()
 	world.free()
 
