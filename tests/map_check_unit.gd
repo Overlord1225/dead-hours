@@ -71,7 +71,12 @@ func _process(_delta: float) -> bool:
 		"rooms": [{"rect": [0, 0, 4, 6], "type": "living"}, {"rect": [4, 0, 4, 6], "type": "bedroom"}],
 		"containers": [{"pos": [6.5, 3.5], "kind": "cupboard", "table": "living"}]}
 	p = _problems("partdoor", {"buildings": [{"template": "split", "x": 10, "z": 10}]}, [[2, 2]], {"split": split})
-	check("partition blocking the door found", _has(p, "through the door"), str(p))
+	check("partition blocking the door found", _has(p, "narrow"), str(p))  # it halves the doorway: the loader says so
+	var plug := {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}],
+		"containers": [{"pos": [4.5, 5.5], "kind": "cupboard", "table": "living"}]}
+	p = _problems("plugdoor", {"buildings": [{"template": "plug", "x": 10, "z": 10}]}, [[2, 2]], {"plug": plug})
+	check("container blocking the door found", _has(p, "through the door"), str(p))
 
 	var shelf := {"kind": "house", "size": [8, 6], "door_x": 4, "partition": null,
 		"rooms": [{"rect": [0, 0, 8, 6], "type": "store"}],

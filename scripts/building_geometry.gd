@@ -6,6 +6,11 @@ extends RefCounted
 ## a vertical one from (x, z0) to (x, z1) blocks cells (x, z0..z1-1). The door gap is the two cells
 ## (door_x - 1, z1) and (door_x, z1) in the +z wall, and every extra door of b["doors"] ({pos, side}) cuts the
 ## same 2 m gap in its wall (pos is the middle of the gap). A partition gap is two cells starting at gap_z. b["walls"] (optional) adds more interior segments.
+##
+## Floor f is at height f * STOREY. A stair ({rect: Rect2i, dir, floor}) is a straight enclosed flight from `floor`
+## to `floor + 1`; dir points uphill.
+
+const STOREY := 2.8
 
 
 static func wall_segments(b: Dictionary) -> Array:
@@ -88,6 +93,91 @@ static func wall_cells(b: Dictionary) -> Array:
 	var out: Array = []
 	for s in wall_segments(b):
 		out.append_array(segment_cells(s[0], s[1]))
+	return out
+
+
+## The nearest floor to height y, 0 to 2.
+static func floor_of(y: float) -> int:
+	return clampi(roundi(y / STOREY), 0, 2)
+
+
+## True if two heights are close enough to be on the same floor (or near each other on a flight).
+static func same_level(a: float, b: float) -> bool:
+	return absf(a - b) < STOREY * 0.5
+
+
+## The walls of a flight on both floors it joins, {floor: [[a, b]]}: both long sides on each, across the high
+## end on the lower floor, and across the low end on the upper floor.
+static func stair_walls(stair: Dictionary) -> Dictionary:
+	var r: Rect2i = stair["rect"]
+	var nw := r.position
+	var ne := Vector2i(r.end.x, r.position.y)
+	var sw := Vector2i(r.position.x, r.end.y)
+	var se := r.end
+	var sides: Array = [[nw, sw], [ne, se]]
+	var ends := {"n": [nw, ne], "s": [sw, se], "w": [nw, sw], "e": [ne, se]}  # the edge on that side of the rect
+	if stair["dir"] in ["w", "e"]:
+		sides = [[nw, ne], [sw, se]]
+	var low: String = {"n": "s", "s": "n", "w": "e", "e": "w"}[stair["dir"]]
+	var f := int(stair["floor"])
+	return {f: sides + [ends[stair["dir"]]], f + 1: sides + [ends[low]]}
+
+
+## Where a flight is entered: the centre of the cell just beyond its low end ("bottom") and beyond its high end
+## ("top"), on the centre line.
+static func stair_ends(stair: Dictionary) -> Dictionary:
+	var r := Rect2(stair["rect"])
+	var mid := r.get_center()
+	var up := Vector2(OUTWARD[stair["dir"]])
+	var reach := up * (r.size * 0.5 + Vector2(0.5, 0.5))
+	return {"bottom": mid - reach, "top": mid + reach}
+
+
+## The height of the ground under `pos`: on a flight it follows the slope, elsewhere it is the floor `pos` is on.
+static func height_at(stairs: Array, pos: Vector3) -> float:
+	var s := flight_at(stairs, pos)
+	return floor_of(pos.y) * STOREY if s.is_empty() else _slope_height(s, pos)
+
+
+## The flight that `pos` is on, or {}.
+static func flight_at(stairs: Array, pos: Vector3) -> Dictionary:
+	for s in stairs:
+		if Rect2(s["rect"]).has_point(Vector2(pos.x, pos.z)) \
+				and absf(_slope_height(s, pos) - pos.y) <= STOREY * 0.6:  # else this flight is on another floor
+			return s
+	return {}
+
+
+## The height of the slope of flight `s` at `pos`, which is inside its footprint.
+static func _slope_height(s: Dictionary, pos: Vector3) -> float:
+	var r := Rect2(s["rect"])
+	var t := 0.0  # 0 at the low end, 1 at the high end
+	match s["dir"]:
+		"n": t = (r.end.y - pos.z) / r.size.y
+		"s": t = (pos.z - r.position.y) / r.size.y
+		"w": t = (r.end.x - pos.x) / r.size.x
+		"e": t = (pos.x - r.position.x) / r.size.x
+	return (int(s["floor"]) + t) * STOREY
+
+
+## Non-overlapping rects that cover `floor_rect` except where `holes` (Rect2i) are.
+static func slab_rects(floor_rect: Rect2i, holes: Array) -> Array:
+	var out: Array = [floor_rect]
+	for hole in holes:
+		var next: Array = []
+		for r in out:
+			var cut: Rect2i = r.intersection(hole)
+			if not cut.has_area():
+				next.append(r)
+				continue
+			for part in [
+					Rect2i(r.position.x, r.position.y, r.size.x, cut.position.y - r.position.y),
+					Rect2i(r.position.x, cut.end.y, r.size.x, r.end.y - cut.end.y),
+					Rect2i(r.position.x, cut.position.y, cut.position.x - r.position.x, cut.size.y),
+					Rect2i(cut.end.x, cut.position.y, r.end.x - cut.end.x, cut.size.y)]:
+				if part.has_area():
+					next.append(part)
+		out = next
 	return out
 
 

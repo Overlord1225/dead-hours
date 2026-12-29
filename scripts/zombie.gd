@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## Bashes closed doors and player-built walls it is blocked by.
 
 const ModelScript := preload("res://scripts/character_model.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 const SPEED := 2.2
 const SIGHT := 14.0
@@ -13,6 +14,7 @@ const REACH := 1.0
 const BITE := 10.0
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
 const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
+const CHASE_MEMORY := 5.0  # s a player lost to the stairs is still followed
 
 var hp := 50
 
@@ -24,6 +26,8 @@ var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
 var _investigate_t := 0.0
+var _chased: Node3D  # the player last seen, or lately lost to the stairs
+var _lost_t := 0.0  # s since sight of _chased was lost
 var _groan_t := randf_range(4.0, 12.0)
 
 
@@ -67,7 +71,7 @@ func _process(delta: float) -> void:
 		return
 	var d: float = position.distance_to(lp.position)
 	# Darkness limits how far you can make out a zombie.
-	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0)
+	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = randf_range(6.0, 14.0)
@@ -99,6 +103,8 @@ func _physics_process(delta: float) -> void:
 		to.y = 0.0
 		var d := to.length()
 		nearest_any = minf(nearest_any, d)
+		if not GEOM.same_level(p.position.y, position.y):
+			continue  # no sight (so no bite) through a floor
 		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
 		if p.crouching:
 			sm *= 0.5  # a crouched player is harder to see
@@ -112,6 +118,22 @@ func _physics_process(delta: float) -> void:
 	var goal := Vector3.ZERO
 	var has_goal := false
 	if target:
+		_chased = target
+		_lost_t = 0.0
+	elif _chased != null:
+		# Lost to the stairs, not to distance: go on after them, wherever on the other floor they walk to.
+		var gone: bool = not is_instance_valid(_chased) or _chased.dead or _lost_t >= CHASE_MEMORY
+		if gone or (_lost_t == 0.0 and GEOM.same_level(_chased.position.y, position.y)):
+			_chased = null
+		else:
+			if _lost_t == 0.0:
+				_path_t = 0.0
+			_lost_t += delta
+			if not GEOM.same_level(_chased.position.y, position.y):
+				_investigate = _chased.position
+				_investigate_t = 12.0
+
+	if target:
 		goal = target.position
 		has_goal = true
 		_investigate_t = 0.0
@@ -121,15 +143,16 @@ func _physics_process(delta: float) -> void:
 		has_goal = true
 		var flat_i := goal - position
 		flat_i.y = 0.0
-		if flat_i.length() < 1.5:
+		if flat_i.length() < 1.5 and _walks_straight(world, goal):
 			_investigate_t = 0.0
 
 	var dir := Vector3.ZERO
 	if has_goal:
 		var flat := goal - position
 		flat.y = 0.0
-		if flat.length() < 3.0:
+		if flat.length() < 3.0 and _walks_straight(world, goal):
 			dir = flat.normalized()
+			_path_t = 0.0
 		else:
 			_path_t -= delta
 			if _path_t <= 0.0:
@@ -152,7 +175,7 @@ func _physics_process(delta: float) -> void:
 
 	velocity = dir * SPEED
 	move_and_slide()
-	position.y = 0.0
+	position.y = world.height_at(position)
 	if dir.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.2)
 
@@ -164,6 +187,14 @@ func _physics_process(delta: float) -> void:
 				_bash_cd = 1.0
 				world.bash(c.get_meta("bash_id"), 1)
 				break
+
+
+## False if a floor or the side of a flight may be between here and `goal`, however near it is.
+func _walks_straight(world: Node, goal: Vector3) -> bool:
+	if not GEOM.same_level(goal.y, position.y):
+		return false
+	var flight: Dictionary = world.flight_at(position)
+	return flight == world.flight_at(goal) and (not flight.is_empty() or world.clear_of_flights(position, goal))
 
 
 func _follow_path(goal: Vector3) -> Vector3:

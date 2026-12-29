@@ -141,7 +141,7 @@ func _several_entrances() -> void:
 	var builder = load("res://scripts/chunk_builder.gd").new(world)
 	var solid: Array = []
 	var weighted: Array = []
-	var chunk: Node3D = builder.build(Vector2i.ZERO, plan, solid, weighted, [])
+	var chunk: Node3D = builder.build(Vector2i.ZERO, plan, solid, weighted, [], [], {})
 	var door_nodes: Array = chunk.get_children().filter(func(n): return n.get_script() == world.DOOR_SCRIPT)
 	var turns := door_nodes.map(func(n): return snappedf(n.rotation.y, 0.01))
 	check("one door node per door", door_nodes.map(func(n): return n.id) == doors.map(func(d): return d["id"]))
@@ -288,7 +288,7 @@ func _build_all(m) -> Dictionary:
 	var out := {}
 	for c in m.data_chunks():
 		var rects: Array = []
-		out[c] = {"node": builder.build(c, m.plan(c), [], [], rects), "rects": rects}
+		out[c] = {"node": builder.build(c, m.plan(c), [], [], rects, [], {}), "rects": rects}
 	world.free()
 	return out
 

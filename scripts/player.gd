@@ -12,6 +12,7 @@ const TouchScript := preload("res://scripts/touch_controls.gd")
 const Combat := preload("res://scripts/combat.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 const SPEED := 5.0
 const SPRINT_MULT := 1.55
@@ -266,6 +267,9 @@ func _process(_delta: float) -> void:
 	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
 	_label.visible = not dead
 	_tick_bubble(_delta)
+	# Someone more than half a storey above the local player is not drawn, name and light included.
+	var lp := get_tree().get_first_node_in_group("local_player")
+	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
@@ -325,7 +329,7 @@ func _physics_process(delta: float) -> void:
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
-	position.y = 0.0
+	position.y = _world().height_at(position)
 	var fire := _read_aim()
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
@@ -410,7 +414,8 @@ func show_bubble(text: String) -> void:
 
 func _tick_bubble(delta: float) -> void:
 	_bubble_t -= delta
-	_bubble.visible = _bubble_t > 0.0 and not dead
+	var lp := get_tree().get_first_node_in_group("local_player")
+	_bubble.visible = _bubble_t > 0.0 and not dead and (lp == null or GEOM.same_level(position.y, lp.position.y))
 
 
 ## True while a text field has the keyboard (a name, an address): game keys stay quiet.
@@ -969,7 +974,7 @@ func _update_near() -> void:
 	var best := INTERACT_RANGE
 	for n in get_tree().get_nodes_in_group("interactables"):
 		var d: float = n.global_position.distance_to(global_position)
-		if d < best:
+		if d < best and GEOM.same_level(n.global_position.y, global_position.y):
 			best = d
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
@@ -1001,6 +1006,8 @@ func _attack() -> void:
 		dmg *= 1.0 + 0.12 * combat
 		var victims: Array = []
 		for z in get_tree().get_nodes_in_group("zombies"):
+			if not GEOM.same_level(z.position.y, position.y):
+				continue
 			var to: Vector3 = z.position - position
 			to.y = 0.0
 			if Combat.in_melee_arc(dir, to, st):
@@ -1028,7 +1035,8 @@ func _attack() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var dirs := Combat.shot_dirs(dir, st, spread, rng)
-		var zs: Array = get_tree().get_nodes_in_group("zombies")
+		var zs: Array = get_tree().get_nodes_in_group("zombies").filter(
+			func(z): return GEOM.same_level(z.position.y, position.y))
 		var spots: Array = []
 		for z in zs:
 			spots.append(z.position)
@@ -1193,7 +1201,17 @@ func _facing_spot() -> Vector3:
 	return Vector3(floorf(spot.x) + 0.5, 0.0, floorf(spot.z) + 0.5)
 
 
+## Building and planting are ground floor only; says so when the player is higher up.
+func _refuse_upstairs() -> bool:
+	if position.y <= 0.1:
+		return false
+	toast("Only on the ground floor")
+	return true
+
+
 func _plant(s: Dictionary) -> void:
+	if _refuse_upstairs():
+		return
 	_world().request_place.rpc_id(1, "crop", _facing_spot(), 0.0, 0,
 		{"kind": str(ItemDB.info(s["id"]).get("crop", "potato")), "g0": GameState.abs_hours()})
 	inv.remove_ref(s, 1)
@@ -1207,6 +1225,8 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 	if (action == "barricade" or action == "wall" or action == "barrel") and inv.count_of("hammer") <= 0:
 		toast("You need a hammer")
 		return
+	if action != "barricade" and _refuse_upstairs():  # room doors can be barricaded
+		return
 	var w := _world()
 	var carp: int = skills.lvl("crafting")
 	match action:
@@ -1215,7 +1235,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0:
+				if dist < best and d.barricade == 0 and GEOM.same_level(d.global_position.y, global_position.y):
 					best = dist
 					door = d
 			if door == null:
@@ -1258,7 +1278,8 @@ func has_station(station: String) -> bool:
 	if station.is_empty():
 		return true
 	for n in get_tree().get_nodes_in_group("station_" + station):
-		if n.global_position.distance_to(global_position) <= ItemDB.STATION_RANGE:
+		if n.global_position.distance_to(global_position) <= ItemDB.STATION_RANGE \
+				and GEOM.same_level(n.global_position.y, global_position.y):
 			return true
 	return false
 
@@ -1337,7 +1358,7 @@ func to_save() -> Dictionary:
 
 func load_save(d: Dictionary) -> void:
 	var p: Array = d.get("pos", [0, 0, 0])
-	position = Vector3(float(p[0]), 0.0, float(p[2]))
+	position = Vector3(float(p[0]), clampf(float(p[1]), 0.0, 2.0 * GEOM.STOREY), float(p[2]))
 	health = float(d.get("health", 100.0))
 	hunger = float(d.get("hunger", 100.0))
 	thirst = float(d.get("thirst", 100.0))

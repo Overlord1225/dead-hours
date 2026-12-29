@@ -12,6 +12,7 @@ const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
@@ -58,7 +59,7 @@ var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
 var container_state := {}
-var container_meta := {}  # id -> {kind, table, tags, pos} of containers in loaded chunks (set by the chunk builder)
+var container_meta := {}  # id -> {kind, table, tags, pos, floor} of containers in loaded chunks (set by the chunk builder)
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
@@ -69,7 +70,7 @@ var vehicle_state := {}  # vehicle id -> {pos: Vector3, rot: float, fuel: float,
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
-var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: AStarGrid2D}, centered on that player
+var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: [AStarGrid2D per floor]}, centered on that player
 
 var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
 var _chat: Node  # the Chat child
@@ -99,7 +100,7 @@ var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
-var beds := {}  # host: player uid -> {id, x, z} of the bed they respawn at
+var beds := {}  # host: player uid -> {id, x, z, floor} of the bed they respawn at
 var has_bed_claim := false  # client: the host holds a bed for me
 var _sun: DirectionalLight3D
 var _env: Environment
@@ -285,6 +286,44 @@ func building_powered(pos: Vector3) -> bool:
 	return false
 
 
+## The height of the ground under `pos`: the slope on a flight, else the floor `pos` is on. Where a loaded
+## building has no such floor (a save from an older map), it is the ground.
+func height_at(pos: Vector3) -> float:
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))  # its meta lists every flight that touches it
+	if chunk == null:
+		return GEOM.height_at([], pos)
+	var h := GEOM.height_at(chunk.get_meta("stairs"), pos)
+	if h > 0.0:
+		var f := clampi(ceili(h / GEOM.STOREY - 0.01), 1, 2)  # on a flight: the floor it leads up to
+		var floors: Dictionary = chunk.get_meta("upper")
+		var p := Vector2(pos.x, pos.z)
+		if not floors.get(f, {}).get("open", []).any(func(r): return Rect2(r).has_point(p)):
+			return 0.0
+	return h
+
+
+## The flight that `pos` is on, or {}.
+func flight_at(pos: Vector3) -> Dictionary:
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))
+	return {} if chunk == null else GEOM.flight_at(chunk.get_meta("stairs"), pos)
+
+
+## True if the straight line between two places on floor `f`, neither on a flight, keeps clear of every flight.
+func clear_of_flights(a: Vector3, b: Vector3) -> bool:
+	for c in [MAP.chunk_of(a), MAP.chunk_of(b)]:
+		if not _chunks.has(c):
+			continue
+		for s in _chunks[c].get_meta("stairs"):
+			var f := GEOM.floor_of(a.y) - int(s["floor"])
+			if f != 0 and f != 1:
+				continue  # no walls of this flight on this floor
+			var r := Rect2(s["rect"]).grow(0.45)  # a wall's half width and a body's radius, less a little
+			var box := AABB(Vector3(r.position.x, -1.0, r.position.y), Vector3(r.size.x, 2.0, r.size.y))
+			if box.intersects_segment(Vector3(a.x, 0.0, a.z), Vector3(b.x, 0.0, b.z)) != null:
+				return false
+	return true
+
+
 # ---------------------------------------------------------------- chunk streaming
 
 ## Every 0.5 s: work out which chunks players need, queue loads (nearest first) and unload what is far.
@@ -336,13 +375,18 @@ func _load_chunk(c: Vector2i) -> void:
 	var solid: Array = []
 	var weighted: Array = []
 	var rects: Array = []
-	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects)
+	var stairs: Array = []
+	var upper := {}
+	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects, stairs, upper)
 	chunks_root.add_child(chunk)
 	chunk.set_meta("solid", solid)
 	chunk.set_meta("weighted", weighted)
 	chunk.set_meta("rects", rects)
+	chunk.set_meta("stairs", stairs)
+	chunk.set_meta("upper", upper)
 	_set_cells(solid, true)
 	_set_weights(weighted, 4.0)
+	_set_upper(upper, true)
 	_chunks[c] = chunk
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	chunk_stats["built"] += 1
@@ -354,6 +398,7 @@ func _unload_chunk(c: Vector2i) -> void:
 	var chunk: Node3D = _chunks[c]
 	_set_cells(chunk.get_meta("solid"), false)
 	_set_weights(chunk.get_meta("weighted"), 1.0)
+	_set_upper(chunk.get_meta("upper"), false)
 	for cid in chunk.get_meta("container_ids", []):
 		container_meta.erase(cid)
 	chunk.queue_free()
@@ -369,6 +414,13 @@ func _update_roofs() -> void:
 	for roof in get_tree().get_nodes_in_group("roofs"):
 		var r: Rect2 = roof.get_meta("rect")
 		roof.visible = lp == null or not r.has_point(inside)
+	# Inside a building, the storeys above the player are hidden too.
+	var here := local_floor()
+	for storey in get_tree().get_nodes_in_group("storeys"):
+		var r: Rect2 = storey.get_meta("rect")
+		storey.visible = lp == null or storey.get_meta("floor") <= here or not r.has_point(inside)
+	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
+		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5
 
 
 func _update_building_lights() -> void:
@@ -379,8 +431,9 @@ func _update_building_lights() -> void:
 
 # ---------------------------------------------------------------- zombie path grid (host only)
 
-## Pathfinding grids (host only). A grid per player covers the chunks around them and is rebuilt when
-## they cross into another chunk, so memory stays flat however big the map is.
+## Pathfinding grids (host only). A grid per floor per player covers the chunks around them and is rebuilt when
+## they cross into another chunk, so memory stays flat however big the map is. Upper floors are solid
+## except where a loaded building has a floor.
 func _sync_grids(radius: int) -> void:
 	var seen := {}
 	for p in get_tree().get_nodes_in_group("players"):
@@ -390,66 +443,202 @@ func _sync_grids(radius: int) -> void:
 		var g: Dictionary = _grids.get(id, {})
 		if not g.is_empty() and g["chunk"] == pc and g["radius"] == radius:
 			continue
-		var a := AStarGrid2D.new()
-		a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
-			Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
-		a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-		a.update()
+		var floors: Array = []
+		for f in 3:
+			var a := AStarGrid2D.new()
+			a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
+				Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
+			a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+			a.update()
+			if f > 0:
+				a.fill_solid_region(a.region, true)
+			floors.append(a)
 		for c in _chunks:
 			var chunk: Node3D = _chunks[c]
-			for cell in chunk.get_meta("solid"):
-				if a.is_in_boundsv(cell):
-					a.set_point_solid(cell, true)
-			for cell in chunk.get_meta("weighted"):
-				if a.is_in_boundsv(cell):
-					a.set_point_weight_scale(cell, 4.0)
-		_grids[id] = {"chunk": pc, "radius": radius, "astar": a}
+			_mark_cells(floors[0], chunk.get_meta("solid"), true)
+			_mark_weights(floors[0], chunk.get_meta("weighted"), 4.0)
+			var upper: Dictionary = chunk.get_meta("upper")
+			for f in upper:
+				_mark_floor(floors[f], upper[f], true)
+		_grids[id] = {"chunk": pc, "radius": radius, "astar": floors}
 	for id in _grids.keys():
 		if not seen.has(id):
 			_grids.erase(id)
 
 
+func _mark_cells(a: AStarGrid2D, cells: Array, solid: bool) -> void:
+	for c in cells:
+		if a.is_in_boundsv(c):
+			a.set_point_solid(c, solid)
+
+
+func _mark_weights(a: AStarGrid2D, cells: Array, weight: float) -> void:
+	for c in cells:
+		if a.is_in_boundsv(c):
+			a.set_point_weight_scale(c, weight)
+
+
+## One chunk's share of an upper floor (see chunk_builder). A chunk's floor and walls stay inside its own cells,
+## so unloading it just makes its floor solid again.
+func _mark_floor(a: AStarGrid2D, info: Dictionary, loaded: bool) -> void:
+	for r in info["open"]:
+		a.fill_solid_region(a.region.intersection(r), not loaded)
+	if loaded:
+		_mark_cells(a, info["solid"], true)
+	_mark_weights(a, info["weighted"], 4.0 if loaded else 1.0)
+
+
 func _set_cells(cells: Array, solid: bool) -> void:
 	for id in _grids:
-		var a: AStarGrid2D = _grids[id]["astar"]
-		for c in cells:
-			if a.is_in_boundsv(c):
-				a.set_point_solid(c, solid)
+		_mark_cells(_grids[id]["astar"][0], cells, solid)
 
 
 func _set_weights(cells: Array, weight: float) -> void:
 	for id in _grids:
-		var a: AStarGrid2D = _grids[id]["astar"]
-		for c in cells:
-			if a.is_in_boundsv(c):
-				a.set_point_weight_scale(c, weight)
+		_mark_weights(_grids[id]["astar"][0], cells, weight)
 
 
-## A grid that covers both cells, or null.
-func _grid_for(a: Vector2i, b: Vector2i) -> AStarGrid2D:
+func _set_upper(upper: Dictionary, loaded: bool) -> void:
 	for id in _grids:
-		var g: AStarGrid2D = _grids[id]["astar"]
-		if g.is_in_boundsv(a) and g.is_in_boundsv(b):
-			return g
-	return null
+		for f in upper:
+			_mark_floor(_grids[id]["astar"][f], upper[f], loaded)
+
+
+## The floor grids that cover both cells, or an empty array.
+func _grid_for(a: Vector2i, b: Vector2i) -> Array:
+	for id in _grids:
+		var floors: Array = _grids[id]["astar"]
+		if floors[0].is_in_boundsv(a) and floors[0].is_in_boundsv(b):
+			return floors
+	return []
 
 
 ## True when a path grid covers this cell and the cell is blocked. False if unknown.
-func is_solid_cell(cell: Vector2i) -> bool:
+func is_solid_cell(cell: Vector2i, floor: int = 0) -> bool:
 	for id in _grids:
-		var g: AStarGrid2D = _grids[id]["astar"]
+		var g: AStarGrid2D = _grids[id]["astar"][floor]
 		if g.is_in_boundsv(cell):
 			return g.is_point_solid(cell)
 	return false
 
 
 ## Waypoints (cell centers) from `from` to `to`, excluding the start. Empty = no path, walk straight.
+## Floors come from the heights: between floors the path goes to a flight, crosses it and carries on.
+## Waypoints are flat (y = 0).
 func find_path(from: Vector3, to: Vector3) -> Array:
-	var a := Vector2i(floori(from.x), floori(from.z))
-	var b := Vector2i(floori(to.x), floori(to.z))
-	var astar := _grid_for(a, b)
-	if astar == null:
+	var floors := _grid_for(_cell(from), _cell(to))
+	if floors.is_empty():
 		return []
+	var pos := from
+	var here := GEOM.floor_of(from.y)
+	var out: Array = []
+	var goal_flight := flight_at(to)
+
+	var flight := flight_at(from)
+	if not flight.is_empty():  # first leave the flight, by the end that leads to the goal
+		if flight == goal_flight:
+			return [Vector3(to.x, 0.0, to.z)]
+		var low := int(flight["floor"])
+		var goal_low := GEOM.floor_of(to.y) if goal_flight.is_empty() else int(goal_flight["floor"])
+		var up := goal_low > low and _in_building(flight, to)
+		pos = _flight_end(flight, up, floors)
+		here = low + 1 if up else low
+		out.append(pos)
+
+	var goal_floor := GEOM.floor_of(to.y)
+	for i in 4:  # at most down two flights and up two
+		if not goal_flight.is_empty():
+			goal_floor = int(goal_flight["floor"]) + (0 if here <= int(goal_flight["floor"]) else 1)
+		# Two buildings' upper floors are only joined by way of the ground.
+		var together := here == 0 or _flights().any(func(s): return _in_building(s, pos) and _in_building(s, to))
+		if goal_floor == here and together:
+			break
+		var up := here == 0 or (goal_floor > here and together)
+		var next := _best_flight(here if up else here - 1, up, pos, to)
+		if next.is_empty():
+			break
+		if not _leg(out, floors[here], pos, _flight_end(next, not up, floors)):
+			return out
+		pos = _flight_end(next, up, floors)
+		here += 1 if up else -1
+		out.append(pos)
+
+	if goal_flight.is_empty():
+		out.append_array(_floor_path(floors[here], _cell(pos), _cell(to)))
+	elif _leg(out, floors[here], pos, _flight_end(goal_flight, here > int(goal_flight["floor"]), floors)):
+		out.append(Vector3(to.x, 0.0, to.z))
+	return out
+
+
+func _cell(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x), floori(pos.z))
+
+
+## Where flight `s` is entered from its upper floor (`top`) or its lower one: the middle of its 3 m end, or beside
+## the middle when something stands there.
+func _flight_end(s: Dictionary, top: bool, floors: Array) -> Vector3:
+	var a: AStarGrid2D = floors[int(s["floor"]) + (1 if top else 0)]
+	var places := _end_places(s, top)
+	for p in places:
+		if a.is_in_boundsv(_cell(p)) and not a.is_point_solid(_cell(p)):
+			return p
+	return places[0]
+
+
+## The three cell centres across one end of flight `s`, the middle one first.
+func _end_places(s: Dictionary, top: bool) -> Array:
+	var end: Vector2 = GEOM.stair_ends(s)["top" if top else "bottom"]
+	var side := Vector2(GEOM.OUTWARD[s["dir"]]).orthogonal()
+	return [0.0, 1.0, -1.0].map(func(off): return Vector3(end.x + side.x * off, 0.0, end.y + side.y * off))
+
+
+## Every flight of the loaded chunks.
+func _flights() -> Array:
+	var out: Array = []
+	for c in _chunks:
+		out.append_array(_chunks[c].get_meta("stairs"))
+	return out
+
+
+func _in_building(flight: Dictionary, pos: Vector3) -> bool:
+	return Rect2(flight["full"]).has_point(Vector2(pos.x, pos.z))
+
+
+## The flight from floor `low` with the shortest walk from `from` to it and from it to `to`, or {}. It is one of
+## the building being climbed into (going up) or out of (going down).
+func _best_flight(low: int, up: bool, from: Vector3, to: Vector3) -> Dictionary:
+	var best := {}
+	var best_walk := INF
+	var flat_from := Vector2(from.x, from.z)
+	var flat_to := Vector2(to.x, to.z)
+	for s in _flights():
+		if int(s["floor"]) != low or not _in_building(s, to if up else from):
+			continue
+		var ends: Dictionary = GEOM.stair_ends(s)
+		var walk: float = flat_from.distance_to(ends["bottom" if up else "top"]) \
+			+ flat_to.distance_to(ends["top" if up else "bottom"])
+		if walk < best_walk:
+			best_walk = walk
+			best = s
+	return best
+
+
+## Appends the way across one floor to the flight end `end`. False if it cannot be reached.
+func _leg(out: Array, astar: AStarGrid2D, from: Vector3, end: Vector3) -> bool:
+	var a := _cell(from)
+	var b := _cell(end)
+	var path := _floor_path(astar, a, b)
+	out.append_array(path)
+	if not path.is_empty() and path[-1] == end:
+		return true
+	if path.is_empty() and maxi(absi(a.x - b.x), absi(a.y - b.y)) <= 1:  # already there
+		out.append(end)
+		return true
+	return false
+
+
+## Waypoints on one floor's grid, excluding the start cell.
+func _floor_path(astar: AStarGrid2D, a: Vector2i, b: Vector2i) -> Array:
 	if astar.is_point_solid(a):
 		var found := false
 		for off in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -583,6 +772,12 @@ func _remove_player(id: int) -> void:
 
 func local_player() -> Node:
 	return get_tree().get_first_node_in_group("local_player")
+
+
+## The floor the local player is on (0 without one).
+func local_floor() -> int:
+	var lp := local_player()
+	return GEOM.floor_of(lp.position.y) if lp else 0
 
 
 func spawn_pos() -> Vector3:
@@ -864,7 +1059,7 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
 	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
 	bag_owners[bid] = owner
-	_apply_built.rpc(bid, "lootbag", Vector3(pos.x, 0.0, pos.z), 0.0, 1, extra)
+	_apply_built.rpc(bid, "lootbag", _on_floor(pos), 0.0, 1, extra)
 	return bid
 
 
@@ -918,13 +1113,31 @@ func request_water() -> void:
 		_toast.rpc_id(_sender(), "The taps are dry. The water supply has failed.")
 
 
+## `pos` dropped onto the floor nearest to it: where a dropped item or bag lies. Nothing lies on a flight, where it
+## would be buried in the steps or float over them: it goes to the nearer end, beside the middle so as not to block it.
+func _on_floor(pos: Vector3) -> Vector3:
+	var s := flight_at(pos)
+	if s.is_empty():
+		return Vector3(pos.x, GEOM.floor_of(pos.y) * GEOM.STOREY, pos.z)
+	var low := int(s["floor"])
+	var top := pos.y > (low + 0.5) * GEOM.STOREY
+	var f := low + (1 if top else 0)
+	var places := _end_places(s, top)
+	var at: Vector3 = places[0]
+	for p in [places[1], places[2]]:
+		if not is_solid_cell(_cell(p), f):
+			at = p
+			break
+	return Vector3(at.x, f * GEOM.STOREY, at.z)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_drop(item_id: String, count: int, dur: int, pos: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
 	var gid := _next_id
 	_next_id += 1
-	_apply_ground.rpc(gid, item_id, count, dur, Vector3(pos.x, 0.0, pos.z))
+	_apply_ground.rpc(gid, item_id, count, dur, _on_floor(pos))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -968,7 +1181,7 @@ func _remove_ground(gid: int) -> void:
 func _built_cells(type: String, pos: Vector3, rot: float) -> Array:
 	var fx := floori(pos.x)
 	var fz := floori(pos.z)
-	if type == "crop":
+	if type == "crop" or pos.y > 0.1:  # the path grid is the ground: a bag upstairs blocks nothing there
 		return []
 	if type != "wall":
 		return [Vector2i(fx, fz)]
@@ -981,6 +1194,8 @@ func _built_cells(type: String, pos: Vector3, rot: float) -> Array:
 func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
+	if pos.y > 0.1:
+		return  # building and placing are ground floor only
 	var hp := 1
 	match type:
 		"wall":
@@ -1742,7 +1957,7 @@ func _load_save(data: Dictionary) -> void:
 	beds = {}
 	for k in data.get("beds", {}):
 		var b: Dictionary = data["beds"][k]
-		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"])}
+		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"]), "floor": int(b.get("floor", 0))}
 	door_state = data.get("doors", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
@@ -1878,7 +2093,7 @@ func request_claim_bed(cid: String) -> void:
 	var uid := _uid_of(who)
 	if uid == "":
 		return
-	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y}
+	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0))}
 	_bed_state.rpc_id(who, true)
 	_toast.rpc_id(who, "This bed is now your respawn point")
 
@@ -1895,14 +2110,15 @@ func respawn_point(uid: String) -> Dictionary:
 	var b: Dictionary = beds.get(uid, {})
 	if not b.is_empty():
 		var at := Vector2(float(b["x"]), float(b["z"]))
+		var y: float = int(b.get("floor", 0)) * GEOM.STOREY
 		var blocked := false
 		for bid in built:
 			var bp: Vector3 = built[bid]["pos"]
-			if built[bid]["type"] != "lootbag" and Vector2(bp.x, bp.z).distance_to(at) < BED_BLOCK_RADIUS:
+			if built[bid]["type"] != "lootbag" and GEOM.same_level(bp.y, y) and Vector2(bp.x, bp.z).distance_to(at) < BED_BLOCK_RADIUS:
 				blocked = true
 				break
 		if not blocked:
-			return {"pos": Vector3(at.x + 1.6, 0.0, at.y), "bed": true}
+			return {"pos": Vector3(at.x + 1.6, y, at.y), "bed": true}
 		beds.erase(uid)
 	return {"pos": spawn_pos(), "bed": false}
 

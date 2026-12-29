@@ -13,6 +13,15 @@ extends RefCounted
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
 ##                  optional doors: [{side: "n"|"s"|"w"|"e", at}] more entrances; `at` is the middle of the 2 m gap,
 ##                  in meters from the building's min corner along that wall.
+##                  optional floors: [{rooms, walls, containers, room_doors}] storeys 1 and 2 (at most 2), same shapes as
+##                  the ground keys; their outer walls are automatic. partition is ground only.
+##                  optional stairs: [{at: [x, z], dir: "n"|"s"|"e"|"w", floor: 0|1}] a flight from floor to floor + 1,
+##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. At least 2 m from the outer
+##                  walls, across and along; flights never share cells; every upper floor needs one up to it.
+##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart, and no
+##                  wall may end 1 m short of another wall on its own line: openings are 2 m.
+##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
+##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
 
@@ -21,6 +30,9 @@ const FORMAT := 1
 const ITEM_DB := preload("res://scripts/loot_tables.gd")  # loot tables and tags that templates must name
 const GEOM := preload("res://scripts/building_geometry.gd")
 const DEFAULT_BASE := "res://maps"
+const MAX_UPPER := 2  # storeys above the ground floor
+const STAIR_SIZE := Vector2i(3, 5)  # across, along
+const STAIR_MARGIN := 2  # meters from a flight to the outer walls
 
 var map_name := ""
 var chunk_min := Vector2i.ZERO
@@ -82,13 +94,19 @@ func large_buildings() -> Array:
 
 
 ## Plan for one chunk, ready for the chunk builder:
-## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags}],
+## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags, floor}],
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
 ##  buildings: [{id, door_id, rect: Rect2i, full: Rect2i, kind, door_x,
 ##               doors: [{id, pos: Vector2i, side}] (the door_x one first),
-##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}]}]}
+##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}],
+##               storeys, stairs: [{rect: Rect2i, dir, floor}], upper: [{floor, rooms, segments}],
+##               room_doors: [{id, pos: Vector2i, axis, floor}]}]}
+## walls includes the ground walls of the flights. An upper floor's segments are all its walls (outer, interior
+## and flights). doors holds the outer doors only.
 ## A piece of a large building also has large: true and segments (this chunk's share of the walls); its rect and
 ## rooms are clipped to the chunk and doors holds only those in it. full is the whole building (== rect if ordinary).
+## Its upper floors are clipped the same way, room_doors holds those in the chunk, and stairs every flight (whole)
+## that touches it.
 func plan(c: Vector2i) -> Dictionary:
 	_mutex.lock()
 	var cached: Variant = _plans.get(c)
@@ -187,15 +205,42 @@ func _build_plan(c: Vector2i) -> Dictionary:
 func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: String) -> Dictionary:
 	var size: Array = tpl["size"]
 	var part := {}
-	if tpl.get("partition") != null:
+	if _is_partition(tpl.get("partition")):  # else none, or reported by _check_template
 		part = {"x": ox + int(tpl["partition"]["x"]), "gap_z": oz + int(tpl["partition"]["gap_z"])}
 	var rooms: Array = []
-	for room in tpl["rooms"]:
+	for room in _list(tpl["rooms"]):
+		if not _is_room(room):
+			continue  # reported by _check_rooms
 		var rr: Array = room["rect"]
 		rooms.append({"rect": Rect2i(ox + int(rr[0]), oz + int(rr[1]), int(rr[2]), int(rr[3])), "type": room["type"]})
 	var walls: Array = []
-	for w in tpl.get("walls", []):
+	for w in _list(tpl.get("walls", [])):
+		if not _is_numbers(w, 4):
+			continue  # reported by _check_walls
 		walls.append([Vector2i(ox + int(w[0]), oz + int(w[1])), Vector2i(ox + int(w[2]), oz + int(w[3]))])
+	var rect := Rect2i(ox, oz, int(size[0]), int(size[1]))
+	var floors := _floors_of(tpl)
+	var upper: Array = []
+	for f in range(1, floors.size() + 1):
+		upper.append(_make_floor(floors[f - 1], rect, f))
+	var stairs: Array = []
+	for st in _list(tpl.get("stairs", [])):
+		if not _is_stair(st) or int(st["floor"]) >= upper.size():
+			continue  # reported by _check_stairs
+		var flight := {"rect": _stair_rect(st, ox, oz), "dir": st["dir"], "floor": int(st["floor"])}
+		stairs.append(flight)
+		var around: Dictionary = GEOM.stair_walls(flight)
+		for f in around:
+			(walls if f == 0 else upper[f - 1]["segments"]).append_array(around[f])
+	var room_doors: Array = []
+	for f in upper.size() + 1:
+		var source: Dictionary = tpl if f == 0 else floors[f - 1]
+		var made := 0
+		for door in _list(source.get("room_doors", [])):
+			if _is_room_door(door):
+				room_doors.append({"id": "%s_r%d_%d" % [door_id, f, made],
+					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f})
+				made += 1
 	var doors: Array = [{"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"}]
 	var extras: Variant = tpl.get("doors", [])
 	for extra in (extras if extras is Array else []):
@@ -207,9 +252,69 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
 		doors.append({"id": "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
-	var rect := Rect2i(ox, oz, int(size[0]), int(size[1]))
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"],
-		"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms}
+		"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
+		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
+
+
+## One upper floor of the building on `rect`: its rooms, and its outer and interior walls.
+func _make_floor(entry: Dictionary, rect: Rect2i, f: int) -> Dictionary:
+	var o := rect.position
+	var rooms: Array = []
+	for room in _list(entry.get("rooms", [])):
+		if _is_room(room):
+			var rr: Array = room["rect"]
+			rooms.append({"rect": Rect2i(o.x + int(rr[0]), o.y + int(rr[1]), int(rr[2]), int(rr[3])), "type": room["type"]})
+	var ne := Vector2i(rect.end.x, o.y)
+	var sw := Vector2i(o.x, rect.end.y)
+	var segments: Array = [[o, ne], [o, sw], [ne, rect.end], [sw, rect.end]]
+	for w in _list(entry.get("walls", [])):
+		if _is_numbers(w, 4):
+			segments.append([o + Vector2i(int(w[0]), int(w[1])), o + Vector2i(int(w[2]), int(w[3]))])
+	return {"floor": f, "rooms": rooms, "segments": segments}
+
+
+static func _list(value: Variant) -> Array:
+	return value if value is Array else []
+
+
+## The upper floors of a template that a building can be made with.
+static func _floors_of(tpl: Dictionary) -> Array:
+	return _list(tpl.get("floors", [])).filter(func(f): return f is Dictionary).slice(0, MAX_UPPER)
+
+
+static func _is_number(value: Variant) -> bool:
+	return value is float or value is int  # JSON numbers are floats; tests build templates with ints
+
+
+static func _is_numbers(value: Variant, count: int) -> bool:
+	return value is Array and value.size() == count and value.all(_is_number)
+
+
+static func _is_whole(value: Variant, count: int) -> bool:
+	return _is_numbers(value, count) and value.all(func(v): return v == floorf(v))
+
+
+static func _is_room(room: Variant) -> bool:
+	return room is Dictionary and _is_numbers(room.get("rect"), 4) and room.get("type") is String
+
+
+static func _is_stair(st: Variant) -> bool:
+	return st is Dictionary and _is_whole(st.get("at"), 2) and st.get("dir") is String and st["dir"] in ["n", "s", "w", "e"] \
+		and _is_number(st.get("floor")) and (st["floor"] == 0 or st["floor"] == 1)
+
+
+static func _stair_rect(st: Dictionary, ox: int, oz: int) -> Rect2i:
+	var size := STAIR_SIZE if st["dir"] in ["n", "s"] else Vector2i(STAIR_SIZE.y, STAIR_SIZE.x)
+	return Rect2i(Vector2i(ox + int(st["at"][0]), oz + int(st["at"][1])), size)
+
+
+static func _is_room_door(door: Variant) -> bool:
+	return door is Dictionary and _is_whole(door.get("at"), 2) and door.get("axis") is String and door["axis"] in ["h", "v"]
+
+
+static func _is_partition(part: Variant) -> bool:
+	return part is Dictionary and _is_number(part.get("x")) and _is_number(part.get("gap_z"))
 
 
 ## True if a template door has a side and a number for `at`, so a building can be made with it.
@@ -217,21 +322,39 @@ static func _is_door(door: Variant) -> bool:
 	return door is Dictionary and str(door.get("side", "")) in ["n", "s", "w", "e"] and door.get("at", 0) is float
 
 
-## The containers and pumps of a building at (ox, oz), with ids `prefix` + first, first + 1, ... in template order.
+## The containers and pumps of a building at (ox, oz), with ids `prefix` + first, first + 1, ... in template order:
+## the ground containers, the pumps, then the containers of each upper floor.
 func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: int) -> Array:
 	var out: Array = []
-	for ct in tpl.get("containers", []):
+	for ct in _list(tpl.get("containers", [])):
+		if not _is_container(ct):
+			continue  # reported by _check_containers
 		var cp: Array = ct["pos"]
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
-			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", [])})
-	for pp in tpl.get("pumps", []):
+			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "floor": 0})
+	for pp in _list(tpl.get("pumps", [])):
+		if not _is_numbers(pp, 2):
+			continue  # reported by _check_template
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(pp[0]), oz + float(pp[1])),
-			"kind": "pump", "table": "", "tags": []})
+			"kind": "pump", "table": "", "tags": [], "floor": 0})
+	var floors := _floors_of(tpl)
+	for f in floors.size():
+		for ct in _list(floors[f].get("containers", [])):
+			if not _is_container(ct):
+				continue  # reported by _check_containers
+			out.append({
+				"id": prefix + str(first + out.size()),
+				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
+				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "floor": f + 1})
 	return out
+
+
+static func _is_container(ct: Variant) -> bool:
+	return ct is Dictionary and _is_numbers(ct.get("pos"), 2) and ct.get("kind") is String and ct.get("table", "") is String
 
 
 ## Adds to plan `out` what chunk `c` holds of a large building: its share of the walls, floor, doors and containers.
@@ -244,16 +367,26 @@ func _add_piece(out: Dictionary, entry: Dictionary, c: Vector2i) -> void:
 	var rect: Rect2i = b["rect"].intersection(area)
 	var segments: Array = GEOM.clip_segments(GEOM.wall_segments(b), c, CHUNK)
 	var doors: Array = b["doors"].filter(func(d): return chunk_of(Vector3(d["pos"].x, 0, d["pos"].y)) == c)
-	if not rect.has_area() and segments.is_empty() and doors.is_empty():
+	var upper: Array = b["upper"].map(func(u): return {"floor": u["floor"], "rooms": _clip_rooms(u["rooms"], area),
+		"segments": GEOM.clip_segments(u["segments"], c, CHUNK)})
+	var room_doors: Array = b["room_doors"].filter(func(d): return chunk_of(Vector3(d["pos"].x, 0, d["pos"].y)) == c)
+	if not rect.has_area() and segments.is_empty() and doors.is_empty() and room_doors.is_empty() \
+			and upper.all(func(u): return u["segments"].is_empty()):
 		return  # only a container or pump of this building is here
-	var rooms: Array = []
-	for room in b["rooms"]:
+	var stairs: Array = b["stairs"].filter(func(s): return s["rect"].intersects(area))
+	var piece := b.duplicate()
+	piece.merge({"rect": rect, "segments": segments, "doors": doors, "rooms": _clip_rooms(b["rooms"], area),
+		"upper": upper, "stairs": stairs, "room_doors": room_doors}, true)
+	out["buildings"].append(piece)
+
+
+static func _clip_rooms(rooms: Array, area: Rect2i) -> Array:
+	var out: Array = []
+	for room in rooms:
 		var part: Rect2i = room["rect"].intersection(area)
 		if part.has_area():
-			rooms.append({"rect": part, "type": room["type"]})
-	var piece := b.duplicate()
-	piece.merge({"rect": rect, "segments": segments, "doors": doors, "rooms": rooms}, true)
-	out["buildings"].append(piece)
+			out.append({"rect": part, "type": room["type"]})
+	return out
 
 
 ## Every vehicle spawn on the map (used once when a new world starts).
@@ -485,34 +618,202 @@ func _check_template(id: String, t: Variant) -> void:
 		if taken[side].any(func(other): return absi(at - other) < 2):
 			_fail("template %s: door %s overlaps another door on that wall" % [id, str(door)])
 		taken[side].append(at)
-	for room in t["rooms"]:
+	if t.get("partition") != null and not _is_partition(t["partition"]):
+		_fail("template %s: partition needs numbers for x and gap_z" % id)
+	_check_rooms("template " + id, t["rooms"], w, d)
+	_check_walls("template " + id, t.get("walls", []), w, d)
+	if _list(t.get("containers", [])).is_empty():
+		_fail("template %s: has no containers, so it can never hold loot" % id)
+	for tag in t.get("tags", []):
+		if not ITEM_DB.TAG_LOOT.has(str(tag)):
+			_fail("template %s: unknown loot tag '%s'" % [id, str(tag)])
+	var pumps: Variant = t.get("pumps", [])
+	if not pumps is Array:
+		_fail("template %s: pumps must be a list" % id)
+	for pp in _list(pumps):
+		if not _is_numbers(pp, 2):
+			_fail("template %s: pump %s needs [x, z]" % [id, str(pp)])
+		elif float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
+			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
+	_check_containers("template " + id, t.get("containers", []), w, d)
+	_check_floors(id, t, w, d)
+
+
+func _check_rooms(where: String, rooms: Variant, w: int, d: int) -> void:
+	if not rooms is Array:
+		_fail("%s: rooms must be a list" % where)
+		return
+	for room in rooms:
+		if not _is_room(room):
+			_fail("%s: room %s needs a rect of [x, z, w, d] and a type" % [where, str(room)])
+			continue
 		var r: Array = room["rect"]
 		if int(r[0]) < 0 or int(r[1]) < 0 or int(r[0]) + int(r[2]) > w or int(r[1]) + int(r[3]) > d:
-			_fail("template %s: a room sticks out of the building" % id)
-	for wl in t.get("walls", []):
+			_fail("%s: a room sticks out of the building" % where)
+
+
+func _check_walls(where: String, walls: Variant, w: int, d: int) -> void:
+	if not walls is Array:
+		_fail("%s: walls must be a list" % where)
+		return
+	for wl in walls:
+		if not _is_numbers(wl, 4):
+			_fail("%s: interior wall %s needs [x0, z0, x1, z1]" % [where, str(wl)])
+			continue
 		var a := int(wl[0])
 		var b := int(wl[1])
 		var e := int(wl[2])
 		var f := int(wl[3])
 		if (a != e) == (b != f):
-			_fail("template %s: interior wall %s is not a straight line" % [id, str(wl)])
+			_fail("%s: interior wall %s is not a straight line" % [where, str(wl)])
 		elif a < 0 or b < 0 or e > w or f > d or a > e or b > f or (a == e and (a < 1 or a > w - 1)) or (b == f and (b < 1 or b > d - 1)):
-			_fail("template %s: interior wall %s is not inside the building" % [id, str(wl)])
-	if t.get("containers", []).is_empty():
-		_fail("template %s: has no containers, so it can never hold loot" % id)
-	for tag in t.get("tags", []):
-		if not ITEM_DB.TAG_LOOT.has(str(tag)):
-			_fail("template %s: unknown loot tag '%s'" % [id, str(tag)])
-	for pp in t.get("pumps", []):
-		if float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
-			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
-	for ct in t.get("containers", []):
+			_fail("%s: interior wall %s is not inside the building" % [where, str(wl)])
+
+
+func _check_containers(where: String, containers: Variant, w: int, d: int) -> void:
+	if not containers is Array:
+		_fail("%s: containers must be a list" % where)
+		return
+	for ct in containers:
+		if not _is_container(ct):
+			_fail("%s: container %s needs a pos of [x, z] and a kind" % [where, str(ct)])
+			continue
 		var p: Array = ct["pos"]
 		if float(p[0]) < 0.0 or float(p[1]) < 0.0 or float(p[0]) > w or float(p[1]) > d:
-			_fail("template %s: container '%s' is outside the building" % [id, ct.get("kind", "?")])
-		var table := str(ct.get("table", ""))
+			_fail("%s: container '%s' is outside the building" % [where, ct["kind"]])
+		var table: String = ct.get("table", "")
 		if table != "" and table != "bed" and not ITEM_DB.LOOT.has(table):
-			_fail("template %s: container '%s' has unknown loot table '%s'" % [id, ct.get("kind", "?"), table])
+			_fail("%s: container '%s' has unknown loot table '%s'" % [where, ct["kind"], table])
+
+
+## Upper floors, stairs and room doors.
+func _check_floors(id: String, t: Dictionary, w: int, d: int) -> void:
+	var raw: Variant = t.get("floors", [])
+	if not raw is Array:
+		_fail("template %s: floors must be a list" % id)
+		raw = []
+	if raw.size() > MAX_UPPER:
+		_fail("template %s: %d upper floors, at most %d" % [id, raw.size(), MAX_UPPER])
+	for i in raw.size():
+		var where := "template %s floor %d" % [id, i + 1]
+		if not raw[i] is Dictionary:
+			_fail("%s: expected an object" % where)
+			continue
+		_check_rooms(where, raw[i].get("rooms", []), w, d)
+		_check_walls(where, raw[i].get("walls", []), w, d)
+		_check_containers(where, raw[i].get("containers", []), w, d)
+	var floors := _floors_of(t)
+	_check_stairs(id, t.get("stairs", []), floors.size(), w, d)
+	_check_room_doors(id, t, floors, w, d)
+	_check_narrow(id, t)
+
+
+func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> void:
+	if not stairs is Array:
+		_fail("template %s: stairs must be a list" % id)
+		stairs = []
+	var flights: Array = []  # footprints so far
+	var reached := {}
+	for st in stairs:
+		if not _is_stair(st):
+			_fail("template %s: stairs %s need at [x, z], a dir of n, s, w or e and a floor of 0 or 1" % [id, str(st)])
+			continue
+		if int(st["floor"]) >= upper:
+			_fail("template %s: stairs %s go to a floor the building does not have" % [id, str(st)])
+			continue
+		reached[int(st["floor"]) + 1] = true
+		var r := _stair_rect(st, 0, 0)
+		if not Rect2i(0, 0, w, d).grow(-STAIR_MARGIN).encloses(r):
+			_fail("template %s: stairs %s are too close to an outer wall" % [id, str(st)])
+		if flights.any(func(other): return r.intersects(other)):
+			_fail("template %s: stairs %s share cells with other stairs" % [id, str(st)])
+		flights.append(r)
+	for f in range(1, upper + 1):
+		if not reached.has(f):
+			_fail("template %s: floor %d has no stairs up to it" % [id, f])
+
+
+## Walls 0.3 m thick 1 m apart leave 0.7 m, the width of the player, who jams there. That is two walls on
+## neighbouring lines, or a wall ending 1 m short of another wall on its own line.
+func _check_narrow(id: String, t: Dictionary) -> void:
+	var b := _make_building(t, 0, 0, "", "")
+	var floors: Array = [GEOM.wall_segments(b)]
+	floors.append_array(b["upper"].map(func(u): return u["segments"]))
+	for f in floors.size():
+		var lines := {}  # [along x, line] -> [[from, to]]
+		var covered := {}  # [along x, start of a metre] with wall on it
+		var points := {}  # every whole point a wall passes or ends at
+		var ends: Array = []  # [end point, one metre on along that wall's line]
+		for s in floors[f]:
+			var a: Vector2i = s[0]
+			var e: Vector2i = s[1]
+			if a == e or (a.x != e.x and a.y != e.y):
+				continue  # reported by _check_walls
+			var h := a.y == e.y
+			var step := (e - a).sign()
+			for n in absi(e.x - a.x) + absi(e.y - a.y):
+				var p := a + step * n
+				covered[[h, p if h and step.x > 0 or not h and step.y > 0 else p + step]] = true
+				points[p] = true
+			points[e] = true
+			ends.append_array([[a, a - step], [e, e + step]])
+			var key := [h, a.y if h else a.x]
+			if not lines.has(key):
+				lines[key] = []
+			lines[key].append([mini(a.x, e.x), maxi(a.x, e.x)] if h else [mini(a.y, e.y), maxi(a.y, e.y)])
+		for key in lines:
+			var next := [key[0], key[1] + 1]
+			if lines.get(next, []).any(func(q): return lines[key].any(func(p): return mini(p[1], q[1]) > maxi(p[0], q[0]))):
+				_fail("template %s: narrow space between the walls at %s %d and %d (storey %d)"
+					% [id, "z" if key[0] else "x", key[1], next[1], f])
+		var told := {}  # openings reported
+		for end in ends:
+			var from: Vector2i = end[0]
+			var to: Vector2i = end[1]
+			var metre := [from.y == to.y, from.min(to)]
+			if points.has(to) and not covered.has(metre) and not told.has(metre):
+				told[metre] = true
+				_fail("template %s: narrow opening, 1 m from %s to %s (storey %d)" % [id, from, to, f])
+
+
+## A room door needs an interior wall line with both gap cells free and the same wall on both sides of them.
+func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int) -> void:
+	var walls_of: Array = []  # per floor: the wall segments, made only if there is a door to check
+	for f in floors.size() + 1:
+		var source: Dictionary = t if f == 0 else floors[f - 1]
+		var doors: Variant = source.get("room_doors", [])
+		if not doors is Array:
+			_fail("template %s: room_doors must be a list (floor %d)" % [id, f])
+			continue
+		var taken := {}  # gap cells of the doors so far
+		for door in doors:
+			if not _is_room_door(door):
+				_fail("template %s: room door %s needs at [x, z] and an axis of h or v" % [id, str(door)])
+				continue
+			if walls_of.is_empty():
+				var b := _make_building(t, 0, 0, "", "")
+				walls_of.append(GEOM.wall_segments(b))
+				walls_of.append_array(b["upper"].map(func(u): return u["segments"]))
+			var h: bool = door["axis"] == "h"
+			var at := Vector2i(int(door["at"][0]), int(door["at"][1]))
+			var along := Vector2i(1, 0) if h else Vector2i(0, 1)
+			var line := at.y if h else at.x  # the wall line the door is in
+			var solid := {}  # every wall cell of the floor
+			var same := {}  # cells of walls that run along that line
+			for s in walls_of[f]:
+				for cell in GEOM.segment_cells(s[0], s[1]):
+					solid[cell] = true
+					if (s[0].y == s[1].y) == h and (s[0].y if h else s[0].x) == line:
+						same[cell] = true
+			var gap := [at - along, at]
+			if line < 1 or line > (d if h else w) - 1:
+				_fail("template %s: room door %s is not in an interior wall (floor %d)" % [id, str(door), f])
+			elif gap.any(func(cell): return solid.has(cell) or taken.has(cell)):
+				_fail("template %s: room door %s is on a wall or another door (floor %d)" % [id, str(door), f])
+			elif not (same.has(at - along * 2) and same.has(at + along)):
+				_fail("template %s: room door %s needs wall on both sides of its gap (floor %d)" % [id, str(door), f])
+			for cell in gap:
+				taken[cell] = true
 
 
 func _check_chunk(c: Vector2i, raw: Dictionary) -> void:

@@ -1,0 +1,25 @@
+{
+ "name": "lab",
+ "format": 1,
+ "chunk_min": [
+  -2,
+  -2
+ ],
+ "chunk_max": [
+  1,
+  1
+ ],
+ "spawn_points": [
+  [
+   2,
+   22
+  ]
+ ],
+ "large": [
+  {
+   "template": "hall2",
+   "x": -10,
+   "z": 36
+  }
+ ]
+}
