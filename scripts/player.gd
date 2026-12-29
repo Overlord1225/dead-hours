@@ -119,6 +119,7 @@ var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
 var _mouse_held := false  # its left button
 var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires
 var _attack_cd := 0.0
+var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
 var _report_t := REPORT_SECONDS
 var _label: Label3D
@@ -346,6 +347,7 @@ func _physics_process(delta: float) -> void:
 		_near.interact(self)
 
 	_attack_cd -= delta
+	_shove_cd -= delta
 	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
 	if (fire or (Input.is_key_pressed(KEY_SPACE) and not _typing() and not hud.is_panel_open())) and _attack_cd <= 0.0:
 		_attack()
@@ -385,12 +387,9 @@ func _tick_stance(delta: float) -> void:
 		exhausted = false
 	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
 	if sprinting:
-		stamina = maxf(0.0, stamina - SPRINT_DRAIN * (1.0 - 0.06 * skills.lvl("fitness")) * (1.4 if heavy else 1.0) * _mod("stamina_drain") * delta)
-		_stamina_wait = STAMINA_DELAY
-		if stamina <= 0.0:
-			exhausted = true
+		_spend_stamina(SPRINT_DRAIN * delta)
+		if exhausted:
 			sprinting = false
-			toast("Out of breath")
 		_sprint_noise_t -= delta
 		if _sprint_noise_t <= 0.0:
 			_sprint_noise_t = SPRINT_NOISE_EVERY
@@ -405,6 +404,15 @@ func _tick_stance(delta: float) -> void:
 			stamina = minf(100.0, stamina + regen * delta)
 	if controls:
 		controls.crouch_on = crouching
+
+
+## Sprinting and fighting tire: less with fitness, more under a heavy load.
+func _spend_stamina(amount: float) -> void:
+	stamina = maxf(0.0, stamina - amount * (1.0 - 0.06 * skills.lvl("fitness")) * (1.4 if heavy else 1.0) * _mod("stamina_drain"))
+	_stamina_wait = STAMINA_DELAY
+	if stamina <= 0.0 and not exhausted:
+		exhausted = true
+		toast("Out of breath")
 
 
 ## A speech bubble above the head for a few seconds.
@@ -528,6 +536,8 @@ func _move_speed() -> float:
 		s *= SPRINT_MULT
 	elif crouching:
 		s *= CROUCH_MULT
+	if exhausted:
+		s *= Combat.TIRED_SPEED
 	if fatigue <= 0.0:
 		s *= 0.6
 	if heavy:
@@ -1003,8 +1013,130 @@ func toast(text: String) -> void:
 
 # ---------------------------------------------------------------- combat
 
-## Fire or swing the equipped weapon (fists when none) along aim_dir while aiming, else the facing.
+## Everything weapons can hit on this floor. PvP will add players to the same list.
+func _targets() -> Array:
+	return get_tree().get_nodes_in_group("zombies").filter(func(z): return GEOM.same_level(z.position.y, position.y))
+
+
+## One weapon hit on a target.
+func _hit(target: Node3D, amount: int, chance: float) -> void:
+	target.strike.rpc_id(1, amount, chance)
+
+
+func _is_down(target: Node3D) -> bool:
+	return target.get("downed") == true
+
+
+func _flat_to(at: Vector3) -> Vector3:
+	return Vector3(at.x - position.x, 0.0, at.z - position.z)
+
+
+## The nearest standing target the weapon would hit along `dir`, else null.
+func _weapon_target(dir: Vector3) -> Node3D:
+	var st := weapon_stats()
+	var melee := not Combat.is_ranged(st["class"])
+	var limit := INF if melee else _wall_dist(dir)
+	var best: Node3D = null
+	var best_d := INF
+	for t in _targets():
+		if _is_down(t):
+			continue
+		var d: float = _flat_to(t.position).length()
+		if d >= best_d:
+			continue
+		if melee:
+			if not (Combat.in_melee_arc(dir, _flat_to(t.position), st) and _line_clear(t.position)):
+				continue
+		else:
+			var along := Combat.ray_circle(position, dir, t.position, Combat.ZOMBIE_RADIUS)
+			if along < 0.0 or along > float(st["range"]) or along >= limit:
+				continue
+		best = t
+		best_d = d
+	return best
+
+
+## The nearest downed zombie a boot reaches towards `dir`, else null.
+func _stomp_target(dir: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	for t in _targets():
+		if not _is_down(t):
+			continue
+		var to := _flat_to(t.position)
+		var d := to.length()
+		if d >= best_d or d > Combat.STOMP_RANGE:
+			continue
+		if d >= Combat.CLOSE_RANGE and to.angle_to(Vector3(dir.x, 0.0, dir.z)) > Combat.STOMP_ARC:
+			continue
+		if _line_clear(t.position):
+			best = t
+			best_d = d
+	return best
+
+
+## What an attack along `dir` does now: "shove", "weapon", "stomp", or "" with nothing to hit.
+func _next_action(dir: Vector3) -> String:
+	if _shove_cd <= 0.0 and not exhausted:
+		for z in _targets():
+			if z.is_in_group("zombies") and not _is_down(z) and _flat_to(z.position).length() <= Combat.PRESSED_RANGE \
+					and _line_clear(z.position):
+				return "shove"
+	if _weapon_target(dir) != null:
+		return "weapon"
+	if _stomp_target(dir) != null:
+		return "stomp"
+	return ""
+
+
+## Cooldowns of swings, stomps and shoves stretch while out of breath.
+func _tired() -> float:
+	return Combat.TIRED_COOLDOWN if exhausted else 1.0
+
+
+## Pushes every standing zombie around the player away, without harm.
+func _shove() -> void:
+	_shove_cd = Combat.SHOVE_COOLDOWN
+	_spend_stamina(Combat.SHOVE_STAMINA)
+	_attack_cd = Combat.SHOVE_RECOVER * _tired()
+	var w := _world()
+	for z in _targets():
+		if not z.is_in_group("zombies") or _is_down(z):
+			continue
+		var away := _flat_to(z.position)
+		if away.length() > Combat.SHOVE_RANGE or not _line_clear(z.position):
+			continue
+		var push := away.normalized() if away.length() > 0.01 else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+		z.shove.rpc_id(1, push * Combat.SHOVE_PUSH, Combat.SHOVE_KNOCK)
+	w.play_fx.rpc("swing", position)
+	w.noise.rpc_id(1, position, Combat.SHOVE_NOISE * (1.0 - 0.06 * skills.lvl("combat")))
+
+
+func _stomp(z: Node3D) -> void:
+	var combat: int = skills.lvl("combat")
+	_spend_stamina(Combat.STOMP_STAMINA)
+	_attack_cd = Combat.STOMP_COOLDOWN * _tired()
+	_hit(z, int(Combat.STOMP_DAMAGE * (1.0 + 0.12 * combat) * _mod("melee_damage")), 0.0)
+	var w := _world()
+	w.play_fx.rpc("hit", z.position)
+	skills.add_xp("combat", 4.0)
+	w.noise.rpc_id(1, position, Combat.STOMP_NOISE * (1.0 - 0.06 * combat))
+
+
+## Shoves a pressing zombie, stomps a downed one, else fires or swings the equipped weapon (fists when none),
+## along aim_dir while aiming, else the facing.
 func _attack() -> void:
+	var dir := aim_dir if aiming else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	match _next_action(dir):
+		"shove":
+			_shove()
+		"stomp":
+			_stomp(_stomp_target(dir))
+		_:
+			_use_weapon(dir)
+
+
+func _use_weapon(dir: Vector3) -> void:
 	var weapon: Dictionary = inv.equipped
 	var winfo: Dictionary = ItemDB.info(str(weapon.get("id", "")))
 	var st := Combat.stats(winfo)
@@ -1012,25 +1144,25 @@ func _attack() -> void:
 	var combat: int = skills.lvl("combat")
 	var dmg: float = st["damage"]
 	var noise_r: float = st["noise"] * (1.0 - 0.06 * combat)
-	var dir := aim_dir if aiming else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var chance := Combat.knock_chance(st["class"], combat)
 	var w := _world()
 	var landed := false
 
 	if melee:
-		_attack_cd = float(st["cooldown"]) * (1.0 - 0.06 * combat)
+		_spend_stamina(float(st["stamina"]))
+		_attack_cd = float(st["cooldown"]) * (1.0 - 0.06 * combat) * _tired()
 		dmg *= (1.0 + 0.12 * combat) * _mod("melee_damage")
 		var victims: Array = []
-		for z in get_tree().get_nodes_in_group("zombies"):
-			if not GEOM.same_level(z.position.y, position.y):
+		for z in _targets():
+			if _is_down(z):
 				continue
-			var to: Vector3 = z.position - position
-			to.y = 0.0
+			var to := _flat_to(z.position)
 			if Combat.in_melee_arc(dir, to, st) and _line_clear(z.position):
 				victims.append([to.length(), z])
 		victims.sort_custom(func(a, b): return a[0] < b[0])
 		for i in mini(victims.size(), int(st["targets"])):
 			var z: Node3D = victims[i][1]
-			z.damage.rpc_id(1, int(dmg))
+			_hit(z, int(dmg), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = true
 		w.play_fx.rpc("swing", position)
@@ -1050,15 +1182,14 @@ func _attack() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var dirs := Combat.shot_dirs(dir, st, spread, rng)
-		var zs: Array = get_tree().get_nodes_in_group("zombies").filter(
-			func(z): return GEOM.same_level(z.position.y, position.y))
+		var zs: Array = _targets()
 		var spots: Array = []
 		for z in zs:
 			spots.append(z.position)
 		var hits := Combat.resolve_shots(position, dirs, spots, reach, _wall_dist)
 		for i in hits:
 			var z: Node3D = zs[i]
-			z.damage.rpc_id(1, int(dmg) * int(hits[i]))
+			_hit(z, int(dmg) * int(hits[i]), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = true
 		w.play_fx.rpc("shot", position)

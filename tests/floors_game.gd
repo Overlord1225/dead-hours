@@ -477,6 +477,7 @@ func _check_fight() -> void:
 	for c in [["melee does not hit upstairs", 2.8, false], ["melee hits half a flight up", 1.3, true]]:
 		zed.position = Vector3(12, c[1], 16)
 		zed.hp = 50
+		zed.get_up()
 		player._attack()
 		check(c[0], (zed.hp < 50) == c[2], str(zed.hp))
 	player.position = Vector3(12, 0, 13)  # inside the house with the target, no wall between
@@ -491,9 +492,11 @@ func _check_fight() -> void:
 		player._recoil = 0.0
 		player._moving = false
 		player.aim_dir = Vector3(0, 0, 1)
+		zed.get_up()
 		player._attack()
 		check(c[0], (zed.hp < 50 or zed.is_queued_for_deletion()) == c[2], str(zed.hp))
 	player.inv.equipped = {}
+	zed.get_up()
 
 	zed.position = Vector3(12, 2.8, 16)
 	zed._investigate_t = 0.0

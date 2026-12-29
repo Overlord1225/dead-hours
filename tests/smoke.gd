@@ -347,6 +347,7 @@ func _process(_delta: float) -> bool:
 				player.rotation.y = PI * 0.5
 				var hp_before: int = zed.hp
 				player._attack_cd = 0.0
+				player._shove_cd = 10.0  # this near the player would shove first
 				player._attack()
 				wait_until = frames + 10
 				set_meta("zed", zed)

@@ -1,9 +1,10 @@
 extends SceneTree
-## Headless fighting test: zombies that fall and stagger.
+## Headless fighting test: zombies that fall and stagger, stamina, stomp and shove.
 ## Run: godot --headless --fixed-fps 60 --path <project> --script res://tests/fight_unit.gd
 
 const SPOT := Vector3(30, 0, 14)  # open ground on the lab map
 const EAST := Vector3(1, 0, 0)
+const Combat := preload("res://scripts/combat.gd")
 
 var fails := 0
 var world
@@ -78,6 +79,10 @@ func _run() -> void:
 	clear_zombies()
 
 	await _check_falling()
+	_check_stamina()
+	_check_stomp()
+	_check_shove()
+	_check_tired()
 	_end()
 
 
@@ -143,6 +148,112 @@ func _check_falling() -> void:
 	check("with the only player dead a downed zombie still gets up", not z.downed)
 	p.dead = false
 	z.free()
+
+
+## A rested fighter with no modifiers at SPOT, aiming east with `weapon` ("" for fists) and no zombie left.
+## Nothing may be awaited before the attack: the next frame reads the controls again and drops the aim.
+func ready_up(weapon: String = "") -> void:
+	clear_zombies()
+	p.profession = ""
+	p.skills.reset()
+	p._apply_modifiers()
+	p.inv.clear()
+	p.inv.equipped = {}
+	if weapon != "":
+		p.inv.add(weapon, 1)
+		p.inv.equipped = p.inv.stacks[0]
+		if weapon == "pistol":
+			p.inv.add("ammo_9mm", 5)
+	p.position = SPOT
+	p.stamina = 100.0
+	p.exhausted = false
+	p.heavy = false
+	p._attack_cd = 0.0
+	p._shove_cd = 0.0
+	p._recoil = 0.0
+	p._moving = false
+	p.aiming = true
+	p.aim_dir = EAST
+
+
+## Stamina one attack into empty air costs.
+func cost(weapon: String) -> float:
+	ready_up(weapon)
+	p._attack()
+	return 100.0 - p.stamina
+
+
+func _check_stamina() -> void:
+	check("a pipe swing costs 8 stamina, also into empty air", is_equal_approx(cost("pipe"), 8.0))
+	check("a punch costs 5 stamina", is_equal_approx(cost(""), 5.0))
+	check("a pistol shot costs no stamina", is_equal_approx(cost("pistol"), 0.0))
+	ready_up("pipe")
+	var three: Array = []
+	for side in [-0.4, 0.0, 0.4]:
+		three.append(zombie(SPOT + EAST.rotated(Vector3.UP, side) * 1.2))
+	p._attack()
+	var hurt: int = three.filter(func(z): return z.hp < 50).size()
+	check("a pipe swing reaches two of three zombies", hurt == 2, str(hurt))
+
+
+func _check_stomp() -> void:
+	ready_up("pipe")
+	var z := zombie(SPOT + EAST * 1.5)
+	z.knock_down()
+	p._attack()
+	check("a swing does not hurt a downed zombie", z.hp == 50, str(z.hp))
+	for weapon in ["", "pipe", "pistol"]:
+		ready_up(weapon)
+		z = zombie(SPOT + EAST * 1.0)
+		z.knock_down()
+		var dur: int = int(p.inv.equipped.get("dur", 0))
+		p._attack()
+		var named: String = weapon if weapon != "" else "fists"
+		check("%s: a downed zombie is stomped for 25" % named, z.hp == 25, str(z.hp))
+		check("%s: a stomp costs 6 stamina" % named, is_equal_approx(p.stamina, 94.0), str(p.stamina))
+		check("%s: a stomp costs no durability or ammo" % named,
+			int(p.inv.equipped.get("dur", 0)) == dur and (weapon != "pistol" or p.inv.count_of("ammo_9mm") == 5))
+	ready_up("pipe")
+	z = zombie(SPOT + EAST * 1.0)
+	z.knock_down()
+	var up := zombie(SPOT + EAST * 1.2)
+	p._attack()
+	check("a standing zombie is hit before a downed one is stomped", up.hp < 50 and z.hp == 50)
+
+
+func _check_shove() -> void:
+	ready_up("pipe")
+	var east := zombie(SPOT + EAST * 0.8)
+	var west := zombie(SPOT - EAST * 1.2)
+	p._attack()
+	check("a pressed zombie makes the player shove all around",
+		(east._stagger_t > 0.0 or east.downed) and (west._stagger_t > 0.0 or west.downed))
+	check("a shove does no damage", east.hp == 50 and west.hp == 50)
+	check("a shove costs 12 stamina", is_equal_approx(p.stamina, 88.0), str(p.stamina))
+	check("a shove recovers in half a second", is_equal_approx(p._attack_cd, 0.5), str(p._attack_cd))
+	east.get_up()
+	p._attack()
+	check("the next attack swings while the shove cools down", east.hp < 50)
+
+
+func _check_tired() -> void:
+	ready_up("pipe")
+	p.stamina = 4.0
+	p._attack()
+	check("a swing without the stamina still happens and leaves you out of breath",
+		p.stamina == 0.0 and p.exhausted)
+	ready_up("pipe")
+	p.exhausted = true
+	p.stamina = 10.0
+	var z := zombie(SPOT + EAST * 0.8)
+	p._attack()
+	check("out of breath there is no shove", z._stagger_t == 0.0)
+	check("out of breath a swing still hurts", z.hp < 50)
+	var st: Dictionary = p.weapon_stats()
+	check("out of breath a swing takes 1.5 times longer", is_equal_approx(p._attack_cd, float(st["cooldown"]) * 1.5), str(p._attack_cd))
+	var slow: float = p._move_speed()
+	p.exhausted = false
+	check("out of breath you move at 0.8 speed", is_equal_approx(slow, p._move_speed() * 0.8))
 
 
 func _end() -> void:

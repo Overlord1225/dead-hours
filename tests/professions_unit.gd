@@ -102,6 +102,34 @@ func punch_damage() -> int:
 	return lost
 
 
+## Stamina one punch into empty air costs.
+func punch_cost() -> float:
+	p.position = SPOT
+	p.stamina = 100.0
+	p.exhausted = false
+	p.heavy = false
+	p._attack_cd = 0.0
+	p._attack()
+	return 100.0 - p.stamina
+
+
+## Hp one stomp takes off a downed zombie in front of the player.
+func stomp_damage() -> int:
+	p.position = SPOT
+	var z := zombie(SPOT + EAST * 1.0)
+	z.knock_down()
+	await frames(3)
+	p._attack_cd = 0.0
+	p.stamina = 100.0
+	p.aiming = true
+	p.aim_dir = EAST
+	p._attack()
+	var lost: int = 50 - z.hp
+	z.free()
+	p.aiming = false
+	return lost
+
+
 ## True when a zombie `dist` m away and looking at the player takes up the chase.
 func seen_from(dist: float) -> bool:
 	p.position = SPOT
@@ -188,6 +216,7 @@ func _run() -> void:
 	var speed := walk_speed()
 	var carry: float = p.inv.max_weight
 	var punch: int = await punch_damage()
+	var effort := punch_cost()
 	var wall := wall_hp()
 	var bars := barricade_hp()
 	check("no profession sees and is heard at the usual distances", seen_from(12.5) and heard_from(9.0))
@@ -199,13 +228,19 @@ func _run() -> void:
 	for s in p.skills.NAMES:
 		ratio("unemployed: %s XP 30%% faster" % s, xp_gain(s), xp, 1.3)
 	ratio("unemployed: stamina drains 15% faster", sprint_drain(), stamina, 1.15)
+	ratio("unemployed: a punch costs 15% more stamina", punch_cost(), effort, 1.15)
 
 	become("security_guard")
 	check("security guard: melee hits do 10% more", await punch_damage() == int(punch * 1.1), "baseline %d" % punch)
+	p.skills.reset()
+	var stomp: int = await stomp_damage()
+	check("security guard: a stomp takes 27 hp", stomp == 27, str(stomp))
 	ratio("security guard: rest drains 20% faster", survival_drain()["fatigue"], body["fatigue"], 1.2)
 
 	become("athlete")
 	ratio("athlete: stamina drains 25% slower", sprint_drain(), stamina, 0.75)
+	p.skills.reset()
+	ratio("athlete: a punch costs 25% less stamina", punch_cost(), effort, 0.75)
 	ratio("athlete: food drains 20% faster", survival_drain()["hunger"], body["hunger"], 1.2)
 
 	become("burglar")

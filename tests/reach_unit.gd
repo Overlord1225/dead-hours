@@ -155,6 +155,34 @@ func _run() -> void:
 	check("a punch does not go through a built wall", await punch(SPOT, 1.3) == 50)
 	world._remove_built(930)
 
+	# A thin wall: the zombie behind it is near enough to shove or to stomp.
+	w = load("res://scripts/wall.gd").new()
+	w.size = Vector3(0.1, 2.4, 6.0)
+	add(w, SPOT + Vector3(0.4, 1.2, 0))
+	p.position = SPOT
+	p.inv.equipped = {}
+	var z = load("res://scripts/zombie.gd").new()
+	z.name = "ReachNear"
+	z.position = SPOT + EAST * 0.8
+	world.entities.add_child(z)
+	z.set_physics_process(false)
+	z.add_to_group("zombies")
+	await frames(3)
+	p._attack_cd = 0.0
+	p._shove_cd = 0.0
+	p.aiming = true
+	p.aim_dir = EAST
+	p._attack()
+	check("a shove does not go through a wall", z._stagger_t == 0.0 and not z.downed)
+	z.knock_down()
+	p._attack_cd = 0.0
+	p.aiming = true
+	p.aim_dir = EAST
+	p._attack()
+	check("a stomp does not go through a wall", z.hp == 50, str(z.hp))
+	z.free()
+	w.free()
+
 	# The lab's free standing wall at x = 48.
 	check("a punch does not go through a yard wall", await punch(Vector3(47.4, 0, 12), 1.2) == 50)
 
