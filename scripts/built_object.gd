@@ -66,6 +66,8 @@ func _ready() -> void:
 		col.shape = shape
 		col.position.y = size.y * 0.5
 		add_child(col)
+	if type == "wall":
+		add_to_group("barriers")
 	if type == "wall" or type == "barrel" or type == "generator":
 		set_meta("bash_id", "b:%d" % bid)
 

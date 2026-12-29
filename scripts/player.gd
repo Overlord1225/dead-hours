@@ -26,6 +26,7 @@ const SPRINT_NOISE_RADIUS := 10.0
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const INTERACT_RANGE := 2.4
+const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
 const CAM_YAW := PI / 4.0  # 45 degrees
 const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
 const CAM_DISTANCE := 25.0
@@ -983,7 +984,7 @@ func _update_near() -> void:
 	var best := INTERACT_RANGE
 	for n in get_tree().get_nodes_in_group("interactables"):
 		var d: float = n.global_position.distance_to(global_position)
-		if d < best and GEOM.same_level(n.global_position.y, global_position.y):
+		if d < best and GEOM.same_level(n.global_position.y, global_position.y) and _line_clear(n.global_position, n):
 			best = d
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
@@ -1019,7 +1020,7 @@ func _attack() -> void:
 				continue
 			var to: Vector3 = z.position - position
 			to.y = 0.0
-			if Combat.in_melee_arc(dir, to, st):
+			if Combat.in_melee_arc(dir, to, st) and _line_clear(z.position):
 				victims.append([to.length(), z])
 		victims.sort_custom(func(a, b): return a[0] < b[0])
 		for i in mini(victims.size(), int(st["targets"])):
@@ -1066,6 +1067,35 @@ func _attack() -> void:
 		if ItemDB.dur_now(int(weapon["dur"])) <= 0:
 			toast("Your %s broke" % winfo["name"])
 			inv.remove_ref(weapon, 1)
+
+
+## Distance from `from` to the first wall or shut door on the way to `to`, INF if there is none. Furniture,
+## vehicles, people and `target` (the door being used) are not in the way.
+func _barrier_dist(from: Vector3, to: Vector3, target: Object = null) -> float:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	var skip: Array[RID] = [get_rid()]
+	for i in 16:
+		q.exclude = skip
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		var col: CollisionObject3D = hit["collider"]
+		if col != target and col.is_in_group("barriers"):
+			return from.distance_to(hit["position"])
+		skip.append(col.get_rid())
+	return INF
+
+
+## True if no wall or shut door is between this player and the spot `to` on a floor.
+func _line_clear(to: Vector3, target: Object = null) -> bool:
+	return _barrier_dist(global_position + CHEST, to + CHEST, target) == INF
+
+
+## How far along `dir`, up to `reach`, before a wall or shut door: where the attack wedge ends.
+func wall_reach(dir: Vector3, reach: float) -> float:
+	var from := global_position + CHEST
+	return minf(reach, _barrier_dist(from, from + dir * reach))
 
 
 ## Distance a shot along `dir` travels before it hits a wall or other solid, INF if clear.
@@ -1278,7 +1308,10 @@ func equip_stack(s: Dictionary) -> void:
 
 func drop_stack(s: Dictionary) -> void:
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	_world().request_drop.rpc_id(1, s["id"], s["count"], s["dur"], position + forward * 0.9)
+	var at := position + forward * 0.9
+	if not _line_clear(at):
+		at = position  # not through the wall, where it could not be picked up again
+	_world().request_drop.rpc_id(1, s["id"], s["count"], s["dur"], at)
 	inv.remove_ref(s, int(s["count"]))
 
 

@@ -14,6 +14,7 @@ static func material() -> StandardMaterial3D:
 
 
 func _ready() -> void:
+	add_to_group("barriers")  # no reaching or hitting through
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size

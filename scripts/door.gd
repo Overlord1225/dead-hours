@@ -15,6 +15,7 @@ var _planks: MeshInstance3D
 
 func _ready() -> void:
 	add_to_group("doors")
+	add_to_group("barriers")  # while shut: an open door has no collision
 	add_to_group("interactables")
 	set_meta("bash_id", "d:" + id)
 

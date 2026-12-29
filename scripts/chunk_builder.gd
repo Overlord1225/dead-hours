@@ -99,7 +99,7 @@ func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
 	if boxes.is_empty():
 		return
 	_add_boxes(chunk, "Walls", boxes, world.WALL_SCRIPT.material())
-	_add_body(chunk, "WallBody", boxes)
+	_add_body(chunk, "WallBody", boxes).add_to_group("barriers")
 
 
 ## The boxes of flat slabs on the ground, one per rect, `height` thick.
@@ -143,7 +143,7 @@ func _add_boxes(parent: Node3D, node_name: String, boxes: Array, mat: Material) 
 
 
 ## One static body with a box shape for each of `boxes` (AABB, world meters).
-func _add_body(parent: Node3D, node_name: String, boxes: Array) -> void:
+func _add_body(parent: Node3D, node_name: String, boxes: Array) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
 	for box in boxes:
@@ -154,6 +154,7 @@ func _add_body(parent: Node3D, node_name: String, boxes: Array) -> void:
 		col.position = box.get_center()
 		body.add_child(col)
 	parent.add_child(body)
+	return body
 
 
 ## A flat box over `r`, from height y to y + height.

@@ -62,6 +62,14 @@ if (-not $pt.WaitForExit(90000)) { Stop-Process -Id $pt.Id -Force; Write-Output 
 Get-Content $to | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $to | Select-String "touch unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== reach test =="
+$re = Join-Path $env:TEMP "dh_reach.txt"
+$pre = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $re -RedirectStandardError "$re.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/reach_unit.gd"
+if (-not $pre.WaitForExit(90000)) { Stop-Process -Id $pre.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $re | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $re | Select-String "reach unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== map unit test =="
 $mu = Join-Path $env:TEMP "dh_map.txt"
 $p5 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mu -RedirectStandardError "$mu.err" `
