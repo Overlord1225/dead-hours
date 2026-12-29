@@ -2,7 +2,8 @@ extends SceneTree
 ## Headless unit test: chat rules and the ban list.
 ## Run: godot --headless --path <project> --script res://tests/chat_unit.gd
 
-const Chat := preload("res://scripts/chat.gd")
+const Chat = preload("res://scripts/chat.gd")
+const Moderation = preload("res://scripts/moderation.gd")
 
 var fails := 0
 
@@ -40,6 +41,31 @@ func _process(_delta: float) -> bool:
 	check("unknown name reported", Chat.take_name(["zed"], names).has("error"))
 	check("no name reported", Chat.take_name([], names).has("error"))
 
+	_bans()
+
 	print("chat done: ", fails, " failure(s)")
 	quit(fails)
 	return true
+
+
+func _bans() -> void:
+	var dir := "user://chat_test"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f in ["bans.json", "bans.json.bad"]:
+		if FileAccess.file_exists(dir + "/" + f):
+			DirAccess.remove_absolute(dir + "/" + f)
+	var m = Moderation.new(dir)
+	check("empty list without a file", not m.is_banned("aa") and m.warning == "")
+	m.ban("aa", "Ana")
+	var again = Moderation.new(dir)
+	check("ban survives a restart", again.is_banned("aa"))
+	check("unban by name, any case", again.unban("ANA") and not again.is_banned("aa"))
+	check("unban unknown is false", not again.unban("nobody"))
+	again.ban("bb", "Ben")
+	check("unban by id", again.unban("bb") and not Moderation.new(dir).is_banned("bb"))
+	var f := FileAccess.open(dir + "/bans.json", FileAccess.WRITE)
+	f.store_string("{oops")
+	f.close()
+	var bad = Moderation.new(dir)
+	check("corrupt file gives an empty list and a warning", not bad.is_banned("aa") and bad.warning != "")
+	check("corrupt file is kept", FileAccess.get_file_as_string(dir + "/bans.json.bad") == "{oops")
