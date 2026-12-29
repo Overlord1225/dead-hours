@@ -143,7 +143,7 @@ func _build_overlays() -> void:
 	_prompt.offset_bottom = -170
 	add_child(_prompt)
 
-	_tutorial = _label("Left side: move.  Right side: attack.  USE: doors, search, pick up, drive.  Bag: items, body, skills.", 22)
+	_tutorial = _label("Left side: move.  ATTACK: tap to strike, drag to aim.  USE: doors, search, pick up, drive.  Bag: items, body, skills.", 22)
 	_tutorial.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_tutorial.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_tutorial.grow_vertical = Control.GROW_DIRECTION_BEGIN

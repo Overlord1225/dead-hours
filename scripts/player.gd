@@ -114,7 +114,8 @@ var _h_was := false
 var _l_was := false
 var _esc_was := false
 var _tab_was := false
-var _mouse_last := Vector2.ZERO
+var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
+var _mouse_held := false  # its left button
 var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires
 var _attack_cd := 0.0
 var _resting := 0.0
@@ -456,16 +457,26 @@ func _poll_menu_keys() -> void:
 	_tab_was = tab
 
 
-## Aim with the mouse cursor. Mouse mode starts when the cursor moves and ends when a touch stick is used.
+## Follows the real mouse only. Godot also turns the first finger on the screen into a mouse (the menus need
+## that), and such events must never aim or fire.
+func _input(e: InputEvent) -> void:
+	if not is_multiplayer_authority() or not e is InputEventMouse or e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if e is InputEventMouseMotion:
+		_mouse_pos = e.position
+		mouse_aim = true
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_mouse_pos = e.position
+		_mouse_held = e.pressed
+
+
+## Aim with the mouse cursor. Mouse mode starts when the cursor moves and ends when a touch control is used.
 func _read_mouse(fire: bool) -> bool:
-	var mp := get_viewport().get_mouse_position()
-	if mp != _mouse_last:
-		if _mouse_last != Vector2.ZERO:
-			mouse_aim = true
-		_mouse_last = mp
-	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming):
+	var mp := _mouse_pos
+	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming or fire):
 		mouse_aim = false
-	var click := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	# Input is asked too: a release that never reached us (focus lost) must not leave the button held.
+	var click := _mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if cam == null or hud.is_panel_open() or not (mouse_aim or click):
 		return fire
 	if click and controls:
@@ -486,7 +497,7 @@ func _read_mouse(fire: bool) -> bool:
 	return fire
 
 
-## Reads the aim stick or mouse. Sets aiming and aim_dir; returns true while the trigger is held.
+## Reads the ATTACK button or mouse. Sets aiming and aim_dir; returns true while the trigger is held.
 func _read_aim() -> bool:
 	aiming = false
 	var fire := false
@@ -494,11 +505,9 @@ func _read_aim() -> bool:
 		var v: Vector2 = controls.aim_vector
 		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, CAM_YAW).normalized()
 		aiming = true
-		fire = controls.fire_held
-	if controls and controls.take_tap():
+	# Without aiming, an attack goes where the player faces.
+	if controls and (controls.take_tap() or controls.fire_held):
 		fire = true
-		if not aiming:
-			aim_dir = Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 	fire = _read_mouse(fire)
 	return fire
 

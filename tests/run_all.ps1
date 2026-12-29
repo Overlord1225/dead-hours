@@ -54,6 +54,14 @@ if (-not $pc.WaitForExit(60000)) { Stop-Process -Id $pc.Id -Force; Write-Output 
 Get-Content $ch | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $ch | Select-String "chat done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== touch test =="
+$to = Join-Path $env:TEMP "dh_touch.txt"
+$pt = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $to -RedirectStandardError "$to.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/touch_unit.gd"
+if (-not $pt.WaitForExit(90000)) { Stop-Process -Id $pt.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $to | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $to | Select-String "touch unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== map unit test =="
 $mu = Join-Path $env:TEMP "dh_map.txt"
 $p5 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mu -RedirectStandardError "$mu.err" `
