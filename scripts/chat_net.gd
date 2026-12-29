@@ -91,6 +91,9 @@ func _log(text: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _deliver(speaker: String, peer: int, text: String) -> void:
+	var body: Node = world.entities.get_node_or_null(str(peer))  # peer 0 is the server: no body
+	if body:
+		body.show_bubble(text)
 	message.emit(speaker, peer, text)
 
 

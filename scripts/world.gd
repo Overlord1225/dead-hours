@@ -1778,7 +1778,9 @@ func save_now() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		var lp := local_player()
-		if lp:
+		if lp and lp.hud.is_chat_open():
+			lp.hud.toggle_chat(false)
+		elif lp:
 			lp.hud.toggle_pause()
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:

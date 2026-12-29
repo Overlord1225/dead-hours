@@ -8,6 +8,7 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SLOTS := ["head", "torso", "legs", "feet"]
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
+const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 
 var player
 var controls
@@ -44,6 +45,8 @@ var _cont_items: Array = []
 var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
 var _cont_filter := ""  # "" = all, else an ItemDB category
 var _pause_btn: Button
+var _chat_btn: Button
+var chat_panel  # chat_panel.gd
 var _pause_menu: Control
 var _pause_settings: Control
 
@@ -63,6 +66,7 @@ func setup(p, c: Control) -> void:
 	_build_overlays()
 	_build_panel()
 	_build_creation()
+	_build_chat()
 	_build_pause_menu()
 	_death = _build_screen("You died")
 	player.inv.changed.connect(_refresh)
@@ -163,6 +167,43 @@ func _build_overlays() -> void:
 	_pause_btn.offset_bottom = 84
 	_pause_btn.pressed.connect(func(): toggle_pause())
 	add_child(_pause_btn)
+
+
+func _build_chat() -> void:
+	_chat_btn = _button("Chat", 90, 70)
+	_chat_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_chat_btn.offset_left = -340
+	_chat_btn.offset_right = -250
+	_chat_btn.offset_top = 14
+	_chat_btn.offset_bottom = 84
+	_chat_btn.pressed.connect(func(): toggle_chat())
+	add_child(_chat_btn)
+	chat_panel = ChatPanelScript.new()
+	add_child(chat_panel)
+	chat_panel.setup(get_tree().current_scene.get_node("Chat"))
+	chat_panel.closed.connect(func(): toggle_chat(false))
+	chat_panel.line_added.connect(func(text: String):
+		if not chat_panel.visible:
+			toast(text if text.length() <= 70 else text.left(69) + "…"))
+
+
+func toggle_chat(force = null) -> void:
+	var want_open: bool = (not chat_panel.visible) if force == null else bool(force)
+	if want_open == chat_panel.visible:
+		return
+	if want_open:
+		if _create.visible or _pause_menu.visible or player.dead:
+			return
+		if _panel.visible:
+			toggle_panel(false)
+		chat_panel.open()
+	else:
+		chat_panel.shut()
+	controls.enabled = not is_panel_open()
+
+
+func is_chat_open() -> bool:
+	return chat_panel.visible
 
 
 ## Adds a titled, scrollable column; returns the VBox that holds its rows.
@@ -369,7 +410,9 @@ func set_vehicle_text(text: String) -> void:
 func escape() -> void:
 	if _create.visible:
 		return
-	if _panel.visible:
+	if chat_panel.visible:
+		toggle_chat(false)
+	elif _panel.visible:
 		toggle_panel(false)
 	else:
 		toggle_pause()
@@ -380,7 +423,7 @@ func is_pause_open() -> bool:
 
 
 func is_panel_open() -> bool:
-	return _panel.visible or _create.visible or _pause_menu.visible
+	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible
 
 
 ## "Pistol  7 rounds" for the weapon in hand, empty text when nothing is equipped.
@@ -397,6 +440,8 @@ func _weapon_text() -> String:
 
 func toggle_panel(force = null) -> void:
 	var want_open: bool = (not _panel.visible) if force == null else bool(force)
+	if want_open:
+		toggle_chat(false)
 	_panel.visible = want_open
 	controls.enabled = not want_open and not _create.visible
 	if not want_open:
@@ -437,6 +482,7 @@ func show_cook(source: String) -> void:
 
 
 func show_creation() -> void:
+	toggle_chat(false)
 	toggle_panel(false)
 	_create.visible = true
 	controls.enabled = false
@@ -448,6 +494,7 @@ func hide_creation() -> void:
 
 
 func show_death(had_items: bool = true) -> void:
+	toggle_chat(false)
 	toggle_panel(false)
 	_death_label.text = ("Your things are in a loot bag where you fell. Only you can open it for %d days.\n" % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0) if had_items else "You had nothing on you.\n") \
 		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
@@ -459,6 +506,7 @@ func hide_death() -> void:
 
 
 func toggle_pause(force = null) -> void:
+	toggle_chat(false)
 	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
 	if want:
 		toggle_panel(false)
@@ -810,5 +858,5 @@ func _process(delta: float) -> void:
 	_tutorial.visible = _tutorial_t > 0.0
 	_vehicle.visible = _vehicle.text != ""
 
-	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
+	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect(), _chat_btn.get_global_rect()]
 	_respawn_btn.disabled = player.respawning

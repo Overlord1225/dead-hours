@@ -9,6 +9,8 @@ var step := 0
 var menu
 var settings
 var frames := 0
+var chat_started := false
+var chat_done := false
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -25,6 +27,11 @@ func _process(_delta: float) -> bool:
 		settings = root.get_node("/root/Settings")
 		change_scene_to_file("res://scenes/menu.tscn")
 		return false
+	if chat_started:
+		if chat_done:
+			print("---- ui done: ", fails, " failure(s) ----")
+			quit(1 if fails > 0 else 0)
+		return chat_done
 	if frames < 5:
 		return false
 	menu = current_scene
@@ -89,6 +96,58 @@ func _process(_delta: float) -> bool:
 	check("host counts as verified", net.is_verified(1))
 	check("unknown peer is not verified", not net.is_verified(12345))
 
-	print("---- ui done: ", fails, " failure(s) ----")
-	quit(1 if fails > 0 else 0)
-	return true
+	chat_started = true
+	_chat_ui()
+	return false
+
+
+## The chat panel in a solo game.
+func _chat_ui() -> void:
+	var net = root.get_node("/root/Net")
+	root.get_node("/root/SaveSystem").dir = "user://ui_test_saves"  # never touch real saves
+	net.host(net.GAME_PORT, 1, true)
+	change_scene_to_file("res://scenes/world.tscn")
+	var p: Node = null
+	for i in 600:
+		await process_frame
+		p = get_first_node_in_group("local_player")
+		if p != null and current_scene._world_ready:
+			break
+	check("solo world loads", p != null)
+	if p == null:
+		chat_done = true
+		return
+	p.create_character({"profession": "security_guard"})
+	p.invulnerable = true
+	await process_frame
+	var hud = p.hud
+	if not hud.has_method("toggle_chat"):
+		check("HUD has a chat panel", false)
+		chat_done = true
+		return
+	hud.toggle_chat(true)
+	await process_frame
+	check("chat opens and counts as a panel", hud.is_chat_open() and hud.is_panel_open() and not p.controls.enabled)
+	var panel = hud.chat_panel
+	panel.emoji_grid.get_child(0).pressed.emit()
+	check("an emoji goes into the text box", panel.input.text == panel.EMOJI[0], panel.input.text)
+	check("24 emoji, one code point each", panel.EMOJI.size() == 24 and panel.EMOJI.all(func(e): return e.length() == 1))
+	panel.input.text = "hello " + panel.EMOJI[0]
+	panel.submit()
+	await process_frame
+	check("sent text is cleared and listed", panel.input.text == "" and panel.text().contains("hello"), panel.text())
+	check("a bubble shows above the speaker", p._bubble.visible and p._bubble.text.begins_with("hello"))
+	p._tick_bubble(6.0)
+	check("the bubble goes away", not p._bubble.visible)
+	hud.escape()
+	check("escape closes chat and does not pause", not hud.is_chat_open() and not hud.is_pause_open() and p.controls.enabled)
+	panel.input.text = "again"
+	panel.submit()
+	await process_frame
+	await process_frame
+	check("a new line shows as a toast while closed", hud._toast.text.contains("again"), hud._toast.text)
+	hud.toggle_chat(true)
+	hud.toggle_panel(true)
+	check("opening the bag closes chat", not hud.is_chat_open())
+	hud.toggle_panel(false)
+	chat_done = true

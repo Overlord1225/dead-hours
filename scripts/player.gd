@@ -47,6 +47,7 @@ const FIST_RANGE := 1.5
 const FIST_NOISE := 4.0
 const ATTACK_COOLDOWN := 0.5
 const REPORT_SECONDS := 10.0
+const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
@@ -118,6 +119,9 @@ var _attack_cd := 0.0
 var _resting := 0.0
 var _report_t := REPORT_SECONDS
 var _label: Label3D
+var _bubble: Label3D
+var _bubble_t := 0.0
+var _enter_was := false
 var _model
 var _light: OmniLight3D
 var _applied_look := ""
@@ -212,6 +216,19 @@ func _build_body() -> void:
 	_label.no_depth_test = true
 	add_child(_label)
 
+	_bubble = Label3D.new()
+	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bubble.pixel_size = 0.01
+	_bubble.font_size = 36
+	_bubble.outline_size = 12
+	_bubble.width = 520.0
+	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bubble.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM  # grows upwards, away from the name
+	_bubble.position.y = 3.05
+	_bubble.no_depth_test = true
+	_bubble.visible = false
+	add_child(_bubble)
+
 	# Night light so the area around each survivor stays readable.
 	_light = OmniLight3D.new()
 	_light.omni_range = 9.0
@@ -248,6 +265,7 @@ func _process(_delta: float) -> void:
 	_model.visible = show_body
 	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
 	_label.visible = not dead
+	_tick_bubble(_delta)
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
@@ -383,6 +401,18 @@ func _tick_stance(delta: float) -> void:
 		controls.crouch_on = crouching
 
 
+## A speech bubble above the head for a few seconds.
+func show_bubble(text: String) -> void:
+	_bubble.text = text
+	_bubble_t = BUBBLE_SECONDS
+	_bubble.visible = not dead
+
+
+func _tick_bubble(delta: float) -> void:
+	_bubble_t -= delta
+	_bubble.visible = _bubble_t > 0.0 and not dead
+
+
 ## True while a text field has the keyboard (a name, an address): game keys stay quiet.
 func _typing() -> bool:
 	var f := get_viewport().gui_get_focus_owner()
@@ -411,6 +441,10 @@ func _poll_menu_keys() -> void:
 	if esc and not _esc_was and not dead:
 		hud.escape()
 	_esc_was = esc
+	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
+	if enter and not _enter_was and not dead and not _typing() and not hud.is_panel_open():
+		hud.toggle_chat(true)
+	_enter_was = enter
 	var tab := Input.is_key_pressed(KEY_TAB) and not _typing()
 	if tab and not _tab_was and not hud.is_pause_open():
 		hud.toggle_panel()
