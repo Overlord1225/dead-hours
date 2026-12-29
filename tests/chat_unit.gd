@@ -41,6 +41,17 @@ func _process(_delta: float) -> bool:
 	check("unknown name reported", Chat.take_name(["zed"], names).has("error"))
 	check("no name reported", Chat.take_name([], names).has("error"))
 
+	r = Chat.take_name(["#5"], names)
+	check("a player can be picked by number", r.get("peer") == 5 and r.get("used") == 1, str(r))
+	check("an unknown number is reported", Chat.take_name(["#99"], names).has("error"))
+	var clash := str(Chat.take_name(["bo"], names).get("error"))
+	check("ambiguity error gives the numbers", clash.contains("#4") and clash.contains("#5"), clash)
+	check("name cannot forge a log line", not Chat.clean_name("Ana\n[12:00] Ben (3): hi").contains("\n"))
+	check("double spaces in a name collapse", Chat.clean_name("Juan   Cruz") == "Juan Cruz")
+	check("long name is cut", Chat.clean_name("x".repeat(500)).length() == Chat.NAME_MAX)
+	check("empty name gets a stand-in", Chat.clean_name(" \n ") == "?")
+	check("brackets are reserved for the server", Chat.clean_name("[SERVER]") == "SERVER")
+
 	_bans()
 
 	print("chat done: ", fails, " failure(s)")

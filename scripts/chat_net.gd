@@ -10,7 +10,7 @@ const Admin := preload("res://scripts/admin.gd")
 const Moderation := preload("res://scripts/moderation.gd")
 const TP_DISTANCE := 1.5
 const COMMAND_MAX := 200
-const SERVER_NAME := "Server"
+const SERVER_NAME := "[SERVER]"  # player names cannot contain brackets
 
 var world
 var _times := {}  # peer id -> recent send times, for the rate limit
@@ -47,7 +47,7 @@ func _submit(text: String) -> void:
 		var line := Chat.clean(text, COMMAND_MAX)
 		if not is_admin_peer(peer) and not _allowed(peer):
 			return
-		_log("%s (%d): %s" % [speaker.display_name, peer, line])
+		_log("%s (%d): %s" % [Chat.clean_name(speaker.display_name), peer, line])
 		var reply := run_command(line, peer, false)
 		if not reply.is_empty():
 			_system.rpc_id(peer, reply)
@@ -60,11 +60,11 @@ func _submit(text: String) -> void:
 		return
 	if not _allowed(peer):
 		return
-	_log("%s (%d): %s" % [speaker.display_name, peer, said])
+	_log("%s (%d): %s" % [Chat.clean_name(speaker.display_name), peer, said])
 	for id in _listeners():
 		var listener: Node = world.entities.get_node_or_null(str(id))
 		if listener and Chat.in_range(speaker.position, listener.position):
-			_deliver.rpc_id(id, speaker.display_name, peer, said)
+			_deliver.rpc_id(id, Chat.clean_name(speaker.display_name), peer, said)
 
 
 func _allowed(peer: int) -> bool:
@@ -127,7 +127,7 @@ func _cmd_players(_args: Array) -> String:
 	for id in _listeners():
 		var p: Node = world.entities.get_node_or_null(str(id))
 		var uid: String = Net.player_uid if id == 1 else str(Net.peer_uids.get(id, ""))
-		rows.append("%d  %s  %s" % [id, p.display_name if p else "?", uid])
+		rows.append("#%d  %s  %s" % [id, Chat.clean_name(p.display_name) if p else "?", uid])
 	return "%d player%s%s" % [rows.size(), "" if rows.size() == 1 else "s", "" if rows.is_empty() else "\n" + "\n".join(rows)]
 
 
@@ -185,7 +185,7 @@ func _names() -> Dictionary:
 	for id in _listeners():
 		var p: Node = world.entities.get_node_or_null(str(id))
 		if p:
-			names[id] = p.display_name
+			names[id] = Chat.clean_name(p.display_name)
 	return names
 
 

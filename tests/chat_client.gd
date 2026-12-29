@@ -209,6 +209,8 @@ func _admin_players() -> void:
 
 	cue("die")
 	check("B is dead", await wait(func(): return other() != null and other().dead))
+	check("B leaves a loot bag", await wait(func(): return world.built.values().any(func(b): return b["type"] == "lootbag")))
+	check("no device id reaches clients in the loot bag", not str(world.built).contains("srv-test"), str(world.built))
 	notices.clear()
 	chat.send("/tp ClientB")
 	check("/tp refuses a dead player", await wait(func(): return noticed("dead")), str(notices))
@@ -226,7 +228,7 @@ func _follower() -> void:
 			continue
 		var m: Array = heard[next]
 		next += 1
-		if m[0] != "Server" or not str(m[1]).begins_with("cue:"):
+		if m[0] != "[SERVER]" or not str(m[1]).begins_with("cue:"):
 			continue
 		idle = Time.get_ticks_msec()
 		var name := str(m[1]).substr(4)

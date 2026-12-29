@@ -98,6 +98,7 @@ var _wanted: Array = []  # chunks to load, nearest first
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
+var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
 var beds := {}  # host: player uid -> {id, x, z} of the bed they respawn at
 var has_bed_claim := false  # client: the host holds a bed for me
 var _sun: DirectionalLight3D
@@ -812,7 +813,7 @@ func _open_storage(who: int, cid: String) -> void:
 	if b["type"] == "lootbag":
 		var e: Dictionary = b["extra"]
 		var wait: float = float(e["locked_until"]) - GameState.abs_hours()
-		if wait > 0.0 and str(e["owner"]) != _uid_of(who):
+		if wait > 0.0 and str(bag_owners.get(int(cid.substr(2)), "")) != _uid_of(who):
 			_toast.rpc_id(who, "This bag belongs to someone else. It opens to everyone in %d h." % ceili(wait))
 			return
 	_send_container(who, cid)
@@ -859,9 +860,10 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 	var bid := _next_id
 	_next_id += 1
 	var now := GameState.abs_hours()
-	var extra := {"owner": owner, "locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
+	var extra := {"locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
 	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
+	bag_owners[bid] = owner
 	_apply_built.rpc(bid, "lootbag", Vector3(pos.x, 0.0, pos.z), 0.0, 1, extra)
 	return bid
 
@@ -1024,6 +1026,7 @@ func _make_built_node(bid: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _remove_built(bid: int) -> void:
+	bag_owners.erase(bid)
 	if built.has(bid):
 		var b: Dictionary = built[bid]
 		_set_cells(_built_cells(b["type"], b["pos"], b["rot"]), false)
@@ -1723,7 +1726,7 @@ func _save_data() -> Dictionary:
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	return {
 		"version": 5, "map": GameState.map_name, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
-		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds,
+		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "players": saved_players, "next_id": _next_id,
 	}
@@ -1756,6 +1759,9 @@ func _load_save(data: Dictionary) -> void:
 		var e: Dictionary = data["built"][k]
 		built[int(k)] = {"type": str(e["type"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]),
 			"hp": int(e["hp"]), "extra": e.get("extra", {})}
+	bag_owners = take_bag_owners(built)  # saves from before 0.7 keep the owner on the object
+	for k in data.get("bag_owners", {}):
+		bag_owners[int(k)] = str(data["bag_owners"][k])
 	key_slots = {}
 	for k in data.get("key_slots", {}):
 		key_slots[str(k)] = (data["key_slots"][k] as Array).duplicate()
@@ -1768,6 +1774,17 @@ func _load_save(data: Dictionary) -> void:
 		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "hp": float(e.get("hp", VehicleDB.stats(str(e.get("type", "sedan")))["hp"])), "flipped": bool(e.get("flipped", false)), "keyed": bool(e.get("keyed", false)), "locked": bool(e.get("locked", false)), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0}
 	saved_players = data.get("players", {})
 	_next_id = int(data.get("next_id", 1))
+
+
+## Removes owner ids from loot bags and returns them as bid -> uid.
+static func take_bag_owners(objects: Dictionary) -> Dictionary:
+	var owners := {}
+	for bid in objects:
+		var extra: Dictionary = objects[bid]["extra"]
+		if extra.has("owner"):
+			owners[bid] = str(extra["owner"])
+			extra.erase("owner")
+	return owners
 
 
 func save_now() -> void:

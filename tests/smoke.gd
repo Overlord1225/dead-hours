@@ -857,6 +857,9 @@ func _check_storage() -> void:
 	var mk := func(id: String, n: int, d: int) -> Dictionary: return {"id": id, "count": n, "dur": d, "t": 0.0}
 	var bag: int = world.spawn_loot_bag(spot + Vector3(0, 0, 4), "someone_else", [mk.call("bandage", 2, 0), mk.call("pipe", 1, 50)])
 	var bcid := "s_%d" % bag
+	check("the loot bag owner stays on the host", not world.built[bag]["extra"].has("owner") and world.bag_owners.get(bag) == "someone_else")
+	var old_built := {7: {"type": "lootbag", "extra": {"owner": "uid7", "despawn": 1.0}}, 8: {"type": "generator", "extra": {"on": false}}}
+	check("an old save's loot bag owner is moved off the object", world.take_bag_owners(old_built) == {7: "uid7"} and not old_built[7]["extra"].has("owner"))
 	player.hud._cont_id = ""
 	world.open_container(bcid, "")
 	check("a locked loot bag refuses a stranger", player.hud._cont_id == "")
