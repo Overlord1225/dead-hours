@@ -97,6 +97,32 @@ func _process(_delta: float) -> bool:
 	var circ := Combat.circle_points(Vector3(3, 0, 0), 1.0, 8)
 	check("circle closes", circ.size() == 9 and circ[0].is_equal_approx(circ[8]))
 
+	# Stamina, knockdown and lock numbers.
+	for id in ItemData.ITEMS:
+		var info: Dictionary = ItemData.ITEMS[id]
+		if info["type"] == "melee":
+			var st := Combat.stats(info)
+			check("melee stamina and targets: " + id, st.get("stamina", 0.0) >= 5.0 and st.get("stamina", 0.0) <= 10.0 and st["targets"] in [1, 2])
+		elif info["type"] == "firearm":
+			check("a firearm costs no stamina: " + id, Combat.stats(info).get("stamina", -1.0) == 0.0)
+	for c in classes:
+		check("knockdown chance for " + c, Combat.KNOCKDOWN.has(c))
+	check("knockdown chance for fist", Combat.KNOCKDOWN.has("fist"))
+	check("a fist costs 5 stamina", Combat.stats({}).get("stamina", 0.0) == 5.0)
+	check("blunt at level 0", is_equal_approx(Combat.knock_chance("blunt", 0), 0.3))
+	check("blunt at level 5", is_equal_approx(Combat.knock_chance("blunt", 5), 0.45))
+	check("shotgun at level 5", is_equal_approx(Combat.knock_chance("shotgun", 5), 0.65))
+	check("unknown class never knocks down", Combat.knock_chance("nonsense", 5) == 0.0)
+	var spot := Vector3(6, 0, 0)
+	check("the target nearest the crosshair wins", Combat.pick_target(spot, [Vector3(4.5, 0, 0), Vector3(6.5, 0, 0)], 14.0) == 1)
+	check("a target 2 m from the crosshair is ignored", Combat.pick_target(spot, [Vector3(4, 0, 0)], 14.0) == -1)
+	check("a target past the reach is ignored", Combat.pick_target(spot, [Vector3(7, 0, 0)], 6.5) == -1)
+	check("no targets, no lock", Combat.pick_target(spot, [], 14.0) == -1)
+	var half := Vector2(12, 7)
+	check("screen reach sideways", is_equal_approx(Combat.screen_reach(1.0, 0.0, half), 12.0))
+	check("screen reach upwards", is_equal_approx(Combat.screen_reach(0.0, 0.5, half), 14.0))
+	check("screen reach diagonal", is_equal_approx(Combat.screen_reach(0.8, 0.6, half), 7.0 / 0.6))
+
 	print("combat done: ", fails, " failure(s)")
 	quit(fails)
 	return true

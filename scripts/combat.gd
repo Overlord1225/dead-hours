@@ -7,7 +7,36 @@ const ZOMBIE_RADIUS := 0.45
 const MAX_SPREAD := 0.6
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
-const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1}
+const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50}
+const KNOCK_PER_LEVEL := 0.03  # per combat level
+const KNOCK_MAX := 0.75
+
+const STOMP_RANGE := 1.2  # m to a downed zombie
+const STOMP_ARC := 0.8  # radians, half-angle
+const STOMP_DAMAGE := 25.0
+const STOMP_COOLDOWN := 0.7
+const STOMP_STAMINA := 6.0
+const STOMP_NOISE := 4.0
+
+const PRESSED_RANGE := 0.85  # a zombie this near is pressed against the player
+const SHOVE_RANGE := 1.4  # a shove reaches every zombie this near, all around
+const SHOVE_PUSH := 1.2  # m
+const SHOVE_KNOCK := 0.2  # chance that it falls
+const SHOVE_STAMINA := 12.0
+const SHOVE_COOLDOWN := 2.5  # until the next shove
+const SHOVE_RECOVER := 0.5  # until the next attack
+const SHOVE_NOISE := 3.0
+
+const STANCE_SPEED := 0.35  # of walking speed: 1.75 m/s, a zombie walks 2.2
+const TIRED_SPEED := 0.8  # movement while out of breath
+const TIRED_COOLDOWN := 1.5  # swings, stomps and shoves while out of breath
+
+const CROSSHAIR_MIN := 1.0  # m from the player
+const LOCK_RADIUS := 1.8  # m around the crosshair in which it locks onto a target
+const LOCK_HOLD := 1.5  # m the crosshair may move before the lock is looked for again
+const LOCK_SECONDS := 0.35  # on the same target before the first shot
+
+const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1, "stamina": 5}
 
 
 ## Normalised stats for an item info dictionary. Empty or unknown input means bare fists.
@@ -29,12 +58,44 @@ static func stats(info: Dictionary) -> Dictionary:
 		"recoil": float(info.get("recoil", 0.0)),
 		"pellets": int(info.get("pellets", 1)),
 		"ammo": str(info.get("ammo", "")),
+		"stamina": float(info.get("stamina", 0.0)),
 	}
 	return s
 
 
 static func is_ranged(cls: String) -> bool:
 	return not MELEE_CLASSES.has(cls)
+
+
+## Chance that a hit with this weapon class knocks a zombie down, 0 for an unknown class.
+static func knock_chance(cls: String, level: int) -> float:
+	if not KNOCKDOWN.has(cls):
+		return 0.0
+	return minf(float(KNOCKDOWN[cls]) + KNOCK_PER_LEVEL * level, KNOCK_MAX)
+
+
+## Index of the offset (flat, from the player) nearest to the crosshair `spot`, among those at most LOCK_RADIUS
+## from it and at most `reach` from the player. -1 for none.
+static func pick_target(spot: Vector3, offsets: Array, reach: float) -> int:
+	var best := -1
+	var best_d := INF
+	for i in offsets.size():
+		var o: Vector3 = offsets[i]
+		var d := Vector2(o.x - spot.x, o.z - spot.z).length()
+		if d <= LOCK_RADIUS and Vector2(o.x, o.z).length() <= reach and d < best_d:
+			best = i
+			best_d = d
+	return best
+
+
+## How many metres a unit screen direction (right, up) can go before it leaves a screen of half size `half`.
+static func screen_reach(right: float, up: float, half: Vector2) -> float:
+	var reach := INF
+	if absf(right) >= 0.001:
+		reach = half.x / absf(right)
+	if absf(up) >= 0.001:
+		reach = minf(reach, half.y / absf(up))
+	return reach
 
 
 ## Half-angle of the shot cone right now: base + movement penalty + recoil, tighter when crouched and still.
