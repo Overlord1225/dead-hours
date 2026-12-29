@@ -75,3 +75,12 @@ This replaces "an aim line" and "a zombie is preferred over a player" above.
 - While ATTACK is held, dragging moves a crosshair over the world, as far as the gun reaches. The player puts it on the target they want, zombie or player (when PvP is on).
 - The crosshair locks onto a target close to it and not behind a wall, changes look when locked, and after a short delay the gun shoots by itself. There is no preference between zombies and players: the player chooses.
 - Melee keeps the direction drag.
+
+## Gun handling (owner, 2026-12-29)
+
+- Magazines and reloading. Reloading starts by itself when the gun runs dry, and a button reloads by hand. Reloading a part-full magazine keeps the unused rounds: nothing is thrown away.
+- Aim settles: the longer the aim stays on a target, the tighter the shot.
+- Damage drops with distance.
+- No jams (offered, not chosen).
+
+Builder's calls until the owner changes them: magazine sizes and reload times, settle time, the falloff curve. A gun remembers what is in its magazine when it is put away, dropped or saved.
