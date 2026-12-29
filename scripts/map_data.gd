@@ -16,8 +16,9 @@ extends RefCounted
 ##                  optional floors: [{rooms, walls, containers, room_doors}] storeys 1 and 2 (at most 2), same shapes as
 ##                  the ground keys; their outer walls are automatic. partition is ground only.
 ##                  optional stairs: [{at: [x, z], dir: "n"|"s"|"e"|"w", floor: 0|1}] a flight from floor to floor + 1,
-##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. At least 1 m from the outer
-##                  walls across and 2 m along; flights never share cells; every upper floor needs one up to it.
+##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. At least 2 m from the outer
+##                  walls, across and along; flights never share cells; every upper floor needs one up to it.
+##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart.
 ##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
@@ -30,6 +31,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const DEFAULT_BASE := "res://maps"
 const MAX_UPPER := 2  # storeys above the ground floor
 const STAIR_SIZE := Vector2i(3, 5)  # across, along
+const STAIR_MARGIN := 2  # meters from a flight to the outer walls
 
 var map_name := ""
 var chunk_min := Vector2i.ZERO
@@ -696,6 +698,7 @@ func _check_floors(id: String, t: Dictionary, w: int, d: int) -> void:
 	var floors := _floors_of(t)
 	_check_stairs(id, t.get("stairs", []), floors.size(), w, d)
 	_check_room_doors(id, t, floors, w, d)
+	_check_narrow(id, t)
 
 
 func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> void:
@@ -713,8 +716,7 @@ func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> v
 			continue
 		reached[int(st["floor"]) + 1] = true
 		var r := _stair_rect(st, 0, 0)
-		var margin := Vector2i(1, 2) if st["dir"] in ["n", "s"] else Vector2i(2, 1)  # 1 m across, 2 m along
-		if not Rect2i(margin, Vector2i(w, d) - margin * 2).encloses(r):
+		if not Rect2i(0, 0, w, d).grow(-STAIR_MARGIN).encloses(r):
 			_fail("template %s: stairs %s are too close to an outer wall" % [id, str(st)])
 		if flights.any(func(other): return r.intersects(other)):
 			_fail("template %s: stairs %s share cells with other stairs" % [id, str(st)])
@@ -722,6 +724,31 @@ func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> v
 	for f in range(1, upper + 1):
 		if not reached.has(f):
 			_fail("template %s: floor %d has no stairs up to it" % [id, f])
+
+
+## Walls 0.3 m thick on lines 1 m apart leave 0.7 m, the width of the player, who jams there. Reported once per
+## floor and pair of lines.
+func _check_narrow(id: String, t: Dictionary) -> void:
+	var b := _make_building(t, 0, 0, "", "")
+	var floors: Array = [GEOM.wall_segments(b)]
+	floors.append_array(b["upper"].map(func(u): return u["segments"]))
+	for f in floors.size():
+		var lines := {}  # [along x, line] -> [[from, to]]
+		for s in floors[f]:
+			var a: Vector2i = s[0]
+			var e: Vector2i = s[1]
+			if a == e or (a.x != e.x and a.y != e.y):
+				continue  # reported by _check_walls
+			var h := a.y == e.y
+			var key := [h, a.y if h else a.x]
+			if not lines.has(key):
+				lines[key] = []
+			lines[key].append([mini(a.x, e.x), maxi(a.x, e.x)] if h else [mini(a.y, e.y), maxi(a.y, e.y)])
+		for key in lines:
+			var next := [key[0], key[1] + 1]
+			if lines.get(next, []).any(func(q): return lines[key].any(func(p): return mini(p[1], q[1]) > maxi(p[0], q[0]))):
+				_fail("template %s: narrow space between the walls at %s %d and %d (storey %d)"
+					% [id, "z" if key[0] else "x", key[1], next[1], f])
 
 
 ## A room door needs an interior wall line with both gap cells free and the same wall on both sides of them.

@@ -50,7 +50,7 @@ func _template(extra: Dictionary = {}) -> Dictionary:
 	var out := {"kind": "house", "size": [12, 10], "door_x": 6, "partition": null,
 		"rooms": [{"rect": [0, 0, 12, 10], "type": "living"}],
 		"containers": [{"pos": [10, 8], "kind": "cupboard", "table": "living"}],
-		"stairs": [{"at": [1, 2], "dir": "n", "floor": 0}], "floors": [_upper()]}
+		"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}], "floors": [_upper()]}
 	out.merge(extra, true)
 	return out
 
@@ -102,6 +102,7 @@ func _process(_delta: float) -> bool:
 		_across_chunks()
 		_room_doors()
 		_bad_input()
+		_narrow()
 		_built_house()
 		_built_flat_and_tower()
 		_built_across_chunks()
@@ -150,27 +151,27 @@ func _house() -> void:
 	var b: Dictionary = plan["buildings"][0]
 	check("storeys is 2", b.get("storeys") == 2, str(b.get("storeys")))
 	var stairs: Array = b.get("stairs", [])
-	check("flight rect", stairs == [{"rect": Rect2i(7, 12, 3, 5), "dir": "n", "floor": 0}], str(stairs))
+	check("flight rect", stairs == [{"rect": Rect2i(8, 12, 3, 5), "dir": "n", "floor": 0}], str(stairs))
 	if stairs.size() != 1:
 		return
 	var ends: Dictionary = GEOM.stair_ends(stairs[0])
-	check("flight ends", ends == {"bottom": Vector2(8.5, 17.5), "top": Vector2(8.5, 11.5)}, str(ends))
-	for spec in [[Vector3(8.5, 1.4, 14.5), 1.4], [Vector3(8.5, 0.0, 17.5), 0.0], [Vector3(8.5, 2.8, 11.5), 2.8],
-			[Vector3(12.0, 2.8, 14.0), 2.8], [Vector3(8.5, 0.0, 11.0), 0.0]]:
+	check("flight ends", ends == {"bottom": Vector2(9.5, 17.5), "top": Vector2(9.5, 11.5)}, str(ends))
+	for spec in [[Vector3(9.5, 1.4, 14.5), 1.4], [Vector3(9.5, 0.0, 17.5), 0.0], [Vector3(9.5, 2.8, 11.5), 2.8],
+			[Vector3(12.0, 2.8, 14.0), 2.8], [Vector3(9.5, 0.0, 11.0), 0.0]]:
 		var h: float = GEOM.height_at(stairs, spec[0])
 		check("height at " + str(spec[0]), is_equal_approx(h, spec[1]), str(h))
 
 	var ground: Array = GEOM.wall_cells(b)
-	check("ground flight walls", Vector2i(7, 14) in ground and Vector2i(10, 14) in ground and Vector2i(8, 12) in ground
-		and not Vector2i(8, 17) in ground)
+	check("ground flight walls", Vector2i(8, 14) in ground and Vector2i(11, 14) in ground and Vector2i(9, 12) in ground
+		and not Vector2i(9, 17) in ground)
 	var upper: Array = b.get("upper", [])
 	check("one upper floor with its room", upper.size() == 1 and upper[0]["floor"] == 1
 		and upper[0]["rooms"] == [{"rect": Rect2i(6, 10, 12, 10), "type": "bedroom"}], str(upper))
 	if upper.size() != 1:
 		return
 	var up: Array = _cells(upper[0]["segments"])
-	check("upper flight walls", Vector2i(7, 14) in up and Vector2i(10, 14) in up and Vector2i(8, 17) in up
-		and not Vector2i(8, 12) in up)
+	check("upper flight walls", Vector2i(8, 14) in up and Vector2i(11, 14) in up and Vector2i(9, 17) in up
+		and not Vector2i(9, 12) in up)
 	check("upper outer walls have no door gap", Vector2i(11, 20) in up and Vector2i(12, 20) in up
 		and Vector2i(6, 10) in up and Vector2i(18, 19) in up)
 	var cts: Array = plan["containers"].map(func(ct): return [ct["id"], ct["floor"]])
@@ -194,7 +195,7 @@ func _house() -> void:
 
 
 func _three_storeys() -> void:
-	var m = _map("tower", {"stairs": [{"at": [1, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
+	var m = _map("tower", {"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
 		"floors": [_upper(), _upper()]})
 	check("three-storey house loads", m.ok(), str(m.errors))
 	var plan: Dictionary = m.plan(Vector2i.ZERO)
@@ -211,8 +212,8 @@ func _three_storeys() -> void:
 	check("floor 1 walls of the second flight", Vector2i(12, 12) in one and not Vector2i(12, 17) in one
 		and Vector2i(11, 14) in one and Vector2i(14, 14) in one)
 	check("floor 2 walls of the second flight", Vector2i(12, 17) in two and not Vector2i(12, 12) in two
-		and Vector2i(11, 14) in two and Vector2i(14, 14) in two and not Vector2i(7, 14) in two)
-	check("no floor 1 flight walls on the ground", not Vector2i(11, 14) in GEOM.wall_cells(b))
+		and Vector2i(11, 14) in two and Vector2i(14, 14) in two and not Vector2i(8, 14) in two)
+	check("no floor 1 flight walls on the ground", not Vector2i(14, 14) in GEOM.wall_cells(b))
 	var cts: Array = plan["containers"].map(func(ct): return [ct["id"], ct["floor"]])
 	check("floor 2 containers", cts == [["c_0_0_0", 0], ["c_0_0_1", 1], ["c_0_0_2", 1], ["c_0_0_3", 2],
 		["c_0_0_4", 2]], str(cts))
@@ -246,7 +247,7 @@ func _across_chunks() -> void:
 		"%d piece cells, %d whole" % [cells.size(), _cells(whole["upper"][0]["segments"]).size()])
 	check("upper walls and rooms are in their chunk", home)
 	check("upper rooms cover the floor", rooms == 120, str(rooms))
-	# The flight is x -5..-2: only the west chunk touches it.
+	# The flight is x -4..-1: only the west chunk touches it.
 	check("only the chunk with the flight has it", flights == {Vector2i(-1, 0): whole["stairs"], Vector2i(0, 0): []}, str(flights))
 	check("each room door in its own chunk", _sorted(doors) == [["d_L0_r1_0", true], ["d_L0_r1_1", true]], str(doors))
 	var ids: Array = []
@@ -318,18 +319,18 @@ func _bad_input() -> void:
 		_rejected("pumps %s" % str(bad), {"pumps": bad}, ["pump"])
 	_rejected("floor checks still run after bad containers", {"containers": 5, "stairs": []}, ["has no stairs"])
 
-	var flight := {"at": [1, 2], "dir": "n", "floor": 0}
+	var flight := {"at": [2, 2], "dir": "n", "floor": 0}
 	var words := ["stair", "floor"]
 	_rejected("three upper floors", {"floors": [_upper(), _upper(), _upper()],
 		"stairs": [flight, {"at": [5, 2], "dir": "n", "floor": 1}]}, words)
 	_rejected("floor with no flight", {"floors": [_upper(), _upper()]}, words)
 	_rejected("flight above the top floor", {"stairs": [flight, {"at": [5, 2], "dir": "n", "floor": 1}]}, words)
 	_rejected("bad dir", {"stairs": [{"at": [1, 2], "dir": "up", "floor": 0}]}, words)
-	for at in [[0, 2], [9, 2], [1, 1], [1, 4]]:
+	for at in [[0, 2], [9, 2], [1, 1], [1, 4], [1, 2], [8, 2], [2, 1], [2, 4]]:
 		_rejected("flight too near a wall at " + str(at), {"stairs": [{"at": at, "dir": "n", "floor": 0}]}, words)
-	for at in [[1, 2], [2, 0], [2, 7], [6, 2]]:  # dir e: across is z, along is x
+	for at in [[1, 2], [2, 0], [2, 7], [6, 2], [2, 1], [2, 6]]:  # dir e: across is z, along is x
 		_rejected("east flight too near a wall at " + str(at), {"stairs": [{"at": at, "dir": "e", "floor": 0}]}, words)
-	_rejected("flights share cells", {"stairs": [flight, {"at": [3, 2], "dir": "s", "floor": 0}]}, words)
+	_rejected("flights share cells", {"stairs": [flight, {"at": [4, 2], "dir": "s", "floor": 0}]}, words)
 	for bad in [5, [5], [{"dir": "n", "floor": 0}], [{"at": [1], "dir": "n", "floor": 0}], [{"at": [1, 2], "dir": "n"}],
 			[{"at": [1, 2], "dir": "n", "floor": 2}], [{"at": [1.5, 2], "dir": "n", "floor": 0}]]:
 		_rejected("stairs %s" % str(bad), {"stairs": bad}, words)
@@ -343,9 +344,39 @@ func _bad_input() -> void:
 		_rejected("upper floor %s" % str(bad), {"floors": [_upper(bad)]}, words)
 
 	# The smallest clearances are allowed.
-	for spec in [[[1, 2], "n"], [[8, 3], "s"], [[2, 1], "e"], [[5, 6], "w"]]:
+	for spec in [[[2, 2], "n"], [[7, 3], "s"], [[2, 2], "e"], [[5, 5], "w"]]:
 		var m = _map("edge", {"stairs": [{"at": spec[0], "dir": spec[1], "floor": 0}]})
 		check("flight %s %s allowed" % [spec[1], str(spec[0])], m.ok(), str(m.errors))
+
+
+## Two parallel walls 1 m apart leave 0.7 m, the width of the player, who jams there.
+func _narrow() -> void:
+	var tight := {
+		"wall beside an outer wall": {"walls": [[1, 0, 1, 5]]},
+		"two walls": {"walls": [[7, 0, 7, 4], [8, 2, 8, 6]]},
+		"two walls along x": {"walls": [[0, 8, 4, 8], [2, 9, 6, 9]]},
+		"partition beside an outer wall": {"partition": {"x": 11, "gap_z": 3}},
+		"upper walls": {"floors": [_upper({"walls": [[10, 0, 10, 5], [11, 0, 11, 5]]})]},
+		"wall beside the flight": {"walls": [[6, 3, 6, 6]]},
+		"upper wall beside the flight": {"floors": [_upper({"walls": [[6, 3, 6, 6]]})]},
+		"two flights": {"floors": [_upper(), _upper()],
+			"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}, {"at": [6, 2], "dir": "n", "floor": 1}]},
+	}
+	for label in tight:
+		_rejected("narrow: " + label, tight[label], ["narrow"])
+	var roomy := {
+		"walls 2 m apart": {"walls": [[7, 0, 7, 4], [9, 0, 9, 4]]},
+		"walls 1 m apart that do not overlap": {"walls": [[7, 0, 7, 3], [8, 3, 8, 6]]},
+		"flights that share a wall line": {"floors": [_upper(), _upper()],
+			"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}]},
+	}
+	for label in roomy:
+		var m = _map("roomy", roomy[label])
+		check("not narrow: " + label, m.ok(), str(m.errors))
+	for name in ["city", "town", "lab"]:
+		var m = MapData.load_map(name)
+		var errs: Array = m.validate_all() if m.ok() else m.errors
+		check("%s templates load without errors" % name, errs.is_empty(), str(errs))
 
 
 ## house2: the two-storey house with its upper floor split into a hall, a bedroom and a bathroom.
@@ -417,7 +448,7 @@ func _built_house() -> void:
 		["d_0_0_0_r1_0", Vector3(13, 2.8, 12), 1.57], ["d_0_0_0_r1_1", Vector3(13, 2.8, 17), 1.57]],
 		str(doors.map(func(d): return [d.id, d.position, d.rotation.y])))
 
-	var flight := Rect2(7, 12, 3, 5)
+	var flight := Rect2(8, 12, 3, 5)
 	var floors := _boxes(storeys[0].get_children())
 	var slabs := floors.filter(func(m): return is_equal_approx(m.mesh.size.y, 0.4))
 	var area := 0.0
@@ -440,7 +471,7 @@ func _built_house() -> void:
 		and _all(storeys[0]).filter(func(n): return n is OmniLight3D).size() == 1
 		and lights.map(func(l): return snappedf(l.position.y, 0.01)).max() == 4.8)
 
-	check("chunk stairs", built["stairs"] == [{"rect": Rect2i(7, 12, 3, 5), "dir": "n", "floor": 0}], str(built["stairs"]))
+	check("chunk stairs", built["stairs"] == [{"rect": Rect2i(8, 12, 3, 5), "dir": "n", "floor": 0}], str(built["stairs"]))
 	var up: Dictionary = built["upper"].get(1, {})
 	check("upper floor area", built["upper"].keys() == [1] and up["open"] == [Rect2i(6, 10, 12, 10)], str(built["upper"]))
 	if not up.is_empty():
@@ -478,7 +509,7 @@ func _built_flat_and_tower() -> void:
 		and not nodes.any(func(n): return n.is_in_group("storeys")) and built["stairs"] == [] and built["upper"] == {})
 	_free(built)
 
-	built = _build(_map("built_tower", {"stairs": [{"at": [1, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
+	built = _build(_map("built_tower", {"stairs": [{"at": [2, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
 		"floors": [_upper(), _upper()]}))
 	var storeys := _all(built["node"]).filter(func(n): return n.is_in_group("storeys"))
 	check("two storey nodes", storeys.map(func(n): return n.get_meta("floor")) == [1, 2])

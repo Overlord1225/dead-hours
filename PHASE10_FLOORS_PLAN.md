@@ -43,7 +43,7 @@
 
 - `"room_doors": [{"at": [x, z], "axis": "h"|"v"}]`, on the ground keys and inside each `floors` entry: a door in an interior wall. `at` is the middle of a 2 m gap; `h` is a wall running along x, `v` along z. Both gap cells must be free and the wall must continue on both sides of them.
 
-**A flight** has a wall along both long sides on both of its floors, a wall across the high end on the lower floor, and a wall across the low end on the upper floor. Flights in one building never share cells.
+**A flight** has a wall along both long sides on both of its floors, a wall across the high end on the lower floor, and a wall across the low end on the upper floor. Flights in one building never share cells, and a flight is at least 2 m from every outer wall. No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart over an overlapping stretch: walls are 0.3 thick, so that leaves 0.7 m, the width of the player, who jams there. The loader rejects such templates as "narrow".
 
 ---
 
@@ -86,16 +86,16 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
 	return floor_of(pos.y) * STOREY
 ```
 
-- [ ] **Step 1: Write the failing test.** Template `house2`: size 12 x 10, `door_x` 6, one ground container at (10, 8), `stairs` `[{"at": [1, 2], "dir": "n", "floor": 0}]`, one upper floor with a room and containers at (10, 2) and (10, 8). Placed at (6, 10). Checks:
-  - `storeys` is 2; the flight rect is `Rect2i(7, 12, 3, 5)`; `stair_ends` gives bottom (8.5, 17.5) and top (8.5, 11.5).
-  - `height_at` gives 1.4 at (8.5, 1.4, 14.5); 0.0 at (8.5, 0.0, 17.5); 2.8 at (8.5, 2.8, 11.5); 2.8 at (12.0, 2.8, 14.0); 0.0 at (8.5, 0.0, 11.0).
-  - Ground wall cells contain (7, 14), (10, 14) and (8, 12), not (8, 17). Upper segment cells contain (7, 14), (10, 14) and (8, 17), not (8, 12).
+- [ ] **Step 1: Write the failing test.** Template `house2`: size 12 x 10, `door_x` 6, one ground container at (10, 8), `stairs` `[{"at": [2, 2], "dir": "n", "floor": 0}]`, one upper floor with a room and containers at (10, 2) and (10, 8). Placed at (6, 10). Checks:
+  - `storeys` is 2; the flight rect is `Rect2i(8, 12, 3, 5)`; `stair_ends` gives bottom (9.5, 17.5) and top (9.5, 11.5).
+  - `height_at` gives 1.4 at (9.5, 1.4, 14.5); 0.0 at (9.5, 0.0, 17.5); 2.8 at (9.5, 2.8, 11.5); 2.8 at (12.0, 2.8, 14.0); 0.0 at (9.5, 0.0, 11.0).
+  - Ground wall cells contain (8, 14), (11, 14) and (9, 12), not (9, 17). Upper segment cells contain (8, 14), (11, 14) and (9, 17), not (9, 12).
   - The ground container keeps id `c_0_0_0` with `floor` 0; the upper ones are `c_0_0_1` and `c_0_0_2` with `floor` 1.
   - `slab_rects` of the building with the flight hole covers 120 - 15 cells with no overlap.
   - The same template as a `large` entry across a chunk border: the union of the pieces' upper segment cells equals the whole building's, with no duplicates.
   - With upper walls `[[7,0,7,1],[7,3,7,6],[7,8,7,10],[7,5,12,5]]` and `room_doors` at (7, 2) and (7, 7), both `v`: two room doors at (13, 12) and (13, 17) on floor 1 with different ids, and no upper wall cell in either gap.
   - A load error containing `door` for a room door on a wall, one with no wall beside its gap, and a bad `axis`.
-  - Load errors containing `stair` or `floor`: three upper floors; an upper floor with no flight up to it; a flight with `floor` 1 and only one upper floor; a bad `dir`; a footprint closer than 1 m to an outer wall across, or 2 m along; two flights sharing cells.
+  - Load errors containing `stair` or `floor`: three upper floors; an upper floor with no flight up to it; a flight with `floor` 1 and only one upper floor; a bad `dir`; a footprint closer than 2 m to an outer wall; two flights sharing cells.
 - [ ] **Step 2:** Run `godot --headless --path . --script res://tests/floors_unit.gd`. Expected: FAIL.
 - [ ] **Step 3: Implement** to the interfaces above. Bad input is reported with `_fail`, never a script error.
 - [ ] **Step 4:** Add the test to `tests/run_all.ps1`, run all tests. Expected: `ALL TESTS PASSED`.
@@ -111,7 +111,7 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
 
 - [ ] **Step 1: Write the failing test.** Build the `house2` chunk with the stub world from `tests/large_building_unit.gd`. Checks: one `storeys` node with `floor` 1; its walls sit at `y = 2.8 + 1.2`; the upper containers and both room doors are under it at `y = 2.8`; no floor slab covers the flight footprint; the roof is at `y = 2.8 + 2.4 + 0.1`; a one-storey building has its roof at 2.5 and no `storeys` node.
 - [ ] **Step 2:** Run it. Expected: FAIL.
-- [ ] **Step 3: Implement.** The slab is 0.4 m thick with its top at `f * 2.8`, built from `GEOM.slab_rects`. Draw a flight as steps, outside the storey node of its upper floor. In `_update_roofs`, a storey is hidden when the local player is inside its `rect` and `floor > local_floor()`.
+- [ ] **Step 3: Implement.** The slab is 0.4 m thick with its top at `f * 2.8`, built from `GEOM.slab_rects`, reaching 0.15 past the outer walls' centre lines so no groove is left round a storey. Draw a flight as steps whose tops lie on the walk line (step `i` of 10 tops out at `(i + 0.5) * 0.28` above its floor), outside the storey node of its upper floor. In `_update_roofs`, a storey is hidden when the local player is inside its `rect` and `floor > local_floor()`.
 - [ ] **Step 4: Make the lab map:** 4 x 4 chunks, a road, one spawn point, one two-storey house built from `house2` with loot tables set and its upper floor split into a hall, a bedroom and a bathroom (the walls and room doors of Task 1's test), one large two-storey hall crossing a chunk border, one three-storey building. Run `godot --headless --path . --script res://tools/check_map.gd -- lab`. Expected: no problems (upper floors are checked from Task 5).
 - [ ] **Step 5:** Run all tests. Expected: `ALL TESTS PASSED`. Commit `Build upper floors and hide the ones above`.
 

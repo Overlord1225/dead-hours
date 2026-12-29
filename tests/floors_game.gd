@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path <project> --script res://tests/floors_game.gd
 
 const SAVE_DIR := "user://test_saves_floors"  # never the player's own saves
-const HOUSE_FLIGHT := Rect2(7, 10, 3, 5)  # house2 at (6, 8): runs north, floor 0 to 1
+const HOUSE_FLIGHT := Rect2(8, 10, 3, 5)  # house2 at (6, 8): runs north, floor 0 to 1
 const UP := Vector3(0, 0, -1)
 const DOWN := Vector3(0, 0, 1)
 const EAST := Vector3(1, 0, 0)
@@ -86,6 +86,7 @@ func _run() -> void:
 	player.invulnerable = true
 	await _frames(120)
 
+	await _check_corridors()
 	await _check_walking()
 	await _check_blocked()
 	await _check_saving()
@@ -94,8 +95,35 @@ func _run() -> void:
 	_finish()
 
 
+## Where a 1 m gap between two walls used to jam the player: each corridor that replaced one, both ways.
+## [name, x of the middle of the corridor, floor]
+const CORRIDORS := [
+	["house2 west of the stairs", 7.0, 0], ["house2 west of the stairs", 7.0, 1],
+	["tower3 west of the stairs", -21.0, 0], ["tower3 west of the stairs", -21.0, 1],
+	["tower3 east of the stairs", -13.0, 1], ["tower3 east of the second stairs", -13.0, 2]]
+
+
+func _check_corridors() -> void:
+	for c in CORRIDORS:
+		var y: float = c[2] * 2.8
+		# Straight through, then pressed into either wall half way: it must still walk on.
+		for push in [null, WEST, EAST]:
+			var name := "%s, floor %d%s" % [c[0], c[2], "" if push == null else ", pressed %s" % ("west" if push == WEST else "east")]
+			await _put(Vector3(c[1], y, 9))
+			if push != null:
+				await _walk(DOWN, 120, func(): return player.position.z >= 12.5)
+				await _walk(push, 45)
+			await _walk(DOWN, 240, func(): return player.position.z >= 16.5)
+			check(name + ": walks south", _at_height(y) and player.position.z >= 16.5, str(player.position))
+			if push != null:
+				await _walk(UP, 120, func(): return player.position.z <= 12.5)
+				await _walk(push, 45)
+			await _walk(UP, 240, func(): return player.position.z <= 9.2)
+			check(name + ": walks back north", _at_height(y) and player.position.z <= 9.2, str(player.position))
+
+
 func _check_walking() -> void:
-	await _put(Vector3(8.5, 0, 16))
+	await _put(Vector3(9.5, 0, 16))
 	await _walk(UP, 120, func(): return player.position.z <= 12.5)
 	check("half way along a flight is half a storey up", absf(player.position.y - 1.4) < 0.15, str(player.position))
 	await _walk(UP, 120, func(): return player.position.z <= 9.2)
@@ -103,7 +131,7 @@ func _check_walking() -> void:
 	await _walk(DOWN, 180, func(): return player.position.z >= 16.0)
 	check("walking back down ends on the ground", _at_height(0.0) and player.position.z >= 16.0, str(player.position))
 	# A touch stick is rarely straight: a diagonal push slides along the flight wall and still gets up.
-	await _put(Vector3(8.5, 0, 16))
+	await _put(Vector3(9.5, 0, 16))
 	await _walk(Vector3(0.35, 0, -1).normalized(), 150, func(): return player.position.z <= 9.2)
 	check("walking up at an angle still gets upstairs", _at_height(2.8), str(player.position))
 	# The second flight of the three-storey building (tower3 at (-22, 8)), floor 1 to 2.
@@ -122,12 +150,12 @@ func _blocked(name: String, from: Vector3, dir: Vector3) -> void:
 
 
 func _check_blocked() -> void:
-	await _blocked("flight east side blocks on the ground", Vector3(11, 0, 12.5), WEST)
-	await _blocked("flight west side blocks on the ground", Vector3(6.6, 0, 12.5), EAST)
-	await _blocked("flight high end blocks on the ground", Vector3(8.5, 0, 8.9), DOWN)
-	await _blocked("flight low end blocks upstairs", Vector3(8.5, 2.8, 16), UP)
-	await _blocked("flight east side blocks upstairs", Vector3(11, 2.8, 12.5), WEST)
-	await _blocked("flight west side blocks upstairs", Vector3(6.6, 2.8, 12.5), EAST)
+	await _blocked("flight east side blocks on the ground", Vector3(12, 0, 12.5), WEST)
+	await _blocked("flight west side blocks on the ground", Vector3(7.6, 0, 12.5), EAST)
+	await _blocked("flight high end blocks on the ground", Vector3(9.5, 0, 8.9), DOWN)
+	await _blocked("flight low end blocks upstairs", Vector3(9.5, 2.8, 16), UP)
+	await _blocked("flight east side blocks upstairs", Vector3(12, 2.8, 12.5), WEST)
+	await _blocked("flight west side blocks upstairs", Vector3(7.6, 2.8, 12.5), EAST)
 
 
 ## Saves at `pos`, moves away, loads and returns where the player ends up.
@@ -145,10 +173,10 @@ func _reload(pos: Vector3, unload_first: bool = false) -> Vector3:
 func _check_saving() -> void:
 	for spot in [
 			["upstairs", Vector3(12, 2.8, 12)],
-			["half way up the stairs", Vector3(8.5, 1.4, 12.5)],
-			["near the top of the stairs", Vector3(8.5, 2.1, 11.25)],
+			["half way up the stairs", Vector3(9.5, 1.4, 12.5)],
+			["near the top of the stairs", Vector3(9.5, 2.1, 11.25)],
 			["half way up the second flight", Vector3(-15.5, 4.2, 12.5)],
-			["on the third storey", Vector3(-12, 5.6, 15)]]:
+			["on the third storey", Vector3(-11, 5.6, 15)]]:
 		for unloaded in [false, true]:
 			var got: Vector3 = await _reload(spot[1], unloaded)
 			check("saved %s comes back at the same height%s" % [spot[0], " before the chunk is loaded" if unloaded else ""],
@@ -218,7 +246,7 @@ func _check_visibility() -> void:
 
 	# A zombie on a flight stands on the slope.
 	await _put(Vector3(12, 0, 16))
-	zed.position = Vector3(8.5, 0, 12.5)
+	zed.position = Vector3(9.5, 0, 12.5)
 	zed.set_physics_process(true)
 	await _frames(1)
 	check("a zombie on a flight follows its height", zed.position.y > 1.0 and absf(zed.position.y - world.height_at(zed.position)) < 0.05,
