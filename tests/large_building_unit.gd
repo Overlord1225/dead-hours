@@ -85,6 +85,7 @@ func _process(_delta: float) -> bool:
 		_built_in_game()
 		_bad_large()
 		_bad_entries_and_doors()
+		_no_front_wall_door()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
 		for p in root.get_node("Sfx").get_children():
 			p.stop()
@@ -407,3 +408,37 @@ func _bad_entries_and_doors() -> void:
 			[{"side": "s", "at": 8}], [{"side": "n", "at": 10}]]:
 		var e: Array = _map("apart", good_doors).errors
 		check("doors %s allowed" % str(good_doors), e.is_empty(), str(e))
+
+
+## door_x -1: no +z door, so the entrances are the ones in "doors", the first being the front door.
+func _no_front_wall_door() -> void:
+	var m = _no_south("north_only", {"doors": [{"side": "n", "at": 5}]})
+	check("door_x -1 loads", m.ok(), str(m.errors))
+	if m.ok():
+		var b: Dictionary = m.plan(Vector2i.ZERO)["buildings"][0]
+		check("door_x -1: one door, with the door_id", b["doors"].size() == 1 and b["doors"][0]["side"] == "n"
+			and b["doors"][0]["id"] == b["door_id"], str(b["doors"]))
+		check("door_x -1: south wall is whole", Vector2i(6 + 2, 20) in GEOM.wall_cells(b)
+			and Vector2i(6, 20) in GEOM.wall_cells(b))
+		var p: Array = MapChecker.check(m)
+		check("door_x -1 passes the checker", p.is_empty(), str(p))
+	for bad in [{}, {"doors": []}]:
+		var e: Array = _no_south("no_door", bad).errors
+		check("door_x -1 with %s rejected" % str(bad), _has(e, "door"), str(e))
+	# Pumps stand in front of the front door, whichever wall that is in.
+	m = _no_south("pump_north", {"doors": [{"side": "n", "at": 5}], "pumps": [[10, -5]]})
+	check("pump in front of a north front door", m.ok(), str(m.errors))
+	m = _no_south("pump_behind", {"doors": [{"side": "n", "at": 5}], "pumps": [[10, 15]]})
+	check("pump behind a north front door rejected", _has(m.errors, "pump"), str(m.errors))
+
+
+func _no_south(name: String, extra: Dictionary) -> RefCounted:
+	var hall := {"kind": "house", "size": [20, 10], "door_x": -1, "partition": null,
+		"rooms": [{"rect": [0, 0, 20, 10], "type": "living"}],
+		"containers": [{"pos": [10.5, 5.5], "kind": "cupboard", "table": "living"}]}
+	hall.merge(extra, true)
+	var dir := "%s/%s" % [BASE, name]
+	_write(dir + "/map.json", {"name": name, "format": 1, "chunk_min": [0, 0], "chunk_max": [0, 0], "spawn_points": [[2, 2]]})
+	_write(dir + "/buildings.json", {"hall": hall})
+	_write(dir + "/chunks/0_0.json", {"buildings": [{"template": "hall", "x": 6, "z": 10}]})
+	return MapData.load_map(name, BASE)

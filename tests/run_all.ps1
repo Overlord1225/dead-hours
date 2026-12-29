@@ -5,6 +5,10 @@ param(
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 
+Write-Output "== python test =="
+& python -B -m unittest discover -s (Join-Path $project "tests") -p "test_*.py"
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
 Write-Output "== smoke test =="
 $o = Join-Path $env:TEMP "dh_smoke.txt"
 $p = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError "$o.err" `

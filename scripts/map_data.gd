@@ -12,6 +12,7 @@ extends RefCounted
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}], tags: [String] (optional)}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
+##                  door_x -1 means no +z door: doors must then be non-empty, and its first one is the front door.
 ##                  optional doors: [{side: "n"|"s"|"w"|"e", at}] more entrances; `at` is the middle of the 2 m gap,
 ##                  in meters from the building's min corner along that wall.
 ##                  optional floors: [{rooms, walls, containers, room_doors}] storeys 1 and 2 (at most 2), same shapes as
@@ -263,7 +264,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 				room_doors.append({"id": "%s_r%d_%d" % [door_id, f, made],
 					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f})
 				made += 1
-	var doors: Array = [{"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"}]
+	var doors: Array = []  # the front door first: it takes the door_id
+	if int(tpl["door_x"]) >= 0:
+		doors.append({"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"})
 	var extras: Variant = tpl.get("doors", [])
 	for extra in (extras if extras is Array else []):
 		if not _is_door(extra):
@@ -273,9 +276,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		var pos := Vector2i(ox + at, oz if side == "n" else oz + int(size[1]))
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
-		doors.append({"id": "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
+		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"],
-		"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
+		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
 
 
@@ -737,13 +740,16 @@ func _check_template(id: String, t: Variant) -> void:
 	var w := int(size[0])
 	var d := int(size[1])
 	var dx := int(t["door_x"])
-	if dx < 1 or dx > w - 2:
+	var no_front := dx == -1
+	if not no_front and (dx < 1 or dx > w - 2):
 		_fail("template %s: door_x %d leaves no wall beside the door" % [id, dx])
 	var extras: Variant = t.get("doors", [])
 	if not extras is Array:
 		_fail("template %s: doors must be a list" % id)
 		extras = []
-	var taken := {"n": [], "s": [dx], "w": [], "e": []}  # where the doors on each wall are
+	if no_front and extras.is_empty():
+		_fail("template %s: door_x -1 needs a door in doors" % id)
+	var taken := {"n": [], "s": [] if no_front else [dx], "w": [], "e": []}  # where the doors on each wall are
 	for door in extras:
 		var side := str(door.get("side", "")) if door is Dictionary else ""
 		if not side in ["n", "s", "w", "e"]:
@@ -771,13 +777,25 @@ func _check_template(id: String, t: Variant) -> void:
 	var pumps: Variant = t.get("pumps", [])
 	if not pumps is Array:
 		_fail("template %s: pumps must be a list" % id)
+	var front := "s"  # the wall of the front door
+	if no_front and not extras.is_empty() and _is_door(extras[0]):
+		front = str(extras[0]["side"])
 	for pp in _list(pumps):
 		if not _is_numbers(pp, 2):
 			_fail("template %s: pump %s needs [x, z]" % [id, str(pp)])
-		elif float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
+		elif not _is_forecourt(pp, front, w, d):
 			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
 	_check_containers("template " + id, t.get("containers", []), w, d)
 	_check_floors(id, t, w, d)
+
+
+## True if a pump stands 3 to 14 m out from the `front` wall of a w x d building, within its width.
+static func _is_forecourt(pp: Array, front: String, w: int, d: int) -> bool:
+	var x := float(pp[0])
+	var z := float(pp[1])
+	var along := x if front in ["n", "s"] else z
+	var out: float = {"s": z - d, "n": -z, "e": x - w, "w": -x}[front]
+	return along >= 0.0 and along <= (w if front in ["n", "s"] else d) and out >= 3.0 and out <= 14.0
 
 
 func _check_rooms(where: String, rooms: Variant, w: int, d: int) -> void:

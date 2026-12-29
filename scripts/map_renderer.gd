@@ -26,7 +26,8 @@ const KIND_COLORS := {
 	"church": Color(0.9, 0.9, 0.8), "school": Color(0.4, 0.7, 0.5), "hospital": Color(0.9, 0.4, 0.45),
 	"police": Color(0.3, 0.4, 0.8), "warehouse": Color(0.5, 0.5, 0.45),
 	"shack": Color(0.5, 0.38, 0.3), "market": Color(0.95, 0.75, 0.25), "civic": Color(0.3, 0.7, 0.75),
-	"gas": Color(0.9, 0.3, 0.2),
+	"gas": Color(0.9, 0.3, 0.2), "clinic": Color(0.95, 0.6, 0.65), "farm": Color(0.7, 0.65, 0.3),
+	"shed": Color(0.65, 0.65, 0.7), "mall": Color(0.95, 0.5, 0.75),
 }
 
 # 3x5 digit font, rows top to bottom, 3 bits per row.
