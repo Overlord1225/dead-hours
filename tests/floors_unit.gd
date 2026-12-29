@@ -454,13 +454,21 @@ func _built_house() -> void:
 	var area := 0.0
 	for m in slabs:
 		area += _area_of(m).get_area()
-	check("slab is 0.4 thick with its top at 2.8", is_equal_approx(area, 120.0 - 15.0)
+	# The outer walls are 0.3 thick on the edge lines: the slab reaches their outer face.
+	var bounds := _area_of(slabs[0])
+	for m in slabs:
+		bounds = bounds.merge(_area_of(m))
+	check("slab reaches half a wall past the edges", bounds.is_equal_approx(Rect2(6, 10, 12, 10).grow(0.15)), str(bounds))
+	check("slab is 0.4 thick with its top at 2.8", is_equal_approx(area, 12.3 * 10.3 - 15.0)
 		and slabs.all(func(m): return is_equal_approx(m.position.y, 2.6)), str(area))
 	check("no floor covers the flight", floors.all(func(m): return not _area_of(m).intersects(flight)))
 	var steps := _boxes(chunk.get_children()).filter(func(m): return flight.encloses(_area_of(m)))
 	var tops: Array = steps.map(func(m): return m.position.y + m.mesh.size.y * 0.5)
-	check("steps outside the storey, climbing to 2.8", steps.size() >= 8 and is_equal_approx(tops.max(), 2.8)
-		and tops.min() < 0.4, str(tops))
+	check("steps outside the storey, climbing to within half a riser of 2.8", steps.size() == 10
+		and is_equal_approx(tops.max(), 9.5 * 0.28) and tops.min() < 0.4, str(tops))
+	# The walker's height is linear along the flight: each step top is that height at the step's middle.
+	check("step tops follow the walk line", steps.all(func(m): return absf(m.position.y + m.mesh.size.y * 0.5
+		- GEOM.height_at(built["stairs"], Vector3(m.position.x, m.position.y, m.position.z))) < 0.001), str(tops))
 	var low: MeshInstance3D = steps.reduce(func(a, m): return m if m.position.y < a.position.y else a)
 	check("the lowest step is at the bottom end", low.position.z > flight.get_center().y)
 
@@ -530,6 +538,7 @@ func _built_across_chunks() -> void:
 	var m = _large_map("built_across", {"stairs": [{"at": [5, 2], "dir": "n", "floor": 0}]})
 	var flight := Rect2(-1, 12, 3, 5)
 	var covered: Array = []
+	var slabs: Array = []
 	for c in m.data_chunks():
 		var built := _build(m, c)
 		var area := Rect2(Vector2(c * MapData.CHUNK), Vector2(MapData.CHUNK, MapData.CHUNK))
@@ -539,6 +548,15 @@ func _built_across_chunks() -> void:
 		for n in steps:
 			covered.append(_area_of(n))
 		check("flight listed in chunk " + str(c), built["stairs"].size() == 1)
+		slabs.append_array(_boxes(_all(built["node"])).filter(func(n): return is_equal_approx(n.mesh.size.y, 0.4))
+			.map(func(n): return _area_of(n)))
 		_free(built)
+	var slab_area := 0.0
+	for i in slabs.size():
+		slab_area += slabs[i].get_area()
+		for j in range(i + 1, slabs.size()):
+			slab_area -= slabs[i].intersection(slabs[j]).get_area()
+	check("slab pieces overhang the outer walls only", is_equal_approx(slab_area, 12.3 * 10.3 - 15.0)
+		and slabs.all(func(r): return Rect2(-6, 10, 12, 10).grow(0.151).encloses(r)), str(slabs))
 	check("steps are not drawn twice", range(covered.size()).all(func(i): return range(i + 1, covered.size()).all(
 		func(j): return covered[i].intersection(covered[j]).get_area() < 0.01)))

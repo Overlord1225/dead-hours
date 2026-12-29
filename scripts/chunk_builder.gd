@@ -209,7 +209,8 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 		info["open"].append(r)
 		var holes: Array = b["stairs"].filter(func(s): return s["floor"] == f - 1).map(func(s): return s["rect"])
 		for part in GEOM.slab_rects(r, holes):
-			_add_box(node, Rect2(part), y - SLAB_T, SLAB_T, SLAB_COLOR)
+			# Out to the outer face of the walls, else a groove shows round the storey. Holes never reach an edge.
+			_add_box(node, _overhang(part, b["full"], world.WALL_T * 0.5), y - SLAB_T, SLAB_T, SLAB_COLOR)
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
 				_add_floor(node, part, world.ROOM_COLORS.get(room["type"], SLAB_COLOR), y)
@@ -225,7 +226,24 @@ func _storey_at(storeys: Array, f: int, pos: Vector2, fallback: Node3D) -> Node3
 	return fallback
 
 
+## `r` grown by `by` on the sides that are outer edges of the building `full`, so the pieces of a large building
+## meet without overlapping.
+static func _overhang(r: Rect2i, full: Rect2i, by: float) -> Rect2:
+	var lo := Vector2(r.position)
+	var hi := Vector2(r.end)
+	if r.position.x == full.position.x:
+		lo.x -= by
+	if r.position.y == full.position.y:
+		lo.y -= by
+	if r.end.x == full.end.x:
+		hi.x += by
+	if r.end.y == full.end.y:
+		hi.y += by
+	return Rect2(lo, hi - lo)
+
+
 ## A flight as solid steps, only the part inside `area` (the chunk), so two pieces do not draw it twice.
+## Each step tops out at the walking height at its middle, so feet never sink or float by more than half a riser.
 func _build_steps(parent: Node3D, s: Dictionary, area: Rect2) -> void:
 	var r := Rect2(s["rect"])
 	var dir: String = s["dir"]
@@ -238,7 +256,7 @@ func _build_steps(parent: Node3D, s: Dictionary, area: Rect2) -> void:
 			else Rect2(r.position.x + k * run, r.position.y + inset, run, r.size.y - inset * 2)
 		step = step.intersection(area)
 		if step.has_area():
-			_add_box(parent, step, int(s["floor"]) * GEOM.STOREY, (i + 1) * GEOM.STOREY / STEPS, SLAB_COLOR.lightened(0.15))
+			_add_box(parent, step, int(s["floor"]) * GEOM.STOREY, (i + 0.5) * GEOM.STOREY / STEPS, SLAB_COLOR.lightened(0.15))
 
 
 ## Roof (hidden while the local player is inside) and the ground floor light. `r` is the floor area in this chunk
@@ -246,21 +264,11 @@ func _build_steps(parent: Node3D, s: Dictionary, area: Rect2) -> void:
 ## storey's floor.
 func _build_roof(chunk: Node3D, r: Rect2i, full: Rect2i, top: float, rects: Array) -> void:
 	rects.append(Rect2(r))
-	# The roof overhangs the outer walls only, so the roofs of neighboring pieces meet without overlapping.
-	var lo := Vector2(r.position)
-	var hi := Vector2(r.end)
-	if r.position.x == full.position.x:
-		lo.x -= ROOF_OVERHANG
-	if r.position.y == full.position.y:
-		lo.y -= ROOF_OVERHANG
-	if r.end.x == full.end.x:
-		hi.x += ROOF_OVERHANG
-	if r.end.y == full.end.y:
-		hi.y += ROOF_OVERHANG
-	var mid := (lo + hi) * 0.5
+	var over := _overhang(r, full, ROOF_OVERHANG)
+	var mid := over.get_center()
 	var roof := MeshInstance3D.new()
 	var rbox := BoxMesh.new()
-	rbox.size = Vector3(hi.x - lo.x, 0.2, hi.y - lo.y)
+	rbox.size = Vector3(over.size.x, 0.2, over.size.y)
 	roof.mesh = rbox
 	roof.material_override = world._mat(Color(0.28, 0.2, 0.18))
 	roof.position = Vector3(mid.x, top + world.WALL_H + 0.1, mid.y)
