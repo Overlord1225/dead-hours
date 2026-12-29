@@ -120,27 +120,26 @@ func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
 			solid.append(Vector2i(a.x, z))
 
 
-## Door gap is 2 m wide, centered on x = door_x in the +z wall.
+## Each door gap is 2 m wide, centered on the door's pos.
 func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array,
 		rects: Array) -> void:
 	var r: Rect2i = b["rect"]
 	var x0 := r.position.x
 	var z0 := r.position.y
-	var x1 := r.end.x
-	var z1 := r.end.y
-	var dx: int = b["door_x"]
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
 	for seg in GEOM.wall_segments(b):
 		_seg(chunk, seg[0], seg[1], solid)
 
-	var d = world.DOOR_SCRIPT.new()
-	d.id = b["door_id"]
-	d.position = Vector3(dx, 0.0, z1)
-	chunk.add_child(d)
-	d.apply_state(world.door_state.get(d.id, false), world.door_barricade.get(d.id, 0), true)
-	weighted.append(Vector2i(dx - 1, z1))
-	weighted.append(Vector2i(dx, z1))
+	for door in b["doors"]:
+		var d = world.DOOR_SCRIPT.new()
+		d.id = door["id"]
+		d.position = Vector3(door["pos"].x, 0.0, door["pos"].y)
+		if door["side"] in ["w", "e"]:
+			d.rotation.y = PI * 0.5
+		chunk.add_child(d)
+		d.apply_state(world.door_state.get(d.id, false), world.door_barricade.get(d.id, 0), true)
+		weighted.append_array(GEOM.door_cells(door))
 
 	# Roof (hidden while the local player is inside) and an interior light (on when powered and dark).
 	var area := Rect2(x0, z0, r.size.x, r.size.y)

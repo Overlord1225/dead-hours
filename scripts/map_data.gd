@@ -9,6 +9,8 @@ extends RefCounted
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}], tags: [String] (optional)}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
+##                  optional doors: [{side: "n"|"s"|"w"|"e", at}] more entrances; `at` is the middle of the 2 m gap,
+##                  in meters from the building's min corner along that wall.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
 
@@ -68,8 +70,8 @@ func data_chunks() -> Array:
 ## Plan for one chunk, ready for the chunk builder:
 ## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags}],
 ##  vehicles: [{id, pos: Vector3, rot, fuel}],
-##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]],
-##               rooms: [{rect, type}]}]}
+##  buildings: [{id, door_id, rect: Rect2i, kind, door_x, doors: [{id, pos: Vector2i, side}] (the door_x one first),
+##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}]}]}
 func plan(c: Vector2i) -> Dictionary:
 	_mutex.lock()
 	var cached: Variant = _plans.get(c)
@@ -153,10 +155,19 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		var walls: Array = []
 		for w in tpl.get("walls", []):
 			walls.append([Vector2i(ox + int(w[0]), oz + int(w[1])), Vector2i(ox + int(w[2]), oz + int(w[3]))])
+		var door_id := "d_%d_%d_%d" % [c.x, c.y, n]
+		var doors: Array = [{"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"}]
+		for extra in tpl.get("doors", []):
+			var side := str(extra["side"])
+			var at := int(extra["at"])
+			var pos := Vector2i(ox + at, oz if side == "n" else oz + int(size[1]))
+			if side == "w" or side == "e":
+				pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
+			doors.append({"id": "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
 		out["buildings"].append({
-			"id": "b_%d_%d_%d" % [c.x, c.y, n], "door_id": "d_%d_%d_%d" % [c.x, c.y, n],
+			"id": "b_%d_%d_%d" % [c.x, c.y, n], "door_id": door_id,
 			"rect": Rect2i(ox, oz, int(size[0]), int(size[1])), "kind": tpl["kind"],
-			"door_x": ox + int(tpl["door_x"]), "partition": part, "walls": walls, "rooms": rooms})
+			"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms})
 		for ct in tpl.get("containers", []):
 			var cp: Array = ct["pos"]
 			out["containers"].append({
@@ -352,6 +363,15 @@ func _check_template(id: String, t: Variant) -> void:
 	var dx := int(t["door_x"])
 	if dx < 1 or dx > w - 2:
 		_fail("template %s: door_x %d leaves no wall beside the door" % [id, dx])
+	for door in t.get("doors", []):
+		var side := str(door.get("side", "")) if door is Dictionary else ""
+		if not side in ["n", "s", "w", "e"]:
+			_fail("template %s: door %s needs a side of n, s, w or e" % [id, str(door)])
+			continue
+		var length := w if side in ["n", "s"] else d
+		var at := int(door.get("at", 0))
+		if at < 1 or at > length - 2:
+			_fail("template %s: door %s leaves no wall beside it" % [id, str(door)])
 	for room in t["rooms"]:
 		var r: Array = room["rect"]
 		if int(r[0]) < 0 or int(r[1]) < 0 or int(r[0]) + int(r[2]) > w or int(r[1]) + int(r[3]) > d:

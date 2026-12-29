@@ -135,14 +135,15 @@ static func check(map) -> Array[String]:
 			if not _seen(grid, world, cell):
 				rule.add("spawn point %s cannot reach the first spawn point" % str(cell))
 		for b in buildings:
-			var o := GEOM.door_outside(b)
-			var i := GEOM.door_inside(b)
-			if not world.has_point(o):
-				rule.add("door of %s faces the map edge: the cell outside %s is not on the map" % [b["id"], str(o)])
-			elif not _seen(grid, world, o):
-				rule.add("door of %s: the cell outside %s cannot be reached from the spawn points" % [b["id"], str(o)])
-			elif not _seen(grid, world, i):
-				rule.add("door of %s: the cell inside %s cannot be reached through the door" % [b["id"], str(i)])
+			for door in b["doors"]:
+				var o := GEOM.door_outside(door)
+				var i := GEOM.door_inside(door)
+				if not world.has_point(o):
+					rule.add("door of %s faces the map edge: the cell outside %s is not on the map" % [b["id"], str(o)])
+				elif not _seen(grid, world, o):
+					rule.add("door of %s: the cell outside %s cannot be reached from the spawn points" % [b["id"], str(o)])
+				elif not _seen(grid, world, i):
+					rule.add("door of %s: the cell inside %s cannot be reached through the door" % [b["id"], str(i)])
 		for ct in containers:
 			var cell := Vector2i(floori(ct["pos"].x), floori(ct["pos"].y))
 			var reach := false

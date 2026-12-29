@@ -69,7 +69,7 @@ func _check_inside(b: Dictionary, cts: Array) -> void:
 		check(id + " loot table '" + ct["table"] + "' exists", ct["table"] in ["", "bed"] or ITEM_DB.LOOT.has(ct["table"]))
 	var r: Rect2i = b["rect"]
 	var seen := {}
-	var queue: Array = [GEOM.door_inside(b)]
+	var queue: Array = [GEOM.door_inside(b["doors"][0])]
 	seen[queue[0]] = true
 	while not queue.is_empty():
 		var p: Vector2i = queue.pop_back()

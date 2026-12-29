@@ -61,9 +61,9 @@ static func render(map, area: Rect2i, scale: int) -> Image:
 		for b in p["buildings"]:
 			for cell in GEOM.wall_cells(b):
 				_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), WALL)
-			var dx: int = b["door_x"]
-			var z1: int = (b["rect"] as Rect2i).end.y
-			_rect(img, area, scale, Rect2i(dx - 1, z1, 2, 1), DOOR)
+			for door in b["doors"]:
+				for cell in GEOM.door_cells(door):
+					_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), DOOR)
 	for p in plans:
 		for t in p["trees"]:
 			_rect(img, area, scale, Rect2i(floori(t.x), floori(t.y), 1, 1), TREE)
