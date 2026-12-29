@@ -11,7 +11,8 @@ The owner playtested the City and found it too small for a playthrough. At 5 m/s
 - `tools/author_city.py` and `tools/city_templates.py` generate the City. `tools/check_map.gd` and `tools/render_map.gd` check and draw any map.
 - Every building must fit inside one 32 m chunk (`map_data.gd`, `_check_chunk`).
 - Maps have roads, water, buildings, trees and vehicles. They have no walls, fences or farm soil.
-- There are no upper floors.
+- There are no upper floors: players and vehicles are pinned to ground height, and zombies path on one 2D grid.
+- A building has one door.
 - Starting a new world reads every chunk to place vehicle keys (`scan_world`), so that time grows with map area.
 
 ## Approaches
@@ -19,6 +20,29 @@ The owner playtested the City and found it too small for a playthrough. At 5 m/s
 1. **A new generator, `tools/author_suburb.py` (chosen).** It copies what it needs from the City generator. The City output cannot change by accident.
 2. One shared generator for both maps. Less duplicated code, but a change for the suburb could alter the City.
 3. Hand-written chunk files. Not practical for about 8,800 chunks.
+
+## Approaches for upper floors
+
+1. **Real stacked floors (chosen).** Stairs, hidden floors above the player, zombies that follow. Touches movement, pathfinding, combat, loot, sync and saves.
+2. Separate interior screens reached by teleporting stairs. Cheaper, but zombies cannot follow, so upstairs is a free safe room.
+3. Taller buildings that cannot be climbed. Looks only.
+
+## Engine work
+
+**Large buildings.** A building may cross chunk borders. It is cut into chunk pieces at load time, so streaming is unchanged. Ids stay stable. A building may have several entrances.
+
+**Upper floors.**
+
+- Up to 3 storeys: ground plus two.
+- Stairs are walked, with no button and no loading.
+- The floors above the local player are hidden, as roofs are now.
+- Every player, zombie, container, door and dropped item has a floor. Sight, hits, loot reach and chat bubbles only work on the same floor. Chat and noise still carry between floors.
+- Zombies follow players up and down the stairs.
+- No jumping or falling from windows.
+- Vehicles stay on the ground floor. Building and placing objects is ground floor only in this phase.
+- Saves keep the floor. The network protocol number goes up.
+
+The City does not change. Its buildings stay one storey until it is enlarged.
 
 ## Design
 
@@ -31,7 +55,8 @@ The owner playtested the City and found it too small for a playthrough. At 5 m/s
   - A mall with a parking lot, two or more schools, small clinics.
   - Vacant lots, tree belts and open countryside between settlements.
   - Farm land with isolated farmhouses along the edges.
-- **Mall:** a block of shop buildings in neighbouring chunks, about 5 hectares with parking. It is not one building.
+- **Mall:** one large two-storey hall with shop sections and several entrances, about 5 hectares with parking.
+- **Upper floors:** two-storey houses in the subdivisions, apartments and shophouses in town, upper wards and classrooms in the clinic and schools.
 - **Walls:** a new chunk entry, `walls`. Walls are solid, cannot be climbed, stop vehicles and block zombie paths.
 - **Farm soil:** a new chunk entry, `soil`, drawn as tilled ground. No pre-grown crops. Players build planters as before. Farmhouses hold extra farming loot.
 - **New templates:** clinic, guard house, waiting shed, mall shops, farmhouse.
@@ -42,9 +67,11 @@ The owner playtested the City and found it too small for a playthrough. At 5 m/s
 
 ## Order
 
-1. A rough 3 km map (roads and houses only). Measure new-world time, server start, APK size and frame rate. If it is too slow, fix that before detailing.
-2. Walls and soil, then templates, then districts.
-3. Preview images for the owner before release.
+1. Large buildings, on a test map.
+2. Upper floors, on a test map: one two-storey house first, with a frame rate check on a phone, then the rest.
+3. A rough 3 km map. Measure new-world time, server start, APK size and frame rate. Fix slowness before detailing.
+4. Walls and soil, then templates, then districts.
+5. Preview images for the owner before release.
 
 ## Done when
 
@@ -52,7 +79,7 @@ The checker passes, all tests pass, the benchmark has no frames over 100 ms whil
 
 ## Not in this phase
 
-Enlarging the City (the next step after this one), upper floors, buildings larger than a chunk, moving traffic, the Forest map.
+Enlarging the City (the next step after this one), more than 3 storeys, basements, building on upper floors, moving traffic, the Forest map.
 
 ## Left to the builder
 
