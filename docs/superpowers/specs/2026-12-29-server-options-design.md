@@ -34,7 +34,7 @@ Make death matter and let hosts run their own rules, the way Minecraft servers d
 Proposed numbers (builder's calls until the owner changes them):
 
 - Weapons and clothing lose 30% of their full durability; one that reaches zero is destroyed. Clothing has no durability today, so it gets one.
-- Only a few items are lost (owner: "like a gun and a juice"): 2 random items per death, one unit each, any kind, chosen by the host.
+- Random item loss, not punishing (owner): each death takes 0 to 5 items, picked at random from the inventory. From a stack it takes 1 to 3 units (for example 3 bottles of water, a gun, a bandage). The host rolls it.
 - The penalty applies at every death: to the kept items when keep inventory is on, and to what goes into the loot bag when it is off.
 
 ## Not wanted
