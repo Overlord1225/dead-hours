@@ -286,6 +286,22 @@ func building_powered(pos: Vector3) -> bool:
 	return false
 
 
+## The height of the ground under `pos`: the slope on a flight, else the floor `pos` is on. Where a loaded
+## building has no such floor (a save from an older map), it is the ground.
+func height_at(pos: Vector3) -> float:
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))  # its meta lists every flight that touches it
+	if chunk == null:
+		return GEOM.height_at([], pos)
+	var h := GEOM.height_at(chunk.get_meta("stairs"), pos)
+	if h > 0.0:
+		var f := clampi(ceili(h / GEOM.STOREY - 0.01), 1, 2)  # on a flight: the floor it leads up to
+		var floors: Dictionary = chunk.get_meta("upper")
+		var p := Vector2(pos.x, pos.z)
+		if not floors.get(f, {}).get("open", []).any(func(r): return Rect2(r).has_point(p)):
+			return 0.0
+	return h
+
+
 # ---------------------------------------------------------------- chunk streaming
 
 ## Every 0.5 s: work out which chunks players need, queue loads (nearest first) and unload what is far.
@@ -379,6 +395,8 @@ func _update_roofs() -> void:
 	for storey in get_tree().get_nodes_in_group("storeys"):
 		var r: Rect2 = storey.get_meta("rect")
 		storey.visible = lp == null or storey.get_meta("floor") <= here or not r.has_point(inside)
+	for node in _ground_nodes.values():
+		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5
 
 
 func _update_building_lights() -> void:

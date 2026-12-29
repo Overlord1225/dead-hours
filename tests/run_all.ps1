@@ -98,6 +98,14 @@ if (-not $pf.WaitForExit(60000)) { Stop-Process -Id $pf.Id -Force; Write-Output 
 Get-Content $fl | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $fl | Select-String "floors unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== floors game test =="
+$fg = Join-Path $env:TEMP "dh_floors_game.txt"
+$pg = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $fg -RedirectStandardError "$fg.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/floors_game.gd"
+if (-not $pg.WaitForExit(120000)) { Stop-Process -Id $pg.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $fg | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $fg | Select-String "floors game done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== zone test =="
 $zt = Join-Path $env:TEMP "dh_zone.txt"
 $p10 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $zt -RedirectStandardError "$zt.err" `

@@ -12,6 +12,7 @@ const TouchScript := preload("res://scripts/touch_controls.gd")
 const Combat := preload("res://scripts/combat.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 const SPEED := 5.0
 const SPRINT_MULT := 1.55
@@ -266,6 +267,9 @@ func _process(_delta: float) -> void:
 	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
 	_label.visible = not dead
 	_tick_bubble(_delta)
+	# Someone more than half a storey above the local player is not drawn, name and light included.
+	var lp := get_tree().get_first_node_in_group("local_player")
+	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
@@ -325,7 +329,7 @@ func _physics_process(delta: float) -> void:
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
-	position.y = 0.0
+	position.y = _world().height_at(position)
 	var fire := _read_aim()
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
@@ -410,7 +414,8 @@ func show_bubble(text: String) -> void:
 
 func _tick_bubble(delta: float) -> void:
 	_bubble_t -= delta
-	_bubble.visible = _bubble_t > 0.0 and not dead
+	var lp := get_tree().get_first_node_in_group("local_player")
+	_bubble.visible = _bubble_t > 0.0 and not dead and (lp == null or GEOM.same_level(position.y, lp.position.y))
 
 
 ## True while a text field has the keyboard (a name, an address): game keys stay quiet.
@@ -1337,7 +1342,7 @@ func to_save() -> Dictionary:
 
 func load_save(d: Dictionary) -> void:
 	var p: Array = d.get("pos", [0, 0, 0])
-	position = Vector3(float(p[0]), 0.0, float(p[2]))
+	position = Vector3(float(p[0]), clampf(float(p[1]), 0.0, 2.0 * GEOM.STOREY), float(p[2]))
 	health = float(d.get("health", 100.0))
 	hunger = float(d.get("hunger", 100.0))
 	thirst = float(d.get("thirst", 100.0))

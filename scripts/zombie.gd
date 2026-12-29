@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## Bashes closed doors and player-built walls it is blocked by.
 
 const ModelScript := preload("res://scripts/character_model.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 const SPEED := 2.2
 const SIGHT := 14.0
@@ -67,7 +68,7 @@ func _process(delta: float) -> void:
 		return
 	var d: float = position.distance_to(lp.position)
 	# Darkness limits how far you can make out a zombie.
-	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0)
+	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = randf_range(6.0, 14.0)
@@ -152,7 +153,7 @@ func _physics_process(delta: float) -> void:
 
 	velocity = dir * SPEED
 	move_and_slide()
-	position.y = 0.0
+	position.y = world.height_at(position)
 	if dir.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.2)
 
