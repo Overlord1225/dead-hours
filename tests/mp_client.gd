@@ -99,7 +99,7 @@ func _process(_delta: float) -> bool:
 			until(get_nodes_in_group("zombies").size() > 0, 25000, "zombies replicate to client")
 		4:
 			# A hit sent from here knocks the zombie down on the host, and that comes back to this copy. It is the one
-			# the host adds after we joined: those that were there before do not replicate to a joining client.
+			# the host adds after we joined, so the test knows its name.
 			if not entered:
 				fallen = world.entities.get_node_or_null("Z999")
 				if fallen != null:

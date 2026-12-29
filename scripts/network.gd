@@ -31,6 +31,7 @@ var _map_hashes := {}  # map name -> data hash
 var _verified := {}  # server side: peer id -> true once the version check passed
 var dedicated := false  # true when running as a headless dedicated server (no local player)
 var peer_uids := {}  # server side: peer id -> that player's device uid, set when its world loads
+var ready_peers := {}  # peer id -> true once the host has sent that client its world; the host shares it with the clients
 var _host_port := GAME_PORT
 
 
@@ -38,7 +39,8 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, client_version, PROTOCOL))
 	multiplayer.peer_disconnected.connect(func(id: int):
 		_verified.erase(id)
-		peer_uids.erase(id))
+		peer_uids.erase(id)
+		ready_peers.erase(id))
 	multiplayer.connection_failed.connect(func(): connection_failed.emit())
 	_load_identity()
 
@@ -101,6 +103,7 @@ func join(ip: String, port: int = GAME_PORT) -> Error:
 func leave() -> void:
 	_verified.clear()
 	peer_uids.clear()
+	ready_peers.clear()
 	multiplayer.multiplayer_peer = null
 	if _broadcaster:
 		_broadcaster.close()
@@ -110,6 +113,25 @@ func leave() -> void:
 ## Server side: true for the host itself and for peers that passed the version check.
 func is_verified(id: int) -> bool:
 	return id == 1 or _verified.has(id)
+
+
+## Whether a peer has the world, so that synchronizers may send to it. Peer 0 means "everybody": never.
+func is_peer_ready(id: int) -> bool:
+	return id == 1 or ready_peers.has(id)
+
+
+## Call before adding a synchronizer to the tree. The engine tells a peer the path of a synchronizer only once.
+## If the peer does not have the node by then, that copy never gets an update.
+func gate_sync(sync: MultiplayerSynchronizer) -> void:
+	sync.visibility_update_mode = MultiplayerSynchronizer.VISIBILITY_PROCESS_NONE  # update_syncs() does it
+	sync.add_visibility_filter(is_peer_ready)
+	sync.add_to_group("gated_syncs")
+
+
+## Call after ready_peers has grown.
+func update_syncs() -> void:
+	for sync in get_tree().get_nodes_in_group("gated_syncs"):
+		sync.update_visibility()
 
 
 ## Server side: players currently in the game (the local host player counts, a dedicated server has none).

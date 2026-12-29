@@ -80,7 +80,7 @@ var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
 var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: [AStarGrid2D per floor]}, centered on that player
 
-var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
+var _ready_peers: Dictionary = Net.ready_peers  # the same dictionary, not a copy
 var _chat: Node  # the Chat child
 var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
@@ -699,7 +699,18 @@ func _client_ready(uid: String) -> void:
 	for e in entities.get_children():
 		_spawn_entity.rpc_id(id, str(e.get_meta("kind", "zombie")), str(e.name), e.position)
 	_ready_peers[id] = true
+	Net.update_syncs()
+	for peer in _ready_peers:  # after the entities above: clients send to each other too, and need the same order
+		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
 	_spawn_player(id)
+
+
+## Clients: which other clients have the world, so our own synchronizers may send to them.
+@rpc("authority", "reliable")
+func _share_ready_peers(ids: Array) -> void:
+	for id in ids:
+		_ready_peers[id] = true
+	Net.update_syncs()
 
 
 @rpc("authority", "reliable")

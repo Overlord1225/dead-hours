@@ -177,6 +177,7 @@ func _ready() -> void:
 	sync.root_path = ^".."
 	# Children added after _enter_tree do not inherit authority; default is host (1).
 	sync.set_multiplayer_authority(name.to_int())
+	Net.gate_sync(sync)
 	add_child(sync)
 
 	if is_multiplayer_authority():

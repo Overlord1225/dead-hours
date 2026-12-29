@@ -55,6 +55,7 @@ func _ready() -> void:
 	sync.name = "Sync"  # fixed name: auto names differ per peer and break the replication path
 	sync.replication_config = cfg
 	sync.root_path = ^".."
+	Net.gate_sync(sync)
 	add_child(sync)
 
 

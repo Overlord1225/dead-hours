@@ -210,5 +210,9 @@ $cityOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_city_driv
 $cityOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($cityOut | Select-String "CITY DRIVE TEST PASSED").Count -eq 0) { $failed++ }
 
+$late = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_late_join.ps1") -Godot $Godot
+$late | Where-Object { $_ -match "FAIL|done|TIMEOUT|==|late join:" }
+if (($late | Select-String "late join: 0 failure").Count -eq 0) { $failed++ }
+
 if ($failed -eq 0) { Write-Output "ALL TESTS PASSED" } else { Write-Output "$failed test group(s) FAILED" }
 exit $failed
