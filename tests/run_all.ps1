@@ -66,6 +66,14 @@ if (-not $pr.WaitForExit(60000)) { Stop-Process -Id $pr.Id -Force; Write-Output 
 Get-Content $rg | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $rg | Select-String "region unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== walls test =="
+$wa = Join-Path $env:TEMP "dh_walls.txt"
+$pw = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $wa -RedirectStandardError "$wa.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/walls_unit.gd"
+if (-not $pw.WaitForExit(60000)) { Stop-Process -Id $pw.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $wa | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $wa | Select-String "walls unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== map checker test =="
 $mc = Join-Path $env:TEMP "dh_mapcheck.txt"
 $p6 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mc -RedirectStandardError "$mc.err" `

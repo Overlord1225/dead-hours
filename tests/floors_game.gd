@@ -2,6 +2,7 @@ extends SceneTree
 ## Headless test of walking between floors on the lab map. Run with:
 ##   godot --headless --fixed-fps 60 --path <project> --script res://tests/floors_game.gd
 
+const DriveHelper := preload("res://tests/drive_helper.gd")
 const SAVE_DIR := "user://test_saves_floors"  # never the player's own saves
 const HOUSE_FLIGHT := Rect2(8, 10, 3, 5)  # house2 at (6, 8): runs north, floor 0 to 1
 const UP := Vector3(0, 0, -1)
@@ -86,6 +87,7 @@ func _run() -> void:
 	player.invulnerable = true
 	await _frames(120)
 
+	await _check_wall()
 	await _check_corridors()
 	await _check_walking()
 	await _check_blocked()
@@ -95,6 +97,35 @@ func _run() -> void:
 	await _check_visibility()
 	await _check_same_floor()
 	_finish()
+
+
+## A sedan at full throttle for 3 s into the lab map's wall (x = 48, from z = 4 to 20) stays on its side.
+func _check_wall() -> void:
+	world._spawn_timer = 1.0e9
+	for z in get_nodes_in_group("zombies"):
+		z.queue_free()
+	await _put(Vector3(38, 0, 14))
+	await _frames(60)
+	world.vehicle_state["v_wall"] = {"type": "sedan", "seats": world._new_seats("sedan"), "hp": 100.0, "flipped": false,
+		"keyed": false, "locked": false, "pos": Vector3(38, 0, 12), "rot": PI * 0.5, "fuel": 20.0, "driver": 0, "touched": false}
+	world._stream_vehicle.rpc("v_wall", true)
+	await _frames(3)
+	world.request_enter.rpc_id(1, "v_wall", false)
+	await _frames(3)
+	var car: Node3D = player.driving
+	check("the player drives the test sedan", car != null)
+	if car == null:
+		return
+	for i in 180:
+		player.controls.move_vector = DriveHelper.input_for(car, 60.0, 12.0, 100.0)
+		await physics_frame
+	player.controls.move_vector = Vector2.ZERO
+	check("the sedan reached the wall and stayed on its side", car.position.x > 44.0 and car.position.x < 48.0, str(car.position))
+	player.exit_vehicle()
+	await _frames(10)
+	world._stream_vehicle.rpc("v_wall", false)
+	world.vehicle_state.erase("v_wall")
+	await _frames(3)
 
 
 ## Where a 1 m gap between two walls used to jam the player: each corridor that replaced one, both ways.

@@ -8,6 +8,7 @@ const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
 const ROOF_OVERHANG := 0.4  # m past the outer walls
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)
+const SOIL_COLOR := Color(0.22, 0.14, 0.08)
 const STEPS := 10  # per flight
 
 var world: Node
@@ -26,6 +27,8 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
 	_build_ground(chunk, c)
+	for s in plan["soil"]:
+		_add_box(chunk, Rect2(s), 0.0, 0.015, SOIL_COLOR)  # under the roads
 	for r in plan["roads"]:
 		_build_road(chunk, r)
 	for wr in plan["water"]:
@@ -33,6 +36,8 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	var storeys: Array = []
 	for b in plan["buildings"]:
 		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys)
+	for w in plan["walls"]:
+		_seg(chunk, w[0], w[1], solid)
 	var cids: Array = []
 	for ct in plan["containers"]:
 		var f: int = ct["floor"]

@@ -77,6 +77,19 @@ static func clip_segments(segments: Array, c: Vector2i, chunk: int) -> Array:
 	return out
 
 
+## True if two walls leave a space too narrow to walk (0.7 m, the width of the player): parallel on lines 1 m apart
+## and side by side for some of their length, or on one line with a 1 m opening between them.
+static func too_close(a: Array, b: Array) -> bool:
+	var h: bool = a[0].y == a[1].y
+	if h != (b[0].y == b[1].y):
+		return false
+	var along := 0 if h else 1
+	var apart := absi(a[0][1 - along] - b[0][1 - along])
+	var overlap := mini(maxi(a[0][along], a[1][along]), maxi(b[0][along], b[1][along])) \
+		- maxi(mini(a[0][along], a[1][along]), mini(b[0][along], b[1][along]))  # negative: the opening
+	return (apart == 1 and overlap > 0) or (apart == 0 and overlap == -1)
+
+
 ## Cells a wall segment blocks.
 static func segment_cells(a: Vector2i, b: Vector2i) -> Array:
 	var out: Array = []

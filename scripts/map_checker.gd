@@ -4,6 +4,8 @@ extends RefCounted
 ##   - water: not under roads or buildings (a bridge is a road over a gap in the water)
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##     (large buildings are checked whole, not as their chunk pieces)
+##   - free standing walls not through buildings, along the middle of roads or water, or too close to a building wall
+##     (GEOM.too_close); they block the flood fill. Soil inside the map and off the roads.
 ##   - no two containers on one cell of a floor, none on a wall or in the way of a flight of stairs
 ##   - no wall on the cell at the foot or top of a flight, and none across the flight
 ##   - spawn points and vehicles on free ground, not inside a building footprint
@@ -19,6 +21,7 @@ const SOLID := 1
 const FOOTPRINT := 2
 const SEEN := 4
 const WATER := 8
+const ROAD := 16
 const LAYERS := 3  # ground and two upper floors
 
 const MAX_LISTED := 40  # per rule, so a broken map does not print thousands of lines
@@ -51,6 +54,8 @@ static func check(map) -> Array[String]:
 	var vehicles: Array = []
 	var trees: Array = []
 	var water: Array = []
+	var walls: Array = []
+	var soil: Array = []
 	for c in chunks:
 		var p: Dictionary = map.plan(c)
 		buildings.append_array(p["buildings"].filter(func(b): return not b.has("large")))  # pieces: added whole below
@@ -59,6 +64,8 @@ static func check(map) -> Array[String]:
 		vehicles.append_array(p["vehicles"])
 		trees.append_array(p["trees"])
 		water.append_array(p["water"])
+		walls.append_array(p["walls"])
+		soil.append_array(p["soil"])
 		map.drop_plan(c)
 	buildings.append_array(map.large_buildings())
 
@@ -76,6 +83,26 @@ static func check(map) -> Array[String]:
 			rule.add("road %s sticks out of the map" % str(r))
 		elif _any_flag(grid, world, r, WATER):
 			rule.add("road %s lies in water" % str(r))
+		for z in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				_mark(grid, world, Vector2i(x, z), ROAD)
+	for r in soil:
+		if not world.encloses(r):
+			rule.add("soil %s sticks out of the map" % str(r))
+		elif _any_flag(grid, world, r, ROAD):
+			rule.add("soil %s lies on a road" % str(r))
+	# A wall is on a road or in water only if both sides of it are: along the edge is fine, as for buildings.
+	for w in walls:
+		var side := Vector2i(0, 1) if w[0].y == w[1].y else Vector2i(1, 0)
+		var on := 0
+		for cell in GEOM.segment_cells(w[0], w[1]):
+			on |= _flags(grid, world, cell) & _flags(grid, world, cell - side)
+			_mark(grid, world, cell, SOLID)
+		# `on` also has SOLID from the map edge and other walls; only these two bits are read.
+		if on & ROAD:
+			rule.add("wall %s to %s lies on a road" % [w[0], w[1]])
+		if on & WATER:
+			rule.add("wall %s to %s stands in water" % [w[0], w[1]])
 	for b in buildings:
 		var rect: Rect2i = b["rect"]
 		# A large building's east or south wall on the map edge would lie in a chunk outside the map, never drawn.
@@ -97,6 +124,18 @@ static func check(map) -> Array[String]:
 		for r in roads:
 			if a.intersects(r):
 				rule.add("building %s at %s lies on a road" % [buildings[i]["id"], str(a.position)])
+				break
+
+	var lines := _wall_lines(walls)
+	for b in buildings:
+		var rect: Rect2i = b["rect"]
+		if _wall_through(lines, rect):
+			rule.add("a wall runs through building %s at %s" % [b["id"], str(rect.position)])
+		for s in GEOM.wall_segments(b):
+			var close: Array = _walls_near(lines, s).filter(func(w): return GEOM.too_close(s, w))
+			if not close.is_empty():
+				rule.add("wall %s to %s: narrow space beside the wall of building %s at %s"
+					% [close[0][0], close[0][1], b["id"], str(rect.position)])
 				break
 
 	for b in buildings:
@@ -291,6 +330,52 @@ class _Report:
 		if _hidden > 0:
 			out.append("... and %d more problems" % _hidden)
 		return out
+
+
+## The free standing walls by line, {[along x, line]: [segment]}, with pieces that touch or overlap joined, so a cut
+## at a chunk border does not count as a wall end.
+static func _wall_lines(walls: Array) -> Dictionary:
+	var spans := {}  # [along x, line] -> [Vector2i(from, to)]
+	for w in walls:
+		var h: bool = w[0].y == w[1].y
+		var key := [h, w[0].y if h else w[0].x]
+		if not spans.has(key):
+			spans[key] = []
+		spans[key].append(Vector2i(w[0].x, w[1].x) if h else Vector2i(w[0].y, w[1].y))
+	var out := {}
+	for key in spans:
+		spans[key].sort()
+		var joined: Array = [spans[key][0]]
+		for s in spans[key]:
+			if s.x <= joined[-1].y:
+				joined[-1] = Vector2i(joined[-1].x, maxi(joined[-1].y, s.y))
+			else:
+				joined.append(s)
+		var h: bool = key[0]
+		var line: int = key[1]
+		out[key] = joined.map(func(s): return [Vector2i(s.x, line), Vector2i(s.y, line)] if h else [Vector2i(line, s.x), Vector2i(line, s.y)])
+	return out
+
+
+## The walls on the line of segment `s` and on the lines 1 m beside it.
+static func _walls_near(lines: Dictionary, s: Array) -> Array:
+	var h: bool = s[0].y == s[1].y
+	var line: int = s[0].y if h else s[0].x
+	var out: Array = []
+	for off in [-1, 0, 1]:
+		out.append_array(lines.get([h, line + off], []))
+	return out
+
+
+## True if a wall runs inside `r`. Ending at it or running along its sides does not count.
+static func _wall_through(lines: Dictionary, r: Rect2i) -> bool:
+	for h in [true, false]:
+		var along := 0 if h else 1
+		for line in range(r.position[1 - along] + 1, r.end[1 - along]):
+			for w in lines.get([h, line], []):
+				if mini(w[1][along], r.end[along]) > maxi(w[0][along], r.position[along]):
+					return true
+	return false
 
 
 ## True if the wall a-b crosses the way up a flight: across its inside, or across the end that is open on that

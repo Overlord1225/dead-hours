@@ -24,7 +24,11 @@ extends RefCounted
 ##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
-##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
+##                       vehicles: [{x, z, rot, fuel}],
+##                       walls: [[x0, z0, x1, z1]] (free standing; whole meters, axis-aligned, x0 <= x1 and z0 <= z1, cut to
+##                       the chunk by the GEOM.clip_segments rule),
+##                       soil: [[x, z, w, d]] (tilled ground, whole meters; only drawn)}  world meters. A missing file is
+##                       empty terrain.
 ## Region storage, for big maps: map.json has "region": 16 and, instead of chunks/ and "large", the map has
 ## regions/<rx>_<rz>.json with rx = floor(cx / 16), rz = floor(cz / 16):
 ##   {chunks: {"<cx>_<cz>": <chunk dict as above>}, large: [{id, template, x, z}]}
@@ -106,7 +110,7 @@ func large_buildings() -> Array:
 
 ## Plan for one chunk, ready for the chunk builder:
 ## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags, floor}],
-##  vehicles: [{id, pos: Vector3, rot, fuel}],
+##  vehicles: [{id, pos: Vector3, rot, fuel}], walls: [[Vector2i, Vector2i]], soil: [Rect2i],
 ##  buildings: [{id, door_id, rect: Rect2i, full: Rect2i, kind, door_x,
 ##               doors: [{id, pos: Vector2i, side}] (the door_x one first),
 ##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}],
@@ -174,12 +178,19 @@ func validate_all() -> Array[String]:
 
 
 func _build_plan(c: Vector2i) -> Dictionary:
-	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": []}
+	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
+		"walls": [], "soil": []}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
 	for r in raw.get("water", []):
 		out["water"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+	for w in _list(raw.get("walls", [])):
+		if _is_chunk_wall(w, c):  # else reported by _check_chunk
+			out["walls"].append([Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))])
+	for s in _list(raw.get("soil", [])):
+		if _is_soil(s):
+			out["soil"].append(Rect2i(int(s[0]), int(s[1]), int(s[2]), int(s[3])))
 	for t in raw.get("trees", []):
 		out["trees"].append(Vector2(float(t[0]), float(t[1])))
 	var idx := 0
@@ -304,6 +315,19 @@ static func _is_numbers(value: Variant, count: int) -> bool:
 
 static func _is_whole(value: Variant, count: int) -> bool:
 	return _is_numbers(value, count) and value.all(func(v): return v == floorf(v))
+
+
+## True if a chunk's "walls" entry is what GEOM.clip_segments leaves of it in chunk `c`: straight, min end first, on
+## a line of this chunk and inside it.
+static func _is_chunk_wall(w: Variant, c: Vector2i) -> bool:
+	if not _is_whole(w, 4):
+		return false
+	var seg := [Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))]
+	return GEOM.clip_segments([seg], c, CHUNK) == [seg]
+
+
+static func _is_soil(s: Variant) -> bool:
+	return _is_whole(s, 4) and s[2] > 0 and s[3] > 0
 
 
 static func _is_room(room: Variant) -> bool:
@@ -936,6 +960,16 @@ func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int)
 func _check_chunk(c: Vector2i, raw: Dictionary) -> void:
 	var lo := c * CHUNK
 	var area := Rect2i(lo, Vector2i(CHUNK, CHUNK))
+	for key in ["walls", "soil"]:
+		if not raw.get(key, []) is Array:
+			_fail("chunk %d_%d: %s must be a list" % [c.x, c.y, key])
+	for w in _list(raw.get("walls", [])):
+		if not _is_chunk_wall(w, c):
+			_fail("chunk %d_%d: wall %s must be a straight [x0, z0, x1, z1] in whole meters, min end first, inside the chunk"
+				% [c.x, c.y, str(w)])
+	for s in _list(raw.get("soil", [])):
+		if not _is_soil(s):
+			_fail("chunk %d_%d: soil %s must be [x, z, w, d] in whole meters" % [c.x, c.y, str(s)])
 	for b in raw.get("buildings", []):
 		if not templates.has(b.get("template", "")):
 			_fail("chunk %d_%d: unknown template '%s'" % [c.x, c.y, str(b.get("template"))])
