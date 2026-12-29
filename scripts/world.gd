@@ -72,6 +72,7 @@ var map  # MapData: the fixed map, same files on every peer
 var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: AStarGrid2D}, centered on that player
 
 var _ready_peers := {}  # server: peer id -> true once that client's world scene is loaded
+var _chat: Node  # the Chat child
 var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
@@ -132,6 +133,8 @@ func _ready() -> void:
 	chat.name = "Chat"  # fixed name: the RPC path must match on every peer
 	chat.world = self
 	add_child(chat)
+	_chat = chat
+	Net.rejected.connect(_on_rejected)
 
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	if multiplayer.is_server():
@@ -475,6 +478,9 @@ func _client_ready(uid: String) -> void:
 		return
 	var id := _sender()
 	if not Net.is_verified(id):
+		return
+	if _chat.is_banned(uid):
+		Net.reject_peer(id, "You are banned from this server.")
 		return
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
@@ -1934,6 +1940,11 @@ func _physics_process(delta: float) -> void:
 		z.set_meta("kind", "zombie")
 		entities.add_child(z, true)
 		_announce_entity(z, "zombie")
+
+
+## Kicked, banned or refused: back to the menu, which shows Net.notice.
+func _on_rejected(_reason: String) -> void:
+	_to_menu.call_deferred()
 
 
 func _on_server_disconnected() -> void:

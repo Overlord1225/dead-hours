@@ -7,11 +7,26 @@ signal notice(text: String)  # command replies and server notices, for this play
 
 const Chat := preload("res://scripts/chat.gd")
 const Admin := preload("res://scripts/admin.gd")
+const Moderation := preload("res://scripts/moderation.gd")
+const TP_DISTANCE := 1.5
 const COMMAND_MAX := 200
 const SERVER_NAME := "Server"
 
 var world
 var _times := {}  # peer id -> recent send times, for the rate limit
+var _bans  # server only: moderation.gd
+
+
+func _ready() -> void:
+	if multiplayer.is_server():
+		_bans = Moderation.new(SaveSystem.dir)
+		if _bans.warning != "":
+			push_warning(_bans.warning)
+			_log(_bans.warning)
+
+
+func is_banned(uid: String) -> bool:
+	return _bans != null and _bans.is_banned(uid)
 
 
 ## Client entry point: chat text or a /command.
@@ -96,7 +111,8 @@ func is_admin_peer(peer: int) -> bool:
 func run_command(line: String, peer: int, from_console: bool) -> String:
 	return Admin.run(line, {"admin": from_console or is_admin_peer(peer), "handlers": {
 		"players": _cmd_players, "save": _cmd_save, "say": _cmd_say, "time": _cmd_time,
-		"weather": _cmd_weather, "stop": _cmd_stop}})
+		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban,
+		"kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer)}})
 
 
 func _usage(cmd: String) -> String:
@@ -157,3 +173,101 @@ func _cmd_stop(_args: Array) -> String:
 	else:
 		world.leave_game.call_deferred()
 	return "Stopping."
+
+
+# ---------------------------------------------------------------- player commands (server)
+
+func _names() -> Dictionary:
+	var names := {}
+	for id in _listeners():
+		var p: Node = world.entities.get_node_or_null(str(id))
+		if p:
+			names[id] = p.display_name
+	return names
+
+
+## The player that kick or ban acts on: {"peer", "name"}, or {"error"}.
+func _removable(args: Array, sender: int, cmd: String) -> Dictionary:
+	var names := _names()
+	var found := Chat.take_name(args, names)
+	if found.has("error"):
+		return {"error": found["error"] if not args.is_empty() else _usage(cmd)}
+	var peer: int = found["peer"]
+	if found["used"] != args.size():
+		return {"error": _usage(cmd)}
+	if peer == sender:
+		return {"error": "You cannot %s yourself." % cmd}
+	if peer == 1:
+		return {"error": "You cannot %s the host." % cmd}
+	return {"peer": peer, "name": names[peer]}
+
+
+func _cmd_kick(args: Array, sender: int) -> String:
+	var who := _removable(args, sender, "kick")
+	if who.has("error"):
+		return who["error"]
+	Net.reject_peer(who["peer"], "You were kicked from the server.")
+	return "Kicked %s." % who["name"]
+
+
+func _cmd_ban(args: Array, sender: int) -> String:
+	var who := _removable(args, sender, "ban")
+	if who.has("error"):
+		return who["error"]
+	var uid := str(Net.peer_uids.get(who["peer"], ""))
+	if uid.is_empty():
+		return "%s has not finished joining. Try again." % who["name"]
+	_bans.ban(uid, who["name"])
+	Net.reject_peer(who["peer"], "You are banned from this server.")
+	return "Banned %s." % who["name"]
+
+
+func _cmd_unban(args: Array) -> String:
+	if args.is_empty():
+		return _usage("unban")
+	var who := " ".join(PackedStringArray(args))
+	return "Unbanned %s." % who if _bans.unban(who) else "%s is not on the ban list." % who
+
+
+## /tp Ana moves the sender to Ana; /tp Ana Ben moves Ana to Ben.
+func _cmd_tp(args: Array, sender: int) -> String:
+	var names := _names()
+	var first := Chat.take_name(args, names)
+	if first.has("error"):
+		return first["error"] if not args.is_empty() else _usage("tp")
+	var mover: int = sender
+	var target: int = first["peer"]
+	var rest := args.slice(first["used"])
+	if not rest.is_empty():
+		var second := Chat.take_name(rest, names)
+		if second.has("error"):
+			return second["error"]
+		if second["used"] != rest.size():
+			return _usage("tp")
+		mover = first["peer"]
+		target = second["peer"]
+	if not names.has(mover):
+		return "The console has no character. Use /tp <player> <player>."
+	if mover == target:
+		return "Name two different players."
+	for id in [mover, target]:
+		if world.entities.get_node(str(id)).dead:
+			return "%s is dead." % names[id]
+	_teleport.rpc_id(mover, _beside(world.entities.get_node(str(target)).position))
+	return "Moved %s to %s." % [names[mover], names[target]]
+
+
+## A free spot next to pos, or pos itself when every side is blocked.
+func _beside(pos: Vector3) -> Vector3:
+	for offset in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var spot: Vector3 = pos + offset * TP_DISTANCE
+		if not world.is_solid_cell(Vector2i(floori(spot.x), floori(spot.z))):
+			return spot
+	return pos
+
+
+@rpc("authority", "call_local", "reliable")
+func _teleport(pos: Vector3) -> void:
+	var p: Node = world.local_player()
+	if p:
+		p.teleport(pos)

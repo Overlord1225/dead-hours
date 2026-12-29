@@ -490,6 +490,15 @@ func _move_speed() -> float:
 	return s
 
 
+## An admin moved this player: leave any vehicle and appear at pos.
+func teleport(pos: Vector3) -> void:
+	if driving or riding:
+		exit_vehicle()
+	_resting = 0.0
+	velocity = Vector3.ZERO
+	position = Vector3(pos.x, 0.0, pos.z)
+
+
 # ---------------------------------------------------------------- vehicles
 
 func enter_vehicle(car: Node3D, seat: int = 0) -> void:

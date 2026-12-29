@@ -72,7 +72,7 @@ if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
 $log = Get-Content (Join-Path $data "server.log") -Raw
 Check "log: new world" ($log -match "Loaded a new world")
 Check "log: clients connected" ($log -match "Peer \d+ connected")
-Check "log: console command answered" ($log -match "0 players" -and $log -match "/kick is not available yet")
+Check "log: console command answered" ($log -match "0 players" -and $log -match "No player called nobody")
 Check "log: graceful shutdown" ($log -match "Saved\. Bye\.")
 Check "world file saved" ((Get-ChildItem $data -Filter "world_*.json").Count -eq 1)
 

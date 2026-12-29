@@ -14,6 +14,7 @@ var world
 var chat
 var me
 var home := Vector3.ZERO
+var rejections: Array = []  # reasons the server gave for refusing or removing us
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -72,6 +73,7 @@ func _run() -> void:
 	net = root.get_node("/root/Net")
 	net.player_uid = "srv-test-" + role
 	net.player_name = "Client" + role
+	net.rejected.connect(func(reason): rejections.append(reason))
 	await process_frame
 	if not await _join():
 		check("joined", false)
@@ -85,14 +87,19 @@ func _run() -> void:
 
 
 func _join() -> bool:
-	var on_connected := func(): change_scene_to_file("res://scenes/world.tscn")
+	var on_connected := func():
+		if current_scene == null or current_scene.scene_file_path != "res://scenes/menu.tscn":  # else the menu does it
+			change_scene_to_file("res://scenes/world.tscn")
 	if not net.connected.is_connected(on_connected):
 		net.connected.connect(on_connected)
+	var before := rejections.size()
 	net.join("127.0.0.1", port)
 	var ok := await wait(func():
+		if rejections.size() > before:
+			return true
 		return (current_scene != null and current_scene.name == "World" and current_scene._world_ready
 			and get_first_node_in_group("local_player") != null), 40.0)
-	if not ok:
+	if not ok or rejections.size() > before:
 		return false
 	world = current_scene
 	me = get_first_node_in_group("local_player")
@@ -161,8 +168,50 @@ func _admin() -> void:
 	await sleep(1.0)
 
 
+func apart() -> float:
+	var o := other()
+	return 1.0e9 if o == null else Vector2(o.position.x - me.position.x, o.position.z - me.position.z).length()
+
+
 func _admin_players() -> void:
-	pass
+	cue("far")
+	await sleep(2.0)
+	chat.send("/tp ClientB")
+	check("/tp moves me to the player", await wait(func(): return apart() < 2.5), str(apart()))
+	me.position += Vector3(-30, 0, 0)
+	await sleep(1.5)
+	chat.send("/tp ClientB ClientA")
+	check("/tp brings a player to another", await wait(func(): return apart() < 2.5), str(apart()))
+
+	cue("drive")
+	check("B is driving", await wait(func(): return other() != null and other().in_car, 10.0))
+	me.position = other().position + Vector3(10, 0, 0)
+	await sleep(1.5)
+	chat.send("/tp ClientB ClientA")
+	check("a driver is taken out of the car", await wait(func(): return other() != null and not other().in_car and apart() < 2.5), str(apart()))
+	cue("report_drive")
+	await sleep(1.0)
+
+	chat.send("/kick ClientA")
+	check("cannot kick yourself", await wait(func(): return noticed("yourself")), str(notices))
+	chat.send("/kick ClientB")
+	check("kicked player leaves", await wait(func(): return other() == null))
+	check("kicked player can come back", await wait(func(): return other() != null, 40.0))
+	await sleep(3.0)
+
+	chat.send("/ban ClientB")
+	check("banned player leaves", await wait(func(): return other() == null))
+	await sleep(10.0)  # B tries to rejoin meanwhile
+	check("banned player stays out", other() == null)
+	chat.send("/unban ClientB")
+	check("unbanned player returns", await wait(func(): return other() != null, 40.0))
+	await sleep(3.0)
+
+	cue("die")
+	check("B is dead", await wait(func(): return other() != null and other().dead))
+	notices.clear()
+	chat.send("/tp ClientB")
+	check("/tp refuses a dead player", await wait(func(): return noticed("dead")), str(notices))
 
 
 func _follower() -> void:
@@ -170,6 +219,9 @@ func _follower() -> void:
 	var idle := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - idle < 90000:
 		await process_frame
+		if not rejections.is_empty():
+			await _removed()
+			idle = Time.get_ticks_msec()
 		if next >= heard.size():
 			continue
 		var m: Array = heard[next]
@@ -183,8 +235,41 @@ func _follower() -> void:
 		await _on_cue(name)
 
 
+## Kicked or banned: check the reason and the return to the menu, then get back in.
+func _removed() -> void:
+	var reason := str(rejections.pop_front())
+	check("returned to the menu", await wait(func(): return current_scene != null and current_scene.name != "World"), reason)
+	if reason.contains("banned"):
+		await sleep(2.0)
+		check("rejoin refused while banned", not await _join() and not rejections.is_empty() and str(rejections.back()).contains("banned"), str(rejections))
+		var back := false
+		for i in 15:
+			await sleep(3.0)
+			if await _join():
+				back = true
+				break
+		check("rejoined after unban", back)
+		rejections.clear()
+	else:
+		check("told about the kick", reason.contains("kicked"), reason)
+		await sleep(2.0)
+		check("rejoined after kick", await _join())
+
+
 func _on_cue(name: String) -> void:
 	match name:
+		"drive":
+			var cars := get_nodes_in_group("vehicles")
+			cars.sort_custom(func(a, b): return a.id < b.id)
+			me.position = cars[0].position + Vector3(2.5, 0, 0)
+			await sleep(1.5)
+			me.inv.add("key:%s:%s" % [cars[0].type, cars[0].id], 1)
+			cars[0].interact(me)
+		"report_drive":
+			check("driver seat left after teleport", me.driving == null and not me.in_car)
+		"die":
+			me.invulnerable = false
+			me._die()
 		"come":
 			if other():
 				me.position = other().position + Vector3(2, 0, 0)

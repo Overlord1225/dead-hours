@@ -123,14 +123,19 @@ func _hello(version: String, protocol: int) -> void:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if version != GAME_VERSION or protocol != PROTOCOL:
-		_rejected.rpc_id(id, "Version mismatch. The server runs %s and you have %s. Install the same version to play." % [
+		reject_peer(id, "Version mismatch. The server runs %s and you have %s. Install the same version to play." % [
 			GAME_VERSION, version])
-		get_tree().create_timer(0.5).timeout.connect(func():
-			if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(id):
-				multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
 	_verified[id] = true
 	_accepted.rpc_id(id, GameState.map_name, map_hash(GameState.map_name))
+
+
+## Server side: tell a client why it must go, then disconnect it.
+func reject_peer(id: int, reason: String) -> void:
+	_rejected.rpc_id(id, reason)
+	get_tree().create_timer(0.5).timeout.connect(func():
+		if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(id):
+			multiplayer.multiplayer_peer.disconnect_peer(id))
 
 
 ## Client side: the server says which map it runs. This client must have the same map files.

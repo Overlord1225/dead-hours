@@ -1,20 +1,20 @@
 extends RefCounted
 ## Admin command parser and permissions. Chat and the server console both feed run().
 ## ctx: {"admin": bool, "handlers": {command name: Callable(args: Array) -> String}}
-## The commands marked "later" are accepted and permission-checked now; their effects land in Phase 9.
+## The handlers come from chat_net.gd.
 
 const COMMANDS := {
 	"help": {"usage": "/help", "info": "List the commands you can use.", "admin": false},
 	"players": {"usage": "/players", "info": "List connected players.", "admin": true},
 	"stop": {"usage": "/stop", "info": "Save and shut the server down.", "admin": true},
 	"save": {"usage": "/save", "info": "Save the world now.", "admin": true},
-	"kick": {"usage": "/kick <player>", "info": "Remove a player.", "admin": true, "later": true},
-	"ban": {"usage": "/ban <player>", "info": "Ban a player.", "admin": true, "later": true},
-	"unban": {"usage": "/unban <player>", "info": "Lift a ban.", "admin": true, "later": true},
+	"kick": {"usage": "/kick <player>", "info": "Remove a player.", "admin": true},
+	"ban": {"usage": "/ban <player>", "info": "Ban a player.", "admin": true},
+	"unban": {"usage": "/unban <player>", "info": "Lift a ban.", "admin": true},
 	"say": {"usage": "/say <text>", "info": "Broadcast a message.", "admin": true},
 	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true},
 	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true},
-	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true, "later": true},
+	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true},
 }
 
 
@@ -57,5 +57,5 @@ static func help_text(admin: bool) -> String:
 		var m: Dictionary = COMMANDS[c]
 		if m["admin"] and not admin:
 			continue
-		lines.append("%s  %s%s" % [m["usage"], m["info"], " (coming later)" if m.get("later", false) else ""])
+		lines.append("%s  %s" % [m["usage"], m["info"]])
 	return "\n".join(lines)
