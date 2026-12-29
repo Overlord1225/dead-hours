@@ -5,7 +5,7 @@ extends RefCounted
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##     (large buildings are checked whole, not as their chunk pieces)
 ##   - free standing walls not through buildings, along the middle of roads or water, or too close to a building wall
-##     (GEOM.too_close); they block the flood fill. Soil inside the map and off the roads.
+##     or to each other (GEOM.too_close); they block the flood fill. Soil inside the map and off the roads.
 ##   - no two containers on one cell of a floor, none on a wall or in the way of a flight of stairs
 ##   - no wall on the cell at the foot or top of a flight, and none across the flight
 ##   - spawn points and vehicles on free ground, not inside a building footprint
@@ -127,6 +127,14 @@ static func check(map) -> Array[String]:
 				break
 
 	var lines := _wall_lines(walls)
+	# Each pair once: along its own line and against the line 1 m after it.
+	for key in lines:
+		var here: Array = lines[key]
+		var next: Array = lines.get([key[0], key[1] + 1], [])
+		for i in here.size():
+			for w in here.slice(i + 1) + next:
+				if GEOM.too_close(here[i], w):
+					rule.add("walls %s to %s and %s to %s: narrow space between them" % [here[i][0], here[i][1], w[0], w[1]])
 	for b in buildings:
 		var rect: Rect2i = b["rect"]
 		if _wall_through(lines, rect):

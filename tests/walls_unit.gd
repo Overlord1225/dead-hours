@@ -175,6 +175,12 @@ func _clean(label: String, chunks: Dictionary) -> void:
 	check("checker passes " + label, p.is_empty(), str(p))
 
 
+## Exactly one narrow report: each pair of walls is told once.
+func _narrow_once(label: String, chunks: Dictionary) -> void:
+	var p: Array = MapChecker.check(_map("checked", chunks))
+	check("checker: " + label, p.size() == 1 and _has(p, "narrow"), str(p))
+
+
 func _checked() -> void:
 	# The hut is at (40, 40), 6 x 6, in chunk (1, 1).
 	_clean("the hut map", {})
@@ -192,6 +198,16 @@ func _checked() -> void:
 	_reports("wall 1 m short of a building wall", "narrow", {"1_1": {"walls": [[34, 40, 39, 40]]}})
 	# The building's north wall ends at x = 46; the wall goes on in two pieces that leave no opening.
 	_clean("a wall carried on from a building wall", {"1_1": {"walls": [[46, 40, 47, 40], [47, 40, 52, 40]]}})
+	_narrow_once("walls 1 m apart", {"0_0": {"walls": [[4, 8, 12, 8], [6, 9, 14, 9]]}})
+	_narrow_once("vertical walls 1 m apart", {"0_0": {"walls": [[8, 4, 8, 12], [9, 6, 9, 14]]}})
+	_narrow_once("a 1 m opening on one line", {"0_0": {"walls": [[4, 8, 8, 8], [9, 8, 14, 8]]}})
+	_narrow_once("walls 1 m apart over a chunk border", {"0_0": {"walls": [[4, 31, 12, 31]]}, "0_1": {"walls": [[4, 32, 12, 32]]}})
+	_narrow_once("a 1 m opening at a chunk border", {"0_0": {"walls": [[26, 8, 31, 8]]}, "1_0": {"walls": [[32, 8, 38, 8]]}})
+	_narrow_once("a wall split at a chunk border, 1 m from another",
+		{"0_0": {"walls": [[26, 8, 32, 8], [26, 9, 32, 9]]}, "1_0": {"walls": [[32, 8, 38, 8], [32, 9, 38, 9]]}})
+	_clean("a wall carried over a chunk border", {"0_0": {"walls": [[26, 8, 32, 8]]}, "1_0": {"walls": [[32, 8, 38, 8]]}})
+	_clean("1 m stair steps", {"0_0": {"walls": [[4, 8, 5, 8], [5, 8, 5, 9], [5, 9, 6, 9], [6, 9, 6, 10], [6, 10, 11, 10]]}})
+	_clean("walls touching at a corner", {"0_0": {"walls": [[4, 8, 8, 8], [8, 9, 12, 9]]}})
 	_reports("closed ring round a container", "cannot be reached", {"0_0": _ring(0)})
 	_clean("a ring with an 8 m gap", {"0_0": _ring(8)})
 	_reports("soil on a road", "soil", {"0_0": {"roads": [[0, 8, 20, 6]], "soil": [[4, 10, 6, 8]]}})
