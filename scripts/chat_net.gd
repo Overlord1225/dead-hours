@@ -1,6 +1,6 @@
 extends Node
-## World/Chat: proximity chat and admin commands. The server checks every line, then sends chat only to
-## players in range. The node exists on every peer so the RPC paths match.
+## World/Chat: chat and admin commands. The server checks every line, then sends chat to every player.
+## The node exists on every peer so the RPC paths match.
 
 signal message(speaker: String, peer: int, text: String)
 signal notice(text: String)  # command replies and server notices, for this player only
@@ -62,9 +62,7 @@ func _submit(text: String) -> void:
 		return
 	_log("%s (%d): %s" % [Chat.clean_name(speaker.display_name), peer, said])
 	for id in _listeners():
-		var listener: Node = world.entities.get_node_or_null(str(id))
-		if listener and Chat.in_range(speaker.position, listener.position):
-			_deliver.rpc_id(id, Chat.clean_name(speaker.display_name), peer, said)
+		_deliver.rpc_id(id, Chat.clean_name(speaker.display_name), peer, said)
 
 
 func _allowed(peer: int) -> bool:

@@ -1,7 +1,6 @@
 extends RefCounted
-## Chat rules: cleaning, rate limit, range and player names. No scene access, so tests run it directly.
+## Chat rules: cleaning, rate limit and player names. No scene access, so tests run it directly.
 
-const RANGE := 25.0
 const MAX_LEN := 120
 const RATE_COUNT := 5
 const RATE_MSEC := 10000
@@ -32,10 +31,6 @@ static func allow(times: Array, now_msec: int) -> bool:
 		return false
 	times.append(now_msec)
 	return true
-
-
-static func in_range(a: Vector3, b: Vector3) -> bool:
-	return Vector2(a.x - b.x, a.z - b.z).length() <= RANGE
 
 
 ## Reads a player off the front of command arguments. `names` is peer id -> name.

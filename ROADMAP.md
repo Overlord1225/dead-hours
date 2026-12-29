@@ -59,7 +59,7 @@ Tell me if you want any of these changed.
 
 **Host-only commands.** Typed in chat by admins or in the server console: `/help`, `/players`, `/kick`, `/ban`, `/unban`, `/say`, `/time`, `/weather`, `/save`, `/tp`, `/stop`. Admins are listed by player id in the server config, and the console always has admin rights.
 
-**Chat.** Proximity text chat (heard within 25 m) with emoji. Rate-limited per player.
+**Chat.** Server-wide text chat with emoji (changed from 25 m proximity chat on 2026-12-29). Rate-limited per player.
 
 **Original assets.** Models are low-poly and built in code from primitives or authored as scene files. Sounds and music are synthesized in code (`scripts/sfx.gd` already does sounds). We write the music with a small procedural synth and ship the result as audio files. Nothing is copied from other games.
 
@@ -193,12 +193,12 @@ Done when: you can quit and restart a server and find everything where you left 
 
 ### Phase 9: Chat, emoji and server commands
 
-- Proximity text chat panel and an on-screen keyboard friendly input, with emoji picker and speech bubbles above heads.
+- Text chat panel and an on-screen keyboard friendly input, with emoji picker and speech bubbles above heads.
 - Chat rate limit and a length limit.
 - Admin commands from the list in section 2, with permission checks and feedback messages.
 - Kick and ban list stored in the server folder.
 
-Done when: two phones chat at close range, nobody far away sees it, and an admin can run every command.
+Done when: two phones chat from anywhere on the map, and an admin can run every command.
 
 ### Phase 10: Suburban map
 

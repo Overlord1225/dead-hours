@@ -36,7 +36,7 @@ The owner playtested the City and found it too small for a playthrough. At 5 m/s
 - Up to 3 storeys: ground plus two.
 - Stairs are walked, with no button and no loading.
 - The floors above the local player are hidden, as roofs are now.
-- Every player, zombie, container, door and dropped item has a floor. Sight, hits, loot reach and chat bubbles only work on the same floor. Chat and noise still carry between floors.
+- Every player, zombie, container, door and dropped item has a floor. Sight, hits, loot reach and speech bubbles only work on the same floor. Noise carries between floors. Chat reaches everyone.
 - Zombies follow players up and down the stairs.
 - No jumping or falling from windows.
 - Vehicles stay on the ground floor. Building and placing objects is ground floor only in this phase.
