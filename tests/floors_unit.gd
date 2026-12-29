@@ -434,6 +434,8 @@ func _checked() -> void:
 	}
 	for label in cases:
 		var found: Array = CHECKER.check(_map("check_bad", cases[label][0]))
+		# The same mistake also leaves a room that cannot be walked into (tests/map_check_unit.gd covers that rule).
+		found = found.filter(func(l): return not l.contains("cannot be walked into"))
 		check("checker: " + label, found.size() == 1 and cases[label][1].all(func(w): return found[0].contains(w))
 			and (found[0].contains("floor") or found[0].contains("stair")), str(found))
 
