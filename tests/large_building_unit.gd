@@ -10,6 +10,25 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const BASE := "user://large_maps"
 
 var fails := 0
+var _ran := false
+var _frames := 0
+
+
+## Just what chunk_builder.gd needs from world.gd.
+class StubWorld:
+	extends Node
+	var WALL_SCRIPT: GDScript = load("res://scripts/wall.gd")  # load, not preload: door.gd needs the Sfx autoload
+	var DOOR_SCRIPT: GDScript = load("res://scripts/door.gd")
+	var CONTAINER_SCRIPT: GDScript = load("res://scripts/container.gd")
+	const WALL_T := 0.3
+	const WALL_H := 2.4
+	const ROOM_COLORS := {}
+	var door_state := {}
+	var door_barricade := {}
+	var container_meta := {}
+
+	func _mat(_color: Color) -> StandardMaterial3D:
+		return null
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -47,10 +66,21 @@ func _has(list: Array, text: String) -> bool:
 
 
 func _process(_delta: float) -> bool:
-	_several_entrances()
-	_across_chunks()
-	_borders_on_walls()
-	_bad_large()
+	if not _ran:
+		_ran = true
+		_several_entrances()
+		_across_chunks()
+		_borders_on_walls()
+		_built_in_game()
+		_bad_large()
+		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
+		for p in root.get_node("Sfx").get_children():
+			p.stop()
+		return false
+	_frames += 1
+	if _frames < 10:
+		OS.delay_msec(10)
+		return false
 	print("large building unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
@@ -105,6 +135,9 @@ func _several_entrances() -> void:
 	check("one door node per door", door_nodes.map(func(n): return n.id) == doors.map(func(d): return d["id"]))
 	check("west and east doors are turned", turns == [0.0, 0.0, 1.57, 1.57], str(turns))
 	check("door cells are weighted", weighted.size() == 8 and Vector2i(6, 14) in weighted and Vector2i(26, 15) in weighted, str(weighted))
+	var roofs := chunk.get_children().filter(func(n): return n.is_in_group("roofs"))
+	check("ordinary roof overhangs all four walls", roofs.size() == 1 and roofs[0].mesh.size.is_equal_approx(Vector3(20.8, 0.2, 10.8))
+		and roofs[0].position.is_equal_approx(Vector3(16, 2.5, 15)) and roofs[0].get_meta("rect").is_equal_approx(Rect2(6, 10, 20, 10).grow(0.3)))
 	chunk.free()
 	world.free()
 
@@ -234,6 +267,71 @@ func _borders_on_walls() -> void:
 	m = _large_map("pump", [{"template": "mall", "x": -32, "z": -12}], {}, {"pumps": [[10, 52]]})
 	var pumps: Array = m.plan(Vector2i(-1, 1))["containers"].filter(func(ct): return ct["kind"] == "pump")
 	check("pump beyond the building is in its chunk", pumps.size() == 1 and pumps[0]["id"] == "c_L0_2", str(pumps))
+
+
+## Builds every chunk of `m` with the chunk builder: chunk -> {node, rects}.
+func _build_all(m) -> Dictionary:
+	var world := StubWorld.new()
+	var builder = load("res://scripts/chunk_builder.gd").new(world)
+	var out := {}
+	for c in m.data_chunks():
+		var rects: Array = []
+		out[c] = {"node": builder.build(c, m.plan(c), [], [], rects), "rects": rects}
+	world.free()
+	return out
+
+
+func _built_in_game() -> void:
+	for spec in [["mall", -32, -16], ["lines", -40, -8]]:  # "lines": east wall on x = 32, south wall on z = 32
+		var label: String = spec[0]
+		var m = _large_map("built_" + label, [{"template": "mall", "x": spec[1], "z": spec[2]}])
+		var full := Rect2(spec[1], spec[2], 72, 40)
+		var built := _build_all(m)
+		var roofs: Array = []
+		var doors: Array = []
+		var rects: Array = []
+		var lights := 0
+		for c in built:
+			var nodes: Array = built[c]["node"].get_children()
+			roofs.append_array(nodes.filter(func(n): return n.is_in_group("roofs")))
+			doors.append_array(nodes.filter(func(n): return n.get_script() == load("res://scripts/door.gd")))
+			lights += nodes.filter(func(n): return n is OmniLight3D).size()
+			rects.append_array(built[c]["rects"])
+		var turned := doors.filter(func(d): return not is_zero_approx(d.rotation.y))
+		check(label + ": 3 door nodes, the west one turned", doors.size() == 3 and turned.size() == 1
+			and is_equal_approx(turned[0].position.x, full.position.x), str(doors.map(func(d): return [d.position, d.rotation.y])))
+		check(label + ": every roof hides for the whole building", not roofs.is_empty()
+			and roofs.all(func(n): return n.get_meta("rect").is_equal_approx(full.grow(0.3))),
+			str(roofs.map(func(n): return n.get_meta("rect"))))
+		var covers: Array = roofs.map(func(n): return Rect2(n.position.x - n.mesh.size.x * 0.5,
+			n.position.z - n.mesh.size.z * 0.5, n.mesh.size.x, n.mesh.size.z))
+		var area := 0.0
+		var overlap := 0.0
+		for i in covers.size():
+			area += covers[i].get_area()
+			for j in range(i + 1, covers.size()):
+				overlap += covers[i].intersection(covers[j]).get_area()
+		check(label + ": roofs do not overlap", overlap < 0.01, str(overlap))
+		check(label + ": roofs add up to 72.8 x 40.8", absf(area - 72.8 * 40.8) < 0.01, str(area))
+		var indoor := 0.0
+		for r in rects:
+			indoor += r.get_area()
+		check(label + ": indoor rects add up to 72 x 40", is_equal_approx(indoor, 72.0 * 40.0)
+			and rects.all(func(r): return r.has_area()), str(rects))
+		check(label + ": one light per roof", lights == roofs.size(), "%d lights, %d roofs" % [lights, roofs.size()])
+
+		if label == "lines":
+			var wall_only := built.keys().filter(func(c): return m.plan(c)["buildings"].any(
+				func(b): return b.has("large") and not b["rect"].has_area()))
+			check("lines: there are wall-only chunks", Vector2i(1, -1) in wall_only and Vector2i(-1, 1) in wall_only, str(wall_only))
+			for c in wall_only:
+				var nodes: Array = built[c]["node"].get_children()
+				check("wall-only chunk %s: walls, no roof, light or indoor rect" % str(c),
+					nodes.any(func(n): return n.get_script() == load("res://scripts/wall.gd"))
+					and not nodes.any(func(n): return n is OmniLight3D or n.is_in_group("roofs"))
+					and built[c]["rects"].is_empty())
+		for c in built:
+			built[c]["node"].free()
 
 
 func _bad_large() -> void:

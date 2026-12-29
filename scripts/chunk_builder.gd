@@ -5,6 +5,7 @@ extends RefCounted
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
+const ROOF_OVERHANG := 0.4  # m past the outer walls
 
 var world: Node
 var _ground_mat: StandardMaterial3D
@@ -124,8 +125,6 @@ func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
 func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array,
 		rects: Array) -> void:
 	var r: Rect2i = b["rect"]
-	var x0 := r.position.x
-	var z0 := r.position.y
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
 	for seg in GEOM.wall_segments(b):
@@ -141,21 +140,39 @@ func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array
 		d.apply_state(world.door_state.get(d.id, false), world.door_barricade.get(d.id, 0), true)
 		weighted.append_array(GEOM.door_cells(door))
 
-	# Roof (hidden while the local player is inside) and an interior light (on when powered and dark).
-	var area := Rect2(x0, z0, r.size.x, r.size.y)
-	rects.append(area)
+	# A wall-only piece of a large building has no floor here: no roof, light or indoor area.
+	if r.has_area():
+		_build_roof(chunk, r, b["full"], rects)
+
+
+## Roof (hidden while the local player is inside) and an interior light (on when powered and dark). `r` is the
+## floor area in this chunk and `full` the whole building; they differ only for a piece of a large building.
+func _build_roof(chunk: Node3D, r: Rect2i, full: Rect2i, rects: Array) -> void:
+	rects.append(Rect2(r))
+	# The roof overhangs the outer walls only, so the roofs of neighboring pieces meet without overlapping.
+	var lo := Vector2(r.position)
+	var hi := Vector2(r.end)
+	if r.position.x == full.position.x:
+		lo.x -= ROOF_OVERHANG
+	if r.position.y == full.position.y:
+		lo.y -= ROOF_OVERHANG
+	if r.end.x == full.end.x:
+		hi.x += ROOF_OVERHANG
+	if r.end.y == full.end.y:
+		hi.y += ROOF_OVERHANG
+	var mid := (lo + hi) * 0.5
 	var roof := MeshInstance3D.new()
 	var rbox := BoxMesh.new()
-	rbox.size = Vector3(r.size.x + 0.8, 0.2, r.size.y + 0.8)
+	rbox.size = Vector3(hi.x - lo.x, 0.2, hi.y - lo.y)
 	roof.mesh = rbox
 	roof.material_override = world._mat(Color(0.28, 0.2, 0.18))
-	roof.position = Vector3(x0 + r.size.x * 0.5, world.WALL_H + 0.1, z0 + r.size.y * 0.5)
-	roof.set_meta("rect", area.grow(0.3))
+	roof.position = Vector3(mid.x, world.WALL_H + 0.1, mid.y)
+	roof.set_meta("rect", Rect2(full).grow(0.3))  # inside any piece hides the roofs of all of them
 	roof.add_to_group("roofs")
 	chunk.add_child(roof)
 
 	var light := OmniLight3D.new()
-	light.position = Vector3(x0 + r.size.x * 0.5, 2.0, z0 + r.size.y * 0.5)
+	light.position = Vector3(r.position.x + r.size.x * 0.5, 2.0, r.position.y + r.size.y * 0.5)
 	light.omni_range = maxf(r.size.x, r.size.y) * 0.9
 	light.light_energy = 1.3
 	light.light_color = Color(1.0, 0.9, 0.7)

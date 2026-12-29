@@ -2,8 +2,11 @@
 to write the showroom map `maps/templates/` (one building per chunk) used to review and test them.
 Usage: python tools/city_templates.py   (from the project root)
 
-Constraints of the engine: one door, in the +z wall, 2 m wide (door_x - 1 .. door_x + 1); interior walls
-are axis-aligned lines in `walls`; a doorway is a 2 m gap. Container tables are the keys of ItemDB.LOOT (or ""
+Constraints of the engine: every door is 2 m wide. A template has one in the +z wall (door_x - 1 .. door_x + 1)
+and optionally more in `doors` ({side: n/s/w/e, at: offset of the gap middle along that wall}); interior walls
+are axis-aligned lines in `walls`; a doorway is a 2 m gap. An ordinary building stays inside one 32 m chunk; one
+that crosses chunks is listed in map.json `large` ([{template, x, z}], see scripts/map_data.gd).
+Container tables are the keys of ItemDB.LOOT (or ""
 for stoves and sinks, "bed" for beds); template tags are keys of ItemDB.TAG_LOOT."""
 import json, os
 
