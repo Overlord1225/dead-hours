@@ -227,6 +227,34 @@ func _follows(label: String, ename: String, from: Vector3, at: Vector3) -> void:
 	await _frames(3)
 
 
+## A zombie at `from` sees the player at the start of `route`, who then walks it at full speed. Nothing makes a noise.
+func _chases(label: String, ename: String, from: Vector3, route: Array) -> void:
+	_shut_doors()
+	await _put(route[0])
+	await _frames(60)
+	var zed := _zombie(ename, from)
+	zed.rotation.y = atan2(route[0].x - from.x, route[0].z - from.z)
+	zed.set_physics_process(true)
+	await _frames(5)
+	for i in range(1, route.size()):
+		var to := Vector2(route[i].x, route[i].z)
+		var flat := Vector2(player.position.x, player.position.z)
+		while flat != to:
+			flat = flat.move_toward(to, player.SPEED / 60.0)
+			var next := Vector3(flat.x, player.position.y, flat.y)
+			next.y = world.height_at(next)
+			player.position = next
+			await physics_frame
+	check(label + ": the player walked to the other floor", absf(player.position.y - route[-1].y) < 0.05, str(player.position))
+	for i in 1800:
+		if _near_player(zed):
+			break
+		await physics_frame
+	check(label, _near_player(zed), "zombie %s, player %s" % [zed.position, player.position])
+	zed.queue_free()
+	await _frames(3)
+
+
 func _upper_cells() -> Array:
 	var out: Array = []
 	for f in [1, 2]:
@@ -278,6 +306,11 @@ func _check_follow() -> void:
 		await physics_frame
 	check("a zombie follows a player it saw go upstairs", _near_player(zed), str(zed.position))
 	zed.queue_free()
+	await _frames(3)
+	await _chases("a zombie chases a walking player upstairs", "Z920", Vector3(9.5, 0, 17.5),
+		[Vector3(9.5, 0, 16.5), Vector3(9.5, 2.8, 9.3), Vector3(12, 2.8, 9.3), Vector3(12, 2.8, 12)])
+	await _chases("a zombie chases a walking player downstairs", "Z921", Vector3(12, 2.8, 9.3),
+		[Vector3(9.8, 2.8, 9.3), Vector3(9.5, 0, 16), Vector3(14, 0, 16)])
 	_shut_doors()
 	player.set_physics_process(true)
 	await _frames(3)

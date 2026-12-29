@@ -14,6 +14,7 @@ const REACH := 1.0
 const BITE := 10.0
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
 const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
+const CHASE_MEMORY := 5.0  # s a player lost to the stairs is still followed
 
 var hp := 50
 
@@ -25,7 +26,8 @@ var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
 var _investigate_t := 0.0
-var _chased: Node3D  # the player last seen, until lost
+var _chased: Node3D  # the player last seen, or lately lost to the stairs
+var _lost_t := 0.0  # s since sight of _chased was lost
 var _groan_t := randf_range(4.0, 12.0)
 
 
@@ -117,13 +119,19 @@ func _physics_process(delta: float) -> void:
 	var has_goal := false
 	if target:
 		_chased = target
+		_lost_t = 0.0
 	elif _chased != null:
-		# Lost to the stairs, not to distance: go on after them.
-		if is_instance_valid(_chased) and not _chased.dead and not GEOM.same_level(_chased.position.y, position.y):
-			_investigate = _chased.position
-			_investigate_t = 12.0
-			_path_t = 0.0
-		_chased = null
+		# Lost to the stairs, not to distance: go on after them, wherever on the other floor they walk to.
+		var gone: bool = not is_instance_valid(_chased) or _chased.dead or _lost_t >= CHASE_MEMORY
+		if gone or (_lost_t == 0.0 and GEOM.same_level(_chased.position.y, position.y)):
+			_chased = null
+		else:
+			if _lost_t == 0.0:
+				_path_t = 0.0
+			_lost_t += delta
+			if not GEOM.same_level(_chased.position.y, position.y):
+				_investigate = _chased.position
+				_investigate_t = 12.0
 
 	if target:
 		goal = target.position
