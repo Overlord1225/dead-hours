@@ -50,6 +50,28 @@ static func _outer_wall(out: Array, b: Dictionary, side: String, a: Vector2i, en
 		out.append([a + along * from, end])
 
 
+## The share of `segments` in chunk `c` (`chunk` meters square). A horizontal wall on line z belongs to chunk row
+## floori(z / chunk) and is cut to that chunk's x range; vertical walls likewise, so each meter lands in one chunk.
+static func clip_segments(segments: Array, c: Vector2i, chunk: int) -> Array:
+	var out: Array = []
+	var lo := c * chunk
+	var hi := lo + Vector2i(chunk, chunk)
+	for s in segments:
+		var a: Vector2i = s[0]
+		var b: Vector2i = s[1]
+		if a.y == b.y:
+			var x0 := maxi(mini(a.x, b.x), lo.x)
+			var x1 := mini(maxi(a.x, b.x), hi.x)
+			if floori(float(a.y) / chunk) == c.y and x1 > x0:
+				out.append([Vector2i(x0, a.y), Vector2i(x1, a.y)])
+		else:
+			var z0 := maxi(mini(a.y, b.y), lo.y)
+			var z1 := mini(maxi(a.y, b.y), hi.y)
+			if floori(float(a.x) / chunk) == c.x and z1 > z0:
+				out.append([Vector2i(a.x, z0), Vector2i(a.x, z1)])
+	return out
+
+
 ## Cells a wall segment blocks.
 static func segment_cells(a: Vector2i, b: Vector2i) -> Array:
 	var out: Array = []
