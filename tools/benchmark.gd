@@ -122,6 +122,10 @@ func _process(_engine_delta: float) -> bool:
 func _drive_setup() -> void:
 	match drive_stage:
 		0:
+			player.position = DRIVE_START  # vehicles exist only where somebody has been
+			drive_wait += 1
+			if drive_wait <= 180:
+				return  # the host is still reading the chunks around the start
 			var best := 1e9
 			for k in world.vehicle_state:
 				var st: Dictionary = world.vehicle_state[k]

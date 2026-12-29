@@ -101,6 +101,10 @@ func _boot() -> void:
 	pf = now()
 
 
+## Where the driver goes to look for a start vehicle, so that the host adds those of the west highway.
+const SCOUT_X := -650.0
+
+
 ## The start vehicle: the westmost pickup, sedan or van on the highway, west of x = -600.
 func _pick_vehicle() -> String:
 	var best := ""
@@ -200,6 +204,12 @@ func _run_a() -> void:
 	match phase:
 		"peers":
 			if get_nodes_in_group("players").size() >= 2:
+				p.position = Vector3(SCOUT_X, 0.0, LANE_Z)  # vehicles exist only where somebody has been
+				go("scout")
+			elif now() - pf > 120000:
+				bail("A sees the passenger join")
+		"scout":
+			if now() - pf > 6000:
 				vid = _pick_vehicle()
 				check("A found a vehicle on the west highway", vid != "", str(world.vehicle_state.size()))
 				if vid == "":
@@ -210,8 +220,6 @@ func _run_a() -> void:
 				fuel_start = float(world.vehicle_state[vid]["fuel"])
 				p.position = (world.vehicle_state[vid]["pos"] as Vector3) + Vector3(2.8, 0, 0)
 				go("car_node")
-			elif now() - pf > 120000:
-				bail("A sees the passenger join")
 		"car_node":
 			car = _car_node()
 			if car != null and now() - pf > 2500:
