@@ -47,4 +47,5 @@ const TAG_LOOT := {
 	"food": [["canned_beans", 6, 1, 3], ["crackers", 4, 1, 2], ["water_bottle", 4, 1, 2]],
 	"hardware": [["plank", 5, 1, 3], ["nails", 5, 5, 15], ["hammer", 2, 1, 1]],
 	"police": [["pistol", 2, 1, 1], ["ammo_9mm", 3, 5, 12]],
+	"farm": [["seed_potato", 6, 2, 5], ["raw_potato", 3, 1, 3], ["plank", 3, 1, 2], ["hammer", 1, 1, 1]],
 }

@@ -5,6 +5,10 @@ param(
 $project = Split-Path -Parent $PSScriptRoot
 $failed = 0
 
+Write-Output "== python test =="
+& python -B -m unittest discover -s (Join-Path $project "tests") -p "test_*.py"
+if ($LASTEXITCODE -ne 0) { $failed++ }
+
 Write-Output "== smoke test =="
 $o = Join-Path $env:TEMP "dh_smoke.txt"
 $p = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError "$o.err" `
@@ -57,6 +61,22 @@ $p5 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOut
 if (-not $p5.WaitForExit(60000)) { Stop-Process -Id $p5.Id -Force; Write-Output "TIMEOUT"; $failed++ }
 Get-Content $mu | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $mu | Select-String "map unit done: 0 failure").Count -eq 0) { $failed++ }
+
+Write-Output "== region file test =="
+$rg = Join-Path $env:TEMP "dh_region.txt"
+$pr = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $rg -RedirectStandardError "$rg.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/region_unit.gd"
+if (-not $pr.WaitForExit(60000)) { Stop-Process -Id $pr.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $rg | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $rg | Select-String "region unit done: 0 failure").Count -eq 0) { $failed++ }
+
+Write-Output "== walls test =="
+$wa = Join-Path $env:TEMP "dh_walls.txt"
+$pw = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $wa -RedirectStandardError "$wa.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/walls_unit.gd"
+if (-not $pw.WaitForExit(60000)) { Stop-Process -Id $pw.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $wa | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $wa | Select-String "walls unit done: 0 failure").Count -eq 0) { $failed++ }
 
 Write-Output "== map checker test =="
 $mc = Join-Path $env:TEMP "dh_mapcheck.txt"
@@ -137,6 +157,14 @@ $p9 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOut
 if (-not $p9.WaitForExit(180000)) { Stop-Process -Id $p9.Id -Force; Write-Output "TIMEOUT"; $failed++ }
 Get-Content $ct | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $ct | Select-String "city unit done: 0 failure").Count -eq 0) { $failed++ }
+
+Write-Output "== suburb map test =="
+$sb = Join-Path $env:TEMP "dh_suburb.txt"
+$ps = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $sb -RedirectStandardError "$sb.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/suburb_unit.gd"
+if (-not $ps.WaitForExit(1800000)) { Stop-Process -Id $ps.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $sb | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $sb | Select-String "suburb unit done: 0 failure").Count -eq 0) { $failed++ }
 
 $srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1") -Godot $Godot
 $srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }

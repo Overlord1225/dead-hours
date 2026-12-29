@@ -1,18 +1,24 @@
 extends SceneTree
 ## Walks a scripted route across a map in a real game world and reports frame time, chunk build cost, memory.
 ## Usage: godot [--headless] --path . --script res://tools/benchmark.gd -- [map] [speed m/s] [view distance 0-3] [drive]
-## With `drive` (City only) the route is driven in a real sedan at its top speed along the CBD street z = -29, with
-## vehicle streaming on, then 8 more vehicles are made at once to measure what loaded vehicles cost in memory.
+## With `drive` (City and suburb) the map's drive line is driven in a real sedan at its top speed (City: along the CBD
+## street z = -29; suburb: 3 km of the highway, its widest road), with vehicle streaming on, then 8 more vehicles are made at once to measure what loaded vehicles cost in memory.
 ## Without --headless it also reports draw calls (headless renders nothing, so GPU time is not measured).
+## It also reports how long a new world takes to be ready: from hosting until the player is in it and every chunk
+## around them is built.
 ## Output: printed, and written to build/bench_<map>.txt.
 
-const ROUTE := [Vector3(-700, 0, -700), Vector3(-700, 0, 16), Vector3(290, 0, 16), Vector3(304, 0, 40),
+const CITY_ROUTE := [Vector3(-700, 0, -700), Vector3(-700, 0, 16), Vector3(290, 0, 16), Vector3(304, 0, 40),
 	Vector3(304, 0, 690), Vector3(-500, 0, 690)]  # west edge, highway, over the river, south along the highway, port
+## The highway of maps/suburb (14 m, its widest road), from north of the centre southwards.
+const HIGHWAY := [Vector3(497, 0, -1175), Vector3(443, 0, -1057), Vector3(387, 0, -934), Vector3(310, 0, -769), Vector3(247, 0, -635),
+	Vector3(187, 0, -504), Vector3(142, 0, -382), Vector3(125, 0, -244), Vector3(118, 0, -103), Vector3(111, 0, 39),
+	Vector3(105, 0, 166), Vector3(97, 0, 333), Vector3(90, 0, 460), Vector3(84, 0, 599), Vector3(76, 0, 747),
+	Vector3(68, 0, 907), Vector3(60, 0, 1086), Vector3(55, 0, 1215), Vector3(46, 0, 1379), Vector3(34, 0, 1632)]
 
 const DriveHelper := preload("res://tests/drive_helper.gd")
-const DRIVE_START := Vector3(-440, 0, -29)  # west end of the CBD street
-const DRIVE_END_X := -96.0  # east end of the CBD
-const DRIVE_LANE_Z := -29.0
+const CITY_DRIVE := [Vector3(-440, 0, -29), Vector3(-96, 0, -29)]  # the CBD street, west end to east end
+const WAYPOINT_REACH := 9.0  # meters ahead that a drive steers at
 
 var map_name := "city"
 var speed := 20.0
@@ -36,6 +42,12 @@ var drive_stage := 0
 var drive_vid := ""
 var car
 var drive_wait := 0
+var route: Array = CITY_ROUTE
+var drive_line: Array = CITY_DRIVE
+var drive_leg := 0
+var host_usec := 0
+var player_ms := 0.0
+var ready_ms := 0.0
 var peak_vehicles := 0
 var reported := false
 
@@ -59,6 +71,10 @@ func _process(_engine_delta: float) -> bool:
 			root.get_node("/root/Settings").view_distance = int(args[2])
 		drive_mode = args.has("drive")
 		root.get_node("/root/GameState").map_name = map_name
+		if map_name == "suburb":
+			route = HIGHWAY
+			drive_line = HIGHWAY
+		host_usec = Time.get_ticks_usec()
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
 		net.host()
@@ -71,10 +87,16 @@ func _process(_engine_delta: float) -> bool:
 		player = get_first_node_in_group("local_player")
 		if player == null:
 			return false
+		player_ms = (Time.get_ticks_usec() - host_usec) / 1000.0
 		player.create_character({"profession": "carpenter", "gender": "male", "hair_style": "short"})
 		player.invulnerable = true
 		player.collision_mask = 0  # fly through trees and walls: the route is a straight line, not a walkable path
-		player.position = ROUTE[0]
+		return false
+	if ready_ms == 0.0:
+		if world._chunks.is_empty() or not world._wanted.is_empty():
+			return false
+		ready_ms = (Time.get_ticks_usec() - host_usec) / 1000.0
+		player.position = route[0]
 		return false
 	if load_wait < 120:  # let the start area stream in before timing
 		load_wait += 1
@@ -98,18 +120,25 @@ func _process(_engine_delta: float) -> bool:
 	peak_chunks = maxi(peak_chunks, world._chunks.size())
 	if drive_mode:
 		peak_vehicles = maxi(peak_vehicles, get_nodes_in_group("vehicles").size())
-		player.controls.move_vector = DriveHelper.input_for(car, car.position.x + 9.0, DRIVE_LANE_Z, float(car.stats["max_speed"]))
-		if car.position.x >= DRIVE_END_X:
+		var next: Vector3 = drive_line[drive_leg + 1]
+		var from: Vector3 = drive_line[drive_leg]
+		var along: Vector3 = (next - from).normalized()
+		var done: float = (car.position - from).dot(along)
+		var aim: Vector3 = from + along * (done + WAYPOINT_REACH)  # a point on the line, a little ahead
+		player.controls.move_vector = DriveHelper.input_for(car, aim.x, aim.z, float(car.stats["max_speed"]))
+		if done >= from.distance_to(next):
+			drive_leg += 1
+		if drive_leg + 1 >= drive_line.size():
 			player.controls.move_vector = Vector2.ZERO
 			_report()
 		return false
-	var to: Vector3 = ROUTE[leg + 1] - player.position
+	var to: Vector3 = route[leg + 1] - player.position
 	to.y = 0.0
 	var step := speed * delta
 	if to.length() <= step:
-		player.position = ROUTE[leg + 1]
+		player.position = route[leg + 1]
 		leg += 1
-		if leg + 1 >= ROUTE.size():
+		if leg + 1 >= route.size():
 			_report()
 			return false
 	else:
@@ -122,10 +151,14 @@ func _process(_engine_delta: float) -> bool:
 func _drive_setup() -> void:
 	match drive_stage:
 		0:
+			player.position = drive_line[0]  # vehicles exist only where somebody has been
+			drive_wait += 1
+			if drive_wait <= 180:
+				return  # the host is still reading the chunks around the start
 			var best := 1e9
 			for k in world.vehicle_state:
 				var st: Dictionary = world.vehicle_state[k]
-				var d: float = (st["pos"] as Vector3).distance_to(DRIVE_START)
+				var d: float = (st["pos"] as Vector3).distance_to(drive_line[0])
 				if str(st["type"]) == "sedan" and d < best:
 					best = d
 					drive_vid = k
@@ -144,8 +177,9 @@ func _drive_setup() -> void:
 			drive_wait += 1
 			if player.driving != null:
 				car.collision_mask = 0  # the street is full of parked vehicles: fly through them, the benchmark measures streaming
-				car.position = DRIVE_START
-				car.rotation.y = PI * 0.5
+				car.position = drive_line[0]
+				var heading: Vector3 = drive_line[1] - drive_line[0]
+				car.rotation.y = atan2(heading.x, heading.z)
 				car.fuel = car.max_fuel
 				drive_wait = 0
 				drive_stage = 3
@@ -171,6 +205,7 @@ func _report() -> void:
 		total += t
 	var cs: Dictionary = world.chunk_stats
 	var lines := [
+		"new world: player in it after %.0f ms, ready (every chunk around built) after %.0f ms" % [player_ms, ready_ms],
 		"map %s, speed %.0f m/s, view distance %d (radius %d chunks)" % [map_name, speed,
 			root.get_node("/root/Settings").view_distance, root.get_node("/root/Settings").load_radius()],
 		"frames %d in %.1f s" % [n, float(Time.get_ticks_usec() - started_usec) / 1e6],
@@ -179,9 +214,11 @@ func _report() -> void:
 		"chunks built %d, main-thread ms: avg %.2f, max %.2f; most chunks loaded at once %d" % [cs["built"], cs["total_ms"] / maxf(1.0, cs["built"]), cs["max_ms"], peak_chunks],
 		"peak static memory %.0f MB, peak nodes %d, peak draw calls %d%s" % [peak_mem, peak_nodes, peak_draw, " (headless: not measured)" if DisplayServer.get_name() == "headless" else ""],
 		"zombies at end %d" % get_nodes_in_group("zombies").size(),
+		"static memory peak since start %.0f MB, at end %.0f MB" % [OS.get_static_memory_peak_usage() / 1048576.0,
+			OS.get_static_memory_usage() / 1048576.0],
 	]
 	if drive_mode:
-		lines.append("driven in a sedan at %.1f m/s along the CBD street, most vehicle nodes loaded at once %d" % [float(car.stats["max_speed"]), peak_vehicles])
+		lines.append("driven in a sedan at %.1f m/s along the drive line, most vehicle nodes loaded at once %d" % [float(car.stats["max_speed"]), peak_vehicles])
 		lines.append(await _vehicle_memory())
 	for l in lines:
 		print(l)

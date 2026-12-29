@@ -1,16 +1,19 @@
 extends RefCounted
-## A fixed map loaded from `maps/<name>/`: map.json, chunks/<x>_<z>.json and templates in buildings.json.
+## A fixed map loaded from `maps/<name>/`: map.json, chunks/<x>_<z>.json (or regions/<rx>_<rz>.json) and templates
+## in buildings.json.
 ## Pure data, no nodes. Same files give the same world on every peer; `data_hash` proves it.
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
-##   pieces; ids come from the list index, so they do not depend on the cut.
+##   pieces; ids come from the list index, so they do not depend on the cut. Only where each stands is kept in
+##   memory; the building is made again from its template each time a plan needs it.
 ## buildings.json: {template_id: {kind, size: [w, d], door_x, partition: {x, gap_z} or null,
 ##                  rooms: [{rect: [x, z, w, d], type}], containers: [{pos: [x, z], kind, table}], tags: [String] (optional)}}
 ##                  optional walls: [[x0, z0, x1, z1]] interior wall lines (axis-aligned, integers; doorways are left as gaps between segments).
 ##                  Everything is relative to the building origin (its min corner). The door is in the +z wall.
+##                  door_x -1 means no +z door: doors must then be non-empty, and its first one is the front door.
 ##                  optional doors: [{side: "n"|"s"|"w"|"e", at}] more entrances; `at` is the middle of the 2 m gap,
 ##                  in meters from the building's min corner along that wall.
 ##                  optional floors: [{rooms, walls, containers, room_doors}] storeys 1 and 2 (at most 2), same shapes as
@@ -23,7 +26,16 @@ extends RefCounted
 ##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
-##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
+##                       vehicles: [{x, z, rot, fuel}],
+##                       walls: [[x0, z0, x1, z1]] (free standing; whole meters, axis-aligned, x0 <= x1 and z0 <= z1, cut to
+##                       the chunk by the GEOM.clip_segments rule),
+##                       soil: [[x, z, w, d]] (tilled ground, whole meters; only drawn)}  world meters. A missing file is
+##                       empty terrain.
+## Region storage, for big maps: map.json has "region": 16 and, instead of chunks/ and "large", the map has
+## regions/<rx>_<rz>.json with rx = floor(cx / 16), rz = floor(cz / 16):
+##   {chunks: {"<cx>_<cz>": <chunk dict as above>}, large: [{id, template, x, z}]}
+##   A large building is listed in every region that holds a chunk it reaches, with the same `id` (a whole number),
+##   which gives its ids: b_L<id>, d_L<id>, c_L<id>_<k>.
 
 const CHUNK := 32
 const FORMAT := 1
@@ -33,6 +45,8 @@ const DEFAULT_BASE := "res://maps"
 const MAX_UPPER := 2  # storeys above the ground floor
 const STAIR_SIZE := Vector2i(3, 5)  # across, along
 const STAIR_MARGIN := 2  # meters from a flight to the outer walls
+const REGION := 16  # chunks along each side of a region file
+const REGION_CACHE := 32  # parsed region files kept in memory
 
 var map_name := ""
 var chunk_min := Vector2i.ZERO
@@ -43,12 +57,17 @@ var templates := {}  # id -> Dictionary
 var data_hash := ""
 var errors: Array[String] = []
 
-var _chunk_paths := {}  # Vector2i -> file path of a chunk that has data (parsed lazily)
-var _large: Array = []  # {building (whole), containers} per valid "large" entry; read-only after loading
+var _chunk_paths := {}  # Vector2i -> file that holds the data of a chunk (parsed lazily): its own, or a region's
+var _by_region := false
+var _regions := {}  # region file path -> its chunks, the least recently used first
+var _zone_index := {}  # Vector2i -> the zones with a rect in that chunk; read-only after loading
+var _large: Array[Vector4i] = []  # (index in _large_templates, x, z, id number) per valid "large" entry; read-only
+var _large_templates: Array[String] = []  # the template ids that large entries name; read-only after loading
+var _large_reach := {}  # template id -> where its containers and pumps stand, from its origin; only used while loading
 var _large_index := {}  # Vector2i -> indices into _large of what reaches that chunk; read-only after loading
 var _plans := {}  # Vector2i -> plan, filled by plan() or by a worker thread
 var _pending := {}  # Vector2i -> true while a worker thread builds that plan
-var _mutex := Mutex.new()  # guards _plans, _pending and errors
+var _mutex := Mutex.new()  # guards _plans, _pending, _regions and errors
 
 
 static func chunk_of(p: Vector3) -> Vector2i:
@@ -90,12 +109,19 @@ func data_chunks() -> Array:
 
 ## Every large building whole, not cut into chunk pieces.
 func large_buildings() -> Array:
-	return _large.map(func(e): return e["building"])
+	return _large.map(func(e): return _make_large(e))
+
+
+## A large building whole, from its entry in _large.
+func _make_large(e: Vector4i) -> Dictionary:
+	var b := _make_building(templates[_large_templates[e.x]], e.y, e.z, "b_L%d" % e.w, "d_L%d" % e.w)
+	b["large"] = true
+	return b
 
 
 ## Plan for one chunk, ready for the chunk builder:
 ## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags, floor}],
-##  vehicles: [{id, pos: Vector3, rot, fuel}],
+##  vehicles: [{id, pos: Vector3, rot, fuel}], walls: [[Vector2i, Vector2i]], soil: [Rect2i],
 ##  buildings: [{id, door_id, rect: Rect2i, full: Rect2i, kind, door_x,
 ##               doors: [{id, pos: Vector2i, side}] (the door_x one first),
 ##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}],
@@ -163,12 +189,19 @@ func validate_all() -> Array[String]:
 
 
 func _build_plan(c: Vector2i) -> Dictionary:
-	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": []}
+	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
+		"walls": [], "soil": []}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
 	for r in raw.get("water", []):
 		out["water"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+	for w in _list(raw.get("walls", [])):
+		if _is_chunk_wall(w, c):  # else reported by _check_chunk
+			out["walls"].append([Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))])
+	for s in _list(raw.get("soil", [])):
+		if _is_soil(s):
+			out["soil"].append(Rect2i(int(s[0]), int(s[1]), int(s[2]), int(s[3])))
 	for t in raw.get("trees", []):
 		out["trees"].append(Vector2(float(t[0]), float(t[1])))
 	var idx := 0
@@ -241,7 +274,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 				room_doors.append({"id": "%s_r%d_%d" % [door_id, f, made],
 					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f})
 				made += 1
-	var doors: Array = [{"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"}]
+	var doors: Array = []  # the front door first: it takes the door_id
+	if int(tpl["door_x"]) >= 0:
+		doors.append({"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"})
 	var extras: Variant = tpl.get("doors", [])
 	for extra in (extras if extras is Array else []):
 		if not _is_door(extra):
@@ -251,9 +286,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		var pos := Vector2i(ox + at, oz if side == "n" else oz + int(size[1]))
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
-		doors.append({"id": "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
+		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"],
-		"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
+		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
 
 
@@ -293,6 +328,19 @@ static func _is_numbers(value: Variant, count: int) -> bool:
 
 static func _is_whole(value: Variant, count: int) -> bool:
 	return _is_numbers(value, count) and value.all(func(v): return v == floorf(v))
+
+
+## True if a chunk's "walls" entry is what GEOM.clip_segments leaves of it in chunk `c`: straight, min end first, on
+## a line of this chunk and inside it.
+static func _is_chunk_wall(w: Variant, c: Vector2i) -> bool:
+	if not _is_whole(w, 4):
+		return false
+	var seg := [Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))]
+	return GEOM.clip_segments([seg], c, CHUNK) == [seg]
+
+
+static func _is_soil(s: Variant) -> bool:
+	return _is_whole(s, 4) and s[2] > 0 and s[3] > 0
 
 
 static func _is_room(room: Variant) -> bool:
@@ -358,11 +406,11 @@ static func _is_container(ct: Variant) -> bool:
 
 
 ## Adds to plan `out` what chunk `c` holds of a large building: its share of the walls, floor, doors and containers.
-func _add_piece(out: Dictionary, entry: Dictionary, c: Vector2i) -> void:
-	for ct in entry["containers"]:
+func _add_piece(out: Dictionary, e: Vector4i, c: Vector2i) -> void:
+	for ct in _make_containers(templates[_large_templates[e.x]], e.y, e.z, "c_L%d_" % e.w, 0):
 		if chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y)) == c:
 			out["containers"].append(ct)
-	var b: Dictionary = entry["building"]
+	var b := _make_large(e)
 	var area := Rect2i(c * CHUNK, Vector2i(CHUNK, CHUNK))
 	var rect: Rect2i = b["rect"].intersection(area)
 	var segments: Array = GEOM.clip_segments(GEOM.wall_segments(b), c, CHUNK)
@@ -416,7 +464,11 @@ func scan_world() -> Dictionary:
 func _read_chunk(c: Vector2i) -> Dictionary:
 	if not _chunk_paths.has(c):
 		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
+	var parsed: Variant
+	if _by_region:
+		parsed = _region_chunks(_chunk_paths[c]).get("%d_%d" % [c.x, c.y])
+	else:
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
 	if not parsed is Dictionary:
 		_fail("chunk %d_%d: not a valid JSON object" % [c.x, c.y])
 		return {}
@@ -424,10 +476,33 @@ func _read_chunk(c: Vector2i) -> Dictionary:
 	return parsed
 
 
+## The "chunks" of one region file. Worker threads share the cache; what it holds is only read.
+func _region_chunks(path: String) -> Dictionary:
+	_mutex.lock()
+	var cached: Variant = _regions.get(path)
+	if cached != null:
+		_regions.erase(path)  # back in as the newest
+		_regions[path] = cached
+	_mutex.unlock()
+	if cached != null:
+		return cached
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary and parsed.get("chunks", {}) is Dictionary):
+		_fail("%s: region file changed and can no longer be read" % path)
+		return {}
+	var chunks: Dictionary = parsed.get("chunks", {})
+	_mutex.lock()
+	_regions[path] = chunks
+	while _regions.size() > REGION_CACHE:
+		_regions.erase(_regions.keys()[0])
+	_mutex.unlock()
+	return chunks
+
+
 ## The zone containing a world position, or {} (no zone, so no spawns there).
 func zone_at(x: float, z: float) -> Dictionary:
 	var cell := Vector2i(floori(x), floori(z))
-	for zn in zones:
+	for zn in _zone_index.get(chunk_of(Vector3(x, 0, z)), []):
 		for r in zn["rects"]:
 			if r.has_point(cell):
 				return zn
@@ -493,14 +568,24 @@ func _load(name: String, base: String) -> void:
 		templates = tpls
 	elif tpls == null and errors.is_empty():
 		templates = {}
-	for c in range(chunk_min.x, chunk_max.x + 1):
-		for z in range(chunk_min.y, chunk_max.y + 1):
-			var path := "%s/chunks/%d_%d.json" % [dir, c, z]
-			if FileAccess.file_exists(path):
-				_hash_ctx.update(path.get_file().to_utf8_buffer())
-				_hash_ctx.update(FileAccess.get_file_as_bytes(path))
-				_chunk_paths[Vector2i(c, z)] = path
-	_load_large(meta.get("large", []))
+	if meta.has("region"):
+		var size: Variant = meta["region"]
+		if not (_is_number(size) and size == REGION):
+			_fail("map.json: region must be %d" % REGION)
+			return
+		if not (meta.get("large", []) is Array and meta.get("large", []).is_empty()):
+			_fail("map.json: a region map lists its large buildings in the region files, not in large")
+		_by_region = true
+		_load_regions(dir + "/regions")
+	else:
+		for c in range(chunk_min.x, chunk_max.x + 1):
+			for z in range(chunk_min.y, chunk_max.y + 1):
+				var path := "%s/chunks/%d_%d.json" % [dir, c, z]
+				if FileAccess.file_exists(path):
+					_hash_ctx.update(path.get_file().to_utf8_buffer())
+					_hash_ctx.update(FileAccess.get_file_as_bytes(path))
+					_chunk_paths[Vector2i(c, z)] = path
+		_load_large(meta.get("large", []))
 	var sp = meta.get("spawn_points", [])
 	if not sp is Array or sp.is_empty():
 		_fail("map.json needs at least one spawn point")
@@ -538,50 +623,124 @@ func _load_zones(raw: Variant) -> void:
 		if rects.is_empty():
 			_fail("zone '%s' has no rects" % id)
 			continue
-		zones.append({"id": id, "rects": rects, "density": float(z.get("density", 1.0)),
-			"day": float(z.get("day", 1.0)), "night": float(z.get("night", 1.0))})
+		var zone := {"id": id, "rects": rects, "density": float(z.get("density", 1.0)),
+			"day": float(z.get("day", 1.0)), "night": float(z.get("night", 1.0))}
+		zones.append(zone)
+		_index_zone(zone)
 
 
-## Builds the large buildings and notes which chunks each one reaches. A bad entry is reported and skipped; the
-## others keep their index, so their ids do not move.
+## Notes the chunks a zone has a rect in, so zone_at need not look at every zone.
+func _index_zone(zone: Dictionary) -> void:
+	var done := {}
+	for r in zone["rects"]:
+		var lo := chunk_of(Vector3(r.position.x, 0, r.position.y))
+		var hi := chunk_of(Vector3(r.end.x - 1, 0, r.end.y - 1))
+		for x in range(lo.x, hi.x + 1):
+			for z in range(lo.y, hi.y + 1):
+				var c := Vector2i(x, z)
+				if done.has(c):
+					continue
+				done[c] = true
+				if not _zone_index.has(c):
+					_zone_index[c] = []
+				_zone_index[c].append(zone)
+
+
+## Reads every region file once, in x then z order: notes which chunks have data and builds the large buildings.
+## The parsed data is let go here; _region_chunks reads it again when a chunk is wanted.
+func _load_regions(dir: String) -> void:
+	var found: Array[Vector2i] = []
+	if DirAccess.dir_exists_absolute(dir):
+		for file in DirAccess.get_files_at(dir):
+			if not file.ends_with(".json"):
+				continue
+			var parts := file.get_basename().split("_")
+			var r := Vector2i(int(parts[0]), int(parts[parts.size() - 1]))
+			if file != "%d_%d.json" % [r.x, r.y]:
+				_fail("region file %s: the name must be <x>_<z>.json" % file)
+				continue
+			found.append(r)
+	found.sort()  # Vector2i sorts by x, then y
+	var listed := {}  # large id -> its entry, as first listed
+	for r in found:
+		var name := "region %d_%d" % [r.x, r.y]
+		var path := "%s/%d_%d.json" % [dir, r.x, r.y]
+		var data = _read_json(path)
+		if data == null:
+			continue  # reported by _read_json
+		if not (data is Dictionary and data.get("chunks", {}) is Dictionary and data.get("large", []) is Array):
+			_fail("%s: needs an object of chunks and a list of large" % name)
+			continue
+		for key in data.get("chunks", {}):
+			var parts: PackedStringArray = str(key).split("_")
+			var c := Vector2i(int(parts[0]), int(parts[parts.size() - 1]))
+			if str(key) != "%d_%d" % [c.x, c.y] or Vector2i((Vector2(c) / REGION).floor()) != r:
+				_fail("%s: chunk '%s' does not belong in this file" % [name, key])
+			elif not in_bounds(c):
+				_fail("%s: chunk '%s' is outside the map" % [name, key])
+			else:
+				_chunk_paths[c] = path
+		for e in data.get("large", []):
+			var id: Variant = e.get("id") if e is Dictionary else null
+			if not (_is_number(id) and id >= 0 and id == floorf(id)):
+				_fail("%s: a large entry needs a whole number id" % name)
+			elif not listed.has(int(id)):
+				listed[int(id)] = e
+				_add_large(e, "%s: large %d" % [name, int(id)], int(id))
+			elif listed[int(id)] != e:
+				_fail("%s: large %d differs from its entry in another region" % [name, int(id)])
+
+
+## Builds the large buildings of map.json. A bad entry is reported and skipped; the others keep their index, so
+## their ids do not move.
 func _load_large(raw: Variant) -> void:
 	if not raw is Array:
 		_fail("map.json: large must be a list")
 		return
 	for i in raw.size():
-		var e = raw[i]
-		if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
-			_fail("map.json: large %d needs a template, x and z" % i)
-			continue
-		if e["x"] != floorf(e["x"]) or e["z"] != floorf(e["z"]):
-			_fail("map.json: large %d: x and z must be whole numbers" % i)
-			continue
-		if not templates.has(e["template"]):
-			_fail("map.json: large %d: unknown template '%s'" % [i, e["template"]])
-			continue
-		var tpl = templates[e["template"]]
-		if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
-			continue  # reported by _check_template
-		var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
-		if not (rot is float and rot == 0.0):
-			_fail("map.json: large %d: building rotation is not supported yet" % i)
-			continue
-		var b := _make_building(tpl, int(e["x"]), int(e["z"]), "b_L%d" % i, "d_L%d" % i)
-		b["large"] = true
-		var containers := _make_containers(tpl, int(e["x"]), int(e["z"]), "c_L%d_" % i, 0)
-		var reached := {}
-		var lo := chunk_of(Vector3(b["rect"].position.x, 0, b["rect"].position.y))
-		var hi := chunk_of(Vector3(b["rect"].end.x, 0, b["rect"].end.y))  # the end too: east and south walls lie on it
-		for x in range(lo.x, hi.x + 1):
-			for z in range(lo.y, hi.y + 1):
-				reached[Vector2i(x, z)] = true
-		for ct in containers:
-			reached[chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y))] = true  # a pump stands outside the walls
-		for c in reached:
-			if not _large_index.has(c):
-				_large_index[c] = []
-			_large_index[c].append(_large.size())
-		_large.append({"building": b, "containers": containers})
+		_add_large(raw[i], "map.json: large %d" % i, i)
+
+
+## Notes one large building (its ids come from `number`) and which chunks it reaches. `where` names the entry
+## in problems.
+func _add_large(e: Variant, where: String, number: int) -> void:
+	if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
+		_fail("%s needs a template, x and z" % where)
+		return
+	if e["x"] != floorf(e["x"]) or e["z"] != floorf(e["z"]):
+		_fail("%s: x and z must be whole numbers" % where)
+		return
+	if not templates.has(e["template"]):
+		_fail("%s: unknown template '%s'" % [where, e["template"]])
+		return
+	var id: String = e["template"]
+	var tpl = templates[id]
+	if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
+		return  # reported by _check_template
+	var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
+	if not (rot is float and rot == 0.0):
+		_fail("%s: building rotation is not supported yet" % where)
+		return
+	if not _large_reach.has(id):
+		_large_templates.append(id)
+		_large_reach[id] = _make_containers(tpl, 0, 0, "", 0).map(func(ct): return ct["pos"])
+	var origin := Vector2i(int(e["x"]), int(e["z"]))
+	var reached := {}
+	var lo := chunk_of(Vector3(origin.x, 0, origin.y))
+	var hi := chunk_of(Vector3(origin.x + int(tpl["size"][0]), 0, origin.y + int(tpl["size"][1])))  # the end too: east and south walls lie on it
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			reached[Vector2i(x, z)] = true
+	for pos in _large_reach[id]:
+		var p: Vector2 = Vector2(origin) + pos
+		reached[chunk_of(Vector3(p.x, 0, p.y))] = true  # a pump stands outside the walls
+	for c in reached:
+		if not _large_index.has(c):
+			_large_index[c] = PackedInt32Array()
+		var list: PackedInt32Array = _large_index[c]
+		list.append(_large.size())
+		_large_index[c] = list
+	_large.append(Vector4i(_large_templates.find(id), origin.x, origin.y, number))
 
 
 func _check_template(id: String, t: Variant) -> void:
@@ -596,13 +755,16 @@ func _check_template(id: String, t: Variant) -> void:
 	var w := int(size[0])
 	var d := int(size[1])
 	var dx := int(t["door_x"])
-	if dx < 1 or dx > w - 2:
+	var no_front := dx == -1
+	if not no_front and (dx < 1 or dx > w - 2):
 		_fail("template %s: door_x %d leaves no wall beside the door" % [id, dx])
 	var extras: Variant = t.get("doors", [])
 	if not extras is Array:
 		_fail("template %s: doors must be a list" % id)
 		extras = []
-	var taken := {"n": [], "s": [dx], "w": [], "e": []}  # where the doors on each wall are
+	if no_front and extras.is_empty():
+		_fail("template %s: door_x -1 needs a door in doors" % id)
+	var taken := {"n": [], "s": [] if no_front else [dx], "w": [], "e": []}  # where the doors on each wall are
 	for door in extras:
 		var side := str(door.get("side", "")) if door is Dictionary else ""
 		if not side in ["n", "s", "w", "e"]:
@@ -630,13 +792,25 @@ func _check_template(id: String, t: Variant) -> void:
 	var pumps: Variant = t.get("pumps", [])
 	if not pumps is Array:
 		_fail("template %s: pumps must be a list" % id)
+	var front := "s"  # the wall of the front door
+	if no_front and not extras.is_empty() and _is_door(extras[0]):
+		front = str(extras[0]["side"])
 	for pp in _list(pumps):
 		if not _is_numbers(pp, 2):
 			_fail("template %s: pump %s needs [x, z]" % [id, str(pp)])
-		elif float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
+		elif not _is_forecourt(pp, front, w, d):
 			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
 	_check_containers("template " + id, t.get("containers", []), w, d)
 	_check_floors(id, t, w, d)
+
+
+## True if a pump stands 3 to 14 m out from the `front` wall of a w x d building, within its width.
+static func _is_forecourt(pp: Array, front: String, w: int, d: int) -> bool:
+	var x := float(pp[0])
+	var z := float(pp[1])
+	var along := x if front in ["n", "s"] else z
+	var out: float = {"s": z - d, "n": -z, "e": x - w, "w": -x}[front]
+	return along >= 0.0 and along <= (w if front in ["n", "s"] else d) and out >= 3.0 and out <= 14.0
 
 
 func _check_rooms(where: String, rooms: Variant, w: int, d: int) -> void:
@@ -819,6 +993,16 @@ func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int)
 func _check_chunk(c: Vector2i, raw: Dictionary) -> void:
 	var lo := c * CHUNK
 	var area := Rect2i(lo, Vector2i(CHUNK, CHUNK))
+	for key in ["walls", "soil"]:
+		if not raw.get(key, []) is Array:
+			_fail("chunk %d_%d: %s must be a list" % [c.x, c.y, key])
+	for w in _list(raw.get("walls", [])):
+		if not _is_chunk_wall(w, c):
+			_fail("chunk %d_%d: wall %s must be a straight [x0, z0, x1, z1] in whole meters, min end first, inside the chunk"
+				% [c.x, c.y, str(w)])
+	for s in _list(raw.get("soil", [])):
+		if not _is_soil(s):
+			_fail("chunk %d_%d: soil %s must be [x, z, w, d] in whole meters" % [c.x, c.y, str(s)])
 	for b in raw.get("buildings", []):
 		if not templates.has(b.get("template", "")):
 			_fail("chunk %d_%d: unknown template '%s'" % [c.x, c.y, str(b.get("template"))])

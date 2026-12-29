@@ -2,7 +2,7 @@ extends RefCounted
 ## Draws a top-down picture of a map, so a layout can be reviewed without opening the game.
 ## Pure CPU (Image), so it works headless. Used by tools/render_map.gd.
 ##
-## Colors: ground dark green, roads gray, building floors by kind, walls dark, doors yellow,
+## Colors: ground dark green, soil brown, roads gray, building floors by kind, walls dark, doors yellow,
 ## trees green dots, containers cyan, vehicles blue, spawn points red crosses, chunk borders faint lines.
 
 const MAP := preload("res://scripts/map_data.gd")
@@ -13,6 +13,7 @@ const ROAD := Color(0.36, 0.36, 0.38)
 const WALL := Color(0.05, 0.05, 0.06)
 const DOOR := Color(1.0, 0.85, 0.1)
 const WATER := Color(0.1, 0.25, 0.5)
+const SOIL := Color(0.3, 0.2, 0.11)
 const TREE := Color(0.08, 0.32, 0.12)
 const CONTAINER := Color(0.1, 0.9, 0.9)
 const VEHICLE := Color(0.25, 0.45, 1.0)
@@ -25,7 +26,8 @@ const KIND_COLORS := {
 	"church": Color(0.9, 0.9, 0.8), "school": Color(0.4, 0.7, 0.5), "hospital": Color(0.9, 0.4, 0.45),
 	"police": Color(0.3, 0.4, 0.8), "warehouse": Color(0.5, 0.5, 0.45),
 	"shack": Color(0.5, 0.38, 0.3), "market": Color(0.95, 0.75, 0.25), "civic": Color(0.3, 0.7, 0.75),
-	"gas": Color(0.9, 0.3, 0.2),
+	"gas": Color(0.9, 0.3, 0.2), "clinic": Color(0.95, 0.6, 0.65), "farm": Color(0.7, 0.65, 0.3),
+	"shed": Color(0.65, 0.65, 0.7), "mall": Color(0.95, 0.5, 0.75),
 }
 
 # 3x5 digit font, rows top to bottom, 3 bits per row.
@@ -49,6 +51,9 @@ static func render(map, area: Rect2i, scale: int) -> Image:
 			if map.in_bounds(c):
 				plans.append(map.plan(c))
 	for p in plans:
+		for r in p["soil"]:
+			_rect(img, area, scale, r, SOIL)
+	for p in plans:
 		for r in p["water"]:
 			_rect(img, area, scale, r, WATER)
 	for p in plans:
@@ -64,6 +69,10 @@ static func render(map, area: Rect2i, scale: int) -> Image:
 			for door in b["doors"]:
 				for cell in GEOM.door_cells(door):
 					_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), DOOR)
+	for p in plans:
+		for w in p["walls"]:
+			for cell in GEOM.segment_cells(w[0], w[1]):
+				_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), WALL)
 	for p in plans:
 		for t in p["trees"]:
 			_rect(img, area, scale, Rect2i(floori(t.x), floori(t.y), 1, 1), TREE)

@@ -6,12 +6,16 @@ const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const MapData := preload("res://scripts/map_data.gd")
+const VehicleSpawn := preload("res://scripts/vehicle_spawn.gd")
 
 const REQUIRED := ["name", "seats", "max_fuel", "burn_100m", "idle_burn", "max_speed", "reverse_speed", "accel", "turn", "drag",
 	"open", "hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
 const DISTRICTS := ["housing", "cbd", "market", "civic", "informal", "port", "outskirts", "highway"]
 
 var fails := 0
+var world: Node
+var booted := false
+var frames := 0
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -30,6 +34,30 @@ func _count_meshes(n: Node) -> int:
 
 
 func _process(_delta: float) -> bool:
+	if not booted:
+		booted = true
+		_check_types_and_maths()
+		_check_key_container()
+		var net = root.get_node("/root/Net")
+		net.pending_load = {}
+		root.get_node("/root/GameState").map_name = "town"
+		net.host()
+		change_scene_to_file("res://scenes/world.tscn")
+		return false
+	frames += 1
+	world = current_scene
+	if world == null or world.name != "World" or not world._world_ready:
+		if frames < 600:
+			return false
+		check("the Town world loads", false, "timeout")
+	else:
+		_check_discovery()
+	print("vehicle unit done: ", fails, " failure(s)")
+	quit(fails)
+	return true
+
+
+func _check_types_and_maths() -> void:
 	check("the five types exist", VehicleDB.TYPES.size() == 5 and VehicleDB.has_type("sedan") and VehicleDB.has_type("pickup")
 		and VehicleDB.has_type("jeepney") and VehicleDB.has_type("tricycle") and VehicleDB.has_type("van"))
 	for t in VehicleDB.TYPES:
@@ -226,6 +254,147 @@ func _process(_delta: float) -> bool:
 	check("ordinary ids are not keys", not VehicleDB.is_key_id("fuel_can") and not VehicleDB.is_key_id("key:sedan") and VehicleDB.key_info("plank").is_empty())
 	check("about 4 in 5 vehicles need a key", VehicleDB.KEYED_SHARE == 0.8 and VehicleDB.KEY_RADIUS < VehicleDB.KEY_RADIUS_WIDE)
 	check("hotwire tools exist as items", VehicleDB.HOTWIRE_TOOLS.size() >= 3 and VehicleDB.HOTWIRE_CRAFTING == 2)
-	print("vehicle unit done: ", fails, " failure(s)")
-	quit(fails)
-	return true
+
+
+func _check_key_container() -> void:
+	var containers: Array = []
+	for i in 12:
+		containers.append({"id": "c_0_0_%d" % i, "pos": Vector2(5.0 + i * 3.0, 5.0)})
+	var reversed := containers.duplicate()
+	reversed.reverse()
+	var v := {"id": "v_0_0_0", "pos": Vector3(0, 0, 0), "locked": true}
+	var cid: String = VehicleSpawn.key_container(1234, v, containers)
+	check("a locked vehicle gets a key container", cid != "")
+	check("the key container does not depend on the order of the containers", VehicleSpawn.key_container(1234, v, reversed) == cid)
+	check("no container in range leaves it unlocked", VehicleSpawn.key_container(1234, v, [{"id": "c", "pos": Vector2(500, 0)}]) == ""
+		and VehicleSpawn.key_container(1234, v, []) == "")
+	check("the wide radius is used when nothing is near", VehicleSpawn.key_container(1234, v, [{"id": "far", "pos": Vector2(100, 0)}]) == "far")
+	check("an authored unlocked vehicle gets no key", VehicleSpawn.key_container(1234, {"id": "v_0_0_0", "pos": Vector3.ZERO, "locked": false}, containers) == "")
+	var keyed := 0
+	for i in 1000:
+		if VehicleSpawn.key_container(1234, {"id": "v_1_1_%d" % i, "pos": Vector3.ZERO}, containers) != "":
+			keyed += 1
+	check("about KEYED_SHARE of the other vehicles need a key", keyed > 740 and keyed < 860, str(keyed))
+
+
+## Puts the world back to what `data` holds, with no vehicle nodes.
+func _load(data: Dictionary) -> void:
+	for vid in world._vehicle_nodes:
+		world._vehicle_nodes[vid].free()
+	world._vehicle_nodes.clear()
+	world._load_save(data)
+
+
+## Runs discovery over every chunk of the map, waiting for the worker threads.
+func _discover_all() -> void:
+	var left: Array = world.map.data_chunks()
+	var until := Time.get_ticks_msec() + 20000
+	while not left.is_empty() and Time.get_ticks_msec() < until:
+		left = left.filter(func(c): return not world._discover_vehicles(c))
+		OS.delay_msec(2)
+	check("discovery finishes", left.is_empty(), str(left.size()))
+
+
+## Key id -> how many times it is in key_slots and containers.
+func _keys() -> Dictionary:
+	var out := {}
+	for cid in world.key_slots:
+		for kid in world.key_slots[cid]:
+			out[kid] = int(out.get(kid, 0)) + 1
+	for cid in world.container_state:
+		for s in world.container_state[cid]["items"]:
+			if VehicleDB.is_key_id(str(s["id"])):
+				out[str(s["id"])] = int(out.get(str(s["id"]), 0)) + 1
+	return out
+
+
+func _keyed_ids() -> Array:
+	var out: Array = []
+	for vid in world.vehicle_state:
+		if bool(world.vehicle_state[vid]["keyed"]):
+			out.append(VehicleDB.key_id(str(world.vehicle_state[vid]["type"]), vid))
+	out.sort()
+	return out
+
+
+func _round_trip() -> Dictionary:
+	return JSON.parse_string(JSON.stringify(world._save_data()))
+
+
+func _check_discovery() -> void:
+	world.set_process(false)  # only the test discovers from here on
+	var blank := {"seed": 4242, "map": "town"}
+	_load(blank)
+	check("a new world has no vehicles before anything is discovered", world.vehicle_state.is_empty())
+	_discover_all()
+	var total: int = world.map.all_vehicles().size()
+	check("discovering everything gives every vehicle of the map", total > 0 and world.vehicle_state.size() == total, "%d of %d" % [world.vehicle_state.size(), total])
+	var keys := _keys()
+	var ids := keys.keys()
+	ids.sort()
+	check("every keyed vehicle has its key exactly once", not ids.is_empty() and ids == _keyed_ids() and keys.values().count(1) == keys.size(), str(keys))
+	_discover_all()
+	check("discovering twice adds nothing", _keys() == keys and world.vehicle_state.size() == total)
+	# The container was opened before its vehicle appeared.
+	var cid: String = world.key_slots.keys()[0]
+	var kid: String = world.key_slots[cid][0]
+	_load(blank)
+	world.open_container(cid, "living")
+	_discover_all()
+	check("a key for an opened container goes into its items",
+		world.container_state[cid]["items"].any(func(s): return str(s["id"]) == kid) and not world.key_slots.has(cid))
+	check("and is there exactly once", int(_keys().get(kid, 0)) == 1)
+	# Only touched vehicles are saved.
+	var all_ids: Array = world.vehicle_state.keys()
+	all_ids.sort()
+	var moved: String = all_ids[0]
+	var quiet: String = all_ids[1]
+	var before: Dictionary = (world.vehicle_state[quiet] as Dictionary).duplicate(true)
+	var to: Vector3 = (world.vehicle_state[moved]["pos"] as Vector3) + Vector3(40, 0, 7)
+	world._apply_park(moved, to, 1.0, 3.0, 20.0)
+	var keys_before := _keys()
+	var save := _round_trip()
+	check("an untouched vehicle is not saved", not save["vehicles"].has(quiet))
+	check("a moved vehicle is saved, and it alone", save["vehicles"].keys() == [moved], str(save["vehicles"].keys()))
+	_load(save)
+	_discover_all()
+	check("after a reload each key is still there exactly once", _keys() == keys_before, str(_keys()))
+	var after: Dictionary = world.vehicle_state.get(quiet, {})
+	check("an untouched vehicle comes back as it was", not after.is_empty() and after["type"] == before["type"] and after["pos"] == before["pos"]
+		and after["fuel"] == before["fuel"] and after["locked"] == before["locked"] and after["keyed"] == before["keyed"], str([before, after]))
+	check("a moved vehicle returns where it was left, once", world.vehicle_state.size() == total
+		and (world.vehicle_state[moved]["pos"] as Vector3).distance_to(to) < 0.01)
+	check("vehicles from a save stay saved", _round_trip()["vehicles"].has(moved))
+	# Every kind of change marks a vehicle for saving.
+	var changes := {
+		"seats": func(v): world._apply_seat(v, 0, 77),
+		"fuel": func(v): world._apply_fuel(v, 1.0),
+		"hp": func(v): world._apply_hp(v, 1.0),
+		"lock": func(v): world._apply_lock(v, false, false),
+		"flip": func(v): world._apply_flip(v, true),
+	}
+	var i := 2
+	for what in changes:
+		var v: String = all_ids[i]
+		i += 1
+		changes[what].call(v)
+		check("a change of %s is saved" % what, world._save_data()["vehicles"].has(v))
+	world._apply_seat(all_ids[2], 0, 0)
+	# A save from before vehicles appeared on discovery.
+	var listed: String = key_vehicle(kid)
+	var st: Dictionary = before if listed == quiet else world.vehicle_state[listed]
+	var at: Vector3 = (st["pos"] as Vector3) + Vector3(3, 0, 0)
+	var old := {"seed": 4242, "map": "town", "vehicles": {
+		listed: {"type": st["type"], "pos": [at.x, at.y, at.z], "rot": 0.0, "fuel": 2.0, "keyed": true, "locked": true},
+		"v_gone": {"type": "van", "pos": [1.0, 0.0, 2.0], "rot": 0.0, "fuel": 9.0}}}
+	_load(old)
+	check("an old save keeps every listed vehicle and adds no key", world.vehicle_state.has(listed) and world.vehicle_state.has("v_gone") and _keys().is_empty())
+	_discover_all()
+	check("discovery leaves a listed vehicle as saved and gives it no key", float(world.vehicle_state[listed]["fuel"]) == 2.0
+		and (world.vehicle_state[listed]["pos"] as Vector3).distance_to(at) < 0.01 and int(_keys().get(kid, 0)) == 0)
+	check("an old save stays whole when saved again", _round_trip()["vehicles"].has("v_gone") and _round_trip()["vehicles"].has(listed))
+
+
+## The vehicle a key id belongs to.
+func key_vehicle(kid: String) -> String:
+	return kid.split(":")[2]
