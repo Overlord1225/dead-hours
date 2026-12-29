@@ -360,7 +360,7 @@ class Build(unittest.TestCase):
             for name in first:
                 self.assertEqual(first[name], second[name], name)
             meta = json.loads(first["map.json"])
-            self.assertEqual((meta["rev"], meta["region"]), (2, 16))
+            self.assertEqual((meta["rev"], meta["region"]), (3, 16))
             self.assertEqual(meta["hash"], map_hash(first))
             self.assertTrue(meta["zones"] and all(set(z) == {"id", "density", "day", "night"} for z in meta["zones"]))
             grids = [json.loads(v)["zones"] for k, v in first.items() if k.startswith("regions")]

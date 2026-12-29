@@ -23,11 +23,19 @@ SIDES = ["s", "e", "n", "w"]  # each is one quarter turn on from the one before
 
 # --- turning ----------------------------------------------------------------------------------
 # One quarter turn takes the south wall to the east. A point (x, z) goes to (z, w - x), w being the old width.
+# Containers turn too: "turn": 1 lays the long side of one along z instead of x.
 
 def _cell_pos(p, w):
     """A container or pump. Its cell turns with the building (the cell, not the grid line), so it stays in a room."""
     x, z = p
     return [z, w - 1 - 2 * math.floor(x) + x]
+
+
+def _turn_container(ct, w):
+    out = dict(ct, pos=_cell_pos(ct["pos"], w))
+    if not out.pop("turn", 0):
+        out["turn"] = 1
+    return out
 
 
 def _turn_part(part, w):
@@ -39,7 +47,7 @@ def _turn_part(part, w):
     if "walls" in part:
         out["walls"] = [[z0, w - x1, z1, w - x0] for x0, z0, x1, z1 in part["walls"]]  # min end first
     if "containers" in part:
-        out["containers"] = [dict(ct, pos=_cell_pos(ct["pos"], w)) for ct in part["containers"]]
+        out["containers"] = [_turn_container(ct, w) for ct in part["containers"]]
     if "room_doors" in part:
         out["room_doors"] = [{"at": [rd["at"][1], w - rd["at"][0]], "axis": "v" if rd["axis"] == "h" else "h"}
                              for rd in part["room_doors"]]
@@ -108,6 +116,12 @@ for ct, pos in zip([ct for ct in T["sari_sari"]["containers"] if ct["kind"] in (
     ct["pos"] = pos
 # Turned around, the wall between the duplex bedrooms takes one cell of a doorway and this bed stood in the other.
 next(ct for ct in T["house_duplex"]["containers"] if ct["pos"] == [3.5, 2.5])["pos"] = [3.5, 1.5]
+# A wardrobe on a whole meter turns to 1 m off its true place (see _cell_pos), which in the west facing closed the
+# way past the bed. Half a meter along, it turns exactly.
+for name in ("apartment_block", "house_bungalow"):
+    for ct in T[name]["containers"]:
+        if ct["kind"] == "wardrobe":
+            ct["pos"][0] += 0.5
 
 
 # --- new templates ----------------------------------------------------------------------------

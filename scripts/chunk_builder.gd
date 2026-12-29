@@ -356,6 +356,8 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	var p: Vector2 = ct["pos"]
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
+	if int(ct.get("turn", 0)) % 2 == 1:
+		node.rotation.y = PI * 0.5  # it turned with its building
 	parent.add_child(node)
 	solid.append(Vector2i(floori(p.x), floori(p.y)))
 

@@ -7,6 +7,8 @@ extends RefCounted
 ##   - free standing walls not through buildings, along the middle of roads or water, or too close to a building wall
 ##     or to each other (GEOM.too_close); they block the flood fill. Soil inside the map and off the roads.
 ##   - no two containers on one cell of a floor, none on a wall or in the way of a flight of stairs
+##   - every room of every template can be walked into: most of the floor a player could stand on is reached from
+##     outside, with walls and furniture at their real size (0.25 m steps)
 ##   - no wall on the cell at the foot or top of a flight, and none across the flight
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
@@ -21,6 +23,11 @@ extends RefCounted
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const MapChecker := preload("res://scripts/map_checker.gd")
+const CONTAINER := preload("res://scripts/container.gd")
+
+const FINE := 4  # steps per meter of the walk test
+const BODY := 0.35  # the player's radius
+const WALL_HALF := 0.15  # half a wall's thickness
 
 const SOLID := 1
 const FOOTPRINT := 2
@@ -33,7 +40,7 @@ const BUCKET := 32  # meters, for the lookups between buildings, roads and zones
 
 # The order the rules are reported in.
 enum { R_WATER, R_ROAD, R_SOIL, R_WALL, R_BUILDING, R_OVERLAP, R_NARROW_WALLS, R_BY_BUILDING, R_STAIR_END, R_STAIR_CUT,
-	R_CONTAINER, R_TREE, R_VEHICLE, R_SPAWN, R_REACH_SPAWN, R_REACH_DOOR, R_REACH_CONTAINER, R_REACH_ROOM,
+	R_CONTAINER, R_WALK, R_TREE, R_VEHICLE, R_SPAWN, R_REACH_SPAWN, R_REACH_DOOR, R_REACH_CONTAINER, R_REACH_ROOM,
 	R_REACH_VEHICLE, R_ZONE }
 # What a probe asks about: is one of these cells reached.
 enum { P_SPAWN, P_DOOR, P_CONTAINER, P_ROOM, P_ROOM_DOOR, P_VEHICLE, P_ZONE, P_LINK }
@@ -147,6 +154,8 @@ static func check(map, section: int = 32) -> Array[String]:
 			if j > i and zone_rects[a].intersects(zone_rects[b]):
 				rule.add(Vector4i(R_ZONE, i, 0, j), "zones '%s' and '%s' overlap" % [zones[i]["id"], zones[j]["id"]])
 
+	_check_walk(rule, map)
+
 	# The sections, each with the indices of what reaches its cells or the ring of one cell round them.
 	var side := maxi(section, 1) * MAP.CHUNK
 	var count := Vector2i((world.size.x + side - 1) / side, (world.size.y + side - 1) / side)
@@ -259,6 +268,108 @@ static func check(map, section: int = 32) -> Array[String]:
 			rule.add(Vector4i(R_ZONE, i, 1, 0), "zone '%s' has no open ground reachable from the spawn points" % zones[i]["id"])
 	out.append_array(rule.lines())
 	return out
+
+
+## The room rule, once per template: every building of one is laid out the same.
+static func _check_walk(rule: _Report, map) -> void:
+	var ids: Array = map.templates.keys()
+	ids.sort()
+	var found: Array = []
+	found.resize(ids.size())
+	_parallel(func(i: int): found[i] = _closed_rooms(map, str(ids[i]), map.templates[ids[i]]), ids.size())
+	for i in ids.size():
+		for n in found[i].size():
+			rule.add(Vector4i(R_WALK, i, n, 0), found[i][n])
+
+
+## The rooms of template `id` that a player cannot walk into. Points every 1 / FINE m from 1 m outside the walls
+## are blocked within BODY of a wall or piece of furniture; the ground floor is flooded from outside, an upper
+## floor from the tops of the flights that were reached below.
+static func _closed_rooms(map, id: String, tpl: Dictionary) -> Array:
+	var b: Dictionary = map._make_building(tpl, 0, 0, "b", "d")
+	var containers: Array = map._make_containers(tpl, 0, 0, "", 0)
+	var size: Vector2i = b["rect"].size
+	var n := (size + Vector2i(2, 2)) * FINE + Vector2i.ONE
+	var floors: Array = _floors(b)
+	var out: Array = []
+	var below := PackedByteArray()  # 2 where the floor below is reached
+	for f in floors.size():
+		var grid := PackedByteArray()  # 0 blocked, 1 free, 2 reached
+		grid.resize(n.x * n.y)
+		grid.fill(1)
+		for s in (GEOM.wall_segments(b) if f == 0 else b["upper"][f - 1]["segments"]):
+			var lo := Vector2(s[0]) - Vector2(WALL_HALF, WALL_HALF)
+			_block(grid, n, Rect2(lo, Vector2(s[1] - s[0]) + Vector2(WALL_HALF, WALL_HALF) * 2.0))
+		for ct in containers:
+			if ct["floor"] != f:
+				continue
+			var box: Vector3 = CONTAINER.SIZES.get(ct["kind"], Vector3.ONE)
+			var half := Vector2(box.x, box.z) * 0.5
+			if int(ct.get("turn", 0)) % 2 == 1:
+				half = Vector2(half.y, half.x)
+			_block(grid, n, Rect2(ct["pos"] - half, half * 2.0))
+		var open: Array[int] = []
+		if f == 0:
+			for x in n.x:
+				open.append_array([x, (n.y - 1) * n.x + x])
+			for z in n.y:
+				open.append_array([z * n.x, z * n.x + n.x - 1])
+		else:
+			for stair in b["stairs"]:
+				if stair["floor"] == f - 1:
+					var ends: Dictionary = GEOM.stair_ends(stair)
+					if below[_point(n, ends["bottom"])] == 2:
+						open.append(_point(n, ends["top"]))
+		_walk(grid, n.x, open)
+		for room in floors[f]["rooms"]:
+			var r: Rect2i = room["rect"]
+			var free := 0
+			var reached := 0
+			for z in range((r.position.y + 1) * FINE, (r.end.y + 1) * FINE + 1):
+				for x in range((r.position.x + 1) * FINE, (r.end.x + 1) * FINE + 1):
+					var at := grid[z * n.x + x]
+					free += int(at != 0)
+					reached += int(at == 2)
+			if reached == 0 or reached * 2 < free:
+				out.append("%s of template %s at %s on floor %d cannot be walked into: %d%% of it can be reached past the walls and furniture"
+					% [room["type"], id, str(r.position), f, roundi(100.0 * reached / maxi(free, 1))])
+		below = grid
+	return out
+
+
+static func _point(n: Vector2i, at: Vector2) -> int:
+	var p := Vector2i(((at + Vector2.ONE) * FINE).round()).clamp(Vector2i.ZERO, n - Vector2i.ONE)
+	return p.y * n.x + p.x
+
+
+## Blocks the points within BODY of `box`, in building meters.
+static func _block(grid: PackedByteArray, n: Vector2i, box: Rect2) -> void:
+	var lo := Vector2i(((box.position + Vector2.ONE - Vector2(BODY, BODY)) * FINE).floor()).clamp(Vector2i.ZERO, n - Vector2i.ONE)
+	var hi := Vector2i(((box.end + Vector2.ONE + Vector2(BODY, BODY)) * FINE).ceil()).clamp(Vector2i.ZERO, n - Vector2i.ONE)
+	for z in range(lo.y, hi.y + 1):
+		var pz := float(z) / FINE - 1.0
+		var dz := maxf(maxf(box.position.y - pz, pz - box.end.y), 0.0)
+		for x in range(lo.x, hi.x + 1):
+			var px := float(x) / FINE - 1.0
+			var dx := maxf(maxf(box.position.x - px, px - box.end.x), 0.0)
+			if dx * dx + dz * dz < BODY * BODY - 0.0001:
+				grid[z * n.x + x] = 0
+
+
+## Marks 2 on the free points connected to `open`. The border rows of the grid stop the steps up and down.
+static func _walk(grid: PackedByteArray, wide: int, open: Array[int]) -> void:
+	var todo: Array[int] = []
+	for i in open:
+		if grid[i] == 1:
+			grid[i] = 2
+			todo.append(i)
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		var x := i % wide
+		for j in [i - 1 if x > 0 else -1, i + 1 if x < wide - 1 else -1, i - wide, i + wide]:
+			if j >= 0 and j < grid.size() and grid[j] == 1:
+				grid[j] = 2
+				todo.append(j)
 
 
 static func _check_building_reached(rule: _Report, reached: Dictionary, world: Rect2i, b: Dictionary, i: int) -> void:

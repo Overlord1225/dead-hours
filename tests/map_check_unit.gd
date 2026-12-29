@@ -56,7 +56,7 @@ func _wide(name: String, wide: int, chunks: Dictionary, large: Array = []) -> Ar
 	var dir := "%s/%s" % [BASE, name]
 	_write(dir + "/map.json", {"name": name, "format": 1, "chunk_min": [0, 0], "chunk_max": [wide - 1, 0],
 		"spawn_points": [[2, 2]], "large": large})
-	_write(dir + "/buildings.json", {"long": {"kind": "house", "size": [20, 8], "door_x": 4, "partition": null,
+	_write(dir + "/buildings.json", {} if large.is_empty() else {"long": {"kind": "house", "size": [20, 8], "door_x": 4, "partition": null,
 		"walls": [[10, 0, 10, 8]], "rooms": [{"rect": [0, 0, 10, 8], "type": "living"}, {"rect": [10, 0, 10, 8], "type": "bedroom"}],
 		"containers": [{"pos": [6.5, 2.5], "kind": "cupboard", "table": "living"}]}})
 	for x in wide:
@@ -79,8 +79,8 @@ func _sections() -> void:
 	check("the same without the gap is not", p.size() == 1 and _has(p, "cannot be reached"), str(p))
 	# The building's second room lies in chunks 0 and 1 and has no way in.
 	p = _wide("closed", 2, {}, [{"template": "long", "x": 16, "z": 10}])
-	check("a room closed across a section border is reported once",
-		p.size() == 1 and _has(p, "bedroom of b_L0"), str(p))
+	check("a room closed across a section border is reported once, and once for its template",
+		p.size() == 2 and _has(p, "bedroom of b_L0") and _has(p, "bedroom of template long"), str(p))
 
 
 func _has(list: Array, text: String) -> bool:
@@ -136,6 +136,17 @@ func _process(_delta: float) -> bool:
 		{"pos": [3.5, 4.5], "kind": "shelf", "table": "store"}, {"pos": [4.5, 4.5], "kind": "shelf", "table": "store"}]
 	p = _problems("boxed", {"buildings": [{"template": "shelf", "x": 10, "z": 10}]}, [[2, 2]], {"shelf": boxed})
 	check("walled-in doorway found", _has(p, "through the door"), str(p))
+
+	# A 5 x 4 m room behind a doorway, with a bed. Along x the bed closes the way in; turned, it stands aside.
+	var bedroom := {"kind": "house", "size": [5, 8], "door_x": 2, "partition": null, "walls": [[0, 4, 1, 4], [3, 4, 5, 4]],
+		"rooms": [{"rect": [0, 0, 5, 4], "type": "bedroom"}, {"rect": [0, 4, 5, 4], "type": "living"}],
+		"containers": [{"pos": [2.0, 3.0], "kind": "bed", "table": "bed"}]}
+	p = _problems("bedacross", {"buildings": [{"template": "bedroom", "x": 10, "z": 10}]}, [[2, 2]], {"bedroom": bedroom})
+	check("a bed across the way into a room is found", p.size() == 1 and _has(p, "bedroom of template bedroom"), str(p))
+	var aside := bedroom.duplicate(true)
+	aside["containers"] = [{"pos": [4.5, 2.0], "kind": "bed", "table": "bed", "turn": 1}]
+	p = _problems("bedaside", {"buildings": [{"template": "bedroom", "x": 10, "z": 10}]}, [[2, 2]], {"bedroom": aside})
+	check("a turned bed along the side wall passes", p.is_empty(), str(p))
 
 	p = _problems("veh", {"vehicles": [{"x": 13.5, "z": 13.5, "rot": 0, "fuel": 10}]})
 	check("vehicle inside a building found", _has(p, "vehicle"), str(p))

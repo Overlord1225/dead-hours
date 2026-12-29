@@ -6,7 +6,7 @@ const MapData := preload("res://scripts/map_data.gd")
 const MapChecker := preload("res://scripts/map_checker.gd")
 const BASE := "user://region_maps"
 ## data_hash of the City before region files existed: maps without "region" must keep loading as they did.
-const CITY_HASH := "3a3c28cf4e6dcaabbbf91ba7eab956b0c8ff1e1b73b9b25c44f3f2682236f229"
+const CITY_HASH := "a5e9d37bfd5b230f31dd2cca3fc17d14cf90cea9853e287c9341ecbbf8434b6f"
 
 var fails := 0
 var _maps_done := false

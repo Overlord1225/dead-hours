@@ -74,6 +74,13 @@ class SuburbTemplates(unittest.TestCase):
                         else:
                             self.assertFalse(x0 in (x, x + 1) and z0 <= z < z1, (name, ct))
 
+    def test_containers_turn_with_the_building(self):
+        # "turn": 1 lays the long side of a container along z instead of x.
+        t = S.TEMPLATES["house_s"]
+        for side, turned in (("s", 0), ("e", 1), ("n", 0), ("w", 1)):
+            u = S.rotate(t, side)
+            self.assertEqual([ct.get("turn", 0) for ct in u["containers"]], [turned] * len(t["containers"]), side)
+
     def test_hall(self):
         t = S.hall(20, 16)
         self.assertEqual(t["size"], [20, 16])

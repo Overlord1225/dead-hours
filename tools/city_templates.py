@@ -146,7 +146,9 @@ T["hospital"] = tpl(
      c("cabinet", "ward", 15.5, 1.0), c("bed", "bed", 18.0, 5.0),
      c("cabinet", "ward", 22.5, 1.0), c("bed", "bed", 25.0, 5.0)] +
     row("cabinet", "ward", [1.5, 3.5, 5.5, 7.5], 13.0) + row("fridge", "ward", [1.5], 18.5) +
-    row("shelf", "ward", [21.0, 23.0, 25.0], 13.0) + [c("toolbox", "garage", 26.0, 18.0)], tags=["medical"])
+    # The middle shelf stands further in: at 13.0 it closed the doorway.
+    [c("shelf", "ward", 21.0, 13.0), c("shelf", "ward", 23.0, 15.0), c("shelf", "ward", 25.0, 13.0),
+     c("toolbox", "garage", 26.0, 18.0)], tags=["medical"])
 
 T["police_station"] = tpl(
     "police", 18, 14, 9,
