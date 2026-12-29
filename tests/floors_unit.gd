@@ -401,6 +401,7 @@ func _checked() -> void:
 			{"at": [5, 2], "dir": "n", "floor": 1}], "floors": [_upper(), _upper()]}),
 		"a large house2": _large_map("check_large", _house2()),
 		"the lab map": MapData.load_map("lab"),
+		"a wall along the closed end of a flight": _map("check_end", {"walls": [[0, 2, 7, 2]]}),
 	}
 	for label in clean:
 		var found: Array = CHECKER.check(clean[label])
@@ -421,6 +422,10 @@ func _checked() -> void:
 		"upper container inside a flight": [{"floors": [_upper({"containers": [box.call([3, 4])]})]}, ["inside the stairs"]],
 		"upper wall across the top of a flight": [{"floors": [_upper({"walls": [[3, 0, 3, 2]]})]},
 			["top of the stairs", "floor 1"]],
+		"ground wall across a flight": [{"walls": [[0, 5, 7, 5]]}, ["across the stairs", "floor 0"]],
+		"upper wall across a flight": [{"floors": [_upper({"walls": [[0, 5, 7, 5]]})]}, ["across the stairs", "floor 1"]],
+		"upper wall across the exit of a flight": [{"floors": [_upper({"walls": [[0, 2, 7, 2]]})]},
+			["across the stairs", "floor 1"]],
 		"upper room with no way in": [{"floors": [_upper({"rooms": rooms, "containers": [],
 			"walls": [[7, 0, 7, 6], [7, 8, 7, 10], [7, 5, 12, 5]], "room_doors": [{"at": [7, 7], "axis": "v"}]})]},
 			["bedroom", "floor 1"]],

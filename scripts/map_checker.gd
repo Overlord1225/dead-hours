@@ -5,7 +5,7 @@ extends RefCounted
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##     (large buildings are checked whole, not as their chunk pieces)
 ##   - no two containers on one cell of a floor, none on a wall or in the way of a flight of stairs
-##   - no wall on the cell at the foot or top of a flight
+##   - no wall on the cell at the foot or top of a flight, and none across the flight
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
 ##     container, vehicle, room and side of a room door must be reachable. One grid per storey; the fill changes
@@ -140,6 +140,19 @@ static func check(map) -> Array[String]:
 		if _flags(grid, world, Vector2i(key.x, key.y), key.z) & SOLID:
 			rule.add("the cell at the %s of the stairs %s on floor %d is a wall"
 				% [at_end[key], str(Vector2i(key.x, key.y)), key.z])
+
+	# The flood jumps from foot to top, so a wall across the flight between them is looked for here.
+	for b in buildings:
+		for stair in b["stairs"]:
+			var low := int(stair["floor"])
+			var ends: Dictionary = GEOM.stair_ends(stair)
+			for f in [low, low + 1]:
+				var end := Vector2i(ends["bottom" if f == low else "top"].floor())
+				if _flags(grid, world, end, f) & SOLID:
+					continue  # reported above
+				var segments: Array = GEOM.wall_segments(b) if f == 0 else b["upper"][f - 1]["segments"]
+				if segments.any(func(seg): return _cuts(stair, f == low, seg[0], seg[1])):
+					rule.add("a wall on floor %d runs across the stairs at %s" % [f, str(stair["rect"].position)])
 
 	var used := {}
 	for ct in containers:
@@ -278,6 +291,22 @@ class _Report:
 		if _hidden > 0:
 			out.append("... and %d more problems" % _hidden)
 		return out
+
+
+## True if the wall a-b crosses the way up a flight: across its inside, or across the end that is open on that
+## floor (`lower`: the floor the flight starts on, open at its low end). The other end has the flight's own wall.
+## Walls along the flight need no test: inside its 3 m they are 1 m from a side, which the loader rejects.
+static func _cuts(stair: Dictionary, lower: bool, a: Vector2i, b: Vector2i) -> bool:
+	var r: Rect2i = stair["rect"]
+	if stair["dir"] in ["w", "e"]:  # swap the axes, so every flight runs along y
+		r = Rect2i(r.position.y, r.position.x, r.size.y, r.size.x)
+		a = Vector2i(a.y, a.x)
+		b = Vector2i(b.y, b.x)
+	if a.y != b.y or mini(maxi(a.x, b.x), r.end.x) <= maxi(mini(a.x, b.x), r.position.x):
+		return false
+	var low_end := r.end.y if stair["dir"] in ["n", "w"] else r.position.y
+	var open := low_end if lower else r.position.y + r.end.y - low_end
+	return a.y == open or (a.y > r.position.y and a.y < r.end.y)
 
 
 static func _any_flag(grid: PackedByteArray, world: Rect2i, r: Rect2i, flag: int, f: int = 0) -> bool:
