@@ -2,12 +2,16 @@
 
 An original isometric zombie-survival game for Android, with community-hosted multiplayer servers, built in Godot 4.8.
 
-**Status:** early development. This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art, maps and sounds are original and generated for this project.
+**Status:** early development. This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Villa Sampaguita, which is built from real geography.
 
 - Plan and milestones: [ROADMAP.md](ROADMAP.md)
 - Run your own server: [SERVER.md](SERVER.md)
 - Community server list: [community/README.md](community/README.md)
 - Original design notes: [DESIGN.md](DESIGN.md)
+
+## Map data
+
+Villa Sampaguita (`maps/suburb/`, made by `tools/osm_convert.py`): Map data © OpenStreetMap contributors, under the [Open Database License](maps/suburb/LICENSE.txt).
 
 ## Playing together
 

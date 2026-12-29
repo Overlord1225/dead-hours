@@ -156,6 +156,10 @@ func _build_main() -> Control:
 		var quit := _button("Quit")
 		quit.pressed.connect(func(): get_tree().quit())
 		box.add_child(quit)
+	var credit := _label("Map data © OpenStreetMap contributors", 18)
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.modulate = Color(1, 1, 1, 0.5)
+	box.add_child(credit)
 	return s[0]
 
 
@@ -185,6 +189,8 @@ func _build_mode(title: String, note: String, solo: bool) -> Control:
 	pick.add_item("Map: Bayanihan Bay (City, 1.5 km)")
 	pick.set_item_metadata(0, "town")
 	pick.set_item_metadata(1, "city")
+	pick.add_item("Map: Villa Sampaguita (6 km)")
+	pick.set_item_metadata(2, "suburb")
 	box.add_child(pick)
 	_map_pick[solo] = pick
 	var new_game := _button("New game")

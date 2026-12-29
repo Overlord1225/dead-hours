@@ -8,15 +8,21 @@ World x is metres east of the centre, z metres south. The download is kept in bu
 """
 
 import argparse
+import bisect
 import hashlib
 import json
 import math
 import os
 import random
+import re
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from suburb_templates import TEMPLATES, hall, rotate  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
@@ -42,6 +48,7 @@ out geom;"""
 
 ROADS = {"trunk": 14, "primary": 14, "secondary": 10, "tertiary": 8, "residential": 5, "unclassified": 5,
          "living_street": 5, "service": 5}
+ROADS.update({kind + "_link": 5 for kind in ("motorway", "trunk", "primary", "secondary", "tertiary")})  # ramps
 WATERWAYS = {"river": 16, "canal": 6, "stream": 6}
 SOIL = ("farmland", "farmyard")
 PLANTED = ("orchard", "forest")  # landuse; natural=wood too
@@ -458,6 +465,818 @@ def write_map(out_dir, chunks, large, meta, templates):
     _write_json(os.path.join(out_dir, "buildings.json"), templates)
 
 
+# ---------------------------------------------------------------- buildings: footprints
+
+GROUNDS = {"school": "school", "kindergarten": "school", "college": "school", "university": "school",
+           "clinic": "clinic", "doctors": "clinic", "dentist": "clinic", "hospital": "hospital",
+           "place_of_worship": "worship", "fuel": "fuel", "marketplace": "market", "townhall": "civic"}
+BUILDING_KINDS = {"school": "school", "kindergarten": "school", "university": "school", "hospital": "hospital",
+                  "church": "worship", "chapel": "worship", "cathedral": "worship", "mosque": "worship",
+                  "mall": "mall"}
+KIND_TEMPLATES = {"school": ("school", "school2"), "clinic": ("clinic",), "hospital": ("hospital",),
+                  "worship": ("church",), "fuel": ("gas_station", "gas_station_b"), "market": ("market_stalls",),
+                  "mall": ("mall_hall",), "civic": ("barangay_hall",)}
+HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
+HALL_OVER = 400  # m2
+HALL_MAX = (64, 48)
+TWO_STOREY_SHARE = 30  # percent of houses
+MOVE = 3  # meters a building may move from its footprint
+OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1) for dz in range(-MOVE, MOVE + 1)),
+                 key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
+TRIES = 8  # templates tried for one footprint, the nearest first
+
+
+def _own_kind(tags):
+    if tags.get("shop") == "mall":
+        return "mall"
+    return GROUNDS.get(tags.get("amenity")) or BUILDING_KINDS.get(tags.get("building"))
+
+
+def _box(points):
+    """(centre x, centre z, width, depth) of the axis-aligned box of a footprint turned to the grid: the angle of
+    its walls (modulo 90 degrees, weighted by length) is taken out first."""
+    sx = sz = 0.0
+    for (x0, z0), (x1, z1) in zip(points, points[1:]):
+        length = math.hypot(x1 - x0, z1 - z0)
+        angle = 4 * math.atan2(z1 - z0, x1 - x0)
+        sx += length * math.cos(angle)
+        sz += length * math.sin(angle)
+    turn = math.atan2(sz, sx) / 4  # -45 to 45 degrees
+    cos, sin = math.cos(turn), math.sin(turn)
+    us = [x * cos + z * sin for x, z in points]
+    vs = [z * cos - x * sin for x, z in points]
+    u, v = (min(us) + max(us)) / 2, (min(vs) + max(vs)) / 2
+    return u * cos - v * sin, u * sin + v * cos, max(us) - min(us), max(vs) - min(vs)
+
+
+def _inside(x, z, points):
+    """True if (x, z) is inside the closed ring `points` (even-odd)."""
+    hit = False
+    for (x0, z0), (x1, z1) in zip(points, points[1:]):
+        if (z0 > z) != (z1 > z) and x < x0 + (x1 - x0) * (z - z0) / (z1 - z0):
+            hit = not hit
+    return hit
+
+
+def footprints(elements, size):
+    """[{id, x, z, w, d, kind, levels}] of the buildings whose middle is on the map: the box of each footprint and
+    its use (kind is None for a house). Amenities marked by a node or by grounds go to one building each."""
+    half = size / 2
+    out, marks = [], []
+    buckets = {}
+    for e in sorted(elements, key=lambda e: (e["type"], e["id"])):
+        tags = e.get("tags", {})
+        if tags.get("building", "no") == "no":
+            kind = _own_kind(tags)
+            if kind:
+                marks.append((e, kind))
+            continue
+        if e["type"] == "way":
+            points = _line(e.get("geometry") or [])
+        else:
+            points = [p for m in e.get("members", []) if m.get("role") == "outer" and m.get("geometry")
+                      for p in _line(m["geometry"])]
+        if len(points) < 3:
+            continue
+        x, z, w, d = _box(points)
+        if not (-half < x < half and -half < z < half):
+            continue
+        try:
+            levels = float(tags.get("building:levels", 1))
+        except ValueError:
+            levels = 1.0
+        b = {"id": e["id"], "x": x, "z": z, "w": w, "d": d, "kind": _own_kind(tags), "levels": levels}
+        buckets.setdefault((int(x // 64), int(z // 64)), []).append((len(out), points))
+        out.append(b)
+
+    for e, kind in marks:
+        if e["type"] == "node":
+            x, z = project(e["lat"], e["lon"])
+            ring = None
+            reach = [(x, z)]
+        else:
+            ring = _line(e.get("geometry") or [])
+            if not ring:
+                continue
+            reach = ring
+        xs, zs = [p[0] for p in reach], [p[1] for p in reach]
+        near = [entry for i in range(int(min(xs) // 64) - 1, int(max(xs) // 64) + 2)
+                for k in range(int(min(zs) // 64) - 1, int(max(zs) // 64) + 2) for entry in buckets.get((i, k), [])]
+        if ring is None:
+            found = [n for n, points in near if _inside(x, z, points)]
+        else:
+            found = [n for n, _ in near if _inside(out[n]["x"], out[n]["z"], ring)]
+        if found:
+            best = max(found, key=lambda n: (out[n]["w"] * out[n]["d"], -n))
+            out[best]["kind"] = out[best]["kind"] or kind
+        elif kind == "fuel":  # pumps matter to the game, so a station without a building gets one
+            x, z = sum(xs) / len(xs), sum(zs) / len(zs)
+            if -half < x < half and -half < z < half:
+                out.append({"id": e["id"], "x": x, "z": z, "w": 12.0, "d": 8.0, "kind": "fuel", "levels": 1.0})
+    return out
+
+
+# ---------------------------------------------------------------- buildings: templates
+
+def _ground_walls(t):
+    """The ground floor wall segments of a template at (0, 0), as GEOM.wall_segments and stair_walls make them."""
+    w, d = t["size"]
+    doors = ([("s", t["door_x"])] if t["door_x"] >= 0 else []) + [(dr["side"], dr["at"]) for dr in t.get("doors", [])]
+    out = []
+    for side, line, length in (("n", 0, w), ("s", d, w), ("w", 0, d), ("e", w, d)):
+        start = 0
+        for at in sorted(a for s, a in doors if s == side) + [length + 1]:
+            if at - 1 > start:
+                end = min(at - 1, length)
+                out.append([start, line, end, line] if side in "ns" else [line, start, line, end])
+            start = max(start, at + 1)
+    out += t.get("walls", [])
+    for st in t.get("stairs", []):
+        if st["floor"] == 0:
+            x, z = st["at"]
+            sw, sd = (3, 5) if st["dir"] in "ns" else (5, 3)
+            ends = {"n": [x, z, x + sw, z], "s": [x, z + sd, x + sw, z + sd],
+                    "w": [x, z, x, z + sd], "e": [x + sw, z, x + sw, z + sd]}
+            sides = ([[x, z, x, z + sd], [x + sw, z, x + sw, z + sd]] if st["dir"] in "ns"
+                     else [[x, z, x + sw, z], [x, z + sd, x + sw, z + sd]])
+            out += sides + [ends[st["dir"]]]
+    return out
+
+
+def _doors(t):
+    """(gap cells and the cell outside, the cell inside) of every door of a template at (0, 0)."""
+    w, d = t["size"]
+    doors = ([("s", t["door_x"])] if t["door_x"] >= 0 else []) + [(dr["side"], dr["at"]) for dr in t.get("doors", [])]
+    out = []
+    for side, at in doors:
+        x, z = {"n": (at, 0), "s": (at, d), "w": (0, at), "e": (w, at)}[side]
+        ox, oz = {"n": (0, -1), "s": (0, 1), "w": (-1, 0), "e": (1, 0)}[side]
+        bx, bz = (0, 1) if side in "we" else (1, 0)
+        out.append(([(x - bx, z - bz), (x, z), (x + ox, z + oz)], (x - ox, z - oz)))
+    return out
+
+
+class Catalog:
+    """The templates by name ("<id>@<side>", halls "hall_<w>x<d>@<side>"), each made once."""
+
+    def __init__(self):
+        self.used = {}
+        self._shapes = {}
+
+    def template(self, name):
+        t = self.used.get(name)
+        if t is None:
+            base, side = name.split("@")
+            if base.startswith("hall_"):
+                w, d = (int(v) for v in base[5:].split("x"))
+                made = hall(w, d)
+            else:
+                made = TEMPLATES[base]
+            t = self.used[name] = rotate(made, side)
+        return t
+
+    def shape(self, name):
+        """What placing needs of a template: size, doors, pumps (cells) and ground containers (cells)."""
+        s = self._shapes.get(name)
+        if s is None:
+            t = self.template(name)
+            pumps = [(math.floor(x), math.floor(z)) for x, z in t.get("pumps", [])]
+            boxes = [(math.floor(x), math.floor(z)) for x, z in (c["pos"] for c in t.get("containers", []))]
+            s = self._shapes[name] = {"size": t["size"], "doors": _doors(t), "pumps": pumps,
+                                      "containers": boxes + pumps, "walls": _ground_walls(t)}
+        return s
+
+
+def _candidates(catalog, fp, side):
+    """Template names to try for a footprint turned with its front to `side`, the best first."""
+    w, d = fp["w"], fp["d"]
+
+    def score(name):
+        tw, td = catalog.template(name)["size"]
+        return (abs(tw - w) + abs(td - d), tw * td, name)
+
+    kind = fp["kind"]
+    houses = sorted((n + "@" + side for n, t in TEMPLATES.items() if t["kind"] in HOUSE_KINDS), key=score)
+    if kind:
+        own = sorted((n + "@" + side for n in KIND_TEMPLATES[kind]), key=score)
+        first = houses[:1]
+        rest = [n for n in houses[1:] if _floor_area(catalog, n) <= _floor_area(catalog, first[0])]
+        return own + (first + rest)[:TRIES]
+    two = fp["levels"] >= 2 or fp["id"] * 2654435761 % (2 ** 32) % 100 < TWO_STOREY_SHARE
+    lead = []
+    if two:  # a two storey house, if the footprint is not much smaller than it
+        for name in sorted((n for n in houses if catalog.template(n).get("floors")), key=score):
+            tw, td = catalog.template(name)["size"]
+            if tw <= w + MOVE and td <= d + MOVE:
+                lead.append(name)
+    flat = [n for n in houses if not catalog.template(n).get("floors")]
+    if w * d > HALL_OVER and _floor_area(catalog, flat[0]) * 2 < w * d:
+        wide = d if side in "ew" else w, w if side in "ew" else d
+        for scale in (1.0, 0.75, 0.5):
+            hw, hd = (max(6, min(int(v * scale), most)) for v, most in zip(wide, HALL_MAX))
+            lead.append("hall_%dx%d@%s" % (hw, hd, side))
+    best = _floor_area(catalog, flat[0])
+    return lead + [flat[0]] + [n for n in flat[1:] if _floor_area(catalog, n) <= best][:TRIES - 1]
+
+
+def _floor_area(catalog, name):
+    w, d = catalog.template(name)["size"]
+    return w * d
+
+
+# ---------------------------------------------------------------- buildings: placing
+
+def _buckets_of(x0, z0, x1, z1):
+    return [(i, k) for i in range(x0 // CHUNK, x1 // CHUNK + 1) for k in range(z0 // CHUNK, z1 // CHUNK + 1)]
+
+
+class _Ground:
+    """Where buildings may go: roads, water and what is placed already."""
+
+    def __init__(self, land, size):
+        self.half = size // 2
+        self.taken = _Cells(self.half)  # road and water cells
+        for x, z, w, d in land["roads"] + land["water"]:
+            self.taken.paint(x, z, w, d)
+        self.roads = {}
+        for x, z, w, d in land["roads"]:
+            self.roads.setdefault((x // CHUNK, z // CHUNK), []).append((x, z, x + w, z + d))
+        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells)
+
+    def side_to_road(self, x, z, w, d):
+        """The side of a box nearest a road; "s" if there is none within about 100 m."""
+        cx, cz = int(x // CHUNK), int(z // CHUNK)
+        rects = []
+        for ring in range(4):
+            rects = [r for i in range(cx - ring - 1, cx + ring + 2) for k in range(cz - ring - 1, cz + ring + 2)
+                     for r in self.roads.get((i, k), ())]
+            if rects:
+                break
+        best, side = None, "s"
+        for name, px, pz in (("s", x, z + d / 2), ("n", x, z - d / 2), ("e", x + w / 2, z), ("w", x - w / 2, z)):
+            for x0, z0, x1, z1 in rects:
+                gap = max(x0 - px, 0, px - x1) ** 2 + max(z0 - pz, 0, pz - z1) ** 2
+                if best is None or gap < best:
+                    best, side = gap, name
+        return side
+
+    def _clear(self, x, z, w, d):
+        """True if no cell of the rect is road or water."""
+        chunks = self.taken.chunks
+        for cx in range(x // CHUNK, (x + w - 1) // CHUNK + 1):
+            a = max(x - cx * CHUNK, 0)
+            mask = ((1 << (min(x + w - cx * CHUNK, CHUNK) - a)) - 1) << a
+            for row in range(z, z + d):
+                rows = chunks.get((cx, row // CHUNK))
+                if rows is not None and rows[row % CHUNK] & mask:
+                    return False
+        return True
+
+    def around(self, x0, z0, x1, z1):
+        found = {}
+        for key in _buckets_of(x0, z0, x1, z1):
+            for r in self.near.get(key, ()):
+                found[r] = True
+        return list(found)
+
+    def fits(self, shape, x, z, near):
+        """None if a building of `shape` may stand at (x, z), else why not."""
+        w, d = shape["size"]
+        x1, z1, half = x + w, z + d, self.half
+        boxes = [(x, z, x1, z1)] + [(x + px, z + pz, x + px + 1, z + pz + 1) for px, pz in shape["pumps"]]
+        for a, b, c, e in boxes:
+            if a < -half + 1 or b < -half + 1 or c > half - 2 or e > half - 2:
+                return "off_map"
+        if not self._clear(x, z, w + 1, d + 1) or not all(self._clear(x + px, z + pz, 1, 1) for px, pz in shape["pumps"]):
+            return "road_or_water"
+        for a, b, c, e in boxes:
+            for r in near:
+                gx = r[0] - c if r[0] - c > a - r[2] else a - r[2]
+                gz = r[1] - e if r[1] - e > b - r[3] else b - r[3]
+                g = gx if gx > gz else gz
+                if g == 1 or g < 0:
+                    return "neighbour"
+        mine = [(x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells]
+        for r in near:
+            for cx, cz in mine:
+                if r[0] <= cx <= r[2] and r[1] <= cz <= r[3]:
+                    return "door_blocked"
+            for cx, cz in r[4]:
+                if x <= cx <= x1 and z <= cz <= z1:
+                    return "door_blocked"
+        return None
+
+    def add(self, shape, x, z):
+        w, d = shape["size"]
+        doors = tuple((x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells)
+        records = [(x, z, x + w, z + d, doors)]
+        records += [(x + px, z + pz, x + px + 1, z + pz + 1, ()) for px, pz in shape["pumps"]]
+        for r in records:
+            for key in _buckets_of(*r[:4]):
+                self.near.setdefault(key, []).append(r)
+
+
+def place(footprints, terrain, size=6016):
+    """([(template name, x, z)], {total, kept, dropped_by_reason}). Landmarks go first, then the biggest
+    footprints. Each takes the nearest template that fits within MOVE of its place."""
+    catalog = Catalog()
+    ground = _Ground(terrain, size)
+    spots = []
+    dropped = {}
+    for fp in sorted(footprints, key=lambda f: (f["kind"] is None, -f["w"] * f["d"], f["id"])):
+        side = ground.side_to_road(fp["x"], fp["z"], fp["w"], fp["d"])
+        names = _candidates(catalog, fp, side)
+        biggest = [max(catalog.shape(n)["size"][i] for n in names) for i in (0, 1)]
+        reach = MOVE + 20  # pumps stand up to 14 m out
+        near = ground.around(int(fp["x"]) - biggest[0] // 2 - reach, int(fp["z"]) - biggest[1] // 2 - reach,
+                             int(fp["x"]) + biggest[0] // 2 + reach, int(fp["z"]) + biggest[1] // 2 + reach)
+        why = None
+        for name in names:
+            shape = catalog.shape(name)
+            w, d = shape["size"]
+            x, z = math.floor(fp["x"] - w / 2 + 0.5), math.floor(fp["z"] - d / 2 + 0.5)
+            for dx, dz in OFFSETS:
+                problem = ground.fits(shape, x + dx, z + dz, near)
+                if problem is None:
+                    ground.add(shape, x + dx, z + dz)
+                    spots.append((name, x + dx, z + dz))
+                    break
+                why = why or problem  # the reason the best template could not stand in its own place
+            else:
+                continue
+            break
+        else:
+            dropped[why] = dropped.get(why, 0) + 1
+    spots.sort(key=lambda s: (s[2], s[1], s[0]))
+    return spots, {"total": len(footprints), "kept": len(spots), "dropped_by_reason": dropped}
+
+
+# ---------------------------------------------------------------- walls, trees and reachability
+
+GAP = 8  # meters cut from a wall that shuts something in
+POCKET = 16  # cells: a smaller closed space without a door is left alone
+PASSES = 6
+
+
+def _wall_set(walls):
+    """The 1 m pieces (along x, x, z) of wall segments."""
+    out = set()
+    for x0, z0, x1, z1 in walls:
+        if z0 == z1:
+            out.update((True, x, z0) for x in range(x0, x1))
+        else:
+            out.update((False, x0, z) for z in range(z0, z1))
+    return out
+
+
+def _trim(units, catalog, spots):
+    """Removes the wall pieces that are not 0 or 2 m from every building and pump: those inside one, along its
+    outer wall or 1 m from it."""
+    for name, x, z in spots:
+        shape = catalog.shape(name)
+        w, d = shape["size"]
+        rects = [(x, z, x + w, z + d)] + [(x + px, z + pz, x + px + 1, z + pz + 1) for px, pz in shape["pumps"]]
+        for x0, z0, x1, z1 in rects:
+            for h in (True, False):
+                a0, a1, b0, b1 = (x0, x1, z0, z1) if h else (z0, z1, x0, x1)
+                for line in range(b0 - 1, b1 + 2):
+                    off = max(b0 - line, line - b1)  # negative inside, 0 on the outer wall
+                    for at in range(a0 - 2, a1 + 2):
+                        gap = max(a0 - at - 1, at - a1)  # negative where the piece lies beside the building
+                        if (off < 2 if gap < 0 else max(gap, off) == 1):
+                            units.discard((h, at, line) if h else (h, line, at))
+
+
+def _widen(units):
+    """Removes wall pieces until no opening is 1 m: on one line, or from the end of a wall to another wall."""
+    points = {}
+
+    def ends(u):
+        h, x, z = u
+        return (x, z), ((x + 1, z) if h else (x, z + 1))
+
+    for u in units:
+        for p in ends(u):
+            points[p] = points.get(p, 0) + 1
+    todo = sorted(units)
+    while todo:
+        again = set()
+        for u in todo:
+            if u not in units:
+                continue
+            h, x, z = u
+            dx, dz = (1, 0) if h else (0, 1)
+            a, b = ends(u)
+            for p, q, step in ((a, (a[0] - dx, a[1] - dz), (h, x - dx, z - dz)),
+                               (b, (b[0] + dx, b[1] + dz), (h, x + dx, z + dz))):
+                if step not in units and points.get(q):
+                    units.remove(u)
+                    for end in (a, b):
+                        points[end] -= 1
+                        for near in ((True, end[0], end[1]), (True, end[0] - 1, end[1]), (False, end[0], end[1]),
+                                     (False, end[0], end[1] - 1)):
+                            again.add(near)
+                    break
+        todo = sorted(again & units)
+
+
+class _Areas:
+    """The connected open areas of the ground (4 directions), as runs of open cells per row."""
+
+    def __init__(self, rows, size):
+        self.half = size // 2
+        self.starts, self.ends, self.ids = [], [], []
+        parent = []
+
+        def root(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        above = ([], [], [])
+        runs = re.compile(rb"\x00+")
+        for row in rows:
+            starts, ends, ids = [], [], []
+            p = 0
+            prev_starts, prev_ends, prev_ids = above
+            for m in runs.finditer(row):
+                a, b = m.span()
+                mine = len(parent)
+                parent.append(mine)
+                while p < len(prev_ends) and prev_ends[p] <= a:
+                    p += 1
+                q = p
+                while q < len(prev_starts) and prev_starts[q] < b:
+                    other = root(prev_ids[q])
+                    if other != mine:
+                        parent[other] = mine
+                    q += 1
+                starts.append(a)
+                ends.append(b)
+                ids.append(mine)
+            self.starts.append(starts)
+            self.ends.append(ends)
+            self.ids.append(ids)
+            above = (starts, ends, ids)
+        self.sizes = {}
+        for starts, ends, ids in zip(self.starts, self.ends, self.ids):
+            for k in range(len(ids)):
+                ids[k] = r = root(ids[k])
+                self.sizes[r] = self.sizes.get(r, 0) + ends[k] - starts[k]
+        self.main = max(self.sizes, key=lambda r: (self.sizes[r], -r))
+
+    def at(self, x, z):
+        """The area of a cell, or None if it is solid or off the map."""
+        i, k = x + self.half, z + self.half
+        if not (0 <= k < len(self.starts)):
+            return None
+        n = bisect.bisect_right(self.starts[k], i) - 1
+        return self.ids[k][n] if n >= 0 and i < self.ends[k][n] else None
+
+
+def _solid_rows(land, units, catalog, spots, size):
+    """One bytearray per row: 1 where water, a wall, a container or a tree stands."""
+    half = size // 2
+    rows = [bytearray(size) for _ in range(size)]
+
+    def fill(x, z, w, d):
+        a, b = max(x + half, 0), min(x + w + half, size)
+        if b > a:
+            for k in range(max(z + half, 0), min(z + d + half, size)):
+                rows[k][a:b] = b"\x01" * (b - a)
+
+    for x, z, w, d in land["water"]:
+        fill(x, z, w, d)
+    for h, x, z in units:
+        fill(x, z, 1, 1)
+    for x, z in land["trees"]:
+        fill(math.floor(x), math.floor(z), 1, 1)
+    for name, x, z in spots:
+        shape = catalog.shape(name)
+        for x0, z0, x1, z1 in shape["walls"]:
+            fill(x + x0, z + z0, max(x1 - x0, 1), max(z1 - z0, 1))
+        for cx, cz in shape["containers"]:
+            fill(x + cx, z + cz, 1, 1)
+    return rows
+
+
+def _shut(areas, catalog, spot):
+    """The cells of a building that cannot be reached: at its doors and pumps."""
+    name, x, z = spot
+    shape = catalog.shape(name)
+    out = []
+    for cells, inside in shape["doors"]:
+        for cx, cz in cells + [inside]:
+            if areas.at(x + cx, z + cz) != areas.main:
+                out.append((x + cx, z + cz))
+    for px, pz in shape["pumps"]:
+        beside = [(x + px + i, z + pz + k) for i, k in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        if all(areas.at(*c) != areas.main for c in beside):
+            out += beside
+    return out
+
+
+def _openings(areas, units, wanted):
+    """The wall pieces to cut so that the closed areas open: for each area a GAP long stretch of a wall on its
+    border, towards the main area if there is one."""
+    best = {}  # area -> (other side is not main, piece)
+    for h, x, z in sorted(units):
+        sides = (areas.at(x, z - 1), areas.at(x, z + 1)) if h else (areas.at(x - 1, z), areas.at(x + 1, z))
+        for mine, other in (sides, sides[::-1]):
+            if mine is None or mine == areas.main or mine == other or not (mine in wanted or areas.sizes[mine] >= POCKET):
+                continue
+            found = best.get(mine)
+            rank = 0 if other == areas.main else (1 if other is not None else 2)
+            line = [(h, x + n, z) if h else (h, x, z + n) for n in range(-GAP // 2, GAP // 2)]
+            score = (rank, -sum(u in units for u in line))  # the middle of a wall before its end
+            if found is None or score < found[0]:
+                best[mine] = (score, (h, x, z))
+    cut = set()
+    for area, (score, (h, x, z)) in best.items():
+        start = x if h else z
+
+        def piece(n):
+            return (h, n, z) if h else (h, x, n)
+
+        # GAP pieces of this line around the chosen one, shifted so that they lie on the wall
+        lo = start
+        while lo > start - GAP // 2 and piece(lo - 1) in units:
+            lo -= 1
+        hi = start + 1
+        while hi < lo + GAP and piece(hi) in units:
+            hi += 1
+        while hi - lo < GAP and piece(lo - 1) in units:
+            lo -= 1
+        cut.update(piece(n) for n in range(lo, hi))
+    return cut & units
+
+
+def open_up(land, spots, stats, size=6016):
+    """Fits the terrain to the placed buildings: walls end up 0 or 2 m from them, trees next to them go, walls that
+    shut a space in get a gap, and a building that still cannot be entered is dropped. Returns (land, spots)."""
+    catalog = Catalog()
+    units = _wall_set(land["walls"])
+    _trim(units, catalog, spots)
+    _widen(units)
+
+    clear = _Cells(size // 2)
+    for name, x, z in spots:
+        shape = catalog.shape(name)
+        w, d = shape["size"]
+        clear.paint(x - 2, z - 2, w + 5, d + 5)
+        for px, pz in shape["pumps"]:
+            clear.paint(x + px - 2, z + pz - 2, 5, 5)
+    land = dict(land, trees=[t for t in land["trees"] if not clear.has(math.floor(t[0]), math.floor(t[1]))])
+
+    for n in range(PASSES):
+        areas = _Areas(_solid_rows(land, units, catalog, spots, size), size)
+        wanted = {areas.at(*cell) for spot in spots for cell in _shut(areas, catalog, spot)}
+        cut = _openings(areas, units, wanted)
+        if not cut:
+            break
+        units -= cut
+        _widen(units)
+        print("pass %d: cut %d wall pieces" % (n + 1, len(cut)))
+    else:
+        areas = _Areas(_solid_rows(land, units, catalog, spots, size), size)
+    kept = [s for s in spots if not _shut(areas, catalog, s)]
+    if len(kept) < len(spots):  # without their walls more is open, so nothing else gets shut in
+        stats["dropped_by_reason"]["unreachable"] = len(spots) - len(kept)
+        stats["kept"] = len(kept)
+    land["walls"] = _segments(units)
+    return land, kept
+
+
+# ---------------------------------------------------------------- vehicles, zones, spawns
+
+VEHICLES_PER_KM2 = 40
+WIDEST = 14  # road width that carries the jeepneys
+DISTRICT = {"dense": "cbd", "housing": "housing", "open": "outskirts", "farm": "outskirts"}
+ZONES = {"dense": 1.0, "housing": 0.6, "open": 0.15, "farm": 0.05}  # zombies per chunk
+DENSE, HOUSING = 8, 3  # buildings per chunk
+SPAWNS = 8
+
+
+def _vehicle_table():
+    """SPAWN_WEIGHTS and the type hp values, read from scripts/vehicle_db.gd (as tools/author_city.py does)."""
+    with open(os.path.join(ROOT, "scripts", "vehicle_db.gd"), encoding="utf-8") as f:
+        src = f.read()
+    block = src[src.index("const SPAWN_WEIGHTS"):]
+    block = block[:block.index("\n}\n")]
+    weights = {m.group(1): [(k, float(v)) for k, v in re.findall(r'"(\w+)": ([0-9.]+)', m.group(2))]
+               for m in re.finditer(r'"(\w+)": \{([^}]*)\}', block)}
+    hp = {m.group(1): float(m.group(2))
+          for m in re.finditer(r'"(\w+)": \{\s*"name": "[^"]+",.*?"hp": ([0-9.]+)', src, re.S)}
+    return weights, hp
+
+
+def chunk_districts(spots, soil, size):
+    """{(cx, cz): zone id} of every chunk of the map."""
+    count = {}
+    for _, x, z in spots:
+        key = (x // CHUNK, z // CHUNK)
+        count[key] = count.get(key, 0) + 1
+    farmed = {(x // CHUNK, z // CHUNK) for x, z, _, _ in soil}
+    out = {}
+    lo = -size // 2 // CHUNK
+    for cz in range(lo, -lo):
+        for cx in range(lo, -lo):
+            n = count.get((cx, cz), 0)
+            out[(cx, cz)] = ("dense" if n >= DENSE else "housing" if n >= HOUSING
+                             else "farm" if (cx, cz) in farmed else "open")
+    return out
+
+
+def _zones(districts):
+    """map.json zones: runs of chunks of one kind along x become one rect each."""
+    rects = {kind: [] for kind in ZONES}
+    last = None
+    for (cx, cz), kind in districts.items():  # in z, then x order
+        if last == (kind, cx, cz):
+            rects[kind][-1][2] += CHUNK
+        else:
+            rects[kind].append([cx * CHUNK, cz * CHUNK, CHUNK, CHUNK])
+        last = (kind, cx + 1, cz)
+    return [{"id": kind, "rects": rects[kind], "density": density, "day": 0.7, "night": 1.4}
+            for kind, density in ZONES.items() if rects[kind]]
+
+
+class _Spots:
+    """Open ground for vehicles and spawn points: reachable and clear of buildings."""
+
+    def __init__(self, land, units, catalog, spots, size):
+        self.areas = _Areas(_solid_rows(land, units, catalog, spots, size), size)
+        self.roads = _Cells(size // 2)
+        for rect in land["roads"]:
+            self.roads.paint(*rect)
+        self.buildings = {}
+        for name, x, z in spots:
+            w, d = catalog.shape(name)["size"]
+            for key in _buckets_of(x, z, x + w, z + d):
+                self.buildings.setdefault(key, []).append((x, z, x + w, z + d))
+
+    def buildings_within(self, x, z, reach):
+        found = set()
+        for key in _buckets_of(x - reach, z - reach, x + reach, z + reach):
+            for r in self.buildings.get(key, ()):
+                if max(r[0] - x, 0, x - r[2]) ** 2 + max(r[1] - z, 0, z - r[3]) ** 2 <= reach * reach:
+                    found.add(r)
+        return found
+
+    def clear(self, x, z, around):
+        """True if (x, z) is on a road and every cell within `around` is reachable and outside buildings."""
+        if not self.roads.has(x, z):
+            return False
+        for i in range(x - around, x + around + 1):
+            for k in range(z - around, z + around + 1):
+                if self.areas.at(i, k) != self.areas.main:
+                    return False
+        return all(max(r[0] - x, x - r[2]) > around or max(r[1] - z, z - r[3]) > around
+                   for r in self.buildings_within(x, z, around * 2))
+
+
+def _road_points(elements, step, wanted):
+    """(x, z, heading, width) every `step` meters along the roads whose highway tag `wanted` accepts."""
+    for e in sorted(elements, key=lambda e: (e["type"], e["id"])):
+        tag = e.get("tags", {}).get("highway")
+        if e["type"] != "way" or tag not in ROADS or not wanted(tag) or not e.get("geometry"):
+            continue
+        line = _line(e["geometry"])
+        left = step / 2
+        for (x0, z0), (x1, z1) in zip(line, line[1:]):
+            length = math.hypot(x1 - x0, z1 - z0)
+            while left < length:
+                t = left / length
+                yield x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, math.atan2(x1 - x0, z1 - z0), ROADS[tag]
+                left += step
+            left -= length
+
+
+def _vehicles(elements, ground, districts, size):
+    weights, type_hp = _vehicle_table()
+    rng = random.Random("vehicles")
+    points = list(_road_points(elements, 12, lambda tag: True))
+    rng.shuffle(points)
+    wanted = round(VEHICLES_PER_KM2 * size * size / 1e6)
+    out, near = [], {}
+    half = size // 2
+    for x, z, heading, width in points:
+        if len(out) == wanted:
+            break
+        aside = width / 4  # in a lane, not on the middle of the road
+        x, z = round(x + math.cos(heading) * aside, 1), round(z - math.sin(heading) * aside, 1)
+        if not (-half + 4 < x < half - 4 and -half + 4 < z < half - 4):
+            continue
+        if not ground.clear(math.floor(x), math.floor(z), 2 if width < 8 else 3):
+            continue
+        key = (int(x // CHUNK), int(z // CHUNK))
+        if any(math.hypot(x - a, z - b) < 10 for i in (-1, 0, 1) for k in (-1, 0, 1)
+               for a, b in near.get((key[0] + i, key[1] + k), ())):
+            continue
+        near.setdefault(key, []).append((x, z))
+        if width >= WIDEST:
+            vtype = "jeepney"
+        else:
+            table = [p for p in weights[DISTRICT[districts[key]]] if p[0] != "jeepney"]
+            vtype = rng.choices([k for k, _ in table], [w for _, w in table])[0]
+        roll = rng.random()
+        fuel = rng.uniform(0, 1) if roll < 0.70 else rng.uniform(1, 3) if roll < 0.94 else rng.uniform(4, 9)
+        out.append({"x": x, "z": z, "rot": round(heading, 3), "type": vtype, "fuel": round(fuel, 1),
+                    "hp": round(type_hp[vtype] * rng.uniform(0.6, 1.0), 1)})
+    return out
+
+
+def _spawns(elements, ground, land, size):
+    """Up to SPAWNS points on residential roads among buildings, spread apart over the middle half of the map, so
+    that players are not put in its corners, far from each other and from the crossroads."""
+    trees = {}
+    for x, z in land["trees"]:
+        trees.setdefault((int(x // CHUNK), int(z // CHUNK)), []).append((x, z))
+    found = {}
+    half = size // 2
+    for x, z, _, _ in _road_points(elements, 40, lambda tag: tag in ("residential", "living_street")):
+        x, z = math.floor(x), math.floor(z)
+        if not (abs(x) <= half // 2 and abs(z) <= half // 2) or not ground.clear(x, z, 1):
+            continue
+        count = len(ground.buildings_within(x, z, 49))  # one meter spare for the test's 50
+        near = sum(math.hypot(a - x, b - z) <= 51 for key in _buckets_of(x - 51, z - 51, x + 51, z + 51)
+                   for a, b in trees.get(key, ()))
+        if count >= 6 and near < count:
+            found[(x, z)] = count
+    if not found:
+        return []
+    chosen = [min(found, key=lambda p: (p[0] ** 2 + p[1] ** 2, p))]
+    apart = {p: math.dist(p, chosen[0]) for p in found}
+    while len(chosen) < min(SPAWNS, len(found)):
+        best = max(apart, key=lambda p: (apart[p], p))
+        chosen.append(best)
+        for p in apart:
+            apart[p] = min(apart[p], math.dist(p, best))
+    return [list(p) for p in chosen]
+
+
+LICENSE = """Map data (c) OpenStreetMap contributors.
+This map (the files of this folder) is made from OpenStreetMap data and is available under the Open Database
+License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/copyright
+"""
+
+
+def build(elements, size, out_dir):
+    """Writes the whole map and returns the building stats."""
+    started = time.time()
+
+    def done(what):
+        nonlocal started
+        print("%s in %.1f s" % (what, time.time() - started), flush=True)
+        started = time.time()
+
+    land = terrain(elements, size)
+    print("terrain: %s" % {key: len(value) for key, value in land.items()})
+    done("terrain")
+    found = footprints(elements, size)
+    spots, stats = place(found, land, size)
+    done("placed %d of %d buildings" % (len(spots), len(found)))
+    land, spots = open_up(land, spots, stats, size)
+    done("walls and reachability")
+
+    catalog = Catalog()
+    ground = _Spots(land, _wall_set(land["walls"]), catalog, spots, size)
+    districts = chunk_districts(spots, land["soil"], size)
+    vehicles = _vehicles(elements, ground, districts, size)
+    spawns = _spawns(elements, ground, land, size) or [_road_spawn(land)]
+    done("%d vehicles, %d spawns" % (len(vehicles), len(spawns)))
+
+    chunks = chunk_terrain(land)
+    large = []
+    for name, x, z in spots:
+        entry = {"template": name, "x": x, "z": z}
+        template = catalog.template(name)
+        key = (x // CHUNK, z // CHUNK)
+        w, d = template["size"]
+        if (x + w - 1) // CHUNK == key[0] and (z + d - 1) // CHUNK == key[1] \
+                and all((math.floor((x + px) / CHUNK), math.floor((z + pz) / CHUNK)) == key
+                        for px, pz in template.get("pumps", [])):
+            chunks.setdefault(key, {}).setdefault("buildings", []).append(entry)
+        else:
+            large.append(entry)
+    for v in vehicles:
+        key = (math.floor(v["x"] / CHUNK), math.floor(v["z"] / CHUNK))
+        chunks.setdefault(key, {}).setdefault("vehicles", []).append(v)
+
+    half = size // 2
+    meta = {"name": os.path.basename(os.path.normpath(out_dir)), "chunk_min": [-half // CHUNK] * 2,
+            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": spawns, "zones": _zones(districts)}
+    os.makedirs(out_dir, exist_ok=True)
+    write_map(out_dir, chunks, large, meta, {name: catalog.template(name) for name, _, _ in spots})
+    with open(os.path.join(out_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(LICENSE)
+    done("wrote " + out_dir)
+    stats["large"] = len(large)
+    return stats
+
+
 # ---------------------------------------------------------------- command line
 
 def _road_spawn(land):
@@ -477,7 +1296,7 @@ def main():
     parser.add_argument("--size", type=int, default=6016, help="side of the map in metres, a multiple of 64")
     parser.add_argument("--centre", type=float, nargs=2, default=CENTRE, metavar=("LAT", "LON"))
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "osm"))
-    parser.add_argument("--out", default=os.path.join(ROOT, "build", "osm_preview"), help="the map folder to write")
+    parser.add_argument("--out", default=os.path.join(ROOT, "maps", "suburb"), help="the map folder to write")
     args = parser.parse_args()
     if args.size <= 0 or args.size % (2 * CHUNK):
         parser.error("--size must be a multiple of %d" % (2 * CHUNK))
@@ -493,16 +1312,9 @@ def main():
                 counts[key] = counts.get(key, 0) + 1
     print("%d elements in %.1f s: %s" % (len(elements), time.time() - started, sorted(counts.items())))
 
-    started = time.time()
-    land = terrain(elements, args.size)
-    print("terrain in %.1f s: %s" % (time.time() - started, {key: len(value) for key, value in land.items()}))
-
-    half = args.size // 2
-    meta = {"name": os.path.basename(args.out), "chunk_min": [-half // CHUNK] * 2,
-            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": [_road_spawn(land)]}
-    started = time.time()
-    write_map(args.out, chunk_terrain(land), [], meta, {})
-    print("wrote %s in %.1f s" % (args.out, time.time() - started))
+    stats = build(elements, args.size, args.out)
+    print("buildings: %(kept)d of %(total)d kept, %(large)d large entries, dropped %(dropped_by_reason)s" % stats)
+    print("kept share %.3f" % (stats["kept"] / max(stats["total"], 1)))
 
 
 if __name__ == "__main__":

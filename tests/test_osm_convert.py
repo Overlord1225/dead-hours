@@ -187,6 +187,113 @@ class Terrain(unittest.TestCase):
         self.assertEqual(O.terrain(plain, SIZE), O.terrain(named, SIZE))
 
 
+def building(id, x, z, w, d, **tags):
+    tags.setdefault("building", "yes")
+    return way(id, ring(x, z, w, d), **tags)
+
+
+def placed(elements, size=SIZE):
+    """What place() does with these elements: [(template id, (x0, z0, x1, z1))] and the stats."""
+    land = O.terrain(elements, size)
+    spots, stats = O.place(O.footprints(elements, size), land, size)
+    catalog = O.Catalog()
+    out = []
+    for name, x, z in spots:
+        w, d = catalog.template(name)["size"]
+        out.append((name, (x, z, x + w, z + d)))
+    return out, stats
+
+
+def gap(a, b):
+    """The wider of the gaps along x and z between two rects; negative if they overlap."""
+    return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
+
+
+class Place(unittest.TestCase):
+    def test_two_footprints_a_meter_apart(self):
+        got, stats = placed([building(1, 0, 0, 6, 8), building(2, 7, 0, 6, 8)])
+        self.assertEqual((stats["total"], stats["kept"]), (2, 2))
+        g = gap(got[0][1], got[1][1])
+        self.assertTrue(g == 0 or g >= 2, got)
+
+    def test_a_footprint_on_a_road_moves_or_is_dropped(self):
+        road = way(9, [(-60, 0), (60, 0)], highway="residential")
+        elements = [road, building(1, 0, -1, 6, 8)]
+        got, stats = placed(elements)
+        roads = cells(O.terrain(elements, SIZE)["roads"])
+        for _, (x0, z0, x1, z1) in got:
+            self.assertFalse(roads & {(x, z) for x in range(x0, x1 + 1) for z in range(z0, z1 + 1)})
+        self.assertEqual(stats["kept"] + sum(stats["dropped_by_reason"].values()), 1)
+
+    def test_front_door_faces_the_road(self):
+        got, _ = placed([way(9, [(-60, -20), (60, -20)], highway="residential"), building(1, 0, -10, 6, 8)])
+        self.assertTrue(got[0][0].endswith("@n"), got)
+
+    def test_a_school_gets_school2(self):
+        got, _ = placed([building(1, 0, 0, 24, 14, amenity="school")])
+        self.assertEqual(got[0][0].split("@")[0], "school2")
+
+    def test_school_grounds_make_a_school(self):
+        grounds = way(2, ring(-20, -20, 70, 60), amenity="school")
+        got, _ = placed([building(1, 0, 0, 24, 14), grounds])
+        self.assertEqual(got[0][0].split("@")[0], "school2")
+
+    def test_a_big_footprint_with_no_match_is_a_hall(self):
+        got, _ = placed([building(1, -20, -20, 40, 30)])
+        self.assertTrue(got[0][0].startswith("hall_"), got)
+
+    def test_wall_next_to_a_building_is_cut_back(self):
+        elements = [building(1, 0, 0, 6, 8), way(2, [(-40, -1), (40, -1)], barrier="wall")]
+        land = O.terrain(elements, SIZE)
+        spots, stats = O.place(O.footprints(elements, SIZE), land, SIZE)
+        land, spots = O.open_up(land, spots, stats, SIZE)
+        catalog = O.Catalog()
+        name, x, z = spots[0]
+        w, d = catalog.template(name)["size"]
+        for h, wx, wz in units(land["walls"]):
+            wall = (wx, wz, wx + 1, wz) if h else (wx, wz, wx, wz + 1)
+            g = gap(wall, (x, z, x + w, z + d))
+            self.assertTrue(g == 0 or g >= 2, (wall, x, z, w, d))
+
+    def test_a_walled_in_building_gets_an_opening(self):
+        elements = [building(1, 0, 0, 6, 8), way(2, ring(-20, -20, 50, 50), barrier="wall")]
+        land = O.terrain(elements, SIZE)
+        spots, stats = O.place(O.footprints(elements, SIZE), land, SIZE)
+        before = len(units(land["walls"]))
+        land, spots = O.open_up(land, spots, stats, SIZE)
+        self.assertEqual(len(spots), 1)
+        self.assertEqual(before - len(units(land["walls"])), 8)
+
+
+class Build(unittest.TestCase):
+    def test_same_input_same_bytes_and_large_entries(self):
+        elements = [way(9, [(-120, 0), (120, 0)], highway="residential"),
+                    building(1, 28, 6, 8, 8), building(2, -20, 6, 6, 8),
+                    way(3, ring(40, 40, 60, 60), landuse="orchard")]
+
+        def files(out):
+            found = {}
+            for folder, _, names in os.walk(out):
+                for name in names:
+                    with open(os.path.join(folder, name), "rb") as f:
+                        found[os.path.relpath(os.path.join(folder, name), out)] = f.read()
+            return found
+
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            stats = O.build(elements, SIZE, a)
+            O.build(elements, SIZE, b)
+            first, second = files(a), files(b)
+            self.assertEqual(stats["kept"], 2)
+            self.assertEqual(stats["large"], 1)  # the footprint across x = 32
+            self.assertEqual({k.replace(os.sep, "/") for k in first}, {k.replace(os.sep, "/") for k in second})
+            for name in first:
+                if name != "map.json":  # it holds the folder name
+                    self.assertEqual(first[name], second[name], name)
+            large = [e for k, v in first.items() if k.startswith("regions") for e in json.loads(v)["large"]]
+            self.assertEqual(len({e["id"] for e in large}), 1)
+            self.assertIn(b"OpenStreetMap", first["LICENSE.txt"])
+
+
 BBOX = (14.40, 120.93, 14.41, 120.94)  # about 1.1 km: one tile
 WIDE = (14.40, 120.93, 14.42, 120.94)  # two tiles
 
