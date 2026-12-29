@@ -141,6 +141,14 @@ T["house_l"] = tpl(
      c("fridge", "kitchen", 1.5, 5.5), c("stove", "", 6.5, 5.5),
      c("cupboard", "living", 1.5, 8.5), c("cabinet", "living", 6.5, 8.5)])
 
+# 9 m deep, the least that holds a flight.
+T["house2_a"] = with_floor(
+    tpl("house", 8, 9, 5, [room(0, 0, 8, 9, "living")],
+        containers=[c("fridge", "kitchen", 6.5, 1.5), c("stove", "", 6.5, 3.5), c("cupboard", "living", 6.5, 5.5)]),
+    storey([room(0, 0, 8, 9, "bedroom")],
+           containers=[c("wardrobe", "bedroom", 6.5, 1.5), c("bed", "bed", 6.5, 5.5)]),
+    [2, 2])
+
 T["house2_b"] = with_floor(
     tpl("house", 10, 10, 7, [room(0, 0, 10, 10, "living")],
         containers=[c("fridge", "kitchen", 7.5, 1.5), c("stove", "", 8.5, 1.5), c("sink", "", 7.5, 4.5),

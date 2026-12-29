@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import city_templates
 import suburb_templates as S
 
-# id: (w, d, storeys). house2_a (8x8, 2) is not here yet: a 5 m flight needs 2 m at each end, so 9 m.
-NEW = {"house_s": (6, 6, 1), "house_m": (6, 8, 1), "house_l": (8, 10, 1), "house2_b": (10, 10, 2),
+# id: (w, d, storeys). house2_a is 9 m deep: a 5 m flight needs 2 m at each end.
+NEW = {"house_s": (6, 6, 1), "house_m": (6, 8, 1), "house_l": (8, 10, 1), "house2_a": (8, 9, 2), "house2_b": (10, 10, 2),
        "shophouse": (8, 12, 2), "clinic": (14, 12, 2), "school2": (24, 14, 2), "waiting_shed": (5, 3, 1),
        "farmhouse": (12, 9, 1), "mall_hall": (64, 48, 2)}
 
