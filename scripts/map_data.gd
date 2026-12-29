@@ -319,13 +319,17 @@ static func _is_door(door: Variant) -> bool:
 ## the ground containers, the pumps, then the containers of each upper floor.
 func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: int) -> Array:
 	var out: Array = []
-	for ct in tpl.get("containers", []):
+	for ct in _list(tpl.get("containers", [])):
+		if not _is_container(ct):
+			continue  # reported by _check_containers
 		var cp: Array = ct["pos"]
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
 			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "floor": 0})
-	for pp in tpl.get("pumps", []):
+	for pp in _list(tpl.get("pumps", [])):
+		if not _is_numbers(pp, 2):
+			continue  # reported by _check_template
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(pp[0]), oz + float(pp[1])),
@@ -609,13 +613,18 @@ func _check_template(id: String, t: Variant) -> void:
 		taken[side].append(at)
 	_check_rooms("template " + id, t["rooms"], w, d)
 	_check_walls("template " + id, t.get("walls", []), w, d)
-	if t.get("containers", []).is_empty():
+	if _list(t.get("containers", [])).is_empty():
 		_fail("template %s: has no containers, so it can never hold loot" % id)
 	for tag in t.get("tags", []):
 		if not ITEM_DB.TAG_LOOT.has(str(tag)):
 			_fail("template %s: unknown loot tag '%s'" % [id, str(tag)])
-	for pp in t.get("pumps", []):
-		if float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
+	var pumps: Variant = t.get("pumps", [])
+	if not pumps is Array:
+		_fail("template %s: pumps must be a list" % id)
+	for pp in _list(pumps):
+		if not _is_numbers(pp, 2):
+			_fail("template %s: pump %s needs [x, z]" % [id, str(pp)])
+		elif float(pp[0]) < 0.0 or float(pp[0]) > w or float(pp[1]) < d + 3.0 or float(pp[1]) > d + 14.0:
 			_fail("template %s: pump %s must stand 3 to 14 m in front of the building (the door side)" % [id, str(pp)])
 	_check_containers("template " + id, t.get("containers", []), w, d)
 	_check_floors(id, t, w, d)

@@ -93,6 +93,7 @@ func _cells(segments: Array) -> Array:
 func _process(_delta: float) -> bool:
 	_geometry()
 	_house()
+	_three_storeys()
 	_across_chunks()
 	_room_doors()
 	_bad_input()
@@ -174,6 +175,31 @@ func _house() -> void:
 	var flat = _map("flat", {"floors": [], "stairs": []})
 	var f: Dictionary = flat.plan(Vector2i.ZERO)["buildings"][0]
 	check("one storey", flat.ok() and f["storeys"] == 1 and f["stairs"] == [] and f["upper"] == [], str(flat.errors))
+
+
+func _three_storeys() -> void:
+	var m = _map("tower", {"stairs": [{"at": [1, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
+		"floors": [_upper(), _upper()]})
+	check("three-storey house loads", m.ok(), str(m.errors))
+	var plan: Dictionary = m.plan(Vector2i.ZERO)
+	var b: Dictionary = plan["buildings"][0]
+	check("storeys is 3", b["storeys"] == 3, str(b["storeys"]))
+	check("flight from floor 1", b["stairs"].size() == 2
+		and b["stairs"][1] == {"rect": Rect2i(11, 12, 3, 5), "dir": "n", "floor": 1}, str(b["stairs"]))
+	if b["upper"].size() != 2:
+		check("two upper floors", false, str(b["upper"]))
+		return
+	var one: Array = _cells(b["upper"][0]["segments"])
+	var two: Array = _cells(b["upper"][1]["segments"])
+	# The second flight: high end (north) walled on floor 1, low end (south) on floor 2, sides on both.
+	check("floor 1 walls of the second flight", Vector2i(12, 12) in one and not Vector2i(12, 17) in one
+		and Vector2i(11, 14) in one and Vector2i(14, 14) in one)
+	check("floor 2 walls of the second flight", Vector2i(12, 17) in two and not Vector2i(12, 12) in two
+		and Vector2i(11, 14) in two and Vector2i(14, 14) in two and not Vector2i(7, 14) in two)
+	check("no floor 1 flight walls on the ground", not Vector2i(11, 14) in GEOM.wall_cells(b))
+	var cts: Array = plan["containers"].map(func(ct): return [ct["id"], ct["floor"]])
+	check("floor 2 containers", cts == [["c_0_0_0", 0], ["c_0_0_1", 1], ["c_0_0_2", 1], ["c_0_0_3", 2],
+		["c_0_0_4", 2]], str(cts))
 
 
 func _across_chunks() -> void:
@@ -270,6 +296,12 @@ func _bad_input() -> void:
 		var extra := {"room_doors": [{"at": [4, 8], "axis": "h"}]}
 		extra.merge(bad)
 		_rejected("ground %s with a room door" % str(bad), extra, ["template two"])
+	for bad in [5, [5], [{"kind": "cupboard"}]]:
+		_rejected("ground containers %s" % str(bad), {"containers": bad}, ["container"])
+	for bad in [5, [5], [[1]]]:
+		_rejected("pumps %s" % str(bad), {"pumps": bad}, ["pump"])
+	_rejected("floor checks still run after bad containers", {"containers": 5, "stairs": []}, ["has no stairs"])
+
 	var flight := {"at": [1, 2], "dir": "n", "floor": 0}
 	var words := ["stair", "floor"]
 	_rejected("three upper floors", {"floors": [_upper(), _upper(), _upper()],
