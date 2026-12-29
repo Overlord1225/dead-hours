@@ -45,6 +45,10 @@ way["building"];relation["building"];
 nwr["amenity"];nwr["shop"="mall"];
 );
 out geom;"""
+# Asked for on its own, so that it did not replace the copy of everything else.
+SHOP_QUERY = """[out:json][timeout:120][bbox:%s];
+nwr["shop"];
+out geom;"""
 
 ROADS = {"trunk": 14, "primary": 14, "secondary": 10, "tertiary": 8, "residential": 5, "unclassified": 5,
          "living_street": 5, "service": 5}
@@ -115,7 +119,7 @@ def _download(query, get):
         time.sleep(wait)
 
 
-def fetch(bbox, cache_dir, get=urllib.request.urlopen):
+def fetch(bbox, cache_dir, get=urllib.request.urlopen, ask=QUERY):
     """The OpenStreetMap elements in bbox (south, west, north, east), each once, sorted by type and id.
     Downloaded in tiles; a tile is cached only after a complete, readable reply."""
     os.makedirs(cache_dir, exist_ok=True)
@@ -123,7 +127,7 @@ def fetch(bbox, cache_dir, get=urllib.request.urlopen):
     asked = False
     tiles = _tiles(bbox)
     for n, tile in enumerate(tiles):
-        query = QUERY % ",".join("%.7f" % v for v in tile)
+        query = ask % ",".join("%.7f" % v for v in tile)
         path = os.path.join(cache_dir, "tile_%s.json" % hashlib.sha256(query.encode()).hexdigest()[:16])
         if os.path.exists(path):
             with open(path, "rb") as f:
@@ -469,13 +473,23 @@ def write_map(out_dir, chunks, large, meta, templates):
 
 GROUNDS = {"school": "school", "kindergarten": "school", "college": "school", "university": "school",
            "clinic": "clinic", "doctors": "clinic", "dentist": "clinic", "hospital": "hospital",
-           "place_of_worship": "worship", "fuel": "fuel", "marketplace": "market", "townhall": "civic"}
+           "place_of_worship": "worship", "fuel": "fuel", "marketplace": "market", "townhall": "civic",
+           "pharmacy": "pharmacy", "police": "police", "restaurant": "eatery", "fast_food": "eatery"}
+SHOP_KINDS = ("pharmacy", "eatery", "sari", "supermarket", "grocery", "hardware", "shop")  # fuel goes before these
+# No template for a bank. Any other shop=* is a "shop".
+SHOPS = {"mall": "mall", "chemist": "pharmacy", "pharmacy": "pharmacy", "medical_supply": "pharmacy",
+         "convenience": "sari", "general": "sari", "kiosk": "sari", "variety_store": "sari",
+         "supermarket": "supermarket", "grocery": "grocery", "greengrocer": "grocery",
+         "hardware": "hardware", "doityourself": "hardware"}
 BUILDING_KINDS = {"school": "school", "kindergarten": "school", "university": "school", "hospital": "hospital",
                   "church": "worship", "chapel": "worship", "cathedral": "worship", "mosque": "worship",
                   "mall": "mall"}
 KIND_TEMPLATES = {"school": ("school", "school2"), "clinic": ("clinic",), "hospital": ("hospital",),
                   "worship": ("church",), "fuel": ("gas_station", "gas_station_b"), "market": ("market_stalls",),
-                  "mall": ("mall_hall",), "civic": ("barangay_hall",)}
+                  "mall": ("mall_hall",), "civic": ("barangay_hall",), "pharmacy": ("pharmacy",),
+                  "police": ("police_station",), "eatery": ("restaurant",), "sari": ("sari_sari",),
+                  "supermarket": ("supermarket",), "grocery": ("grocery",), "hardware": ("hardware_store",),
+                  "shop": ("shop_generic", "sari_sari", "shophouse")}
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
 HALL_OVER = 400  # m2
 HALL_MAX = (64, 48)
@@ -483,13 +497,18 @@ TWO_STOREY_SHARE = 30  # percent of houses
 MOVE = 3  # meters a building may move from its footprint
 OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1) for dz in range(-MOVE, MOVE + 1)),
                  key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
+FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the road
+FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1)),
+                      key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 TRIES = 8  # templates tried for one footprint, the nearest first
 
 
 def _own_kind(tags):
-    if tags.get("shop") == "mall":
+    shop = tags.get("shop", "no")
+    if shop == "mall":
         return "mall"
-    return GROUNDS.get(tags.get("amenity")) or BUILDING_KINDS.get(tags.get("building"))
+    kind = GROUNDS.get(tags.get("amenity")) or BUILDING_KINDS.get(tags.get("building"))
+    return kind or (None if shop in ("no", "vacant") else SHOPS.get(shop, "shop"))
 
 
 def _box(points):
@@ -549,7 +568,7 @@ def footprints(elements, size):
         buckets.setdefault((int(x // 64), int(z // 64)), []).append((len(out), points))
         out.append(b)
 
-    for e, kind in marks:
+    for e, kind in sorted(marks, key=lambda m: m[1] != "fuel"):  # pumps first: a station's shop is not the station
         if e["type"] == "node":
             x, z = project(e["lat"], e["lon"])
             ring = None
@@ -568,7 +587,8 @@ def footprints(elements, size):
             found = [n for n, _ in near if _inside(out[n]["x"], out[n]["z"], ring)]
         if found:
             best = max(found, key=lambda n: (out[n]["w"] * out[n]["d"], -n))
-            out[best]["kind"] = out[best]["kind"] or kind
+            if out[best]["kind"] is None or kind == "fuel" and out[best]["kind"] in SHOP_KINDS:
+                out[best]["kind"] = kind
         elif kind == "fuel":  # pumps matter to the game, so a station without a building gets one
             x, z = sum(xs) / len(xs), sum(zs) / len(zs)
             if -half < x < half and -half < z < half:
@@ -750,11 +770,13 @@ class _Ground:
         if not self._clear(x, z, w + 1, d + 1) or not all(self._clear(x + px, z + pz, 1, 1) for px, pz in shape["pumps"]):
             return "road_or_water"
         for a, b, c, e in boxes:
+            pump = c - a == 1
             for r in near:
                 gx = r[0] - c if r[0] - c > a - r[2] else a - r[2]
                 gz = r[1] - e if r[1] - e > b - r[3] else b - r[3]
                 g = gx if gx > gz else gz
-                if g == 1 or g < 0:
+                # a touching wall would stand on the cell of a pump, which is 1 x 1
+                if g == 1 or g < 0 or g == 0 and (pump or r[2] - r[0] == 1):
                     return "neighbour"
         mine = [(x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells]
         for r in near:
@@ -787,7 +809,7 @@ def place(footprints, terrain, size=6016):
         side = ground.side_to_road(fp["x"], fp["z"], fp["w"], fp["d"])
         names = _candidates(catalog, fp, side)
         biggest = [max(catalog.shape(n)["size"][i] for n in names) for i in (0, 1)]
-        reach = MOVE + 20  # pumps stand up to 14 m out
+        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20  # pumps stand up to 14 m out
         near = ground.around(int(fp["x"]) - biggest[0] // 2 - reach, int(fp["z"]) - biggest[1] // 2 - reach,
                              int(fp["x"]) + biggest[0] // 2 + reach, int(fp["z"]) + biggest[1] // 2 + reach)
         why = None
@@ -795,7 +817,8 @@ def place(footprints, terrain, size=6016):
             shape = catalog.shape(name)
             w, d = shape["size"]
             x, z = math.floor(fp["x"] - w / 2 + 0.5), math.floor(fp["z"] - d / 2 + 0.5)
-            for dx, dz in OFFSETS:
+            far = catalog.template(name)["kind"] == "gas" and fp["kind"] == "fuel"
+            for dx, dz in FUEL_OFFSETS if far else OFFSETS:
                 problem = ground.fits(shape, x + dx, z + dz, near)
                 if problem is None:
                     ground.add(shape, x + dx, z + dz)
@@ -1304,6 +1327,8 @@ def main():
 
     started = time.time()
     elements = fetch(bbox_of(args.size), args.cache)
+    shops = fetch(bbox_of(args.size), args.cache, ask=SHOP_QUERY)
+    elements = list({(e["type"], e["id"]): e for e in elements + shops}.values())
     counts = {}
     for e in elements:
         tags = e.get("tags", {})

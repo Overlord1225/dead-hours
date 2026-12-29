@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
@@ -229,6 +230,58 @@ class Place(unittest.TestCase):
         got, _ = placed([way(9, [(-60, -20), (60, -20)], highway="residential"), building(1, 0, -10, 6, 8)])
         self.assertTrue(got[0][0].endswith("@n"), got)
 
+    def test_a_fuel_station_moves_far_enough_for_its_forecourt(self):
+        road = way(9, [(-60, 0), (60, 0)], highway="residential")
+        got, _ = placed([road, building(1, -6, 3, 12, 8, amenity="fuel")])
+        self.assertTrue(got[0][0].startswith("gas_station"), got)
+        self.assertTrue(3 < got[0][1][1] - 3 <= 16, got)
+
+    def test_other_buildings_move_at_most_3_meters(self):
+        road = way(9, [(-60, 0), (60, 0)], highway="primary")
+        got, stats = placed([road, building(1, -3, -4, 6, 8)])
+        self.assertEqual((got, stats["kept"]), ([], 0))
+
+    def test_shops_and_services_get_their_templates(self):
+        for tags, wanted in (({"amenity": "pharmacy"}, ("pharmacy",)), ({"shop": "chemist"}, ("pharmacy",)),
+                             ({"amenity": "police"}, ("police_station",)), ({"amenity": "restaurant"}, ("restaurant",)),
+                             ({"amenity": "fast_food"}, ("restaurant",)), ({"shop": "convenience"}, ("sari_sari",)),
+                             ({"shop": "supermarket"}, ("supermarket",)), ({"shop": "hardware"}, ("hardware_store",)),
+                             ({"shop": "clothes"}, ("shop_generic", "sari_sari", "shophouse"))):
+            got, _ = placed([building(1, 0, 0, 12, 10, **tags)])
+            self.assertIn(got[0][0].split("@")[0], wanted, tags)
+
+    def test_a_shop_node_marks_the_building_around_it(self):
+        node = {"type": "node", "id": 5, "tags": {"shop": "convenience"}}
+        node.update(geo([(3, 3)])[0])
+        got, _ = placed([building(1, 0, 0, 7, 6), node])
+        self.assertEqual(got[0][0].split("@")[0], "sari_sari")
+
+    def test_a_fuel_station_with_a_shop_stays_a_fuel_station(self):
+        node = {"type": "node", "id": 5, "tags": {"shop": "convenience"}}
+        node.update(geo([(6, 4)])[0])
+        grounds = way(2, ring(-10, -10, 40, 30), amenity="fuel")
+        for elements in ([building(1, 0, 0, 12, 8), node, grounds],
+                         [building(1, 0, 0, 12, 8, shop="convenience"), grounds]):
+            self.assertEqual([f["kind"] for f in O.footprints(elements, SIZE)], ["fuel"])
+
+    def test_no_building_touches_a_pump(self):
+        catalog = O.Catalog()
+        ground = O._Ground({"roads": [], "water": []}, SIZE)
+        station, house = catalog.shape("gas_station@s"), catalog.shape("house_s@s")
+        ground.add(station, 0, 0)
+        px, pz = station["pumps"][0]
+        w, d = house["size"]
+        near = ground.around(-40, -40, 60, 60)
+        for x, z in ((px - w, pz), (px + 1, pz), (px, pz + 1)):  # beside the pump, its wall on the pump cell or next
+            self.assertIsNotNone(ground.fits(house, x, z, near), (x, z))
+        other = O._Ground({"roads": [], "water": []}, SIZE)
+        other.add(house, px - w, pz)
+        self.assertIsNotNone(other.fits(station, 0, 0, other.around(-40, -40, 60, 60)))
+
+    def test_a_bank_or_an_empty_shop_stays_a_house(self):
+        for tags in ({"amenity": "bank"}, {"shop": "vacant"}):
+            self.assertIsNone(O.footprints([building(1, 0, 0, 8, 8, **tags)], SIZE)[0]["kind"], tags)
+
     def test_a_school_gets_school2(self):
         got, _ = placed([building(1, 0, 0, 24, 14, amenity="school")])
         self.assertEqual(got[0][0].split("@")[0], "school2")
@@ -320,6 +373,20 @@ class Fetch(unittest.TestCase):
             sleep.assert_called_once_with(2)
             O.fetch(WIDE, cache, get)
             self.assertEqual(len(asked), 2)
+
+    def test_shops_are_a_download_of_their_own(self, sleep):
+        asked = []
+
+        def get(request, timeout=None):
+            asked.append(urllib.parse.unquote_plus(request.data.decode()))
+            return reply(1)
+
+        with tempfile.TemporaryDirectory() as cache:
+            O.fetch(BBOX, cache, get)
+            O.fetch(BBOX, cache, get, O.SHOP_QUERY)
+            O.fetch(BBOX, cache, get, O.SHOP_QUERY)
+        self.assertEqual(len(asked), 2)
+        self.assertIn('nwr["shop"]', asked[1])
 
     def test_failed_download_is_not_cached(self, sleep):
         class Half(io.BytesIO):
