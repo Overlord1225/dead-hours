@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** Buildings can have up to 3 storeys, joined by stairs that players and zombies walk.
+**Goal:** Buildings can have up to 3 storeys, joined by stairs that players and zombies walk, with separate rooms behind doors.
 
 **Architecture:** A floor is a height: floor `f` is at `y = f * 2.8`. Position is already replicated and saved in 3D, so no new network or save field is needed for players, and physics keeps floors apart by itself. Stairs are enclosed flights, so the height on a flight is a pure function of the position. Pathfinding uses one 2D grid per floor, joined at the flights.
 
@@ -21,7 +21,8 @@
 - Vehicles stay on the ground floor. Building and placing objects is ground floor only.
 - Saves keep the floor. The network protocol number goes up (6 to 7).
 - The City and Town data files do not change, and their building, door and container ids stay the same.
-- Upper floors have no doors. Zombies do not spawn upstairs; they only walk up.
+- Upper floors are divided into rooms (hall, bedrooms, bathroom and so on) with doors that open, close, can be barricaded and can be bashed, as outer doors do. Layouts are our own.
+- Zombies do not spawn upstairs; they only walk up.
 - Every task ends with `powershell -File tests/run_all.ps1` printing `ALL TESTS PASSED` (set `GODOT` to the Windows path of the Godot exe). `reload client finished with no failure` is intermittent: rerun `tests/run_city_drive.ps1` alone before treating it as a break.
 - Commits end with `Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>`. Never stage `project.godot`.
 
@@ -39,6 +40,8 @@
 
 - `"floors": [{"rooms": [...], "walls": [...], "containers": [...]}]`: storeys 1 and 2, same shapes as the ground keys. At most 2 entries. Outer walls are automatic. `partition` is ground only.
 - `"stairs": [{"at": [x, z], "dir": "n"|"s"|"e"|"w", "floor": 0|1}]`: a flight from `floor` to `floor + 1`. `dir` points uphill. The footprint is a `Rect2i` 3 m across and 5 m along `dir`, min corner `at`.
+
+- `"room_doors": [{"at": [x, z], "axis": "h"|"v"}]`, on the ground keys and inside each `floors` entry: a door in an interior wall. `at` is the middle of a 2 m gap; `h` is a wall running along x, `v` along z. Both gap cells must be free and the wall must continue on both sides of them.
 
 **A flight** has a wall along both long sides on both of its floors, a wall across the high end on the lower floor, and a wall across the low end on the upper floor. Flights in one building never share cells.
 
@@ -59,6 +62,7 @@
   - `height_at(stairs: Array, pos: Vector3) -> float`
   - `slab_rects(floor_rect: Rect2i, holes: Array) -> Array` (non-overlapping `Rect2i`s covering the floor minus the holes)
 - A plan building adds `"storeys": int`, `"stairs": [{"rect": Rect2i, "dir": String, "floor": int}]` and `"upper": [{"floor": int, "rooms": [...], "segments": [[Vector2i, Vector2i]]}]`. An upper `segments` list is complete: outer walls, interior walls and flight walls. Ground flight walls go into the existing ground walls.
+- A plan building adds `"room_doors": [{"id": String, "pos": Vector2i, "axis": String, "floor": int}]`, ids `door_id + "_r<floor>_<n>"`. `doors` stays the outer doors only. A large building's piece holds the room doors whose `pos` is in its chunk.
 - A plan container adds `"floor": int`. Upper containers are numbered after the ground containers and pumps.
 - A large building's pieces carry `upper` segments clipped like the ground ones, upper rooms clipped to the chunk, and every flight whose footprint touches the chunk.
 
@@ -89,6 +93,8 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
   - The ground container keeps id `c_0_0_0` with `floor` 0; the upper ones are `c_0_0_1` and `c_0_0_2` with `floor` 1.
   - `slab_rects` of the building with the flight hole covers 120 - 15 cells with no overlap.
   - The same template as a `large` entry across a chunk border: the union of the pieces' upper segment cells equals the whole building's, with no duplicates.
+  - With upper walls `[[7,0,7,1],[7,3,7,6],[7,8,7,10],[7,5,12,5]]` and `room_doors` at (7, 2) and (7, 7), both `v`: two room doors at (13, 12) and (13, 17) on floor 1 with different ids, and no upper wall cell in either gap.
+  - A load error containing `door` for a room door on a wall, one with no wall beside its gap, and a bad `axis`.
   - Load errors containing `stair` or `floor`: three upper floors; an upper floor with no flight up to it; a flight with `floor` 1 and only one upper floor; a bad `dir`; a footprint closer than 1 m to an outer wall across, or 2 m along; two flights sharing cells.
 - [ ] **Step 2:** Run `godot --headless --path . --script res://tests/floors_unit.gd`. Expected: FAIL.
 - [ ] **Step 3: Implement** to the interfaces above. Bad input is reported with `_fail`, never a script error.
@@ -101,12 +107,12 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
 
 **Interfaces:**
 - Consumes: Task 1.
-- Produces: chunk meta `"stairs"` (Array of plan flights) and `"upper"` (`{floor: {"open": [Rect2i], "solid": [Vector2i]}}`, floor area and blocked cells of that floor in this chunk). The builder signature gains these two output parameters. Each upper storey of a building piece is one `Node3D` in group `storeys` with meta `floor: int` and `rect: Rect2` (the full building, grown 0.3); its walls, floor slab, containers and light are its children. `world.local_floor() -> int`.
+- Produces: chunk meta `"stairs"` (Array of plan flights) and `"upper"` (`{floor: {"open": [Rect2i], "solid": [Vector2i]}}`, floor area and blocked cells of that floor in this chunk). The builder signature gains these two output parameters. Room doors are `door.gd` nodes at `y = floor * 2.8`, rotated for `v`, with weighted cells on their own floor (`"upper"` gains `"weighted": [Vector2i]`). Each upper storey of a building piece is one `Node3D` in group `storeys` with meta `floor: int` and `rect: Rect2` (the full building, grown 0.3); its walls, floor slab, containers and light are its children. `world.local_floor() -> int`.
 
-- [ ] **Step 1: Write the failing test.** Build the `house2` chunk with the stub world from `tests/large_building_unit.gd`. Checks: one `storeys` node with `floor` 1; its walls sit at `y = 2.8 + 1.2`; the upper containers are under it at `y = 2.8`; no floor slab covers the flight footprint; the roof is at `y = 2.8 + 2.4 + 0.1`; a one-storey building has its roof at 2.5 and no `storeys` node.
+- [ ] **Step 1: Write the failing test.** Build the `house2` chunk with the stub world from `tests/large_building_unit.gd`. Checks: one `storeys` node with `floor` 1; its walls sit at `y = 2.8 + 1.2`; the upper containers and both room doors are under it at `y = 2.8`; no floor slab covers the flight footprint; the roof is at `y = 2.8 + 2.4 + 0.1`; a one-storey building has its roof at 2.5 and no `storeys` node.
 - [ ] **Step 2:** Run it. Expected: FAIL.
 - [ ] **Step 3: Implement.** The slab is 0.4 m thick with its top at `f * 2.8`, built from `GEOM.slab_rects`. Draw a flight as steps, outside the storey node of its upper floor. In `_update_roofs`, a storey is hidden when the local player is inside its `rect` and `floor > local_floor()`.
-- [ ] **Step 4: Make the lab map:** 4 x 4 chunks, a road, one spawn point, one two-storey house built from `house2` with loot tables set, one large two-storey hall crossing a chunk border, one three-storey building. Run `godot --headless --path . --script res://tools/check_map.gd -- lab`. Expected: no problems (upper floors are checked from Task 5).
+- [ ] **Step 4: Make the lab map:** 4 x 4 chunks, a road, one spawn point, one two-storey house built from `house2` with loot tables set and its upper floor split into a hall, a bedroom and a bathroom (the walls and room doors of Task 1's test), one large two-storey hall crossing a chunk border, one three-storey building. Run `godot --headless --path . --script res://tools/check_map.gd -- lab`. Expected: no problems (upper floors are checked from Task 5).
 - [ ] **Step 5:** Run all tests. Expected: `ALL TESTS PASSED`. Commit `Build upper floors and hide the ones above`.
 
 ### Task 3: Walk the stairs
@@ -141,9 +147,9 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
 
 **Interfaces:** consumes `upper`, `stairs`, container `floor`.
 
-- [ ] **Step 1: Write the failing test.** `MapChecker.check` returns nothing for `house2`, and one problem containing `floor` or `stair` for each of: an upper container walled in; an upper container on a wall; a container on the bottom or top cell of a flight, or inside its footprint; an upper wall across the top cell of a flight.
+- [ ] **Step 1: Write the failing test.** `MapChecker.check` returns nothing for `house2`, and one problem containing `floor` or `stair` for each of: an upper container walled in; an upper container on a wall; a container on the bottom or top cell of a flight, or inside its footprint; an upper wall across the top cell of a flight; a room with no door or gap into it.
 - [ ] **Step 2:** Run it. Expected: FAIL.
-- [ ] **Step 3: Implement.** The grid gets 3 layers; upper layers start solid and open only inside upper floor areas. The flood crosses between layers only from a flight's bottom cell to its top cell and back. The one-container-per-cell rule is per floor.
+- [ ] **Step 3: Implement.** Room door gaps are walkable, and the cell on each side of a room door must be reached. The grid gets 3 layers; upper layers start solid and open only inside upper floor areas. The flood crosses between layers only from a flight's bottom cell to its top cell and back. The one-container-per-cell rule is per floor.
 - [ ] **Step 4:** Run all tests, then `check_map.gd -- lab` and `-- city`. Expected: `ALL TESTS PASSED`, no problems.
 - [ ] **Step 5:** Commit `Check that upper floors can be reached`.
 
@@ -155,7 +161,7 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
 
 - [ ] **Step 1: Write the failing test.** With targets placed at the same x and z on another floor:
   - A zombie does not see or bite the player; melee and a shot do not hit it. Half a flight apart, all of these still work.
-  - The USE target, crafting station and barricade door ignore the other floor.
+  - The USE target, crafting station and barricade door ignore the other floor, including a room door directly above an outer door.
   - An item dropped and a death bag made upstairs are at `y` 2.8, on the client and after save and load.
   - Claiming an upstairs bed and respawning wakes the player at `y` 2.8.
   - Placing a wall, crate or crop upstairs shows `Only on the ground floor` and keeps the item; the host also refuses `request_place` with `pos.y > 0.1`.
@@ -177,6 +183,7 @@ static func height_at(stairs: Array, pos: Vector3) -> float:
   - A zombie outside the front door with the player upstairs, told the player's position with `hear`, reaches `y` 2.8 and gets within 1.5 m within 30 s of physics time.
   - The same from upstairs down to the ground, and from ground to the third storey.
   - With the zombie half way up and the player back on the ground, it reaches the player.
+  - A zombie upstairs bashes a closed room door open and reaches the player behind it.
   - Unloading and reloading the chunk leaves the upper grid as before.
 - [ ] **Step 2:** Run it. Expected: FAIL.
 - [ ] **Step 3: Implement.** Upper grids start fully solid; loading a chunk opens its `open` rects and then sets its `solid` cells. For different floors, path on the current grid to the flight end that leads towards the target floor (the flight with the smallest walk from `from` plus walk to `to`), cross to the other end, and repeat. A path that starts inside a footprint first goes to the end it needs. A zombie steers straight at a goal only when it is within 3 m and on the same level.
