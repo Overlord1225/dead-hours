@@ -5,6 +5,8 @@ extends Node3D
 signal step
 
 const SKIN := Color(0.87, 0.7, 0.55)
+const POSE_BLEND := 0.1  # s into and out of a pose
+const ACT_SECONDS := [0.2, 0.15, 0.3, 0.25]  # swing, shot, stomp, shove
 
 static var _mats := {}
 
@@ -23,6 +25,14 @@ var _have_last := false
 var _phase := 0.0
 var _speed := 0.0
 var _prev_sin := 0.0
+
+var stance := 0  # 0 none, 1 melee, 2 gun
+var _held := Vector2.ZERO  # right and left arm of the last stance, to blend out of
+var _blend := 0.0
+var _act := -1  # the move being shown, -1 for none
+var _act_t := 0.0
+var _from := 0.0  # right arm where a swing left it
+var _recover := 0.0
 
 
 static func _mat(color: Color) -> StandardMaterial3D:
@@ -131,6 +141,45 @@ func set_outfit(top: Color, legs: Color) -> void:
 		m.material_override = _mat(legs)
 
 
+## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove.
+func act(kind: int) -> void:
+	_act = kind
+	_act_t = 0.0
+
+
+## Stance and moves, on top of the walk cycle already set.
+func _pose(delta: float) -> void:
+	if stance != 0:
+		_held = Vector2(-2.2, -0.9) if stance == 1 else Vector2(-1.4, -1.4)
+	_blend = move_toward(_blend, 1.0 if stance != 0 else 0.0, delta / POSE_BLEND)
+	var right := lerpf(_arm_r.rotation.x, _held.x, _blend)
+	var left := lerpf(_arm_l.rotation.x, _held.y, _blend)
+	_recover = maxf(0.0, _recover - delta / POSE_BLEND)
+	right = lerpf(right, _from, _recover)
+	if _act >= 0:
+		_act_t += delta
+		var t := minf(_act_t / float(ACT_SECONDS[_act]), 1.0)
+		var there := 1.0 - absf(2.0 * t - 1.0)  # out and back
+		match _act:
+			0:
+				right = lerpf(-2.2, -0.3, t)
+			1:
+				right = lerpf(right, -1.7, there)
+				left = lerpf(left, -1.7, there)
+			2:
+				_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -1.0, there)
+			3:
+				right = lerpf(right, -1.5, there)
+				left = lerpf(left, -1.5, there)
+		if t >= 1.0:
+			if _act == 0:
+				_from = right
+				_recover = 1.0
+			_act = -1
+	_arm_r.rotation.x = right
+	_arm_l.rotation.x = left
+
+
 func _process(delta: float) -> void:
 	if delta <= 0.0 or _torso == null:
 		return
@@ -154,6 +203,7 @@ func _process(delta: float) -> void:
 	else:
 		_arm_l.rotation.x = -swing * 0.8
 		_arm_r.rotation.x = swing * 0.8
+		_pose(delta)
 	var s := sin(_phase)
 	if moving and s * _prev_sin < 0.0:
 		step.emit()

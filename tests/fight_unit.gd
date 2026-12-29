@@ -94,6 +94,7 @@ func _run() -> void:
 	await _check_lock()
 	await _check_camera()
 	await _check_bag()
+	await _check_poses()
 	_end()
 
 
@@ -620,6 +621,74 @@ func _check_bag() -> void:
 	z.free()
 	touch(0, attack, false)
 	await frames(3)
+
+
+## The action of one attack as its kind: 0 swing, 1 shot, 2 stomp, 3 shove, -1 for none.
+func acted() -> int:
+	var had: int = p.action
+	p._attack()
+	return p.action % 4 if p.action != had else -1
+
+
+func _check_poses() -> void:
+	await rest_with("pipe")
+	hold(EAST)
+	await frames(3)
+	check("dragging with a pipe is the melee stance", p.stance == 1, str(p.stance))
+	touch(0, attack, false)
+	await frames(3)
+	check("letting go ends the pose", p.stance == 0, str(p.stance))
+	await rest_with("pistol")
+	hold(EAST)
+	await frames(3)
+	check("with a pistol it is the gun stance", p.stance == 2, str(p.stance))
+	p._stand_down()
+	check("standing down ends the pose", p.stance == 0, str(p.stance))
+	touch(0, attack, false)
+	await frames(3)
+
+	ready_up("pipe")
+	var k := acted()
+	check("a swing is shown", k == 0 and p._model._act == 0, str(k))
+	ready_up("pistol")
+	k = acted()
+	check("a shot is shown", k == 1, str(k))
+	ready_up("pipe")
+	var z := zombie(SPOT + EAST * 1.0)
+	z.knock_down()
+	k = acted()
+	check("a stomp is shown", k == 2, str(k))
+	ready_up("pipe")
+	zombie(SPOT + EAST * 0.8)
+	k = acted()
+	check("a shove is shown", k == 3, str(k))
+	ready_up("pipe")
+	k = acted()
+	var first: int = p.action
+	ready_up("pipe")
+	k = acted()
+	check("two swings in a row are two actions", k == 0 and p.action == first + 4, "%d %d" % [first, p.action])
+	clear_zombies()
+
+	var m = load("res://scripts/character_model.gd").new()
+	world.add_child(m)
+	m.setup(Color.RED, Color.BLUE)
+	m.stance = 1
+	await frames(30)
+	check("the stance raises the right arm", m._arm_r.rotation.x < -1.8, str(m._arm_r.rotation.x))
+	m.stance = 0
+	await frames(30)
+	check("and lowers it again", m._arm_r.rotation.x > -0.2, str(m._arm_r.rotation.x))
+	m.act(2)
+	await frames(9)
+	check("a stomp lifts the right leg", m._leg_r.rotation.x < -0.7, str(m._leg_r.rotation.x))
+	await frames(15)
+	check("and it is back within 0.4 s", absf(m._leg_r.rotation.x) < 0.1, str(m._leg_r.rotation.x))
+	m.free()
+	z = zombie(SPOT + EAST * 3.0)
+	await frames(30)
+	check("zombies keep their raised arms", z._model._arm_r.rotation.x < -1.2 and z._model._arm_l.rotation.x < -1.2)
+	z.free()
 
 
 func _end() -> void:

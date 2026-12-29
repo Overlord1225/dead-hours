@@ -7,8 +7,8 @@ signal leveled(skill: String, new_level: int)
 const NAMES := ["combat", "fitness", "stealth", "crafting", "survival"]
 const LABELS := {"combat": "Combat", "fitness": "Fitness", "stealth": "Stealth", "crafting": "Crafting", "survival": "Survival"}
 const HINTS := {
-	"combat": "Hit and kill with weapons: more damage, better aim, quieter weapons",
-	"fitness": "Run, sprint and carry: faster, slower tiring, more carry weight",
+	"combat": "Hit and kill with weapons: more damage, more knockdowns, better aim, quieter weapons",
+	"fitness": "Run, fight and carry: faster, slower tiring, more carry weight",
 	"stealth": "Move quietly near zombies: they notice you from less far away",
 	"crafting": "Craft, build and repair: more recipes, tougher walls and barricades",
 	"survival": "Cook, farm and heal: food feeds more, wounds heal faster, bigger harvests",

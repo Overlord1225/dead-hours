@@ -74,6 +74,14 @@ var look_skin := "#e0b48e"
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
 var sprinting := false
+var stance := 0  # replicated: 0 none, 1 melee, 2 gun
+var action := 0:  # replicated: counts fighting moves, the last two bits say which (see character_model.act)
+	set(v):
+		if v != action and _heard_action and _model:
+			_model.act(v % 4)
+		action = v
+		_heard_action = true
+var _heard_action := false  # another peer's first value is history, not a move to show
 
 # Owner only.
 var hunger := 100.0
@@ -154,11 +162,13 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	_build_body()
+	_heard_action = is_multiplayer_authority()
 
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
-			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession"]:
+			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
+			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -295,6 +305,7 @@ func _process(_delta: float) -> void:
 		_update_camera()
 	var show_body := not dead and (not in_car or seated_open)
 	_model.visible = show_body
+	_model.stance = stance
 	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
 	_label.visible = not dead
 	_tick_bubble(_delta)
@@ -364,6 +375,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	position.y = _world().height_at(position)
 	_tick_lock(delta)
+	stance = 0 if not readying else (2 if Combat.is_ranged(weapon_stats()["class"]) else 1)
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
 	elif _moving:
@@ -606,6 +618,7 @@ func _lockable(t: Node3D, reach: float) -> bool:
 ## Out of the stance: a menu, a vehicle, resting or death.
 func _stand_down() -> void:
 	readying = false
+	stance = 0
 	aiming = false
 	on_target = false
 	locked = null
@@ -1208,6 +1221,12 @@ func _tired() -> float:
 	return Combat.TIRED_COOLDOWN if exhausted else 1.0
 
 
+## Shows a fighting move on every peer: 0 swing, 1 shot, 2 stomp, 3 shove.
+func _show_move(kind: int) -> void:
+	@warning_ignore("integer_division")
+	action = (action / 4 + 1) * 4 + kind
+
+
 ## Pushes every standing zombie around the player away, without harm.
 func _shove() -> void:
 	_shove_cd = Combat.SHOVE_COOLDOWN
@@ -1222,6 +1241,7 @@ func _shove() -> void:
 			continue
 		var push := away.normalized() if away.length() > 0.01 else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		z.shove.rpc_id(1, push * Combat.SHOVE_PUSH, Combat.SHOVE_KNOCK)
+	_show_move(3)
 	w.play_fx.rpc("swing", position)
 	w.noise.rpc_id(1, position, Combat.SHOVE_NOISE * (1.0 - 0.06 * skills.lvl("combat")))
 
@@ -1232,6 +1252,7 @@ func _stomp(z: Node3D) -> void:
 	_attack_cd = Combat.STOMP_COOLDOWN * _tired()
 	_hit(z, int(Combat.STOMP_DAMAGE * (1.0 + 0.12 * combat) * _mod("melee_damage")), 0.0)
 	var w := _world()
+	_show_move(2)
 	w.play_fx.rpc("hit", z.position)
 	skills.add_xp("combat", 4.0)
 	w.noise.rpc_id(1, position, Combat.STOMP_NOISE * (1.0 - 0.06 * combat))
@@ -1279,6 +1300,7 @@ func _use_weapon(dir: Vector3) -> void:
 			_hit(z, int(dmg), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = true
+		_show_move(0)
 		w.play_fx.rpc("swing", position)
 		if landed:
 			skills.add_xp("combat", 6.0)
@@ -1306,6 +1328,7 @@ func _use_weapon(dir: Vector3) -> void:
 			_hit(z, int(dmg) * int(hits[i]), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = true
+		_show_move(1)
 		w.play_fx.rpc("shot", position)
 		if landed:
 			skills.add_xp("combat", 7.0)

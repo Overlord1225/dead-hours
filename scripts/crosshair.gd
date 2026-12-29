@@ -4,6 +4,7 @@ extends Control
 ##   fist and melee: a swing fan (wide and short for blunt weapons, long and narrow for blades)
 ##   pistol: a circle that grows while moving and as recoil builds
 ##   rifle and shotgun: a long aim line with the spread cone around it
+## A gun aimed by touch also has a ring where the crosshair is, red and on the target once it is locked.
 
 const Combat := preload("res://scripts/combat.gd")
 
@@ -57,22 +58,47 @@ func _draw() -> void:
 	var o: Vector3 = player.global_position
 	var cls: String = st["class"]
 	var red := Color(1.0, 0.35, 0.3)
+	var by_touch: bool = player.readying and not player.mouse_aim
 	if not Combat.is_ranged(cls):
+		var shade := 0.45 if by_touch and not player.on_target else 1.0  # nothing in reach
 		var fan := _clipped(Combat.fan_points(o, dir, float(st["arc"]), float(st["range"])))
 		fan.append(o)  # closes the outline
-		_fill(fan, Color(red, 0.16))
-		_line(fan, Color(red, 0.8), 2.0)
+		_fill(fan, Color(red, 0.16 * shade))
+		_line(fan, Color(red, 0.8 * shade), 2.0)
 		return
-	var spread: float = player.current_spread()
 	var reach: float = float(st["range"])
+	if not by_touch:
+		_shot_shape(cls, o, dir, reach, minf(reach, 7.0), 1.0)
+		return
+	var on_it: bool = is_instance_valid(player.locked)
+	var at: Vector3 = player.locked.global_position if on_it else o + player.crosshair
+	var to := Vector3(at.x - o.x, 0.0, at.z - o.z)
+	var dist := to.length()
+	_shot_shape(cls, o, dir, reach, dist, 0.5)
+	var radius := 0.6 if on_it else 0.45
+	var color := Color(red, 1.0) if on_it else Color(1, 1, 1, 0.8)
+	var width := 3.5 if on_it else 2.0
+	_line(Combat.circle_points(at, radius), color, width)
+	for i in 4:
+		var side := Vector3(1, 0, 0).rotated(Vector3.UP, PI / 4.0 + i * PI / 2.0)  # along the screen's axes
+		_line(PackedVector3Array([at + side * radius * 0.7, at + side * radius * 1.4]), color, width)
+	if dist > radius:
+		var line := _clipped(PackedVector3Array([o, o + to / dist * (dist - radius)]))
+		_line(line, Color(red, 0.6) if on_it else Color(1, 1, 1, 0.25), 2.0)
+
+
+## Where a shot would go: the pistol's circle `at` m out, or the cone of a long gun.
+func _shot_shape(cls: String, o: Vector3, dir: Vector3, reach: float, at: float, alpha: float) -> void:
+	var red := Color(1.0, 0.35, 0.3)
+	var spread: float = player.current_spread()
 	if cls == "pistol":
-		var dist: float = player.wall_reach(dir, minf(reach, 7.0))
+		var dist: float = player.wall_reach(dir, at)
 		var center := o + dir * dist
 		var r := maxf(0.12, dist * tan(spread))
-		_line(Combat.circle_points(center, r), Color(red, 0.9), 2.5)
-		_line(PackedVector3Array([o + dir * 0.6, center - dir * r]), Color(red, 0.3), 1.5)
+		_line(Combat.circle_points(center, r), Color(red, 0.9 * alpha), 2.5)
+		_line(PackedVector3Array([o + dir * 0.6, center - dir * r]), Color(red, 0.3 * alpha), 1.5)
 		return
 	var cone := _clipped(Combat.fan_points(o, dir, spread, reach))
-	_fill(cone, Color(red, 0.12))
-	_line(cone, Color(red, 0.6), 1.5)
-	_line(_clipped(PackedVector3Array([o, o + dir * reach])), Color(red, 0.9), 2.5)
+	_fill(cone, Color(red, 0.12 * alpha))
+	_line(cone, Color(red, 0.6 * alpha), 1.5)
+	_line(_clipped(PackedVector3Array([o, o + dir * reach])), Color(red, 0.9 * alpha), 2.5)
