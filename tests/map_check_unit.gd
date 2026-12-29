@@ -36,7 +36,51 @@ func _problems(name: String, chunk: Dictionary, spawns: Array = [[2, 2]], templa
 	_write(dir + "/map.json", {"name": name, "format": 1, "chunk_min": [0, 0], "chunk_max": [0, 0], "spawn_points": spawns})
 	_write(dir + "/buildings.json", tpls)
 	_write(dir + "/chunks/0_0.json", c)
-	return MapChecker.check(MapData.load_map(name, BASE))
+	return _both(name, BASE)
+
+
+## The report on a map, after checking that sections of 1 chunk and of 32 chunks say the same.
+func _both(name: String, base: String = MapData.DEFAULT_BASE) -> Array:
+	var coarse := MapChecker.check(MapData.load_map(name, base), 32)
+	var fine := MapChecker.check(MapData.load_map(name, base), 1)
+	var a := coarse.duplicate()
+	var b := fine.duplicate()
+	a.sort()
+	b.sort()
+	check(name + ": same report with sections of 1 and 32 chunks", a == b, "32: %s  1: %s" % [a, b])
+	return fine
+
+
+## A map of `wide` x 1 chunks, holding only what `chunks` ({"<cx>_0": chunk dict}) say.
+func _wide(name: String, wide: int, chunks: Dictionary, large: Array = []) -> Array:
+	var dir := "%s/%s" % [BASE, name]
+	_write(dir + "/map.json", {"name": name, "format": 1, "chunk_min": [0, 0], "chunk_max": [wide - 1, 0],
+		"spawn_points": [[2, 2]], "large": large})
+	_write(dir + "/buildings.json", {"long": {"kind": "house", "size": [20, 8], "door_x": 4, "partition": null,
+		"walls": [[10, 0, 10, 8]], "rooms": [{"rect": [0, 0, 10, 8], "type": "living"}, {"rect": [10, 0, 10, 8], "type": "bedroom"}],
+		"containers": [{"pos": [6.5, 2.5], "kind": "cupboard", "table": "living"}]}})
+	for x in wide:
+		var path := "%s/chunks/%d_0.json" % [dir, x]
+		if chunks.has("%d_0" % x):
+			_write(path, chunks["%d_0" % x])
+		elif FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	return _both(name, BASE)
+
+
+func _sections() -> void:
+	# A wall on the border of chunks 0 and 1 with its only gap further east: the way from the spawn point to the
+	# vehicle behind it leaves the first section and comes back.
+	var p := _wide("detour", 2, {"0_0": {"walls": [[0, 16, 32, 16]], "vehicles": [{"x": 4.5, "z": 24.5}]},
+		"1_0": {"walls": [[32, 16, 40, 16], [42, 16, 64, 16]]}})
+	check("a path that leaves a section and comes back is reachable", p.is_empty(), str(p))
+	p = _wide("nodetour", 2, {"0_0": {"walls": [[0, 16, 32, 16]], "vehicles": [{"x": 4.5, "z": 24.5}]},
+		"1_0": {"walls": [[32, 16, 64, 16]]}})
+	check("the same without the gap is not", p.size() == 1 and _has(p, "cannot be reached"), str(p))
+	# The building's second room lies in chunks 0 and 1 and has no way in.
+	p = _wide("closed", 2, {}, [{"template": "long", "x": 16, "z": 10}])
+	check("a room closed across a section border is reported once",
+		p.size() == 1 and _has(p, "bedroom of b_L0"), str(p))
 
 
 func _has(list: Array, text: String) -> bool:
@@ -47,7 +91,7 @@ func _has(list: Array, text: String) -> bool:
 
 
 func _process(_delta: float) -> bool:
-	var real := MapChecker.check(MapData.load_map("town"))
+	var real := _both("town")
 	check("town passes the checker", real.is_empty(), str(real))
 	var p := _problems("clean", {})
 	check("clean test map passes", p.is_empty(), str(p))
@@ -101,6 +145,8 @@ func _process(_delta: float) -> bool:
 	check("plain open ground is reachable", p.is_empty(), str(p))
 	p = _problems("ring", {"trees": [[24.5, 25.5], [26.5, 25.5], [25.5, 24.5], [25.5, 26.5]]}, [[2, 2], [25, 25]])
 	check("spawn point walled in by trees found", _has(p, "cannot reach the first spawn point"), str(p))
+
+	_sections()
 
 	var bad := MapChecker.check(MapData.load_map("nope"))
 	check("missing map is a problem", not bad.is_empty())
