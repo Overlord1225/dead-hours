@@ -40,3 +40,16 @@ Numbers (charge time, stamina costs, knockdown chance, shove range, stance speed
 ## Order
 
 The ATTACK button (tap to hit, drag to aim) comes first with the 0.9.0 playtest fixes. The rest of this design is built after it.
+
+## Changed by the owner (2026-12-29): one button, automatic attack
+
+This replaces the Controls table above where they differ.
+
+- There is one combat button, ATTACK. There is no SHOVE button and no joystick graphic.
+- Hold ATTACK to take the ready stance and aim; drag to turn the aim. The aim wedge on the ground shows where.
+- While it is held, the character attacks by itself where it aims. No release or charge is needed.
+
+Builder's calls until the owner changes them:
+
+- Holding attacks only when a zombie is in reach along the aim, so ammo, stamina and weapon wear are not wasted. A tap attacks once even with nothing there.
+- Shove happens by itself when a zombie is pressed against the player; a downed zombie is stomped.
