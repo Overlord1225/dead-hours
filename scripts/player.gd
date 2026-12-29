@@ -83,6 +83,14 @@ var stamina := 100.0
 var exhausted := false  # out of breath: no sprinting until stamina recovers
 var aiming := false  # aim stick or mouse is active this frame
 var aim_dir := Vector3(0, 0, 1)
+var readying := false  # in the stance: ATTACK dragged, or the right mouse button
+var on_target := false  # in the stance with something to hit
+var crosshair := Vector3.ZERO  # flat offset from the player, while a gun is aimed in the stance
+var locked: Node3D  # the zombie a gun aimed by touch is locked on
+var _lock_t := 0.0  # s on that target
+var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
+var _view_shift := Vector3.ZERO  # camera, away from the player
+var _view_zoom := 1.0
 var bleeding := false
 var respawning := false  # asked the host where to wake up, waiting for the answer
 var sick := 0.0  # seconds of food poisoning left
@@ -117,7 +125,9 @@ var _esc_was := false
 var _tab_was := false
 var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
 var _mouse_held := false  # its left button
-var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires
+var _right_held := false
+var _space_was := false
+var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, right button takes the stance
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
@@ -259,11 +269,29 @@ func _on_step() -> void:
 
 
 func _update_camera() -> void:
-	cam.global_position = global_position + cam.basis * Vector3(0, 0, CAM_DISTANCE)
+	cam.global_position = global_position + _view_shift + cam.basis * Vector3(0, 0, CAM_DISTANCE)
+
+
+## Eases the shift and zoom towards where an aimed gun wants them, and back again.
+func _ease_view(delta: float) -> void:
+	var shift := Vector3.ZERO
+	var zoom := 1.0
+	if readying and Combat.is_ranged(weapon_stats()["class"]) and crosshair.length() > 0.001:
+		var u := crosshair.normalized()
+		var vp := get_viewport().get_visible_rect().size
+		var edge := Combat.screen_reach(u.dot(cam.basis.x), u.dot(cam.basis.y), Vector2(CAM_SIZE * vp.x / vp.y, CAM_SIZE) * 0.5)
+		var view := Combat.aim_view(crosshair.length(), edge)
+		shift = u * view.x
+		zoom = view.y
+	var k := 1.0 - exp(-Combat.VIEW_SPEED * delta)
+	_view_shift = _view_shift.lerp(shift, k)
+	_view_zoom = lerpf(_view_zoom, zoom, k)
+	cam.size = CAM_SIZE * _view_zoom
 
 
 func _process(_delta: float) -> void:
 	if cam:
+		_ease_view(_delta)
 		_update_camera()
 	var show_body := not dead and (not in_car or seated_open)
 	_model.visible = show_body
@@ -307,14 +335,14 @@ func _physics_process(delta: float) -> void:
 	if driving:
 		sprinting = false
 		crouching = false
-		aiming = false
+		_stand_down()
 		_drive(input, delta, interact)
 		return
 	_tick_task(delta, input)
 	if riding:
 		sprinting = false
 		crouching = false
-		aiming = false
+		_stand_down()
 		_ride(delta, interact)
 		return
 
@@ -324,16 +352,18 @@ func _physics_process(delta: float) -> void:
 		if input.length() > 0.3:
 			_resting = 0.0
 		velocity = Vector3.ZERO
+		_stand_down()
 		return
 
 	# Camera-relative: screen-up moves along the camera's ground-projected forward.
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, CAM_YAW)
 	_moving = dir.length() > 0.1
+	var click := _read_aim()  # before the stance: it sets the walking speed
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
 	position.y = _world().height_at(position)
-	var fire := _read_aim()
+	_tick_lock(delta)
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
 	elif _moving:
@@ -349,8 +379,16 @@ func _physics_process(delta: float) -> void:
 	_attack_cd -= delta
 	_shove_cd -= delta
 	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
-	if (fire or (Input.is_key_pressed(KEY_SPACE) and not _typing() and not hud.is_panel_open())) and _attack_cd <= 0.0:
-		_attack()
+	on_target = readying and _next_action(aim_dir) != ""
+	var space: bool = Input.is_key_pressed(KEY_SPACE) and not _typing() and not hud.is_panel_open()
+	if space and not _space_was and _shove_cd <= 0.0 and _attack_cd <= 0.0 and not exhausted:
+		_shove()
+	_space_was = space
+	if _attack_cd <= 0.0:
+		if click:
+			_attack()
+		elif on_target and controls and controls.aiming:
+			_auto_attack()
 
 	_report_t -= delta
 	if _report_t <= 0.0:
@@ -385,7 +423,7 @@ func _tick_stance(delta: float) -> void:
 	var want_sprint: bool = (Input.is_key_pressed(KEY_SHIFT) and not _typing()) or (controls != null and controls.sprint_held)
 	if exhausted and stamina >= STAMINA_RECOVER:
 		exhausted = false
-	sprinting = want_sprint and _moving and not crouching and not exhausted and stamina > 0.0
+	sprinting = want_sprint and _moving and not readying and not crouching and not exhausted and stamina > 0.0
 	if sprinting:
 		_spend_stamina(SPRINT_DRAIN * delta)
 		if exhausted:
@@ -477,48 +515,120 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_mouse_pos = e.position
 		_mouse_held = e.pressed
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		_mouse_pos = e.position
+		_right_held = e.pressed
+		mouse_aim = true
 
 
-## Aim with the mouse cursor. Mouse mode starts when the cursor moves and ends when a touch control is used.
-func _read_mouse(fire: bool) -> bool:
+## Reads the ATTACK stick and the mouse. Sets aiming, aim_dir, readying and crosshair; true while the left
+## button is held.
+func _read_aim() -> bool:
+	aiming = false
+	readying = false
+	var reach: float = weapon_stats()["range"]
+	if controls and controls.aiming and not hud.is_panel_open():
+		var v: Vector2 = controls.aim_vector
+		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, CAM_YAW).normalized()
+		crosshair = aim_dir * maxf(Combat.CROSSHAIR_MIN, v.length() * reach)
+		aiming = true
+		readying = true
+	return _read_mouse(reach)
+
+
+## Aim with the mouse cursor: the right button takes the stance, the left attacks. Mouse mode starts when the
+## cursor moves and ends when a touch control is used.
+func _read_mouse(reach: float) -> bool:
 	var mp := _mouse_pos
-	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming or fire):
+	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming):
 		mouse_aim = false
-	# Input is asked too: a release that never reached us (focus lost) must not leave the button held.
+	# Input is asked too: a release that never reached us (focus lost) must not leave a button held.
 	var click := _mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	if cam == null or hud.is_panel_open() or not (mouse_aim or click):
-		return fire
-	if click and controls:
+	var right := _right_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if cam == null or hud.is_panel_open():
+		return false
+	if (click or right) and controls:
 		for r in controls.blocked:  # a click on a HUD button is not a shot
 			if (r as Rect2).has_point(mp):
 				click = false
-	if not mouse_aim and not click:
-		return fire
+				right = false
+	if not (mouse_aim or click or right):
+		return false
 	var from := cam.project_ray_origin(mp)
 	var ray := cam.project_ray_normal(mp)
-	if absf(ray.y) > 0.001:
-		var hitp := from + ray * ((position.y + 1.0 - from.y) / ray.y)
-		var flat := Vector3(hitp.x - position.x, 0.0, hitp.z - position.z)
-		if flat.length() > 0.2:
-			aim_dir = flat.normalized()
-			aiming = true
-			return fire or click
-	return fire
+	if absf(ray.y) <= 0.001:
+		return false
+	var hitp := from + ray * ((position.y + 1.0 - from.y) / ray.y)
+	var flat := Vector3(hitp.x - position.x, 0.0, hitp.z - position.z)
+	if flat.length() <= 0.2:
+		return false
+	aim_dir = flat.normalized()
+	aiming = true
+	if right:
+		readying = true
+		crosshair = flat.limit_length(reach)
+	return click
 
 
-## Reads the ATTACK button or mouse. Sets aiming and aim_dir; returns true while the trigger is held.
-func _read_aim() -> bool:
+## A gun aimed by touch locks onto the target the crosshair is put on. The lock stays while the crosshair stays
+## near where it locked, wherever the target walks.
+func _tick_lock(delta: float) -> void:
+	var st := weapon_stats()
+	if not (readying and controls and controls.aiming and Combat.is_ranged(st["class"])):
+		locked = null
+		return
+	var reach: float = st["range"]
+	var held: Node3D = null
+	if is_instance_valid(locked) and _lockable(locked, reach):
+		held = locked
+	var found := held
+	if found == null or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
+		var open := _targets().filter(func(t): return _lockable(t, reach))
+		var i := Combat.pick_target(crosshair, open.map(func(t): return _flat_to(t.position)), reach)
+		found = open[i] if i >= 0 else null
+		_lock_at = crosshair
+	_lock_t = _lock_t + delta if found != null and found == held else 0.0
+	locked = found
+	if locked != null:
+		var to := _flat_to(locked.position)
+		if to.length() > 0.01:
+			aim_dir = to.normalized()
+
+
+func _lockable(t: Node3D, reach: float) -> bool:
+	if not t.visible or _is_down(t) or not GEOM.same_level(t.position.y, position.y):
+		return false
+	var to := _flat_to(t.position)
+	var d := to.length()
+	return d <= reach and (d < 0.01 or _wall_dist(to / d) > d - Combat.ZOMBIE_RADIUS)
+
+
+## Out of the stance: a menu, a vehicle, resting or death.
+func _stand_down() -> void:
+	readying = false
 	aiming = false
-	var fire := false
-	if controls and controls.aiming:
-		var v: Vector2 = controls.aim_vector
-		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, CAM_YAW).normalized()
-		aiming = true
-	# Without aiming, an attack goes where the player faces.
-	if controls and (controls.take_tap() or controls.fire_held):
-		fire = true
-	fire = _read_mouse(fire)
-	return fire
+	on_target = false
+	locked = null
+	_lock_t = 0.0
+
+
+## How far a gun aimed in the stance needs to see, 0 otherwise. Zombies use it to stay drawn.
+func aim_sight() -> float:
+	if not readying:  # asked by every zombie every frame
+		return 0.0
+	var st := weapon_stats()
+	return float(st["range"]) + 1.0 if Combat.is_ranged(st["class"]) else 0.0
+
+
+## The stance attacks by itself. A shot waits for the lock; shoves and stomps do not.
+func _auto_attack() -> void:
+	if _next_action(aim_dir) == "weapon" and Combat.is_ranged(weapon_stats()["class"]) \
+			and not (locked != null and _lock_t >= Combat.LOCK_SECONDS):
+		var down := _stomp_target(aim_dir)
+		if down != null:
+			_stomp(down)
+		return
+	_attack()
 
 
 func weapon_stats() -> Dictionary:
@@ -532,7 +642,9 @@ func current_spread() -> float:
 
 func _move_speed() -> float:
 	var s: float = SPEED * (1.0 + 0.06 * skills.lvl("fitness")) * _mod("run_speed")
-	if sprinting:
+	if readying:
+		s *= Combat.STANCE_SPEED  # slower than a crouch too
+	elif sprinting:
 		s *= SPRINT_MULT
 	elif crouching:
 		s *= CROUCH_MULT
@@ -908,6 +1020,7 @@ func _die() -> void:
 	if driving or riding:
 		exit_vehicle()
 	dead = true
+	_stand_down()
 	health = 0.0
 	var items: Array = []
 	for s in inv.stacks:
@@ -934,6 +1047,7 @@ func respawn() -> void:
 
 func finish_respawn(pos: Vector3, at_bed: bool) -> void:
 	respawning = false
+	_stand_down()
 	health = 100.0
 	hunger = 100.0
 	thirst = 100.0
@@ -1039,7 +1153,7 @@ func _weapon_target(dir: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for t in _targets():
-		if _is_down(t):
+		if _is_down(t) or not t.visible:
 			continue
 		var d: float = _flat_to(t.position).length()
 		if d >= best_d:
@@ -1061,7 +1175,7 @@ func _stomp_target(dir: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for t in _targets():
-		if not _is_down(t):
+		if not _is_down(t) or not t.visible:
 			continue
 		var to := _flat_to(t.position)
 		var d := to.length()
@@ -1079,7 +1193,7 @@ func _stomp_target(dir: Vector3) -> Node3D:
 func _next_action(dir: Vector3) -> String:
 	if _shove_cd <= 0.0 and not exhausted:
 		for z in _targets():
-			if z.is_in_group("zombies") and not _is_down(z) and _flat_to(z.position).length() <= Combat.PRESSED_RANGE \
+			if z.is_in_group("zombies") and z.visible and not _is_down(z) and _flat_to(z.position).length() <= Combat.PRESSED_RANGE \
 					and _line_clear(z.position):
 				return "shove"
 	if _weapon_target(dir) != null:

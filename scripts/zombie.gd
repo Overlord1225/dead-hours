@@ -87,7 +87,8 @@ func _process(delta: float) -> void:
 		return
 	var d: float = position.distance_to(lp.position)
 	# Darkness limits how far you can make out a zombie.
-	visible = d < (17.0 if GameState.daylight() > 0.5 else 11.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
+	# By day an aimed gun is seen along as far as it reaches.
+	visible = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = randf_range(6.0, 14.0)

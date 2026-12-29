@@ -41,6 +41,13 @@ func _process(_delta: float) -> bool:
 	check("blunt arc wider and range shorter than blade", bat["arc"] > machete["arc"] and bat["range"] < machete["range"])
 	check("no weapon gives fists", Combat.stats({})["class"] == "fist" and Combat.stats(ItemData.ITEMS["bandage"])["class"] == "fist")
 
+	# The view that keeps the crosshair and the character on screen.
+	var v := Combat.aim_view(8.1, 12.0)
+	check("aim view shifts the camera", is_equal_approx(v.x, 3.5) and v.y == 1.0, str(v))
+	v = Combat.aim_view(1.62 * 12.0, 12.0)
+	check("aim view reaches its furthest shift before zooming", is_equal_approx(v.x, 0.7 * 12.0) and is_equal_approx(v.y, 1.0), str(v))
+	check("aim view zooms past that", is_equal_approx(Combat.aim_view(3.24 * 12.0, 12.0).y, 2.0))
+
 	# Melee arc.
 	var fwd := Vector3(1, 0, 0)
 	check("target ahead inside range is hit", Combat.in_melee_arc(fwd, Vector3(1.5, 0, 0), machete))

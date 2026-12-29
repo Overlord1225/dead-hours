@@ -10,6 +10,8 @@ var fails := 0
 var world
 var p
 var made := 0
+var c  # touch controls
+var attack := Vector2.ZERO  # the ATTACK button on screen
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -56,6 +58,7 @@ func clear_zombies() -> void:
 func _run() -> void:
 	await process_frame
 	root.get_node("/root/SaveSystem").dir = "user://fight_test_saves"  # never touch real saves
+	root.size = Vector2i(1600, 720)
 	root.get_node("/root/GameState").map_name = "lab"
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}
@@ -83,6 +86,14 @@ func _run() -> void:
 	_check_stomp()
 	_check_shove()
 	_check_tired()
+	c = p.controls
+	attack = c._attack_pos()
+	root.get_node("/root/GameState").time = 12.0
+	await _check_melee_stance()
+	await _check_mouse_and_space()
+	await _check_lock()
+	await _check_camera()
+	await _check_bag()
 	_end()
 
 
@@ -254,6 +265,361 @@ func _check_tired() -> void:
 	var slow: float = p._move_speed()
 	p.exhausted = false
 	check("out of breath you move at 0.8 speed", is_equal_approx(slow, p._move_speed() * 0.8))
+
+
+func touch(i: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = pos
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func drag(i: int, pos: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = pos
+	Input.parse_input_event(e)
+
+
+func mouse_move(pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = pos
+	e.global_position = pos
+	Input.parse_input_event(e)
+
+
+func mouse_button(pos: Vector2, button: MouseButton, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.position = pos
+	e.global_position = pos
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## The screen direction of a flat world direction.
+func screen_of(dir: Vector3) -> Vector2:
+	var v := dir.rotated(Vector3.UP, -PI / 4.0)
+	return Vector2(v.x, v.z).normalized()
+
+
+## The drag in pixels that puts the crosshair `dist` m out with a weapon reaching `reach`.
+func pixels_for(dist: float, reach: float) -> float:
+	return 24.0 + dist / reach * 106.0
+
+
+## Moves the thumb that is on ATTACK.
+func steer(dir: Vector3, pixels: float = 130.0) -> void:
+	drag(0, attack + screen_of(dir) * pixels)
+
+
+func hold(dir: Vector3, pixels: float = 130.0) -> void:
+	touch(0, attack, true)
+	steer(dir, pixels)
+
+
+## Lifts the thumb and sets up a rested fighter with `weapon`, with the camera at rest.
+func rest_with(weapon: String = "") -> void:
+	touch(0, attack, false)
+	await frames(2)
+	ready_up(weapon)
+	p.mouse_aim = false
+	p.aiming = false
+	await frames(2)
+
+
+func ammo() -> int:
+	return p.inv.count_of(str(p.weapon_stats()["ammo"]))
+
+
+## Frames until a round is spent, -1 if none within `limit`.
+func frames_to_shot(limit: int) -> int:
+	var had := ammo()
+	for i in limit:
+		await physics_frame
+		if ammo() < had:
+			return i + 1
+	return -1
+
+
+func _check_melee_stance() -> void:
+	await rest_with("")
+	var z := zombie(SPOT + EAST * 3.0)
+	hold(EAST)
+	await frames(60)
+	check("dragged at a zombie out of reach nothing happens", z.hp == 50 and p.readying and not p.on_target and p.stamina == 100.0)
+	z.position = SPOT + EAST * 1.2
+	z.hp = 1000
+	var hits := 0
+	var last: int = z.hp
+	for i in 120:
+		await physics_frame
+		z.get_up()
+		if z.hp < last:
+			hits += 1
+		last = z.hp
+	check("a zombie in reach is hurt again and again while held", hits > 1 and p.on_target, str(hits))
+	z.free()
+
+	# Walking away while the thumb points back at it.
+	await rest_with("")
+	hold(EAST)
+	touch(1, Vector2(300, 500), true)
+	drag(1, Vector2(300, 500) + screen_of(-EAST) * 100.0)
+	touch(2, c._sprint_pos(), true)
+	await frames(40)
+	var walk: float = p.SPEED * (1.0 + 0.06 * p.skills.lvl("fitness")) * p._mod("run_speed")
+	check("in the stance you walk at 0.35 speed", absf(p.velocity.length() - walk * 0.35) < 0.01, str(p.velocity.length()))
+	check("and keep facing the aim while walking away", absf(angle_difference(p.rotation.y, PI * 0.5)) < 0.05, str(p.rotation.y))
+	check("RUN does nothing in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
+	touch(2, c._sprint_pos(), false)
+	touch(1, Vector2(300, 500), false)
+	touch(0, attack, false)
+	await frames(3)
+
+
+func _check_mouse_and_space() -> void:
+	await rest_with("pipe")
+	var z := zombie(SPOT + EAST * 1.2)
+	var at: Vector2 = p.cam.unproject_position(z.position + Vector3(0, 1.0, 0))
+	mouse_move(at)
+	mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await frames(40)
+	check("the right button takes the stance and does not attack", p.readying and z.hp == 50, str(z.hp))
+	mouse_button(at, MOUSE_BUTTON_LEFT, true)
+	await frames(5)
+	check("the left button attacks in the stance", z.hp < 50)
+	mouse_button(at, MOUSE_BUTTON_LEFT, false)
+	mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	await frames(3)
+	check("letting go of the right button ends the stance", not p.readying)
+	z.free()
+
+	await rest_with("pipe")
+	key(KEY_SPACE, true)
+	await frames(200)
+	check("space shoves once, also held down", is_equal_approx(p._shove_cd, 2.5 - 200.0 / 60.0) or p._shove_cd < 0.0, str(p._shove_cd))
+	key(KEY_SPACE, false)
+	await frames(3)
+	ready_up("pipe")
+	key(KEY_SPACE, true)
+	await frames(10)
+	check("a press of space shoves", p._shove_cd > 2.0, str(p._shove_cd))
+	key(KEY_SPACE, false)
+	await frames(3)
+
+
+func _check_lock() -> void:
+	await rest_with("pistol")
+	hold(EAST, 130.0)
+	await frames(3)
+	check("a full drag puts the crosshair at 14 m", absf(p.crosshair.length() - 14.0) < 0.1, str(p.crosshair))
+	steer(EAST, 77.0)
+	await frames(3)
+	check("half the drag puts it at 7 m", absf(p.crosshair.length() - 7.0) < 0.1, str(p.crosshair))
+	await frames(120)
+	check("aiming at empty ground spends no round", ammo() == 5 and p.locked == null)
+
+	await rest_with("pistol")
+	var z := zombie(SPOT + EAST.rotated(Vector3.UP, 0.1) * 5.0)
+	z.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(5.0, 14.0))
+	var n: int = await frames_to_shot(60)
+	check("the crosshair on a zombie locks it", p.locked == z)
+	check("the aim points at the locked zombie", p.aim_dir.angle_to((z.position - p.position).normalized()) < deg_to_rad(1.0))
+	check("the first shot comes 0.35 s after the lock", n >= 21 and n <= 25, str(n))
+	z.free()
+	await frames(3)
+	check("a removed zombie ends the lock", p.locked == null)
+
+	await rest_with("pistol")
+	var near := zombie(SPOT + EAST * 4.0)
+	var far := zombie(SPOT + EAST * 9.0)
+	await frames(2)
+	hold(EAST, pixels_for(9.0, 14.0))
+	await frames(5)
+	check("the zombie under the crosshair is chosen, not the nearest", p.locked == far)
+	near.free()
+	far.free()
+
+	await rest_with("pistol")
+	var three: Array = []
+	for a in [-0.7, 0.0, 0.7]:
+		three.append(zombie(SPOT + EAST.rotated(Vector3.UP, a) * 6.0))
+	await frames(2)
+	hold(EAST.rotated(Vector3.UP, -0.7), pixels_for(6.0, 14.0))
+	for a in [-0.7, 0.0, 0.7]:
+		steer(EAST.rotated(Vector3.UP, a), pixels_for(6.0, 14.0))
+		await frames(6)
+	check("sweeping across three zombies spends nothing", ammo() == 5, str(ammo()))
+	for t in three:
+		t.free()
+
+	await rest_with("pistol")
+	var first := zombie(SPOT + EAST * 6.0)
+	first.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(6.0, 14.0))
+	await frames(30)
+	var other := zombie(SPOT + EAST * 6.0)
+	other.hp = 1000
+	first.position = SPOT + EAST * 2.0
+	await frames(5)
+	check("the lock stays while the thumb rests", p.locked == first)
+	# A step aside, so that only the other one is near the crosshair.
+	other.position = SPOT + EAST.rotated(Vector3.UP, 0.6) * 6.0
+	steer(EAST.rotated(Vector3.UP, 0.6), pixels_for(6.0, 14.0))
+	await frames(2)
+	var had := ammo()
+	check("moving the crosshair onto another locks that one", p.locked == other)
+	p._attack_cd = 0.0
+	await frames(15)
+	check("and its first shot waits again", ammo() == had, "%d %d" % [had, ammo()])
+	await frames(15)
+	check("then it comes", ammo() < had)
+	first.free()
+	other.free()
+
+	await rest_with("pistol")
+	z = zombie(SPOT + EAST * 4.0)
+	var w := wall(SPOT + EAST * 2.0)
+	await frames(2)
+	hold(EAST, pixels_for(4.0, 14.0))
+	await frames(30)
+	check("a zombie behind a wall is not locked", p.locked == null)
+	w.free()
+	await frames(3)
+	check("without the wall it is", p.locked == z)
+	z.position.y = 3.0
+	await frames(3)
+	check("a zombie upstairs is not locked", p.locked == null)
+	z.position.y = 0.0
+	await frames(3)
+	z.knock_down()
+	await frames(3)
+	check("a downed zombie is not locked", p.locked == null)
+	z.get_up()
+	await frames(3)
+	z.set_process(false)
+	z.visible = false
+	await frames(3)
+	check("a zombie you cannot see is not locked", p.locked == null)
+	z.free()
+	touch(0, attack, false)
+	await frames(3)
+
+
+func _on_screen(at: Vector3) -> bool:
+	return Rect2(Vector2.ZERO, root.get_visible_rect().size).has_point(p.cam.unproject_position(at))
+
+
+## Runs `n` frames: true when the character stayed on screen, and the largest camera step.
+func watch(n: int) -> Array:
+	var inside := true
+	var step := 0.0
+	var last: Vector3 = p.cam.global_position
+	for i in n:
+		await physics_frame
+		if not (_on_screen(p.position) and _on_screen(p.position + Vector3(0, 1.8, 0))):
+			inside = false
+		step = maxf(step, p.cam.global_position.distance_to(last))
+		last = p.cam.global_position
+	return [inside, step]
+
+
+func _usual_cam() -> Vector3:
+	return p.global_position + p.cam.basis * Vector3(0, 0, p.CAM_DISTANCE)
+
+
+func _check_camera() -> void:
+	await rest_with("rifle")
+	await frames(90)
+	touch(0, attack, true)
+	var zoomed := 14.0
+	for i in 8:
+		steer(Vector3(1, 0, 0).rotated(Vector3.UP, i * PI / 4.0))
+		var r: Array = await watch(90)
+		check("direction %d: crosshair and character are on screen" % i,
+			r[0] and _on_screen(p.position + p.crosshair), str(r))
+		zoomed = maxf(zoomed, p.cam.size)
+	check("a rifle zooms out a little at most", zoomed > 14.5 and zoomed < 14.0 * 1.3, str(zoomed))
+	var left := Vector3(-1, 0, 0).rotated(Vector3.UP, PI / 4.0)
+	var views: Array = []
+	for d in [left, -left]:
+		steer(d)
+		var from: Vector3 = p.cam.global_position
+		var r: Array = await watch(90)
+		var total: float = from.distance_to(p.cam.global_position)
+		views.append(total)
+		check("turning the aim glides", r[0] and r[1] <= total * 0.1 + 0.001, "%s %s" % [r, total])
+	check("from left to right the view moves a long way", views[1] > 10.0, str(views))
+	var from: Vector3 = p.cam.global_position
+	touch(0, attack, false)
+	var r: Array = await watch(90)
+	check("letting go glides back", r[0] and r[1] <= from.distance_to(_usual_cam()) * 0.1 + 0.001, str(r))
+	check("back at the usual view", p.cam.global_position.distance_to(_usual_cam()) < 0.05 and absf(p.cam.size - 14.0) < 0.05)
+
+	await rest_with("rifle")
+	var at := Vector2(1300, 200)
+	mouse_move(at)
+	mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await frames(180)
+	var still: Array = await watch(60)
+	check("with the cursor still the view comes to rest", still[1] < 0.001 and p.cam.global_position.distance_to(_usual_cam()) > 1.0, str(still))
+	mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	await frames(3)
+	p.mouse_aim = false
+
+	await rest_with("pipe")
+	await frames(90)
+	hold(EAST)
+	await frames(60)
+	check("with a pipe the camera does not shift", p.cam.global_position.distance_to(_usual_cam()) < 0.05)
+
+	await rest_with("rifle")
+	var dir := EAST
+	for i in 8:
+		dir = Vector3(1, 0, 0).rotated(Vector3.UP, i * PI / 4.0)
+		if p._wall_dist(dir) > 23.0:
+			break
+	var z := zombie(SPOT + dir * 22.0)
+	await frames(3)
+	check("22 m away is out of sight", not z.visible)
+	hold(dir, pixels_for(22.0, 24.0))
+	await frames(5)
+	check("aiming the rifle shows and locks a zombie 22 m away", z.visible and p.locked == z, "%s %s %s" % [z.visible, p.locked, p._wall_dist(dir)])
+	z.free()
+	touch(0, attack, false)
+	await frames(3)
+
+
+func _check_bag() -> void:
+	await rest_with("pipe")
+	var z := zombie(SPOT + EAST * 1.2)
+	z.hp = 1000
+	hold(EAST)
+	await frames(10)
+	p.hud.toggle_panel(true)
+	await frames(2)
+	var hp: int = z.hp
+	await frames(60)
+	check("no attack while the bag is open", z.hp == hp and not p.readying)
+	p.hud.toggle_panel(false)
+	await frames(60)
+	check("nor after it closes", z.hp == hp and not p.readying, "%d %d" % [hp, z.hp])
+	z.free()
+	touch(0, attack, false)
+	await frames(3)
 
 
 func _end() -> void:

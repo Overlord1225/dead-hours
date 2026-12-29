@@ -36,6 +36,10 @@ const LOCK_RADIUS := 1.8  # m around the crosshair in which it locks onto a targ
 const LOCK_HOLD := 1.5  # m the crosshair may move before the lock is looked for again
 const LOCK_SECONDS := 0.35  # on the same target before the first shot
 
+const VIEW_CROSSHAIR := 0.92  # furthest the crosshair goes from the middle to the edge of the screen
+const VIEW_SELF := 0.7  # and the character
+const VIEW_SPEED := 5.0  # per second, how fast the view follows
+
 const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1, "stamina": 5}
 
 
@@ -96,6 +100,12 @@ static func screen_reach(right: float, up: float, half: Vector2) -> float:
 	if absf(up) >= 0.001:
 		reach = minf(reach, half.y / absf(up))
 	return reach
+
+
+## The view while a gun is aimed `dist` m away, where the screen ends `edge` m away: x is how far the camera
+## shifts towards the crosshair in metres, y the zoom.
+static func aim_view(dist: float, edge: float) -> Vector2:
+	return Vector2(dist * VIEW_SELF / (VIEW_SELF + VIEW_CROSSHAIR), maxf(1.0, dist / (edge * (VIEW_SELF + VIEW_CROSSHAIR))))
 
 
 ## Half-angle of the shot cone right now: base + movement penalty + recoil, tighter when crouched and still.

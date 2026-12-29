@@ -110,6 +110,7 @@ func _run() -> void:
 		_end()
 		return
 	w = current_scene
+	w._spawn_timer = 1.0e9
 	p.create_character({"profession": "carpenter"})
 	p.invulnerable = true
 	await frames(120)
@@ -133,14 +134,29 @@ func _run() -> void:
 	n = await swings(30)
 	check("lifting the move finger does not attack", n == 0 and not p.aiming, "swings %d aiming %s" % [n, p.aiming])
 
-	# Dragging ATTACK aims that way and attacks.
+	# A tap, or a finger held still, neither aims nor attacks.
+	await calm()
+	touch(0, attack, true)
+	await frames(4)
+	touch(0, attack, false)
+	var n2: int = await swings(40)
+	check("a tap on ATTACK does not attack", n2 == 0 and not p.aiming, "swings %d aiming %s" % [n2, p.aiming])
+	await calm()
+	touch(0, attack, true)
+	n = await swings(120)
+	check("holding ATTACK still does nothing", n == 0 and not p.aiming and not p.readying, "swings %d aiming %s" % [n, p.aiming])
+	touch(0, attack, false)
+	await frames(3)
+
+	# Dragging ATTACK aims that way; with nothing near it does not attack.
 	for d in [["right", Vector2(85, 0), 0.0], ["up", Vector2(0, -85), 90.0], ["left", Vector2(-85, 0), 180.0], ["down", Vector2(0, 85), -90.0]]:
 		await calm()
 		touch(0, attack, true)
 		await frames(1)
 		drag(0, attack + d[1], d[1])
 		n = await swings(60)
-		check("ATTACK dragged %s aims there and attacks" % d[0], p.aiming and off_by(p.aim_dir, d[2]) < 5.0 and n > 0,
+		check("ATTACK dragged %s aims there, without attacking" % d[0],
+			p.aiming and p.readying and off_by(p.aim_dir, d[2]) < 5.0 and n == 0,
 			"aiming %s angle %.0f swings %d" % [p.aiming, angle_of(p.aim_dir), n])
 		touch(0, attack + d[1], false)
 		await frames(3)
@@ -148,12 +164,16 @@ func _run() -> void:
 	await calm()
 	touch(0, attack, true)
 	await frames(1)
-	drag(0, attack + Vector2(30, 0), Vector2(30, 0))
-	n = await swings(60)
-	check("a short drag aims without attacking", n == 0 and p.aiming, "swings %d aiming %s" % [n, p.aiming])
-	touch(0, attack + Vector2(30, 0), false)
-	n = await swings(20)
-	check("letting go of a short drag does not attack", n == 0, "swings %d" % n)
+	drag(0, attack + Vector2(85, 0), Vector2(85, 0))
+	await frames(10)
+	drag(0, attack + Vector2(10, 0), Vector2(-75, 0))
+	await frames(3)
+	check("the thumb back at the start ends the stance", not p.aiming and not p.readying)
+	drag(0, attack + Vector2(85, 0), Vector2(75, 0))
+	await frames(3)
+	touch(0, attack + Vector2(85, 0), false)
+	n = await swings(30)
+	check("lifting the finger ends the stance without an attack", n == 0 and not p.readying, "swings %d" % n)
 
 	await calm()
 	touch(0, Vector2(300, 500), true)
@@ -180,21 +200,6 @@ func _run() -> void:
 		check("tap on %s does not attack" % b[0], n == 0 and not was_aiming and not p.aiming, "swings %d aiming %s" % [n, was_aiming])
 		if b[0] == "SNEAK":
 			p.crouching = false
-
-	await calm()
-	touch(0, attack, true)
-	await frames(4)
-	touch(0, attack, false)
-	n = await swings(40)
-	check("a tap on ATTACK attacks once", n == 1, "swings %d" % n)
-
-	await calm()
-	touch(0, attack, true)
-	n = await swings(120)
-	check("holding ATTACK keeps attacking", n >= 2, "swings %d" % n)
-	touch(0, attack, false)
-	n = await swings(40)
-	check("releasing a held ATTACK stops", n == 0, "swings %d" % n)
 
 	# The hit lands on the side the stick points to.
 	var left: Vector3 = Vector3(-1.0, 0, 0).rotated(Vector3.UP, PI / 4.0)

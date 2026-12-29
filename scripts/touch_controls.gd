@@ -1,27 +1,29 @@
 extends Control
 ## On-screen controls: floating move stick on the left half; ATTACK, SPRINT (hold), CROUCH (toggle) and
-## USE buttons on the right half. A tap on ATTACK fires or swings once in the facing direction and holding
-## it repeats. Dragging from it turns it into an aim stick, which fires at its outer ring.
+## USE buttons on the right half. ATTACK is an aim stick: hold it and drag to aim, and the player attacks by
+## itself. A tap, or a finger held still, does nothing.
 
 const BASE_RADIUS := 90.0
-const FIRE_AT := 0.8  # aim stick deflection (0..1) that pulls the trigger
-const AIM_DEADZONE := 0.15
-const TAP_SECONDS := 0.25
-const TAP_PIXELS := 24.0
+const DRAG_PIXELS := 24.0  # a thumb this near to where it went down is not aiming
+const AIM_TRAVEL := 130.0  # pixels of drag for full reach: ATTACK is this far from the screen edges
 const INTERACT_R := 55.0
 const ATTACK_R := 75.0
 const ATTACK_SLACK := 15.0  # a thumb this far outside the ATTACK circle still counts
 const BTN_R := 48.0
 
 var move_vector := Vector2.ZERO
-var aim_vector := Vector2.ZERO  # screen axes, length 0..1
+var aim_vector := Vector2.ZERO  # screen axes, length 0..1, zero while not aiming
 var sprint_held := false
 var vehicle_mode := false  # driving: the RUN and SNEAK buttons become HORN and LIGHTS
 var lights_on := false
 var crouch_on := false  # shown highlighted; the player owns the real state
 
 ## Set false while a full-screen UI is open. blocked: screen Rect2s (HUD buttons) that ignore touches here.
-var enabled := true
+var enabled := true:
+	set(v):
+		enabled = v
+		if not v:
+			_reset()  # a finger held through a menu must not go on aiming afterwards
 var blocked: Array = []
 
 var _stick_id := -1
@@ -30,8 +32,6 @@ var _pos := Vector2.ZERO
 var _aim_id := -1
 var _aim_origin := Vector2.ZERO
 var _aim_pos := Vector2.ZERO
-var _aim_held := 0.0  # s the aim finger has been down
-var _aim_moved := false  # dragged: from here on it is an aim stick
 var _sprint_id := -1
 var _interact_flag := false
 var use_label := "USE"  # shown on the USE button: the action for what is in reach
@@ -39,20 +39,12 @@ var use_active := false  # something is in reach
 var _crouch_flag := false
 var _horn_flag := false
 var _lights_flag := false
-var _tap_flag := false
 
 
-## True while the aim finger is down and pushed past the dead zone.
+## True while a finger is on ATTACK and dragged.
 var aiming: bool:
 	get:
-		return _aim_id != -1 and aim_vector.length() > AIM_DEADZONE
-
-## True while ATTACK is held still, or the aim stick is held at the trigger ring.
-var fire_held: bool:
-	get:
-		if _aim_id == -1:
-			return false
-		return aim_vector.length() >= FIRE_AT if _aim_moved else _aim_held >= TAP_SECONDS
+		return _aim_id != -1 and aim_vector != Vector2.ZERO
 
 
 func _radius() -> float:
@@ -123,13 +115,6 @@ func take_lights() -> bool:
 	return f
 
 
-## True once per quick tap on ATTACK (a single shot or swing forward).
-func take_tap() -> bool:
-	var f := _tap_flag
-	_tap_flag = false
-	return f
-
-
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -143,11 +128,6 @@ func _reset() -> void:
 	aim_vector = Vector2.ZERO
 	sprint_held = false
 	queue_redraw()
-
-
-func _process(delta: float) -> void:
-	if _aim_id != -1:
-		_aim_held += delta
 
 
 func _input(e: InputEvent) -> void:
@@ -184,15 +164,11 @@ func _input(e: InputEvent) -> void:
 				_aim_id = e.index
 				_aim_origin = e.position
 				_aim_pos = e.position
-				_aim_held = 0.0
-				_aim_moved = false
 		else:
 			if e.index == _stick_id:
 				_stick_id = -1
 				move_vector = Vector2.ZERO
 			elif e.index == _aim_id:
-				if _aim_held < TAP_SECONDS and not _aim_moved:
-					_tap_flag = true
 				_aim_id = -1
 				aim_vector = Vector2.ZERO
 			elif e.index == _sprint_id:
@@ -205,10 +181,11 @@ func _input(e: InputEvent) -> void:
 			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
 		elif e.index == _aim_id:
 			_aim_pos = e.position
-			if _aim_pos.distance_to(_aim_origin) > TAP_PIXELS:
-				_aim_moved = true
+			var off := _aim_pos - _aim_origin
+			var pixels := off.length()
 			# A finger that only wobbles on the button is not aiming.
-			aim_vector = ((_aim_pos - _aim_origin) / _radius()).limit_length(1.0) if _aim_moved else Vector2.ZERO
+			aim_vector = Vector2.ZERO if pixels <= DRAG_PIXELS \
+				else off / pixels * clampf((pixels - DRAG_PIXELS) / (AIM_TRAVEL - DRAG_PIXELS), 0.05, 1.0)
 		queue_redraw()
 
 
@@ -231,11 +208,10 @@ func _draw() -> void:
 		draw_circle(_origin, _radius(), Color(1, 1, 1, 0.15))
 		draw_circle(_origin + (_pos - _origin).limit_length(_radius()), 36.0 * Settings.joystick_size, Color(1, 1, 1, 0.45))
 	if not vehicle_mode:
-		if _aim_id != -1 and _aim_moved:
-			draw_circle(_aim_origin, _radius(), Color(1, 0.3, 0.3, 0.12))
-			draw_arc(_aim_origin, _radius() * FIRE_AT, 0.0, TAU, 40, Color(1, 0.3, 0.3, 0.5), 3.0)
+		if aiming:
+			draw_circle(_aim_origin, AIM_TRAVEL, Color(1, 0.3, 0.3, 0.12))
 		_button(_attack_pos(), ATTACK_R, "ATTACK", _aim_id != -1, Color(1, 0.25, 0.2))
 		draw_arc(_attack_pos(), ATTACK_R, 0.0, TAU, 48, Color(1, 0.45, 0.4, 0.9), 3.0)
-		if _aim_id != -1 and _aim_moved:
-			var knob := _aim_origin + (_aim_pos - _aim_origin).limit_length(_radius())
-			draw_circle(knob, 36.0 * Settings.joystick_size, Color(1, 0.4, 0.4, 0.7 if fire_held else 0.45))
+		if aiming:
+			var knob := _aim_origin + (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL)
+			draw_circle(knob, 36.0 * Settings.joystick_size, Color(1, 0.4, 0.4, 0.6))
