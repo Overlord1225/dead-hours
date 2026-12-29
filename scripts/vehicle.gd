@@ -8,6 +8,7 @@ const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const TankScript := preload("res://scripts/vehicle_tank.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 
 var id := ""
@@ -208,6 +209,8 @@ func drive(input: Vector2, delta: float) -> float:
 		if c == null:
 			continue
 		if c.is_in_group("zombies"):
+			if not GEOM.same_level((c as Node3D).position.y, position.y):
+				continue  # up the stairs: neither run over nor a wall
 			var dmg := VehicleSim.zombie_damage(speed)
 			if dmg > 0:
 				c.damage.rpc_id(1, dmg)

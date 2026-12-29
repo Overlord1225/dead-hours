@@ -59,7 +59,7 @@ var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
 var container_state := {}
-var container_meta := {}  # id -> {kind, table, tags, pos} of containers in loaded chunks (set by the chunk builder)
+var container_meta := {}  # id -> {kind, table, tags, pos, floor} of containers in loaded chunks (set by the chunk builder)
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
@@ -100,7 +100,7 @@ var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
-var beds := {}  # host: player uid -> {id, x, z} of the bed they respawn at
+var beds := {}  # host: player uid -> {id, x, z, floor} of the bed they respawn at
 var has_bed_claim := false  # client: the host holds a bed for me
 var _sun: DirectionalLight3D
 var _env: Environment
@@ -395,7 +395,7 @@ func _update_roofs() -> void:
 	for storey in get_tree().get_nodes_in_group("storeys"):
 		var r: Rect2 = storey.get_meta("rect")
 		storey.visible = lp == null or storey.get_meta("floor") <= here or not r.has_point(inside)
-	for node in _ground_nodes.values():
+	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
 		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5
 
 
@@ -898,7 +898,7 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
 	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
 	bag_owners[bid] = owner
-	_apply_built.rpc(bid, "lootbag", Vector3(pos.x, 0.0, pos.z), 0.0, 1, extra)
+	_apply_built.rpc(bid, "lootbag", _on_floor(pos), 0.0, 1, extra)
 	return bid
 
 
@@ -952,13 +952,18 @@ func request_water() -> void:
 		_toast.rpc_id(_sender(), "The taps are dry. The water supply has failed.")
 
 
+## `pos` dropped onto the floor nearest to it: where a dropped item or bag lies.
+func _on_floor(pos: Vector3) -> Vector3:
+	return Vector3(pos.x, GEOM.floor_of(pos.y) * GEOM.STOREY, pos.z)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_drop(item_id: String, count: int, dur: int, pos: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
 	var gid := _next_id
 	_next_id += 1
-	_apply_ground.rpc(gid, item_id, count, dur, Vector3(pos.x, 0.0, pos.z))
+	_apply_ground.rpc(gid, item_id, count, dur, _on_floor(pos))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1002,7 +1007,7 @@ func _remove_ground(gid: int) -> void:
 func _built_cells(type: String, pos: Vector3, rot: float) -> Array:
 	var fx := floori(pos.x)
 	var fz := floori(pos.z)
-	if type == "crop":
+	if type == "crop" or pos.y > 0.1:  # the path grid is the ground: a bag upstairs blocks nothing there
 		return []
 	if type != "wall":
 		return [Vector2i(fx, fz)]
@@ -1015,6 +1020,8 @@ func _built_cells(type: String, pos: Vector3, rot: float) -> Array:
 func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
+	if pos.y > 0.1:
+		return  # building and placing are ground floor only
 	var hp := 1
 	match type:
 		"wall":
@@ -1776,7 +1783,7 @@ func _load_save(data: Dictionary) -> void:
 	beds = {}
 	for k in data.get("beds", {}):
 		var b: Dictionary = data["beds"][k]
-		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"])}
+		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"]), "floor": int(b.get("floor", 0))}
 	door_state = data.get("doors", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
@@ -1912,7 +1919,7 @@ func request_claim_bed(cid: String) -> void:
 	var uid := _uid_of(who)
 	if uid == "":
 		return
-	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y}
+	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0))}
 	_bed_state.rpc_id(who, true)
 	_toast.rpc_id(who, "This bed is now your respawn point")
 
@@ -1929,14 +1936,15 @@ func respawn_point(uid: String) -> Dictionary:
 	var b: Dictionary = beds.get(uid, {})
 	if not b.is_empty():
 		var at := Vector2(float(b["x"]), float(b["z"]))
+		var y: float = int(b.get("floor", 0)) * GEOM.STOREY
 		var blocked := false
 		for bid in built:
 			var bp: Vector3 = built[bid]["pos"]
-			if built[bid]["type"] != "lootbag" and Vector2(bp.x, bp.z).distance_to(at) < BED_BLOCK_RADIUS:
+			if built[bid]["type"] != "lootbag" and GEOM.same_level(bp.y, y) and Vector2(bp.x, bp.z).distance_to(at) < BED_BLOCK_RADIUS:
 				blocked = true
 				break
 		if not blocked:
-			return {"pos": Vector3(at.x + 1.6, 0.0, at.y), "bed": true}
+			return {"pos": Vector3(at.x + 1.6, y, at.y), "bed": true}
 		beds.erase(uid)
 	return {"pos": spawn_pos(), "bed": false}
 

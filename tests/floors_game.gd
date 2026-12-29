@@ -92,6 +92,7 @@ func _run() -> void:
 	await _check_saving()
 	await _check_no_floor()
 	await _check_visibility()
+	await _check_same_floor()
 	_finish()
 
 
@@ -251,6 +252,220 @@ func _check_visibility() -> void:
 	await _frames(1)
 	check("a zombie on a flight follows its height", zed.position.y > 1.0 and absf(zed.position.y - world.height_at(zed.position)) < 0.05,
 		str(zed.position))
+
+
+# ---------------------------------------------------------------- same-floor rules
+
+func _zombie(ename: String, pos: Vector3) -> Node3D:
+	var z = world.ZOMBIE_SCENE.instantiate()
+	z.name = ename
+	z.set_meta("kind", "zombie")
+	z.position = pos
+	world.entities.add_child(z, true)
+	z.set_physics_process(false)
+	return z
+
+
+## Lets `zed` think for a while beside the player, who stands at `at`. Returns [health lost, metres the zombie moved].
+func _encounter(zed: Node3D, zpos: Vector3, at: Vector3) -> Array:
+	player.position = at
+	player.health = 100.0
+	zed.position = zpos
+	zed.rotation.y = atan2(at.x - zpos.x, at.z - zpos.z)  # facing the player
+	zed._investigate_t = 0.0
+	zed._wander = Vector3.ZERO
+	zed._wander_t = 100.0
+	zed._bite_cd = 0.0
+	zed.set_physics_process(true)
+	await _frames(30)
+	zed.set_physics_process(false)
+	var from := Vector2(zpos.x, zpos.z)
+	return [100.0 - player.health, from.distance_to(Vector2(zed.position.x, zed.position.z))]
+
+
+func _check_fight() -> void:
+	var zed := _zombie("Z901", Vector3(12, 0, 16))
+	player.invulnerable = false
+	var r: Array = await _encounter(zed, Vector3(12, 0, 16), Vector3(12.6, 2.8, 16))
+	check("a zombie does not bite a player upstairs", r[0] == 0.0, str(r))
+	r = await _encounter(zed, Vector3(12, 0, 13), Vector3(12, 2.8, 17))
+	check("a zombie does not see a player upstairs", r[1] < 0.05, str(r))
+	# On the flight, 1.3 m above the player.
+	r = await _encounter(zed, Vector3(9.5, 1.3, 12.68), Vector3(9.5, 0, 13.4))
+	check("half a flight apart a zombie still bites", r[0] > 0.0, str(r))
+	r = await _encounter(zed, Vector3(9.5, 1.3, 12.68), Vector3(9.5, 0, 17))
+	check("half a flight apart a zombie still sees", r[1] > 0.3, str(r))
+	player.invulnerable = true
+	player.health = 100.0
+	player.wounds.clear()
+	player.infected = false
+
+	player.inv.equipped = {}
+	player.aiming = true
+	player.aim_dir = Vector3(0, 0, 1)
+	player.position = Vector3(12, 0, 15)
+	for c in [["melee does not hit upstairs", 2.8, false], ["melee hits half a flight up", 1.3, true]]:
+		zed.position = Vector3(12, c[1], 16)
+		zed.hp = 50
+		player._attack()
+		check(c[0], (zed.hp < 50) == c[2], str(zed.hp))
+	player.position = Vector3(12, 0, 13)  # inside the house with the target, no wall between
+	player.inv.add("pistol", 1)
+	player.inv.add("ammo_9mm", 10)
+	for s in player.inv.stacks:
+		if s["id"] == "pistol":
+			player.inv.equipped = s
+	for c in [["a shot does not hit upstairs", 2.8, false], ["a shot hits half a flight up", 1.3, true]]:
+		zed.position = Vector3(12, c[1], 17)
+		zed.hp = 50
+		player._recoil = 0.0
+		player._moving = false
+		player.aim_dir = Vector3(0, 0, 1)
+		player._attack()
+		check(c[0], (zed.hp < 50 or zed.is_queued_for_deletion()) == c[2], str(zed.hp))
+	player.inv.equipped = {}
+
+	zed.position = Vector3(12, 2.8, 16)
+	zed._investigate_t = 0.0
+	world.noise.rpc_id(1, Vector3(12, 0, 16), 10.0)
+	check("a zombie upstairs hears a noise downstairs", zed._investigate_t > 0.0)
+	zed.queue_free()
+	await _frames(3)
+
+
+func _near_item(at: Vector3, gid: int) -> bool:
+	player.position = at
+	player._update_near()
+	return player._near != null and player._near == world._ground_nodes.get(gid)
+
+
+func _door_at(pos: Vector3) -> Node:
+	for d in get_nodes_in_group("doors"):
+		if d.global_position.distance_to(pos) < 0.5:
+			return d
+	return null
+
+
+func _check_reach() -> void:
+	world._apply_ground(910, "crackers", 1, 0, Vector3(11, 0, 16))
+	check("USE ignores an item on the floor below", not _near_item(Vector3(11, 1.5, 15.4), 910))
+	check("USE reaches an item half a flight down", _near_item(Vector3(11, 1.3, 15.4), 910))
+	world._remove_ground(910)
+
+	world._apply_built(920, "workbench", Vector3(11.5, 0, 16.5), 0.0, 1, {})
+	player.position = Vector3(11.5, 2.8, 16.5)
+	check("a workbench downstairs is out of reach", not player.has_station("workbench"))
+	player.position = Vector3(11.5, 1.3, 16.5)
+	check("a workbench half a flight down is in reach", player.has_station("workbench"))
+	world._remove_built(920)
+
+	# A room door directly above the outer door of house2.
+	var outer := _door_at(Vector3(12, 0, 18))
+	check("house2 has an outer door", outer != null)
+	if outer == null:
+		return
+	var above = world.DOOR_SCRIPT.new()
+	above.id = "test_above"
+	above.position = Vector3(12, 2.8, 18)
+	world.add_child(above)
+	world._apply_door(outer.id, false, 5)  # already barricaded, so only the one above is free
+	player.inv.add("hammer", 1)
+	player.inv.add("barricade_kit", 1)
+	var kit: Dictionary = player.inv.stacks.filter(func(s): return s["id"] == "barricade_kit")[0]
+	player.position = Vector3(12, 0, 17.3)
+	player.use_stack(kit)
+	check("barricading ignores the door upstairs", above.barricade == 0 and player.inv.count_of("barricade_kit") == 1)
+	player.position = Vector3(12, 1.5, 17.3)
+	player.use_stack(kit)
+	check("barricading works on the door within half a flight", above.barricade > 0)
+	world._apply_door(outer.id, false, 0)
+	above.queue_free()
+	await _frames(3)
+
+
+func _check_drops() -> void:
+	var here := Vector3(11, 2.8, 14)
+	var gid: int = world._next_id
+	world.request_drop.rpc_id(1, "crackers", 1, 0, here)
+	check("an item dropped upstairs stays upstairs", world._ground_nodes.has(gid) and absf(world._ground_nodes[gid].position.y - 2.8) < 0.01)
+	var low: int = world._next_id
+	world.request_drop.rpc_id(1, "crackers", 1, 0, Vector3(11, 1.3, 14))
+	check("an item dropped low on the stairs lands on the ground", world.ground[low]["pos"].y == 0.0)
+	var high: int = world._next_id
+	world.request_drop.rpc_id(1, "crackers", 1, 0, Vector3(11, 1.5, 14))
+	check("an item dropped high on the stairs lands upstairs", absf(world.ground[high]["pos"].y - 2.8) < 0.01)
+	var bag: int = world._next_id
+	var cell := Vector2i(12, 14)
+	var was_solid: bool = world.is_solid_cell(cell)
+	world.request_death.rpc_id(1, Vector3(12.5, 2.8, 14.5), [{"id": "crackers", "count": 1, "dur": 0}])
+	check("a death bag made upstairs is upstairs", world._built_nodes.has(bag) and absf(world._built_nodes[bag].position.y - 2.8) < 0.01)
+	check("a bag upstairs does not block the ground under it", world.is_solid_cell(cell) == was_solid)
+	player.position = Vector3(11, 0, 16)
+	await _frames(3)
+	check("on the ground a bag upstairs is not drawn", not world._built_nodes[bag].visible)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))
+	world._load_save(data)
+	check("saved drops and bags stay upstairs", absf(world.ground[gid]["pos"].y - 2.8) < 0.01 and absf(world.built[bag]["pos"].y - 2.8) < 0.01)
+	world._remove_built(bag)
+	for id in [gid, low, high]:
+		world._remove_ground(id)
+
+
+func _check_placing() -> void:
+	player.inv.clear()
+	player.inv.add("hammer", 1)
+	for id in ["wall_kit", "crate_kit", "seed_potato"]:
+		player.position = Vector3(11, 2.8, 14)
+		player.inv.add(id, 1)
+		var stack: Dictionary = player.inv.stacks.filter(func(s): return s["id"] == id)[0]
+		var before: int = world.built.size()
+		player.hud.toast("")
+		player.use_stack(stack)
+		check("%s upstairs is refused and kept" % id, player.inv.count_of(id) == 1 and world.built.size() == before
+			and player.hud._toast.text == "Only on the ground floor", player.hud._toast.text)
+	var count: int = world.built.size()
+	world.request_place.rpc_id(1, "crate", Vector3(11.5, 2.8, 14.5), 0.0, 0, {})
+	check("the host refuses to place upstairs", world.built.size() == count)
+	player.position = Vector3(2, 0, 22)
+	player.inv.add("crate_kit", 1)
+	player.use_stack(player.inv.stacks.filter(func(s): return s["id"] == "crate_kit")[0])
+	check("placing on the ground still works", world.built.size() == count + 1)
+
+
+func _check_beds() -> void:
+	var upstairs: Array = world.container_meta.values().filter(func(m): return m.get("floor", 0) == 1)
+	check("containers know their floor", not upstairs.is_empty())
+	var net = root.get_node("/root/Net")
+	world.container_meta["test_bed"] = {"kind": "bed", "table": "bed", "tags": [], "pos": Vector2(11, 14), "floor": 1}
+	player.position = Vector3(12, 2.8, 14)
+	world.request_claim_bed.rpc_id(1, "test_bed")
+	check("the claimed bed keeps its floor", world.beds.get(net.player_uid, {}).get("floor") == 1, str(world.beds))
+	world._apply_built(930, "crate", Vector3(11.5, 0, 14.5), 0.0, 1, {})  # under the bed, not on it
+	var data: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))
+	world._load_save(data)
+	check("a saved bed keeps its floor", world.beds.get(net.player_uid, {}).get("floor") == 1)
+	player.position = Vector3(2, 0, 22)
+	player.respawn()
+	await _frames(3)
+	check("respawning at an upstairs bed wakes the player upstairs", _at_height(2.8), str(player.position))
+	data["beds"][net.player_uid].erase("floor")
+	world._load_save(data)
+	check("a bed from an old save is on the ground", world.beds[net.player_uid]["floor"] == 0)
+
+
+func _check_same_floor() -> void:
+	world._spawn_timer = 1.0e9
+	for z in get_nodes_in_group("zombies"):
+		z.queue_free()
+	world.entities.get_node("2").queue_free()
+	world._remove_ground(900)
+	await _put(Vector3(12, 0, 16))
+	player.set_physics_process(false)  # the checks below hold the player at heights of their own
+	await _check_fight()
+	await _check_reach()
+	await _check_drops()
+	_check_placing()
+	await _check_beds()
 
 
 func _finish() -> void:

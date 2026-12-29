@@ -296,7 +296,7 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	node.kind = ct["kind"]
 	node.table = ct["table"]
 	var p: Vector2 = ct["pos"]
-	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p}
+	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
 	parent.add_child(node)
 	solid.append(Vector2i(floori(p.x), floori(p.y)))

@@ -100,6 +100,8 @@ func _physics_process(delta: float) -> void:
 		to.y = 0.0
 		var d := to.length()
 		nearest_any = minf(nearest_any, d)
+		if not GEOM.same_level(p.position.y, position.y):
+			continue  # no sight (so no bite) through a floor
 		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
 		if p.crouching:
 			sm *= 0.5  # a crouched player is harder to see

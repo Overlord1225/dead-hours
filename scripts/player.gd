@@ -974,7 +974,7 @@ func _update_near() -> void:
 	var best := INTERACT_RANGE
 	for n in get_tree().get_nodes_in_group("interactables"):
 		var d: float = n.global_position.distance_to(global_position)
-		if d < best:
+		if d < best and GEOM.same_level(n.global_position.y, global_position.y):
 			best = d
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
@@ -1006,6 +1006,8 @@ func _attack() -> void:
 		dmg *= 1.0 + 0.12 * combat
 		var victims: Array = []
 		for z in get_tree().get_nodes_in_group("zombies"):
+			if not GEOM.same_level(z.position.y, position.y):
+				continue
 			var to: Vector3 = z.position - position
 			to.y = 0.0
 			if Combat.in_melee_arc(dir, to, st):
@@ -1033,7 +1035,8 @@ func _attack() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var dirs := Combat.shot_dirs(dir, st, spread, rng)
-		var zs: Array = get_tree().get_nodes_in_group("zombies")
+		var zs: Array = get_tree().get_nodes_in_group("zombies").filter(
+			func(z): return GEOM.same_level(z.position.y, position.y))
 		var spots: Array = []
 		for z in zs:
 			spots.append(z.position)
@@ -1198,7 +1201,17 @@ func _facing_spot() -> Vector3:
 	return Vector3(floorf(spot.x) + 0.5, 0.0, floorf(spot.z) + 0.5)
 
 
+## Building and planting are ground floor only; says so when the player is higher up.
+func _refuse_upstairs() -> bool:
+	if position.y <= 0.1:
+		return false
+	toast("Only on the ground floor")
+	return true
+
+
 func _plant(s: Dictionary) -> void:
+	if _refuse_upstairs():
+		return
 	_world().request_place.rpc_id(1, "crop", _facing_spot(), 0.0, 0,
 		{"kind": str(ItemDB.info(s["id"]).get("crop", "potato")), "g0": GameState.abs_hours()})
 	inv.remove_ref(s, 1)
@@ -1212,6 +1225,8 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 	if (action == "barricade" or action == "wall" or action == "barrel") and inv.count_of("hammer") <= 0:
 		toast("You need a hammer")
 		return
+	if action != "barricade" and _refuse_upstairs():  # room doors can be barricaded
+		return
 	var w := _world()
 	var carp: int = skills.lvl("crafting")
 	match action:
@@ -1220,7 +1235,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0:
+				if dist < best and d.barricade == 0 and GEOM.same_level(d.global_position.y, global_position.y):
 					best = dist
 					door = d
 			if door == null:
@@ -1263,7 +1278,8 @@ func has_station(station: String) -> bool:
 	if station.is_empty():
 		return true
 	for n in get_tree().get_nodes_in_group("station_" + station):
-		if n.global_position.distance_to(global_position) <= ItemDB.STATION_RANGE:
+		if n.global_position.distance_to(global_position) <= ItemDB.STATION_RANGE \
+				and GEOM.same_level(n.global_position.y, global_position.y):
 			return true
 	return false
 
