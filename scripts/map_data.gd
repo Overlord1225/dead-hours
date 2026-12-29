@@ -1,5 +1,6 @@
 extends RefCounted
-## A fixed map loaded from `maps/<name>/`: map.json, chunks/<x>_<z>.json and templates in buildings.json.
+## A fixed map loaded from `maps/<name>/`: map.json, chunks/<x>_<z>.json (or regions/<rx>_<rz>.json) and templates
+## in buildings.json.
 ## Pure data, no nodes. Same files give the same world on every peer; `data_hash` proves it.
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
@@ -24,6 +25,11 @@ extends RefCounted
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}]}  world meters. A missing file is empty terrain.
+## Region storage, for big maps: map.json has "region": 16 and, instead of chunks/ and "large", the map has
+## regions/<rx>_<rz>.json with rx = floor(cx / 16), rz = floor(cz / 16):
+##   {chunks: {"<cx>_<cz>": <chunk dict as above>}, large: [{id, template, x, z}]}
+##   A large building is listed in every region that holds a chunk it reaches, with the same `id` (a whole number),
+##   which gives its ids: b_L<id>, d_L<id>, c_L<id>_<k>.
 
 const CHUNK := 32
 const FORMAT := 1
@@ -33,6 +39,8 @@ const DEFAULT_BASE := "res://maps"
 const MAX_UPPER := 2  # storeys above the ground floor
 const STAIR_SIZE := Vector2i(3, 5)  # across, along
 const STAIR_MARGIN := 2  # meters from a flight to the outer walls
+const REGION := 16  # chunks along each side of a region file
+const REGION_CACHE := 32  # parsed region files kept in memory
 
 var map_name := ""
 var chunk_min := Vector2i.ZERO
@@ -43,12 +51,15 @@ var templates := {}  # id -> Dictionary
 var data_hash := ""
 var errors: Array[String] = []
 
-var _chunk_paths := {}  # Vector2i -> file path of a chunk that has data (parsed lazily)
+var _chunk_paths := {}  # Vector2i -> file that holds the data of a chunk (parsed lazily): its own, or a region's
+var _by_region := false
+var _regions := {}  # region file path -> its chunks, the least recently used first
+var _zone_index := {}  # Vector2i -> the zones with a rect in that chunk; read-only after loading
 var _large: Array = []  # {building (whole), containers} per valid "large" entry; read-only after loading
 var _large_index := {}  # Vector2i -> indices into _large of what reaches that chunk; read-only after loading
 var _plans := {}  # Vector2i -> plan, filled by plan() or by a worker thread
 var _pending := {}  # Vector2i -> true while a worker thread builds that plan
-var _mutex := Mutex.new()  # guards _plans, _pending and errors
+var _mutex := Mutex.new()  # guards _plans, _pending, _regions and errors
 
 
 static func chunk_of(p: Vector3) -> Vector2i:
@@ -416,7 +427,11 @@ func scan_world() -> Dictionary:
 func _read_chunk(c: Vector2i) -> Dictionary:
 	if not _chunk_paths.has(c):
 		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
+	var parsed: Variant
+	if _by_region:
+		parsed = _region_chunks(_chunk_paths[c]).get("%d_%d" % [c.x, c.y])
+	else:
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
 	if not parsed is Dictionary:
 		_fail("chunk %d_%d: not a valid JSON object" % [c.x, c.y])
 		return {}
@@ -424,10 +439,33 @@ func _read_chunk(c: Vector2i) -> Dictionary:
 	return parsed
 
 
+## The "chunks" of one region file. Worker threads share the cache; what it holds is only read.
+func _region_chunks(path: String) -> Dictionary:
+	_mutex.lock()
+	var cached: Variant = _regions.get(path)
+	if cached != null:
+		_regions.erase(path)  # back in as the newest
+		_regions[path] = cached
+	_mutex.unlock()
+	if cached != null:
+		return cached
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary and parsed.get("chunks", {}) is Dictionary):
+		_fail("%s: region file changed and can no longer be read" % path)
+		return {}
+	var chunks: Dictionary = parsed.get("chunks", {})
+	_mutex.lock()
+	_regions[path] = chunks
+	while _regions.size() > REGION_CACHE:
+		_regions.erase(_regions.keys()[0])
+	_mutex.unlock()
+	return chunks
+
+
 ## The zone containing a world position, or {} (no zone, so no spawns there).
 func zone_at(x: float, z: float) -> Dictionary:
 	var cell := Vector2i(floori(x), floori(z))
-	for zn in zones:
+	for zn in _zone_index.get(chunk_of(Vector3(x, 0, z)), []):
 		for r in zn["rects"]:
 			if r.has_point(cell):
 				return zn
@@ -493,14 +531,24 @@ func _load(name: String, base: String) -> void:
 		templates = tpls
 	elif tpls == null and errors.is_empty():
 		templates = {}
-	for c in range(chunk_min.x, chunk_max.x + 1):
-		for z in range(chunk_min.y, chunk_max.y + 1):
-			var path := "%s/chunks/%d_%d.json" % [dir, c, z]
-			if FileAccess.file_exists(path):
-				_hash_ctx.update(path.get_file().to_utf8_buffer())
-				_hash_ctx.update(FileAccess.get_file_as_bytes(path))
-				_chunk_paths[Vector2i(c, z)] = path
-	_load_large(meta.get("large", []))
+	if meta.has("region"):
+		var size: Variant = meta["region"]
+		if not (_is_number(size) and size == REGION):
+			_fail("map.json: region must be %d" % REGION)
+			return
+		if not (meta.get("large", []) is Array and meta.get("large", []).is_empty()):
+			_fail("map.json: a region map lists its large buildings in the region files, not in large")
+		_by_region = true
+		_load_regions(dir + "/regions")
+	else:
+		for c in range(chunk_min.x, chunk_max.x + 1):
+			for z in range(chunk_min.y, chunk_max.y + 1):
+				var path := "%s/chunks/%d_%d.json" % [dir, c, z]
+				if FileAccess.file_exists(path):
+					_hash_ctx.update(path.get_file().to_utf8_buffer())
+					_hash_ctx.update(FileAccess.get_file_as_bytes(path))
+					_chunk_paths[Vector2i(c, z)] = path
+		_load_large(meta.get("large", []))
 	var sp = meta.get("spawn_points", [])
 	if not sp is Array or sp.is_empty():
 		_fail("map.json needs at least one spawn point")
@@ -538,50 +586,119 @@ func _load_zones(raw: Variant) -> void:
 		if rects.is_empty():
 			_fail("zone '%s' has no rects" % id)
 			continue
-		zones.append({"id": id, "rects": rects, "density": float(z.get("density", 1.0)),
-			"day": float(z.get("day", 1.0)), "night": float(z.get("night", 1.0))})
+		var zone := {"id": id, "rects": rects, "density": float(z.get("density", 1.0)),
+			"day": float(z.get("day", 1.0)), "night": float(z.get("night", 1.0))}
+		zones.append(zone)
+		_index_zone(zone)
 
 
-## Builds the large buildings and notes which chunks each one reaches. A bad entry is reported and skipped; the
-## others keep their index, so their ids do not move.
+## Notes the chunks a zone has a rect in, so zone_at need not look at every zone.
+func _index_zone(zone: Dictionary) -> void:
+	var done := {}
+	for r in zone["rects"]:
+		var lo := chunk_of(Vector3(r.position.x, 0, r.position.y))
+		var hi := chunk_of(Vector3(r.end.x - 1, 0, r.end.y - 1))
+		for x in range(lo.x, hi.x + 1):
+			for z in range(lo.y, hi.y + 1):
+				var c := Vector2i(x, z)
+				if done.has(c):
+					continue
+				done[c] = true
+				if not _zone_index.has(c):
+					_zone_index[c] = []
+				_zone_index[c].append(zone)
+
+
+## Reads every region file once, in x then z order: notes which chunks have data and builds the large buildings.
+## The parsed data is let go here; _region_chunks reads it again when a chunk is wanted.
+func _load_regions(dir: String) -> void:
+	var found: Array[Vector2i] = []
+	if DirAccess.dir_exists_absolute(dir):
+		for file in DirAccess.get_files_at(dir):
+			if not file.ends_with(".json"):
+				continue
+			var parts := file.get_basename().split("_")
+			var r := Vector2i(int(parts[0]), int(parts[parts.size() - 1]))
+			if file != "%d_%d.json" % [r.x, r.y]:
+				_fail("region file %s: the name must be <x>_<z>.json" % file)
+				continue
+			found.append(r)
+	found.sort()  # Vector2i sorts by x, then y
+	var listed := {}  # large id -> its entry, as first listed
+	for r in found:
+		var name := "region %d_%d" % [r.x, r.y]
+		var path := "%s/%d_%d.json" % [dir, r.x, r.y]
+		var data = _read_json(path)
+		if data == null:
+			continue  # reported by _read_json
+		if not (data is Dictionary and data.get("chunks", {}) is Dictionary and data.get("large", []) is Array):
+			_fail("%s: needs an object of chunks and a list of large" % name)
+			continue
+		for key in data.get("chunks", {}):
+			var parts: PackedStringArray = str(key).split("_")
+			var c := Vector2i(int(parts[0]), int(parts[parts.size() - 1]))
+			if str(key) != "%d_%d" % [c.x, c.y] or Vector2i((Vector2(c) / REGION).floor()) != r:
+				_fail("%s: chunk '%s' does not belong in this file" % [name, key])
+			elif not in_bounds(c):
+				_fail("%s: chunk '%s' is outside the map" % [name, key])
+			else:
+				_chunk_paths[c] = path
+		for e in data.get("large", []):
+			var id: Variant = e.get("id") if e is Dictionary else null
+			if not (_is_number(id) and id >= 0 and id == floorf(id)):
+				_fail("%s: a large entry needs a whole number id" % name)
+			elif not listed.has(int(id)):
+				listed[int(id)] = e
+				_add_large(e, "%s: large %d" % [name, int(id)], int(id))
+			elif listed[int(id)] != e:
+				_fail("%s: large %d differs from its entry in another region" % [name, int(id)])
+
+
+## Builds the large buildings of map.json. A bad entry is reported and skipped; the others keep their index, so
+## their ids do not move.
 func _load_large(raw: Variant) -> void:
 	if not raw is Array:
 		_fail("map.json: large must be a list")
 		return
 	for i in raw.size():
-		var e = raw[i]
-		if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
-			_fail("map.json: large %d needs a template, x and z" % i)
-			continue
-		if e["x"] != floorf(e["x"]) or e["z"] != floorf(e["z"]):
-			_fail("map.json: large %d: x and z must be whole numbers" % i)
-			continue
-		if not templates.has(e["template"]):
-			_fail("map.json: large %d: unknown template '%s'" % [i, e["template"]])
-			continue
-		var tpl = templates[e["template"]]
-		if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
-			continue  # reported by _check_template
-		var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
-		if not (rot is float and rot == 0.0):
-			_fail("map.json: large %d: building rotation is not supported yet" % i)
-			continue
-		var b := _make_building(tpl, int(e["x"]), int(e["z"]), "b_L%d" % i, "d_L%d" % i)
-		b["large"] = true
-		var containers := _make_containers(tpl, int(e["x"]), int(e["z"]), "c_L%d_" % i, 0)
-		var reached := {}
-		var lo := chunk_of(Vector3(b["rect"].position.x, 0, b["rect"].position.y))
-		var hi := chunk_of(Vector3(b["rect"].end.x, 0, b["rect"].end.y))  # the end too: east and south walls lie on it
-		for x in range(lo.x, hi.x + 1):
-			for z in range(lo.y, hi.y + 1):
-				reached[Vector2i(x, z)] = true
-		for ct in containers:
-			reached[chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y))] = true  # a pump stands outside the walls
-		for c in reached:
-			if not _large_index.has(c):
-				_large_index[c] = []
-			_large_index[c].append(_large.size())
-		_large.append({"building": b, "containers": containers})
+		_add_large(raw[i], "map.json: large %d" % i, i)
+
+
+## Builds one large building, with ids from `number`, and notes which chunks it reaches. `where` names the entry
+## in problems.
+func _add_large(e: Variant, where: String, number: int) -> void:
+	if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
+		_fail("%s needs a template, x and z" % where)
+		return
+	if e["x"] != floorf(e["x"]) or e["z"] != floorf(e["z"]):
+		_fail("%s: x and z must be whole numbers" % where)
+		return
+	if not templates.has(e["template"]):
+		_fail("%s: unknown template '%s'" % [where, e["template"]])
+		return
+	var tpl = templates[e["template"]]
+	if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
+		return  # reported by _check_template
+	var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
+	if not (rot is float and rot == 0.0):
+		_fail("%s: building rotation is not supported yet" % where)
+		return
+	var b := _make_building(tpl, int(e["x"]), int(e["z"]), "b_L%d" % number, "d_L%d" % number)
+	b["large"] = true
+	var containers := _make_containers(tpl, int(e["x"]), int(e["z"]), "c_L%d_" % number, 0)
+	var reached := {}
+	var lo := chunk_of(Vector3(b["rect"].position.x, 0, b["rect"].position.y))
+	var hi := chunk_of(Vector3(b["rect"].end.x, 0, b["rect"].end.y))  # the end too: east and south walls lie on it
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			reached[Vector2i(x, z)] = true
+	for ct in containers:
+		reached[chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y))] = true  # a pump stands outside the walls
+	for c in reached:
+		if not _large_index.has(c):
+			_large_index[c] = []
+		_large_index[c].append(_large.size())
+	_large.append({"building": b, "containers": containers})
 
 
 func _check_template(id: String, t: Variant) -> void:
