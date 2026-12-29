@@ -4,7 +4,7 @@ extends RefCounted
 ##   - water: not under roads or buildings (a bridge is a road over a gap in the water)
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
 ##     (large buildings are checked whole, not as their chunk pieces)
-##   - no two containers on one cell, none on a wall
+##   - no two containers on one cell, none on a wall (ground floor only; upper floors are not checked yet)
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
 ##     container and vehicle must be reachable
@@ -48,7 +48,7 @@ static func check(map) -> Array[String]:
 		var p: Dictionary = map.plan(c)
 		buildings.append_array(p["buildings"].filter(func(b): return not b.has("large")))  # pieces: added whole below
 		roads.append_array(p["roads"])
-		containers.append_array(p["containers"])
+		containers.append_array(p["containers"].filter(func(ct): return ct["floor"] == 0))  # one ground grid
 		vehicles.append_array(p["vehicles"])
 		trees.append_array(p["trees"])
 		water.append_array(p["water"])

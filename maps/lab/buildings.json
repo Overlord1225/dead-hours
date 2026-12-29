@@ -1,0 +1,417 @@
+{
+ "house2": {
+  "kind": "house",
+  "size": [
+   12,
+   10
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     12,
+     10
+    ],
+    "type": "living"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     10,
+     8
+    ],
+    "kind": "cupboard",
+    "table": "living"
+   },
+   {
+    "pos": [
+     10,
+     2
+    ],
+    "kind": "fridge",
+    "table": "kitchen"
+   }
+  ],
+  "stairs": [
+   {
+    "at": [
+     1,
+     2
+    ],
+    "dir": "n",
+    "floor": 0
+   }
+  ],
+  "floors": [
+   {
+    "rooms": [
+     {
+      "rect": [
+       0,
+       0,
+       7,
+       10
+      ],
+      "type": "hall"
+     },
+     {
+      "rect": [
+       7,
+       0,
+       5,
+       5
+      ],
+      "type": "bedroom"
+     },
+     {
+      "rect": [
+       7,
+       5,
+       5,
+       5
+      ],
+      "type": "bathroom"
+     }
+    ],
+    "walls": [
+     [
+      7,
+      0,
+      7,
+      1
+     ],
+     [
+      7,
+      3,
+      7,
+      6
+     ],
+     [
+      7,
+      8,
+      7,
+      10
+     ],
+     [
+      7,
+      5,
+      12,
+      5
+     ]
+    ],
+    "room_doors": [
+     {
+      "at": [
+       7,
+       2
+      ],
+      "axis": "v"
+     },
+     {
+      "at": [
+       7,
+       7
+      ],
+      "axis": "v"
+     }
+    ],
+    "containers": [
+     {
+      "pos": [
+       10,
+       2
+      ],
+      "kind": "wardrobe",
+      "table": "bedroom"
+     },
+     {
+      "pos": [
+       10,
+       8
+      ],
+      "kind": "cabinet",
+      "table": "bathroom"
+     }
+    ]
+   }
+  ]
+ },
+ "hall2": {
+  "kind": "school",
+  "size": [
+   20,
+   12
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     15,
+     12
+    ],
+    "type": "hall"
+   },
+   {
+    "rect": [
+     15,
+     0,
+     5,
+     12
+    ],
+    "type": "storage"
+   }
+  ],
+  "walls": [
+   [
+    15,
+    0,
+    15,
+    5
+   ],
+   [
+    15,
+    7,
+    15,
+    12
+   ]
+  ],
+  "room_doors": [
+   {
+    "at": [
+     15,
+     6
+    ],
+    "axis": "v"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     2.5,
+     1.5
+    ],
+    "kind": "shelf",
+    "table": "store"
+   },
+   {
+    "pos": [
+     18,
+     2
+    ],
+    "kind": "shelf",
+    "table": "warehouse"
+   }
+  ],
+  "stairs": [
+   {
+    "at": [
+     9,
+     3
+    ],
+    "dir": "n",
+    "floor": 0
+   }
+  ],
+  "floors": [
+   {
+    "rooms": [
+     {
+      "rect": [
+       0,
+       0,
+       14,
+       12
+      ],
+      "type": "hall"
+     },
+     {
+      "rect": [
+       14,
+       0,
+       6,
+       12
+      ],
+      "type": "classroom"
+     }
+    ],
+    "walls": [
+     [
+      14,
+      0,
+      14,
+      5
+     ],
+     [
+      14,
+      7,
+      14,
+      12
+     ]
+    ],
+    "room_doors": [
+     {
+      "at": [
+       14,
+       6
+      ],
+      "axis": "v"
+     }
+    ],
+    "containers": [
+     {
+      "pos": [
+       2.5,
+       1.5
+      ],
+      "kind": "cabinet",
+      "table": "office"
+     },
+     {
+      "pos": [
+       18,
+       2
+      ],
+      "kind": "shelf",
+      "table": "classroom"
+     }
+    ]
+   }
+  ]
+ },
+ "tower3": {
+  "kind": "office",
+  "size": [
+   12,
+   10
+  ],
+  "door_x": 6,
+  "partition": null,
+  "rooms": [
+   {
+    "rect": [
+     0,
+     0,
+     12,
+     10
+    ],
+    "type": "office"
+   }
+  ],
+  "containers": [
+   {
+    "pos": [
+     10,
+     8
+    ],
+    "kind": "cabinet",
+    "table": "office"
+   }
+  ],
+  "stairs": [
+   {
+    "at": [
+     1,
+     2
+    ],
+    "dir": "n",
+    "floor": 0
+   },
+   {
+    "at": [
+     5,
+     2
+    ],
+    "dir": "n",
+    "floor": 1
+   }
+  ],
+  "floors": [
+   {
+    "rooms": [
+     {
+      "rect": [
+       0,
+       0,
+       12,
+       10
+      ],
+      "type": "office"
+     }
+    ],
+    "walls": [],
+    "containers": [
+     {
+      "pos": [
+       10,
+       8
+      ],
+      "kind": "cabinet",
+      "table": "office"
+     }
+    ]
+   },
+   {
+    "rooms": [
+     {
+      "rect": [
+       0,
+       0,
+       9,
+       10
+      ],
+      "type": "hall"
+     },
+     {
+      "rect": [
+       9,
+       0,
+       3,
+       10
+      ],
+      "type": "bedroom"
+     }
+    ],
+    "walls": [
+     [
+      9,
+      0,
+      9,
+      4
+     ],
+     [
+      9,
+      6,
+      9,
+      10
+     ]
+    ],
+    "containers": [
+     {
+      "pos": [
+       10.5,
+       2.5
+      ],
+      "kind": "wardrobe",
+      "table": "bedroom"
+     }
+    ],
+    "room_doors": [
+     {
+      "at": [
+       9,
+       5
+      ],
+      "axis": "v"
+     }
+    ]
+   }
+  ]
+ }
+}

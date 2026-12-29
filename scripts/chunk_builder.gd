@@ -6,6 +6,9 @@ const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
 const ROOF_OVERHANG := 0.4  # m past the outer walls
+const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
+const SLAB_COLOR := Color(0.3, 0.25, 0.2)
+const STEPS := 10  # per flight
 
 var world: Node
 var _ground_mat: StandardMaterial3D
@@ -15,8 +18,11 @@ func _init(w_: Node) -> void:
 	world = w_
 
 
-## Returns the chunk node. Fills `solid` (cells blocked for pathing), `weighted` (cells to avoid) and `rects`.
-func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: Array) -> Node3D:
+## Returns the chunk node. Fills `solid` (ground cells blocked for pathing), `weighted` (ground cells to avoid),
+## `rects` (indoor areas), `stairs` (plan flights that touch this chunk) and `upper`
+## ({floor: {open: [Rect2i] floor area, solid: [Vector2i], weighted: [Vector2i]}} for the floors above the ground).
+func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: Array, stairs: Array,
+		upper: Dictionary) -> Node3D:
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
 	_build_ground(chunk, c)
@@ -24,11 +30,16 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 		_build_road(chunk, r)
 	for wr in plan["water"]:
 		_build_water(chunk, wr, solid)
+	var storeys: Array = []
 	for b in plan["buildings"]:
-		_build_building(chunk, b, solid, weighted, rects)
+		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys)
 	var cids: Array = []
 	for ct in plan["containers"]:
-		_build_container(chunk, ct, solid)
+		var f: int = ct["floor"]
+		if f == 0:
+			_build_container(chunk, ct, solid)
+		else:
+			_build_container(_storey_at(storeys, f, ct["pos"], chunk), ct, _upper_of(upper, f)["solid"])
 		cids.append(ct["id"])
 	chunk.set_meta("container_ids", cids)
 	for t in plan["trees"]:
@@ -89,18 +100,23 @@ func _build_water(chunk: Node3D, r: Rect2i, solid: Array) -> void:
 			solid.append(Vector2i(x, z))
 
 
-func _add_floor(chunk: Node3D, r: Rect2i, color: Color) -> void:
+## A flat box over `r`, from height y to y + height.
+func _add_box(parent: Node3D, r: Rect2, y: float, height: float, color: Color) -> void:
 	var m := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(r.size.x, 0.06, r.size.y)
+	box.size = Vector3(r.size.x, height, r.size.y)
 	m.mesh = box
 	m.material_override = world._mat(color)
-	m.position = Vector3(r.position.x + r.size.x * 0.5, 0.03, r.position.y + r.size.y * 0.5)
-	chunk.add_child(m)
+	m.position = Vector3(r.position.x + r.size.x * 0.5, y + height * 0.5, r.position.y + r.size.y * 0.5)
+	parent.add_child(m)
 
 
-## Straight wall from integer point a to b (horizontal or vertical). Marks its grid cells solid.
-func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
+func _add_floor(parent: Node3D, r: Rect2i, color: Color, y: float = 0.0) -> void:
+	_add_box(parent, Rect2(r), y, 0.06, color)
+
+
+## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.
+func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, y: float = 0.0) -> void:
 	var length := maxi(absi(b.x - a.x), absi(b.y - a.y))
 	if length <= 0:
 		return
@@ -111,8 +127,8 @@ func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
 	else:
 		w.size = Vector3(world.WALL_T, world.WALL_H, length + world.WALL_T)
 	var mid := Vector2(a + b) * 0.5
-	w.position = Vector3(mid.x, world.WALL_H * 0.5, mid.y)
-	chunk.add_child(w)
+	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
+	parent.add_child(w)
 	if horizontal:
 		for x in range(mini(a.x, b.x), maxi(a.x, b.x)):
 			solid.append(Vector2i(x, a.y))
@@ -122,8 +138,8 @@ func _seg(chunk: Node3D, a: Vector2i, b: Vector2i, solid: Array) -> void:
 
 
 ## Each door gap is 2 m wide, centered on the door's pos.
-func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array,
-		rects: Array) -> void:
+func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, weighted: Array,
+		rects: Array, stairs: Array, upper: Dictionary, storeys: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
@@ -131,23 +147,104 @@ func _build_building(chunk: Node3D, b: Dictionary, solid: Array, weighted: Array
 		_seg(chunk, seg[0], seg[1], solid)
 
 	for door in b["doors"]:
-		var d = world.DOOR_SCRIPT.new()
-		d.id = door["id"]
-		d.position = Vector3(door["pos"].x, 0.0, door["pos"].y)
-		if door["side"] in ["w", "e"]:
-			d.rotation.y = PI * 0.5
-		chunk.add_child(d)
-		d.apply_state(world.door_state.get(d.id, false), world.door_barricade.get(d.id, 0), true)
+		_build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"])
 		weighted.append_array(GEOM.door_cells(door))
+
+	var own := {}  # floor -> this building's storey node
+	for u in b["upper"]:
+		var f: int = u["floor"]
+		if r.has_area() or not u["segments"].is_empty() or b["room_doors"].any(func(d): return d["floor"] == f):
+			own[f] = _build_storey(chunk, b, u, upper)
+			storeys.append(own[f])
+
+	for door in b["room_doors"]:
+		var f: int = door["floor"]
+		var turned: bool = door["axis"] == "v"
+		_build_door(own.get(f, chunk), door["id"], door["pos"], f * GEOM.STOREY, turned)
+		var cells := GEOM.door_cells({"pos": door["pos"], "side": "w" if turned else "s"})
+		(weighted if f == 0 else _upper_of(upper, f)["weighted"]).append_array(cells)
+
+	var area := Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))
+	for s in b["stairs"]:
+		stairs.append(s)
+		_build_steps(own.get(int(s["floor"]), chunk), s, area)
 
 	# A wall-only piece of a large building has no floor here: no roof, light or indoor area.
 	if r.has_area():
-		_build_roof(chunk, r, b["full"], rects)
+		_build_roof(chunk, r, b["full"], (b["storeys"] - 1) * GEOM.STOREY, rects)
 
 
-## Roof (hidden while the local player is inside) and an interior light (on when powered and dark). `r` is the
-## floor area in this chunk and `full` the whole building; they differ only for a piece of a large building.
-func _build_roof(chunk: Node3D, r: Rect2i, full: Rect2i, rects: Array) -> void:
+func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bool) -> void:
+	var d = world.DOOR_SCRIPT.new()
+	d.id = id
+	d.position = Vector3(pos.x, y, pos.y)
+	if turned:
+		d.rotation.y = PI * 0.5
+	parent.add_child(d)
+	d.apply_state(world.door_state.get(id, false), world.door_barricade.get(id, 0), true)
+
+
+func _upper_of(upper: Dictionary, f: int) -> Dictionary:
+	if not upper.has(f):
+		upper[f] = {"open": [], "solid": [], "weighted": []}
+	return upper[f]
+
+
+## One upper storey of a building (piece): walls, floor slab and light under one node, which world.gd hides
+## while the local player is in the building below it.
+func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionary) -> Node3D:
+	var f: int = u["floor"]
+	var y := f * GEOM.STOREY
+	var r: Rect2i = b["rect"]
+	var node := Node3D.new()
+	node.name = "Storey_%s_%d" % [b["id"], f]
+	node.set_meta("floor", f)
+	node.set_meta("rect", Rect2(b["full"]).grow(0.3))
+	node.add_to_group("storeys")
+	chunk.add_child(node)
+	var info := _upper_of(upper, f)
+	for seg in u["segments"]:
+		_seg(node, seg[0], seg[1], info["solid"], y)
+	if r.has_area():
+		info["open"].append(r)
+		var holes: Array = b["stairs"].filter(func(s): return s["floor"] == f - 1).map(func(s): return s["rect"])
+		for part in GEOM.slab_rects(r, holes):
+			_add_box(node, Rect2(part), y - SLAB_T, SLAB_T, SLAB_COLOR)
+		for room in u["rooms"]:
+			for part in GEOM.slab_rects(room["rect"], holes):
+				_add_floor(node, part, world.ROOM_COLORS.get(room["type"], SLAB_COLOR), y)
+		_add_light(node, r, y)
+	return node
+
+
+## The storey node on floor f that holds `pos`, else `fallback`.
+func _storey_at(storeys: Array, f: int, pos: Vector2, fallback: Node3D) -> Node3D:
+	for s in storeys:
+		if s.get_meta("floor") == f and s.get_meta("rect").has_point(pos):
+			return s
+	return fallback
+
+
+## A flight as solid steps, only the part inside `area` (the chunk), so two pieces do not draw it twice.
+func _build_steps(parent: Node3D, s: Dictionary, area: Rect2) -> void:
+	var r := Rect2(s["rect"])
+	var dir: String = s["dir"]
+	var along_z := dir in ["n", "s"]
+	var run := (r.size.y if along_z else r.size.x) / STEPS
+	var inset: float = world.WALL_T * 0.5  # the side walls
+	for i in STEPS:
+		var k := STEPS - 1 - i if dir in ["n", "w"] else i  # place along the rect, from its min corner
+		var step := Rect2(r.position.x + inset, r.position.y + k * run, r.size.x - inset * 2, run) if along_z \
+			else Rect2(r.position.x + k * run, r.position.y + inset, run, r.size.y - inset * 2)
+		step = step.intersection(area)
+		if step.has_area():
+			_add_box(parent, step, int(s["floor"]) * GEOM.STOREY, (i + 1) * GEOM.STOREY / STEPS, SLAB_COLOR.lightened(0.15))
+
+
+## Roof (hidden while the local player is inside) and the ground floor light. `r` is the floor area in this chunk
+## and `full` the whole building; they differ only for a piece of a large building. `top` is the height of the top
+## storey's floor.
+func _build_roof(chunk: Node3D, r: Rect2i, full: Rect2i, top: float, rects: Array) -> void:
 	rects.append(Rect2(r))
 	# The roof overhangs the outer walls only, so the roofs of neighboring pieces meet without overlapping.
 	var lo := Vector2(r.position)
@@ -166,30 +263,34 @@ func _build_roof(chunk: Node3D, r: Rect2i, full: Rect2i, rects: Array) -> void:
 	rbox.size = Vector3(hi.x - lo.x, 0.2, hi.y - lo.y)
 	roof.mesh = rbox
 	roof.material_override = world._mat(Color(0.28, 0.2, 0.18))
-	roof.position = Vector3(mid.x, world.WALL_H + 0.1, mid.y)
+	roof.position = Vector3(mid.x, top + world.WALL_H + 0.1, mid.y)
 	roof.set_meta("rect", Rect2(full).grow(0.3))  # inside any piece hides the roofs of all of them
 	roof.add_to_group("roofs")
 	chunk.add_child(roof)
+	_add_light(chunk, r, 0.0)
 
+
+## An interior light over `r` on the floor at height y (world.gd turns it on when powered and dark).
+func _add_light(parent: Node3D, r: Rect2i, y: float) -> void:
 	var light := OmniLight3D.new()
-	light.position = Vector3(r.position.x + r.size.x * 0.5, 2.0, r.position.y + r.size.y * 0.5)
+	light.position = Vector3(r.position.x + r.size.x * 0.5, y + 2.0, r.position.y + r.size.y * 0.5)
 	light.omni_range = maxf(r.size.x, r.size.y) * 0.9
 	light.light_energy = 1.3
 	light.light_color = Color(1.0, 0.9, 0.7)
 	light.visible = false
 	light.add_to_group("bldg_lights")
-	chunk.add_child(light)
+	parent.add_child(light)
 
 
-func _build_container(chunk: Node3D, ct: Dictionary, solid: Array) -> void:
+func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	var node = world.CONTAINER_SCRIPT.new()
 	node.id = ct["id"]
 	node.kind = ct["kind"]
 	node.table = ct["table"]
 	var p: Vector2 = ct["pos"]
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p}
-	node.position = Vector3(p.x, 0.0, p.y)
-	chunk.add_child(node)
+	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
+	parent.add_child(node)
 	solid.append(Vector2i(floori(p.x), floori(p.y)))
 
 

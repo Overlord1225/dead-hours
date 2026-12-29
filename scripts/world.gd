@@ -12,6 +12,7 @@ const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
@@ -336,11 +337,15 @@ func _load_chunk(c: Vector2i) -> void:
 	var solid: Array = []
 	var weighted: Array = []
 	var rects: Array = []
-	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects)
+	var stairs: Array = []
+	var upper := {}
+	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects, stairs, upper)
 	chunks_root.add_child(chunk)
 	chunk.set_meta("solid", solid)
 	chunk.set_meta("weighted", weighted)
 	chunk.set_meta("rects", rects)
+	chunk.set_meta("stairs", stairs)
+	chunk.set_meta("upper", upper)
 	_set_cells(solid, true)
 	_set_weights(weighted, 4.0)
 	_chunks[c] = chunk
@@ -369,6 +374,11 @@ func _update_roofs() -> void:
 	for roof in get_tree().get_nodes_in_group("roofs"):
 		var r: Rect2 = roof.get_meta("rect")
 		roof.visible = lp == null or not r.has_point(inside)
+	# Inside a building, the storeys above the player are hidden too.
+	var here := local_floor()
+	for storey in get_tree().get_nodes_in_group("storeys"):
+		var r: Rect2 = storey.get_meta("rect")
+		storey.visible = lp == null or storey.get_meta("floor") <= here or not r.has_point(inside)
 
 
 func _update_building_lights() -> void:
@@ -583,6 +593,12 @@ func _remove_player(id: int) -> void:
 
 func local_player() -> Node:
 	return get_tree().get_first_node_in_group("local_player")
+
+
+## The floor the local player is on (0 without one).
+func local_floor() -> int:
+	var lp := local_player()
+	return GEOM.floor_of(lp.position.y) if lp else 0
 
 
 func spawn_pos() -> Vector3:

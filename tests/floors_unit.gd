@@ -5,9 +5,12 @@ extends SceneTree
 
 const MapData := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const LARGE := preload("res://tests/large_building_unit.gd")  # for its stub world
 const BASE := "user://floor_maps"
 
 var fails := 0
+var _ran := false
+var _frames := 0
 
 
 ## Counts script errors: a bad map must be reported, never crash the loader halfway.
@@ -91,12 +94,25 @@ func _cells(segments: Array) -> Array:
 
 
 func _process(_delta: float) -> bool:
-	_geometry()
-	_house()
-	_three_storeys()
-	_across_chunks()
-	_room_doors()
-	_bad_input()
+	if not _ran:
+		_ran = true
+		_geometry()
+		_house()
+		_three_storeys()
+		_across_chunks()
+		_room_doors()
+		_bad_input()
+		_built_house()
+		_built_flat_and_tower()
+		_built_across_chunks()
+		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
+		for p in root.get_node("Sfx").get_children():
+			p.stop()
+		return false
+	_frames += 1
+	if _frames < 10:
+		OS.delay_msec(10)
+		return false
 	print("floors unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
@@ -330,3 +346,168 @@ func _bad_input() -> void:
 	for spec in [[[1, 2], "n"], [[8, 3], "s"], [[2, 1], "e"], [[5, 6], "w"]]:
 		var m = _map("edge", {"stairs": [{"at": spec[0], "dir": spec[1], "floor": 0}]})
 		check("flight %s %s allowed" % [spec[1], str(spec[0])], m.ok(), str(m.errors))
+
+
+## house2: the two-storey house with its upper floor split into a hall, a bedroom and a bathroom.
+func _house2() -> Dictionary:
+	return {"floors": [_upper({"walls": [[7, 0, 7, 1], [7, 3, 7, 6], [7, 8, 7, 10], [7, 5, 12, 5]],
+		"room_doors": [{"at": [7, 2], "axis": "v"}, {"at": [7, 7], "axis": "v"}]})]}
+
+
+## Builds chunk `c` of `m` with the chunk builder: {node, world, solid, weighted, rects, stairs, upper}.
+func _build(m, c: Vector2i = Vector2i.ZERO) -> Dictionary:
+	var world = LARGE.StubWorld.new()
+	var out := {"world": world, "solid": [], "weighted": [], "rects": [], "stairs": [], "upper": {}}
+	out["node"] = load("res://scripts/chunk_builder.gd").new(world).build(c, m.plan(c), out["solid"], out["weighted"],
+		out["rects"], out["stairs"], out["upper"])
+	return out
+
+
+func _free(built: Dictionary) -> void:
+	built["node"].free()
+	built["world"].free()
+
+
+func _all(node: Node) -> Array:
+	var out: Array = []
+	for n in node.get_children():
+		out.append(n)
+		out.append_array(_all(n))
+	return out
+
+
+func _scripted(nodes: Array, script: String) -> Array:
+	return nodes.filter(func(n): return n.get_script() == load("res://scripts/%s.gd" % script))
+
+
+## The ground area of a box mesh.
+func _area_of(m: MeshInstance3D) -> Rect2:
+	var size: Vector3 = m.mesh.size
+	return Rect2(m.position.x - size.x * 0.5, m.position.z - size.z * 0.5, size.x, size.z)
+
+
+func _boxes(nodes: Array) -> Array:
+	return nodes.filter(func(n): return n is MeshInstance3D and n.mesh is BoxMesh)
+
+
+func _built_house() -> void:
+	var built := _build(_map("built_house", _house2()))
+	var chunk: Node3D = built["node"]
+	var nodes := _all(chunk)
+	var storeys := nodes.filter(func(n): return n.is_in_group("storeys"))
+	check("one storey node", storeys.size() == 1 and storeys[0].get_meta("floor") == 1
+		and storeys[0].get_meta("rect").is_equal_approx(Rect2(6, 10, 12, 10).grow(0.3)))
+	if storeys.size() != 1:
+		_free(built)
+		return
+	var upper := _all(storeys[0])
+	var walls := _scripted(upper, "wall")
+	check("upper walls are a storey up", not walls.is_empty()
+		and walls.all(func(w): return is_equal_approx(w.position.y, 2.8 + 1.2)), str(walls.map(func(w): return w.position.y)))
+	var ground_walls := _scripted(chunk.get_children(), "wall")
+	check("ground walls stay outside the storey", not ground_walls.is_empty()
+		and ground_walls.all(func(w): return is_equal_approx(w.position.y, 1.2)))
+	var cts := _scripted(upper, "container")
+	check("upper containers are under the storey", cts.map(func(n): return [n.id, n.position]) == [
+		["c_0_0_1", Vector3(16, 2.8, 12)], ["c_0_0_2", Vector3(16, 2.8, 18)]], str(cts.map(func(n): return [n.id, n.position])))
+	check("the ground container is not", _scripted(chunk.get_children(), "container").map(func(n): return n.id) == ["c_0_0_0"])
+	check("chunk lists every container", chunk.get_meta("container_ids") == ["c_0_0_0", "c_0_0_1", "c_0_0_2"])
+	var doors := _scripted(upper, "door")
+	check("room doors are under the storey, turned", doors.map(func(d): return [d.id, d.position, snappedf(d.rotation.y, 0.01)]) == [
+		["d_0_0_0_r1_0", Vector3(13, 2.8, 12), 1.57], ["d_0_0_0_r1_1", Vector3(13, 2.8, 17), 1.57]],
+		str(doors.map(func(d): return [d.id, d.position, d.rotation.y])))
+
+	var flight := Rect2(7, 12, 3, 5)
+	var floors := _boxes(storeys[0].get_children())
+	var slabs := floors.filter(func(m): return is_equal_approx(m.mesh.size.y, 0.4))
+	var area := 0.0
+	for m in slabs:
+		area += _area_of(m).get_area()
+	check("slab is 0.4 thick with its top at 2.8", is_equal_approx(area, 120.0 - 15.0)
+		and slabs.all(func(m): return is_equal_approx(m.position.y, 2.6)), str(area))
+	check("no floor covers the flight", floors.all(func(m): return not _area_of(m).intersects(flight)))
+	var steps := _boxes(chunk.get_children()).filter(func(m): return flight.encloses(_area_of(m)))
+	var tops: Array = steps.map(func(m): return m.position.y + m.mesh.size.y * 0.5)
+	check("steps outside the storey, climbing to 2.8", steps.size() >= 8 and is_equal_approx(tops.max(), 2.8)
+		and tops.min() < 0.4, str(tops))
+	var low: MeshInstance3D = steps.reduce(func(a, m): return m if m.position.y < a.position.y else a)
+	check("the lowest step is at the bottom end", low.position.z > flight.get_center().y)
+
+	var roofs := nodes.filter(func(n): return n.is_in_group("roofs"))
+	check("roof above the top storey", roofs.size() == 1 and is_equal_approx(roofs[0].position.y, 2.8 + 2.4 + 0.1))
+	var lights := nodes.filter(func(n): return n is OmniLight3D)
+	check("a light per storey", lights.size() == 2 and lights.all(func(l): return l.is_in_group("bldg_lights"))
+		and _all(storeys[0]).filter(func(n): return n is OmniLight3D).size() == 1
+		and lights.map(func(l): return snappedf(l.position.y, 0.01)).max() == 4.8)
+
+	check("chunk stairs", built["stairs"] == [{"rect": Rect2i(7, 12, 3, 5), "dir": "n", "floor": 0}], str(built["stairs"]))
+	var up: Dictionary = built["upper"].get(1, {})
+	check("upper floor area", built["upper"].keys() == [1] and up["open"] == [Rect2i(6, 10, 12, 10)], str(built["upper"]))
+	if not up.is_empty():
+		check("upper blocked cells", Vector2i(13, 10) in up["solid"] and Vector2i(16, 12) in up["solid"]
+			and Vector2i(16, 18) in up["solid"] and not Vector2i(13, 11) in up["solid"] and not Vector2i(13, 12) in up["solid"])
+		check("upper door cells are weighted", _sorted(up["weighted"]) == _sorted(
+			[Vector2i(13, 11), Vector2i(13, 12), Vector2i(13, 16), Vector2i(13, 17)]), str(up["weighted"]))
+	check("the ground grid has nothing from upstairs", not Vector2i(16, 12) in built["solid"]
+		and not Vector2i(13, 15) in built["solid"] and built["weighted"].size() == 2, str(built["weighted"]))
+	check("indoor area once", built["rects"] == [Rect2(6, 10, 12, 10)])
+	_free(built)
+
+	# A ground room door is a ground door, and room doors start in their saved state.
+	var m = _map("built_ground_door", {"walls": [[1, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}]})
+	var world = LARGE.StubWorld.new()
+	world.door_state = {"d_0_0_0_r0_0": true}
+	world.door_barricade = {"d_0_0_0_r0_0": 7}
+	var weighted: Array = []
+	var node: Node3D = load("res://scripts/chunk_builder.gd").new(world).build(Vector2i.ZERO, m.plan(Vector2i.ZERO), [],
+		weighted, [], [], {})
+	var inner := _scripted(node.get_children(), "door").filter(func(d): return d.id == "d_0_0_0_r0_0")
+	check("ground room door with its saved state", inner.size() == 1 and inner[0].position == Vector3(10, 0, 18)
+		and is_zero_approx(inner[0].rotation.y) and inner[0].open and inner[0].barricade == 7)
+	check("ground room door cells are weighted", weighted.size() == 4 and Vector2i(9, 18) in weighted
+		and Vector2i(10, 18) in weighted, str(weighted))
+	node.free()
+	world.free()
+
+
+func _built_flat_and_tower() -> void:
+	var built := _build(_map("built_flat", {"floors": [], "stairs": []}))
+	var nodes := _all(built["node"])
+	var roofs := nodes.filter(func(n): return n.is_in_group("roofs"))
+	check("one storey: roof at 2.5, no storey node", roofs.size() == 1 and is_equal_approx(roofs[0].position.y, 2.5)
+		and not nodes.any(func(n): return n.is_in_group("storeys")) and built["stairs"] == [] and built["upper"] == {})
+	_free(built)
+
+	built = _build(_map("built_tower", {"stairs": [{"at": [1, 2], "dir": "n", "floor": 0}, {"at": [5, 2], "dir": "n", "floor": 1}],
+		"floors": [_upper(), _upper()]}))
+	var storeys := _all(built["node"]).filter(func(n): return n.is_in_group("storeys"))
+	check("two storey nodes", storeys.map(func(n): return n.get_meta("floor")) == [1, 2])
+	if storeys.size() == 2:
+		var second := Rect2(11, 12, 3, 5)  # the flight from floor 1 to 2
+		var on_one := _boxes(storeys[0].get_children()).filter(func(m): return second.encloses(_area_of(m)) and m.position.y > 2.8 and m.mesh.size.y != 0.4)
+		check("the second flight's steps are on floor 1", on_one.size() >= 8, str(on_one.size()))
+		check("no floor 2 over the second flight", _boxes(storeys[1].get_children()).all(
+			func(m): return not _area_of(m).intersects(second)))
+		var roof: Array = _all(built["node"]).filter(func(n): return n.is_in_group("roofs"))
+		check("three-storey roof", is_equal_approx(roof[0].position.y, 5.6 + 2.5))
+		check("floor 2 area and containers", built["upper"].keys() == [1, 2] and Vector2i(16, 18) in built["upper"][2]["solid"])
+	_free(built)
+
+
+## A flight across a chunk border is in both pieces, but each piece draws only its own part of the steps.
+func _built_across_chunks() -> void:
+	var m = _large_map("built_across", {"stairs": [{"at": [5, 2], "dir": "n", "floor": 0}]})
+	var flight := Rect2(-1, 12, 3, 5)
+	var covered: Array = []
+	for c in m.data_chunks():
+		var built := _build(m, c)
+		var area := Rect2(Vector2(c * MapData.CHUNK), Vector2(MapData.CHUNK, MapData.CHUNK))
+		var steps := _boxes(built["node"].get_children()).filter(func(n): return flight.encloses(_area_of(n)))
+		check("steps stay in chunk " + str(c), not steps.is_empty()
+			and steps.all(func(n): return area.encloses(_area_of(n))))
+		for n in steps:
+			covered.append(_area_of(n))
+		check("flight listed in chunk " + str(c), built["stairs"].size() == 1)
+		_free(built)
+	check("steps are not drawn twice", range(covered.size()).all(func(i): return range(i + 1, covered.size()).all(
+		func(j): return covered[i].intersection(covered[j]).get_area() < 0.01)))
