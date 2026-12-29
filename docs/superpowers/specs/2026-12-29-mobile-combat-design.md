@@ -84,3 +84,4 @@ This replaces "an aim line" and "a zombie is preferred over a player" above.
 - No jams (offered, not chosen).
 
 Builder's calls until the owner changes them: magazine sizes and reload times, settle time, the falloff curve. A gun remembers what is in its magazine when it is put away, dropped or saved.
+- Long guns (owner): while aiming, the camera shifts smoothly toward the crosshair so the full range can be used. The player's character always stays visible on screen. It shifts back smoothly when aiming ends.
