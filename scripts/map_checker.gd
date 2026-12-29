@@ -13,6 +13,8 @@ extends RefCounted
 ##     container, vehicle, room and side of a room door must be reachable. One grid per storey; the fill changes
 ##     storey only between the cell at the foot of a flight and the cell at its top.
 ##   - zones: no overlap, and each has reachable open ground.
+##   - a map read on demand: map.json's hash matches the files. Its zones are marked per chunk in the region files, so
+##     they cannot overlap, and the two zone rules do not apply.
 ## The cells are worked through in square sections, on worker threads, so the grids do not grow with the map: each
 ## section labels its own connected areas, and areas that meet across a border or by stairs are joined (union-find).
 
@@ -42,6 +44,8 @@ const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)
 ## `section` is the side of a section in chunks; the report does not depend on it.
 static func check(map, section: int = 32) -> Array[String]:
 	var out: Array[String] = []
+	if map.is_lazy() and map.files_hash() != map.data_hash:
+		out.append("map.json: hash does not match the files")
 	if not map.ok():
 		out.append_array(map.errors)
 		return out
@@ -128,7 +132,7 @@ static func check(map, section: int = 32) -> Array[String]:
 		if not world.has_point(cell):
 			rule.add(Vector4i(R_SPAWN, i, 0, 0), "spawn point %s is outside the map" % str(cell))
 
-	var zones: Array = map.zones
+	var zones: Array = [] if map.is_lazy() else map.zones
 	var zone_rects: Array = []
 	var zone_of: Array = []  # the zone of each of zone_rects
 	for i in zones.size():
@@ -253,7 +257,8 @@ static func check(map, section: int = 32) -> Array[String]:
 	for i in zones.size():
 		if not reached.has(Vector4i(P_ZONE, i, 0, 0)):
 			rule.add(Vector4i(R_ZONE, i, 1, 0), "zone '%s' has no open ground reachable from the spawn points" % zones[i]["id"])
-	return rule.lines()
+	out.append_array(rule.lines())
+	return out
 
 
 static func _check_building_reached(rule: _Report, reached: Dictionary, world: Rect2i, b: Dictionary, i: int) -> void:

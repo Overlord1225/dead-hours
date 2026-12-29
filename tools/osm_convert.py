@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
+REV = 2  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -425,10 +426,14 @@ def chunk_terrain(land):
     return chunks
 
 
-def _write_json(path, value):
+def _json_bytes(value):
     """One line, sorted keys: the map's data_hash does not depend on git's line ending settings."""
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _write_json(path, value):
+    with open(path, "wb") as f:
+        f.write(_json_bytes(value))
 
 
 def _reached(entry, template):
@@ -440,14 +445,19 @@ def _reached(entry, template):
     return out
 
 
-def write_map(out_dir, chunks, large, meta, templates):
-    """Writes a map in the region format of scripts/map_data.gd. chunks: {(cx, cz): chunk dict}; large:
-    [{template, x, z}] in id order; meta: map.json without format and region; templates: buildings.json."""
+def write_map(out_dir, chunks, large, meta, templates, districts=None):
+    """Writes a map in the region format of scripts/map_data.gd, read on demand. chunks: {(cx, cz): chunk dict};
+    large: [{template, x, z}] in id order; meta: map.json without format, region and hash; templates:
+    buildings.json; districts: {(cx, cz): id of one of meta's zones}."""
     regions = {}
 
     def region(cx, cz):
         return regions.setdefault((cx // REGION, cz // REGION), {"chunks": {}, "large": []})
 
+    (x0, z0), (x1, z1) = meta["chunk_min"], meta["chunk_max"]
+    for rx in range(x0 // REGION, x1 // REGION + 1):
+        for rz in range(z0 // REGION, z1 // REGION + 1):
+            region(rx * REGION, rz * REGION)  # every region of the map has a file
     for (cx, cz), chunk in chunks.items():
         chunk = {key: value for key, value in chunk.items() if value}
         if chunk:
@@ -463,10 +473,23 @@ def write_map(out_dir, chunks, large, meta, templates):
     for name in os.listdir(folder):
         if name.endswith(".json"):
             os.remove(os.path.join(folder, name))  # left by an earlier run
+    mark = {zone["id"]: str(i) for i, zone in enumerate(meta.get("zones", []))}
+    districts = districts or {}
     for (rx, rz), data in regions.items():
+        data["zones"] = ["".join(mark.get(districts.get((rx * REGION + x, rz * REGION + z)), ".")
+                                 for x in range(REGION)) for z in range(REGION)]
         _write_json(os.path.join(folder, "%d_%d.json" % (rx, rz)), data)
-    _write_json(os.path.join(out_dir, "map.json"), dict(meta, format=1, region=REGION))
     _write_json(os.path.join(out_dir, "buildings.json"), templates)
+
+    meta = dict(meta, format=1, region=REGION)
+    digest = hashlib.sha256()
+    names = sorted("%d_%d.json" % key for key in regions)
+    for name, path in [("buildings.json", os.path.join(out_dir, "buildings.json"))] \
+            + [(name, os.path.join(folder, name)) for name in names]:
+        with open(path, "rb") as f:
+            digest.update(name.encode() + f.read())
+    digest.update(_json_bytes(meta))  # map.json as written, without the hash
+    _write_json(os.path.join(out_dir, "map.json"), dict(meta, hash=digest.hexdigest()))
 
 
 # ---------------------------------------------------------------- buildings: footprints
@@ -1122,17 +1145,10 @@ def chunk_districts(spots, soil, size):
 
 
 def _zones(districts):
-    """map.json zones: runs of chunks of one kind along x become one rect each."""
-    rects = {kind: [] for kind in ZONES}
-    last = None
-    for (cx, cz), kind in districts.items():  # in z, then x order
-        if last == (kind, cx, cz):
-            rects[kind][-1][2] += CHUNK
-        else:
-            rects[kind].append([cx * CHUNK, cz * CHUNK, CHUNK, CHUNK])
-        last = (kind, cx + 1, cz)
-    return [{"id": kind, "rects": rects[kind], "density": density, "day": 0.7, "night": 1.4}
-            for kind, density in ZONES.items() if rects[kind]]
+    """map.json zones: the kinds that some chunk has. Which chunk has which is in the region files."""
+    used = set(districts.values())
+    return [{"id": kind, "density": density, "day": 0.7, "night": 1.4}
+            for kind, density in ZONES.items() if kind in used]
 
 
 class _Spots:
@@ -1297,9 +1313,9 @@ def build(elements, size, out_dir):
 
     half = size // 2
     meta = {"name": os.path.basename(os.path.normpath(out_dir)), "chunk_min": [-half // CHUNK] * 2,
-            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": spawns, "zones": _zones(districts)}
+            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": spawns, "zones": _zones(districts), "rev": REV}
     os.makedirs(out_dir, exist_ok=True)
-    write_map(out_dir, chunks, large, meta, {name: catalog.template(name) for name, _, _ in spots})
+    write_map(out_dir, chunks, large, meta, {name: catalog.template(name) for name, _, _ in spots}, districts)
     with open(os.path.join(out_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(LICENSE)
     done("wrote " + out_dir)

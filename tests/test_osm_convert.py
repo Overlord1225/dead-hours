@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import os
@@ -323,6 +324,17 @@ class Place(unittest.TestCase):
         self.assertEqual(before - len(units(land["walls"])), 8)
 
 
+def map_hash(files):
+    """The hash of a written map from its files {relative path: bytes}, as tools/check_map.gd works it out."""
+    regions = sorted((os.path.basename(k), k) for k in files if k.startswith("regions"))
+    digest = hashlib.sha256()
+    for name, key in [("buildings.json", "buildings.json")] + regions:
+        digest.update(name.encode() + files[key])
+    stored = json.loads(files["map.json"])["hash"]
+    digest.update(files["map.json"].replace(('"hash":"%s",' % stored).encode(), b""))
+    return digest.hexdigest()
+
+
 class Build(unittest.TestCase):
     def test_same_input_same_bytes_and_large_entries(self):
         elements = [way(9, [(-120, 0), (120, 0)], highway="residential"),
@@ -337,7 +349,8 @@ class Build(unittest.TestCase):
                         found[os.path.relpath(os.path.join(folder, name), out)] = f.read()
             return found
 
-        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            a, b = os.path.join(one, "suburb"), os.path.join(two, "suburb")  # map.json holds the folder name
             stats = O.build(elements, SIZE, a)
             O.build(elements, SIZE, b)
             first, second = files(a), files(b)
@@ -345,8 +358,16 @@ class Build(unittest.TestCase):
             self.assertEqual(stats["large"], 1)  # the footprint across x = 32
             self.assertEqual({k.replace(os.sep, "/") for k in first}, {k.replace(os.sep, "/") for k in second})
             for name in first:
-                if name != "map.json":  # it holds the folder name
-                    self.assertEqual(first[name], second[name], name)
+                self.assertEqual(first[name], second[name], name)
+            meta = json.loads(first["map.json"])
+            self.assertEqual((meta["rev"], meta["region"]), (2, 16))
+            self.assertEqual(meta["hash"], map_hash(first))
+            self.assertTrue(meta["zones"] and all(set(z) == {"id", "density", "day", "night"} for z in meta["zones"]))
+            grids = [json.loads(v)["zones"] for k, v in first.items() if k.startswith("regions")]
+            self.assertEqual(len(grids), 4)  # every region of the -4..3 map
+            self.assertTrue(all(len(g) == 16 and all(len(row) == 16 for row in g) for g in grids))
+            marked = sum(c != "." for g in grids for row in g for c in row)
+            self.assertEqual(marked, (SIZE // 32) ** 2)
             large = [e for k, v in first.items() if k.startswith("regions") for e in json.loads(v)["large"]]
             self.assertEqual(len({e["id"] for e in large}), 1)
             self.assertIn(b"OpenStreetMap", first["LICENSE.txt"])
@@ -429,15 +450,22 @@ class Write(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             os.makedirs(os.path.join(out, "regions"))
             open(os.path.join(out, "regions", "9_9.json"), "w").close()  # from an earlier run
-            O.write_map(out, chunks, [{"template": "hall", "x": 500, "z": 0}], meta, templates)
-            self.assertEqual(sorted(os.listdir(os.path.join(out, "regions"))), ["-1_0.json", "0_0.json", "1_0.json"])
+            meta["zones"] = [{"id": "a"}, {"id": "b"}]
+            districts = {(-1, 0): "a", (17, 2): "b"}
+            O.write_map(out, chunks, [{"template": "hall", "x": 500, "z": 0}], meta, templates, districts)
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "regions"))),
+                             sorted("%d_%d.json" % (x, z) for x in range(-2, 2) for z in range(-2, 2)))
 
             def raw(*name):
                 with open(os.path.join(out, *name), "rb") as f:
                     return f.read()
 
             data = raw("regions", "-1_0.json")
-            self.assertEqual(data, b'{"chunks":{"-1_0":{"roads":[[-32,0,32,5]]}},"large":[]}\n')
+            empty = ["." * 16] * 16
+            self.assertEqual(json.loads(data), {"chunks": {"-1_0": {"roads": [[-32, 0, 32, 5]]}}, "large": [],
+                                                "zones": ["." * 15 + "0"] + empty[1:]})
+            self.assertEqual(data.count(b"\n"), 1)
+            self.assertEqual(json.loads(raw("regions", "1_0.json"))["zones"][2], ".1" + "." * 14)
             entry = [{"id": 0, "template": "hall", "x": 500, "z": 0}]
             self.assertEqual(json.loads(raw("regions", "0_0.json"))["large"], entry)
             self.assertEqual(json.loads(raw("regions", "1_0.json"))["large"], entry)

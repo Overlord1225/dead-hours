@@ -80,6 +80,10 @@ func _process(_delta: float) -> bool:
 		_cache()
 		_bad()
 		_rev()
+		_lazy_broken()
+		_lazy_borders()
+		_lazy_zones()
+		_lazy_check()
 		check("city hash unchanged", MapData.load_map("city").data_hash == CITY_HASH, MapData.load_map("city").data_hash)
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
@@ -138,6 +142,140 @@ func _check_hosted(world: Node) -> void:
 		check("a save with %s starts a new world" % c["name"],
 			world.door_state.is_empty() and world.container_state.is_empty() and not seed_kept, got)
 	check("the save records the map revision", world._save_data().get("map_rev") == 0)
+
+
+func _grid(marks: Dictionary = {}) -> Array:
+	var rows: Array = []
+	for z in 16:
+		var row := ""
+		for x in 16:
+			row += str(marks.get(Vector2i(x, z), "."))
+		rows.append(row)
+	return rows
+
+
+## The hash a lazy map.json carries: buildings.json and the region files by name, then map.json without it.
+func _lazy_hash(dir: String, meta_text: String) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	var files: Array = Array(DirAccess.get_files_at(dir + "/regions"))
+	files.sort()
+	for file in ["buildings.json"] + files:
+		var path: String = dir + "/" + file if file == "buildings.json" else dir + "/regions/" + file
+		ctx.update(file.to_utf8_buffer())
+		ctx.update(FileAccess.get_file_as_bytes(path))
+	ctx.update(meta_text.to_utf8_buffer())
+	return ctx.finish().hex_encode()
+
+
+## A region map read on demand (map.json has a hash). Region data without "zones" gets an empty grid.
+func _lazy(name: String, chunk_max: Array, regions: Dictionary, extra: Dictionary = {}) -> RefCounted:
+	var data := {}
+	for key in regions:
+		data[key] = regions[key]
+		if regions[key] is Dictionary:
+			data[key] = regions[key].duplicate()
+			data[key].merge({"zones": _grid()})
+	_map(name, chunk_max, data, extra)  # writes the files
+	var dir := "%s/%s" % [BASE, name]
+	var text := FileAccess.get_file_as_string(dir + "/map.json")
+	_write(dir + "/map.json", '{"hash":"%s",%s' % [_lazy_hash(dir, text), text.substr(1)])
+	return MapData.load_map(name, BASE)
+
+
+func _lazy_broken() -> void:
+	var regions := _two_regions()
+	regions["1_0"] = "not json {"
+	var m = _lazy("lazybad", [16, 0], regions)
+	check("a lazy map with a broken region loads", m.ok(), str(m.errors))
+	check("loading reads no region", m._regions.is_empty())
+	var stored: String = JSON.parse_string(FileAccess.get_file_as_string(BASE + "/lazybad/map.json"))["hash"]
+	check("data_hash is the stored hash", m.data_hash == stored and stored.length() == 64, m.data_hash)
+	check("the good region is read", m.plan(Vector2i(0, 0))["containers"].size() > 0 and m.ok(), str(m.errors))
+	var plan: Dictionary = m.plan(Vector2i(16, 0))
+	check("a broken region is empty", plan["buildings"].is_empty() and plan["containers"].is_empty())
+	check("and is reported", _has(m.errors, "region 1_0"), str(m.errors))
+	check("no zone there", m.zone_at(530.0, 8.0).is_empty())
+
+	m = _lazy("lazybad", [16, 0], regions)
+	m.request_plan(Vector2i(16, 0))
+	m.request_plan(Vector2i(17, 0))
+	while not (m.plan_ready(Vector2i(16, 0)) and m.plan_ready(Vector2i(17, 0))):
+		OS.delay_msec(5)
+	check("a broken region is reported from a worker thread", _has(m.errors, "region 1_0"), str(m.errors))
+
+	m = _lazy("lazygone", [16, 0], {"0_0": _two_regions()["0_0"]})
+	check("a missing region file is empty land", m.plan(Vector2i(16, 0))["buildings"].is_empty()
+		and m.zone_at(530.0, 8.0).is_empty() and m.ok(), str(m.errors))
+
+	var bad := {"0_0": {"chunks": {"16_0": {}}, "large": [], "zones": _grid({Vector2i(0, 0): "4"})}}
+	m = _lazy("lazywrong", [16, 0], bad)
+	m.plan(Vector2i(0, 0))
+	check("a chunk in the wrong lazy region is reported", _has(m.errors, "does not belong"), str(m.errors))
+	check("a zone grid with an unknown zone is reported", _has(m.errors, "zones"), str(m.errors))
+
+
+## A wide building over the corner of four regions.
+func _four_regions() -> Dictionary:
+	var big := {"id": 3, "template": "wide", "x": 508, "z": 508}
+	var out := {}
+	for r in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var c: Vector2i = r * 16
+		out["%d_%d" % [r.x, r.y]] = {"chunks": {"%d_%d" % [c.x, c.y]:
+			{"buildings": [{"template": "hut", "x": c.x * 32 + 10, "z": c.y * 32 + 10}]}}, "large": [big]}
+	return out
+
+
+func _lazy_borders() -> void:
+	var eager = _map("eager4", [31, 31], _four_regions())
+	var listed: Array = eager.data_chunks()
+	for c in [Vector2i(15, 15), Vector2i(16, 15), Vector2i(15, 16), Vector2i(16, 16)]:
+		var m = _lazy("lazy4", [31, 31], _four_regions())  # loaded from this side first
+		var got: Dictionary = m.plan(c)
+		var want: Dictionary = eager.plan(c)
+		check("chunk %s holds a piece of the large building" % str(c),
+			got["buildings"].any(func(b): return b["id"] == "b_L3" and b["door_id"] == "d_L3"), str(got["buildings"]))
+		check("chunk %s is as in the eager load" % str(c), str(got) == str(want), "%s\n%s" % [got, want])
+	var m = _lazy("lazy4", [31, 31], _four_regions())
+	var large: Array = m.large_buildings()
+	check("a large building in four regions is listed once", large.size() == 1 and large[0]["id"] == "b_L3",
+		str(large.map(func(b): return b["id"])))
+	check("data_chunks as in the eager load", m.data_chunks() == listed, str(m.data_chunks()))
+	check("lazy containers as in the eager load", str(m.scan_world()) == str(eager.scan_world()) and m.ok(),
+		str(m.errors))
+	var differ := _four_regions()
+	differ["1_1"]["large"] = [{"id": 3, "template": "wide", "x": 509, "z": 508}]
+	m = _lazy("lazydiffer", [31, 31], differ)
+	m.large_buildings()
+	check("one lazy large id with two places", _has(m.errors, "large 3"), str(m.errors))
+
+
+func _lazy_zones() -> void:
+	var regions := _two_regions()
+	regions["0_0"]["zones"] = _grid({Vector2i(0, 0): 0, Vector2i(1, 0): 0, Vector2i(2, 3): 1})
+	regions["1_0"]["zones"] = _grid({Vector2i(0, 0): 1})
+	var m = _lazy("lazyzones", [16, 3], regions, {"zones": [
+		{"id": "west", "density": 0.5, "day": 0.7, "night": 1.4}, {"id": "east"}]})
+	check("lazy zone map loads", m.ok(), str(m.errors))
+	var west: Dictionary = m.zone_at(5.5, 5.5)
+	check("zone_at reads the grid", west.get("id") == "west" and west.get("density") == 0.5 and west.get("night") == 1.4,
+		str(west))
+	check("zone_at in the next chunk", m.zone_at(63.9, 31.9).get("id") == "west")
+	check("zone_at: column is chunk x, row is chunk z", m.zone_at(70.0, 100.0).get("id") == "east"
+		and m.zone_at(100.0, 70.0).is_empty())
+	check("zone_at in the second region", m.zone_at(513.0, 8.0).get("id") == "east")
+	check("zone_at is empty for a dot", m.zone_at(200.0, 5.0).is_empty())
+	check("zone_at outside the map", m.zone_at(-1.0, 5.0).is_empty() and m.zone_at(600.0, 5.0).is_empty())
+
+
+func _lazy_check() -> void:
+	var m = _lazy("lazycheck", [16, 0], _two_regions())
+	var p := MapChecker.check(m)
+	check("a lazy map passes the checker", p.is_empty(), str(p))
+	var path := BASE + "/lazycheck/regions/1_0.json"
+	_write(path, FileAccess.get_file_as_string(path).replace("524", "525"))  # one byte
+	p = MapChecker.check(MapData.load_map("lazycheck", BASE))
+	check("an edited region file breaks the hash", p.has("map.json: hash does not match the files"), str(p))
 
 
 func _two_region_files() -> void:
