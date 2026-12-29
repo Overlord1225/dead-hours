@@ -312,6 +312,25 @@ func _check_follow() -> void:
 	await _chases("a zombie chases a walking player downstairs", "Z921", Vector3(12, 2.8, 9.3),
 		[Vector3(9.8, 2.8, 9.3), Vector3(9.5, 0, 16), Vector3(14, 0, 16)])
 	_shut_doors()
+	# A crate on the middle cell at the foot of the stairs: the flight is 3 m wide, so there is a way round it.
+	world._apply_built.rpc(9001, "crate", Vector3(9.5, 0, 15.5), 0.0, 1, {})
+	await _follows("a zombie goes round a crate at the foot of the stairs", "Z922", Vector3(12, 0, 20), Vector3(12, 2.8, 11))
+	await _follows("a zombie coming down goes round a crate at the foot of the stairs", "Z923", Vector3(12, 2.8, 11), Vector3(14, 0, 16))
+	world._remove_built.rpc(9001)
+	await _frames(3)
+
+	# Nothing may be dropped on a flight itself: it would be buried in the steps or float over them.
+	for c in [["low on the stairs", 9001, Vector3(9.5, 0.7, 13.75), 0.0], ["high on the stairs", 9002, Vector3(9.5, 2.1, 11.25), 2.8]]:
+		world.request_drop.rpc_id(1, "crackers", 1, 0, c[2])
+		var gid: int = world._next_id - 1
+		var at: Vector3 = world.ground[gid]["pos"]
+		check("an item dropped %s lies on a floor" % c[0], absf(at.y - c[3]) < 0.05, str(at))
+		check("an item dropped %s lies off the flight, beside its middle" % c[0],
+			not HOUSE_FLIGHT.has_point(Vector2(at.x, at.z)) and absf(absf(at.x - 9.5) - 1.0) < 0.05, str(at))
+		var bid: int = world.spawn_loot_bag(c[2], "someone", [])
+		check("a loot bag dropped %s lies there too" % c[0], world.built[bid]["pos"] == at, str(world.built[bid]["pos"]))
+		world._remove_built.rpc(bid)
+	_shut_doors()
 	player.set_physics_process(true)
 	await _frames(3)
 

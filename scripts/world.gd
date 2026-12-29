@@ -541,7 +541,7 @@ func find_path(from: Vector3, to: Vector3) -> Array:
 		var low := int(flight["floor"])
 		var goal_low := GEOM.floor_of(to.y) if goal_flight.is_empty() else int(goal_flight["floor"])
 		var up := goal_low > low and _in_building(flight, to)
-		pos = _flight_end(flight, up)
+		pos = _flight_end(flight, up, floors)
 		here = low + 1 if up else low
 		out.append(pos)
 
@@ -557,15 +557,15 @@ func find_path(from: Vector3, to: Vector3) -> Array:
 		var next := _best_flight(here if up else here - 1, up, pos, to)
 		if next.is_empty():
 			break
-		if not _leg(out, floors[here], pos, _flight_end(next, not up)):
+		if not _leg(out, floors[here], pos, _flight_end(next, not up, floors)):
 			return out
-		pos = _flight_end(next, up)
+		pos = _flight_end(next, up, floors)
 		here += 1 if up else -1
 		out.append(pos)
 
 	if goal_flight.is_empty():
 		out.append_array(_floor_path(floors[here], _cell(pos), _cell(to)))
-	elif _leg(out, floors[here], pos, _flight_end(goal_flight, here > int(goal_flight["floor"]))):
+	elif _leg(out, floors[here], pos, _flight_end(goal_flight, here > int(goal_flight["floor"]), floors)):
 		out.append(Vector3(to.x, 0.0, to.z))
 	return out
 
@@ -574,10 +574,22 @@ func _cell(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x), floori(pos.z))
 
 
-## Where flight `s` is entered from its upper floor (`top`) or its lower one.
-func _flight_end(s: Dictionary, top: bool) -> Vector3:
+## Where flight `s` is entered from its upper floor (`top`) or its lower one: the middle of its 3 m end, or beside
+## the middle when something stands there.
+func _flight_end(s: Dictionary, top: bool, floors: Array) -> Vector3:
+	var a: AStarGrid2D = floors[int(s["floor"]) + (1 if top else 0)]
+	var places := _end_places(s, top)
+	for p in places:
+		if a.is_in_boundsv(_cell(p)) and not a.is_point_solid(_cell(p)):
+			return p
+	return places[0]
+
+
+## The three cell centres across one end of flight `s`, the middle one first.
+func _end_places(s: Dictionary, top: bool) -> Array:
 	var end: Vector2 = GEOM.stair_ends(s)["top" if top else "bottom"]
-	return Vector3(end.x, 0.0, end.y)
+	var side := Vector2(GEOM.OUTWARD[s["dir"]]).orthogonal()
+	return [0.0, 1.0, -1.0].map(func(off): return Vector3(end.x + side.x * off, 0.0, end.y + side.y * off))
 
 
 ## Every flight of the loaded chunks.
@@ -1101,9 +1113,22 @@ func request_water() -> void:
 		_toast.rpc_id(_sender(), "The taps are dry. The water supply has failed.")
 
 
-## `pos` dropped onto the floor nearest to it: where a dropped item or bag lies.
+## `pos` dropped onto the floor nearest to it: where a dropped item or bag lies. Nothing lies on a flight, where it
+## would be buried in the steps or float over them: it goes to the nearer end, beside the middle so as not to block it.
 func _on_floor(pos: Vector3) -> Vector3:
-	return Vector3(pos.x, GEOM.floor_of(pos.y) * GEOM.STOREY, pos.z)
+	var s := flight_at(pos)
+	if s.is_empty():
+		return Vector3(pos.x, GEOM.floor_of(pos.y) * GEOM.STOREY, pos.z)
+	var low := int(s["floor"])
+	var top := pos.y > (low + 0.5) * GEOM.STOREY
+	var f := low + (1 if top else 0)
+	var places := _end_places(s, top)
+	var at: Vector3 = places[0]
+	for p in [places[1], places[2]]:
+		if not is_solid_cell(_cell(p), f):
+			at = p
+			break
+	return Vector3(at.x, f * GEOM.STOREY, at.z)
 
 
 @rpc("any_peer", "call_local", "reliable")
