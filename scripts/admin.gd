@@ -7,13 +7,13 @@ const COMMANDS := {
 	"help": {"usage": "/help", "info": "List the commands you can use.", "admin": false},
 	"players": {"usage": "/players", "info": "List connected players.", "admin": true},
 	"stop": {"usage": "/stop", "info": "Save and shut the server down.", "admin": true},
-	"save": {"usage": "/save", "info": "Save the world now.", "admin": true, "later": true},
+	"save": {"usage": "/save", "info": "Save the world now.", "admin": true},
 	"kick": {"usage": "/kick <player>", "info": "Remove a player.", "admin": true, "later": true},
 	"ban": {"usage": "/ban <player>", "info": "Ban a player.", "admin": true, "later": true},
 	"unban": {"usage": "/unban <player>", "info": "Lift a ban.", "admin": true, "later": true},
-	"say": {"usage": "/say <text>", "info": "Broadcast a message.", "admin": true, "later": true},
-	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true, "later": true},
-	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true, "later": true},
+	"say": {"usage": "/say <text>", "info": "Broadcast a message.", "admin": true},
+	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true},
+	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true},
 	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true, "later": true},
 }
 

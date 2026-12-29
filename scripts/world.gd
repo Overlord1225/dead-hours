@@ -12,6 +12,7 @@ const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
+const CHAT_NET := preload("res://scripts/chat_net.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -126,6 +127,11 @@ func _ready() -> void:
 	# them once its world scene exists, however slow its connection or scene load was.
 	if multiplayer.is_server():
 		entities.child_exiting_tree.connect(_on_entity_exiting)
+
+	var chat := CHAT_NET.new()
+	chat.name = "Chat"  # fixed name: the RPC path must match on every peer
+	chat.world = self
+	add_child(chat)
 
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	if multiplayer.is_server():

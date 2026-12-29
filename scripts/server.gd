@@ -125,7 +125,7 @@ func _process(delta: float) -> void:
 	_mutex.unlock()
 	for l in lines:
 		if not str(l).is_empty():
-			log_line(run_command(str(l), true, ""))
+			log_line(run_command(str(l)))
 
 
 ## Services have no console, so commands can also be dropped into <save_dir>/console.txt, one per line.
@@ -139,30 +139,22 @@ func _read_command_file() -> void:
 	for l in text.split("\n", false):
 		if not l.strip_edges().is_empty():
 			log_line("> " + l.strip_edges())
-			log_line(run_command(l.strip_edges(), true, ""))
+			log_line(run_command(l.strip_edges()))
 
 
-## Runs an admin line. The console is always admin; players are admin when their uid is in the config.
-func run_command(line: String, from_console: bool, uid: String) -> String:
-	var ctx := {"admin": from_console or is_admin(uid), "handlers": {
-		"players": _cmd_players, "stop": _cmd_stop}}
-	return Admin.run(line, ctx)
+## Runs a console line (the console is always admin). The world's Chat node carries out the commands.
+func run_command(line: String) -> String:
+	var world := get_tree().current_scene
+	var chat: Node = world.get_node_or_null("Chat") if world else null
+	if chat == null:  # still loading, or the map failed: stopping must work all the same
+		return Admin.run(line, {"admin": true, "handlers": {"stop": func(_args):
+			shutdown.call_deferred("stop command")
+			return "Stopping."}})
+	return chat.run_command(line, 0, true)
 
 
 func is_admin(uid: String) -> bool:
 	return not uid.is_empty() and (config.get("admins", []) as Array).has(uid)
-
-
-func _cmd_players(_args: Array) -> String:
-	var rows: Array = []
-	for id in Net.peer_uids:
-		rows.append("%d  %s" % [id, Net.peer_uids[id]])
-	return "%d player%s%s" % [rows.size(), "" if rows.size() == 1 else "s", "" if rows.is_empty() else "\n" + "\n".join(rows)]
-
-
-func _cmd_stop(_args: Array) -> String:
-	shutdown.call_deferred("stop command")
-	return "Stopping."
 
 
 func shutdown(reason: String) -> void:

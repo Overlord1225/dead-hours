@@ -118,6 +118,10 @@ $srvOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_server.ps1
 $srvOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($srvOut | Select-String "SERVER TEST PASSED").Count -eq 0) { $failed++ }
 
+$chatOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_chat.ps1") -Godot $Godot
+$chatOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
+if (($chatOut | Select-String "CHAT TEST PASSED").Count -eq 0) { $failed++ }
+
 $cityOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_city_drive.ps1") -Godot $Godot
 $cityOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($cityOut | Select-String "CITY DRIVE TEST PASSED").Count -eq 0) { $failed++ }
