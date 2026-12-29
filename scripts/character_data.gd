@@ -12,10 +12,10 @@ const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 
-## "skill": the skill that starts at level 1. Unemployed picks one (see "pick" below).
+## "skill": the skill that starts at level 1. Unemployed has none: it is the challenge start.
 const PROFESSIONS := {
-	"unemployed": {"name": "Unemployed", "skill": "", "pick": true,
-		"desc": "No specialty. Choose which skill starts at level 1.",
+	"unemployed": {"name": "Unemployed", "skill": "",
+		"desc": "The challenge start: no skills at all.",
 		"items": [["canned_beans", 1], ["water_bottle", 1]]},
 	"security_guard": {"name": "Security guard", "skill": "combat",
 		"desc": "Trained to fight. Starts with a baseball bat.",
@@ -37,7 +37,7 @@ const PROFESSIONS := {
 
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
-		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "profession": "unemployed", "pick": "survival"}
+		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "profession": "unemployed"}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -54,13 +54,9 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			out[key] = c.to_lower()
 	if PROFESSIONS.has(str(d.get("profession", ""))):
 		out["profession"] = str(d["profession"])
-	var pick := str(d.get("pick", ""))
-	if preload("res://scripts/skills.gd").NAMES.has(pick):
-		out["pick"] = pick
 	return out
 
 
-## Skill that starts at level 1 for this character.
+## Skill that starts at level 1 for this character, "" for none.
 static func starting_skill(d: Dictionary) -> String:
-	var p: Dictionary = PROFESSIONS[d["profession"]]
-	return str(d["pick"]) if p.get("pick", false) else str(p["skill"])
+	return str(PROFESSIONS[d["profession"]]["skill"])

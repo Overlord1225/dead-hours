@@ -950,7 +950,7 @@ func create_character(choice: Dictionary) -> void:
 	skills.reset()
 	inv.clear()
 	var data: Dictionary = CharData.PROFESSIONS[profession]
-	skills.grant_level(CharData.starting_skill(c), 1)
+	skills.grant_level(CharData.starting_skill(c), 1)  # "" (Unemployed) grants nothing
 	inv.add("bandage", 1)
 	inv.add("water_bottle", 1)
 	inv.add("crackers", 1)

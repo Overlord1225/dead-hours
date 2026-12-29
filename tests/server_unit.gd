@@ -95,13 +95,19 @@ func _process(_delta: float) -> bool:
 	check("old save converts (melee 4 -> combat 2, carpentry 3 -> crafting 2)", old.lvl("combat") == 2 and old.lvl("crafting") == 2 and old.lvl("survival") == 1)
 	var c := CharData.sanitize({"gender": "robot", "hair_style": "mohawk", "skin": "red", "top": "#FF0000", "profession": "wizard", "pick": "luck"})
 	check("bad character values fall back", c["gender"] == "male" and c["hair_style"] == "short" and c["skin"] == CharData.defaults()["skin"]
-		and c["profession"] == "unemployed" and c["pick"] == "survival", str(c))
+		and c["profession"] == "unemployed" and not c.has("pick"), str(c))
 	check("valid colour kept (lower-cased)", c["top"] == "#ff0000")
 	check("sanitize is idempotent", CharData.sanitize(c) == c)
 	check("six professions, none with traits", CharData.PROFESSIONS.size() == 6 and not CharData.PROFESSIONS.has("nurse"))
-	check("each profession has a real skill or a pick", CharData.PROFESSIONS.values().all(func(p): return p.get("pick", false) or Skills.NAMES.has(p["skill"])))
+	check("each profession but the challenge one has a real skill", CharData.PROFESSIONS.keys().all(func(id): return id == "unemployed" or Skills.NAMES.has(CharData.PROFESSIONS[id]["skill"])))
 	check("profession items exist", CharData.PROFESSIONS.values().all(func(p): return p["items"].all(func(i): return not root.get_node("/root/ItemDB").info(i[0]).is_empty())))
-	check("unemployed uses the picked skill", CharData.starting_skill(CharData.sanitize({"profession": "unemployed", "pick": "stealth"})) == "stealth")
+	# A character or settings file saved while Unemployed picked a skill.
+	var saved := CharData.sanitize({"profession": "unemployed", "pick": "stealth", "hair_style": "bun"})
+	check("an old picked skill still loads and is dropped", saved["profession"] == "unemployed" and saved["hair_style"] == "bun" and not saved.has("pick"), str(saved))
+	var none := Skills.new()
+	none.grant_level(CharData.starting_skill(saved), 1)
+	check("unemployed starts with no skill level", CharData.starting_skill(saved) == "" and Skills.NAMES.all(func(n): return none.lvl(n) == 0 and none.xp[n] == 0.0))
+	check("its description says it is the challenge start", CharData.PROFESSIONS["unemployed"]["desc"].to_lower().contains("challenge"))
 
 	print("---- server unit done: ", fails, " failure(s) ----")
 	quit(1 if fails > 0 else 0)

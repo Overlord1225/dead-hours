@@ -11,7 +11,6 @@ const SkillsData := preload("res://scripts/skills.gd")
 var data: Dictionary = CharData.defaults()
 var _model
 var _preview_root: Node3D
-var _pick_row: Control
 var _buttons := {}  # "group:value" -> Button, to keep toggle state in sync with data
 
 
@@ -29,7 +28,7 @@ func setup(initial: Dictionary) -> void:
 	var group := ButtonGroup.new()
 	for id in CharData.PROFESSIONS:
 		var p: Dictionary = CharData.PROFESSIONS[id]
-		var skill_text := "" if p.get("pick", false) else " (%s 1)" % SkillsData.LABELS[p["skill"]]
+		var skill_text := "" if p["skill"] == "" else " (%s 1)" % SkillsData.LABELS[p["skill"]]
 		var b := _button("%s%s: %s" % [p["name"], skill_text, p["desc"]], 60, 22)
 		b.toggle_mode = true
 		b.button_group = group
@@ -38,20 +37,6 @@ func setup(initial: Dictionary) -> void:
 		b.button_pressed = data["profession"] == id
 		b.pressed.connect(_choose.bind("profession", id))
 		add_child(b)
-	_pick_row = VBoxContainer.new()
-	_pick_row.add_child(_label("Skill that starts at level 1", 22))
-	add_child(_pick_row)
-	var pick_group := ButtonGroup.new()
-	var hb := HBoxContainer.new()
-	for sk in SkillsData.NAMES:
-		var pb := _button(SkillsData.LABELS[sk], 56, 20)
-		pb.toggle_mode = true
-		pb.button_group = pick_group
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.button_pressed = data["pick"] == sk
-		pb.pressed.connect(_choose.bind("pick", sk))
-		hb.add_child(pb)
-	_pick_row.add_child(hb)
 	_refresh()
 
 
@@ -163,4 +148,3 @@ func _refresh() -> void:
 	var d := get_data()
 	_model.set_outfit(Color(d["top"]), Color(d["legs"]))
 	_model.apply_look(d["gender"], d["hair_style"], Color(d["hair_color"]), Color(d["skin"]))
-	_pick_row.visible = CharData.PROFESSIONS[d["profession"]].get("pick", false)
