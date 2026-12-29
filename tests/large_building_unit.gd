@@ -14,6 +14,17 @@ var _ran := false
 var _frames := 0
 
 
+## Counts script errors: a bad map must be reported, never crash the loader halfway.
+class ScriptErrors:
+	extends Logger
+	var seen: Array[String] = []
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
+			error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == Logger.ERROR_TYPE_SCRIPT:
+			seen.append("%s:%d %s %s" % [file, line, code, rationale])
+
+
 ## Just what chunk_builder.gd needs from world.gd.
 class StubWorld:
 	extends Node
@@ -73,6 +84,7 @@ func _process(_delta: float) -> bool:
 		_borders_on_walls()
 		_built_in_game()
 		_bad_large()
+		_bad_entries_and_doors()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
 		for p in root.get_node("Sfx").get_children():
 			p.stop()
@@ -353,3 +365,45 @@ func _bad_large() -> void:
 	var houses: Array = city.plan(Vector2i(-6, -6))["buildings"]
 	check("city door ids unchanged", not houses.is_empty() and houses.all(func(b):
 		return b["door_id"].begins_with("d_-6_-6_") and b["full"] == b["rect"] and not b.has("large")), str(houses.size()))
+
+
+## Loads with `load`, checking that no script error is printed on the way.
+func _quietly(label: String, load: Callable) -> RefCounted:
+	var log := ScriptErrors.new()
+	OS.add_logger(log)
+	var m: RefCounted = load.call()
+	OS.remove_logger(log)
+	check(label + ": no script error", log.seen.is_empty(), str(log.seen))
+	return m
+
+
+func _bad_entries_and_doors() -> void:
+	var good := {"template": "hut", "x": 40, "z": 40}
+	# A bad large entry is reported and skipped; the next one keeps its index.
+	for bad in [{"rot": []}, {"rot": null}, {"rot": "0"}, {"rot": 90}, {"x": -32.5}, {"z": -16.5}, {"x": "-32"}, {"z": null}]:
+		var entry := {"template": "mall", "x": -32, "z": -16}
+		entry.merge(bad, true)
+		var label := "large entry %s" % str(bad)
+		var m = _quietly(label, _large_map.bind("bad_entry", [entry, good]))
+		check(label + " reported", not m.ok() and _has(m.errors, "large 0"), str(m.errors))
+		var ids: Array = m.large_buildings().map(func(b): return b["id"])
+		check(label + " skipped", ids == ["b_L1"], str(ids))
+	var ok = _large_map("rot_zero", [{"template": "mall", "x": -32.0, "z": -16, "rot": 0}])
+	check("rot 0 and whole x accepted", ok.ok() and ok.large_buildings().size() == 1, str(ok.errors))
+
+	for bad in [null, 5, "n", {"side": "n", "at": 5}, [{"at": 5}], [7], [{"side": "n", "at": []}], [{"side": "n", "at": null}]]:
+		var label := "large template doors %s" % str(bad)
+		var m = _quietly(label, _large_map.bind("bad_doors", [{"template": "mall", "x": -32, "z": -16}, good], {},
+			{"doors": bad}))
+		check(label + " reported", not m.ok() and _has(m.errors, "door"), str(m.errors))
+		check(label + " keeps the large buildings", m.large_buildings().size() == 2, str(m.large_buildings().size()))
+
+	# The hall's door_x door is in the south wall at 10.
+	for bad in [[{"side": "n", "at": 5}, {"side": "n", "at": 6}], [{"side": "w", "at": 5}, {"side": "w", "at": 5}],
+			[{"side": "s", "at": 11}], [{"side": "s", "at": 9}]]:
+		var e: Array = _map("overlapping", bad).errors
+		check("overlapping doors %s rejected" % str(bad), _has(e, "door"), str(e))
+	for good_doors in [[{"side": "n", "at": 5}, {"side": "n", "at": 7}], [{"side": "s", "at": 12}],
+			[{"side": "s", "at": 8}], [{"side": "n", "at": 10}]]:
+		var e: Array = _map("apart", good_doors).errors
+		check("doors %s allowed" % str(good_doors), e.is_empty(), str(e))

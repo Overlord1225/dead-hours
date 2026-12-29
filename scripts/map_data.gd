@@ -197,7 +197,10 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	for w in tpl.get("walls", []):
 		walls.append([Vector2i(ox + int(w[0]), oz + int(w[1])), Vector2i(ox + int(w[2]), oz + int(w[3]))])
 	var doors: Array = [{"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"}]
-	for extra in tpl.get("doors", []):
+	var extras: Variant = tpl.get("doors", [])
+	for extra in (extras if extras is Array else []):
+		if not _is_door(extra):
+			continue  # reported by _check_template
 		var side := str(extra["side"])
 		var at := int(extra["at"])
 		var pos := Vector2i(ox + at, oz if side == "n" else oz + int(size[1]))
@@ -207,6 +210,11 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	var rect := Rect2i(ox, oz, int(size[0]), int(size[1]))
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"],
 		"door_x": ox + int(tpl["door_x"]), "doors": doors, "partition": part, "walls": walls, "rooms": rooms}
+
+
+## True if a template door has a side and a number for `at`, so a building can be made with it.
+static func _is_door(door: Variant) -> bool:
+	return door is Dictionary and str(door.get("side", "")) in ["n", "s", "w", "e"] and door.get("at", 0) is float
 
 
 ## The containers and pumps of a building at (ox, oz), with ids `prefix` + first, first + 1, ... in template order.
@@ -412,14 +420,19 @@ func _load_large(raw: Variant) -> void:
 		if not (e is Dictionary and e.get("template") is String and e.get("x") is float and e.get("z") is float):
 			_fail("map.json: large %d needs a template, x and z" % i)
 			continue
+		if e["x"] != floorf(e["x"]) or e["z"] != floorf(e["z"]):
+			_fail("map.json: large %d: x and z must be whole numbers" % i)
+			continue
 		if not templates.has(e["template"]):
 			_fail("map.json: large %d: unknown template '%s'" % [i, e["template"]])
 			continue
 		var tpl = templates[e["template"]]
 		if not (tpl is Dictionary and tpl.has_all(["kind", "size", "door_x", "rooms"])):
 			continue  # reported by _check_template
-		if int(e.get("rot", 0)) != 0:
+		var rot: Variant = e.get("rot", 0.0)  # JSON numbers are floats
+		if not (rot is float and rot == 0.0):
 			_fail("map.json: large %d: building rotation is not supported yet" % i)
+			continue
 		var b := _make_building(tpl, int(e["x"]), int(e["z"]), "b_L%d" % i, "d_L%d" % i)
 		b["large"] = true
 		var containers := _make_containers(tpl, int(e["x"]), int(e["z"]), "c_L%d_" % i, 0)
@@ -452,15 +465,26 @@ func _check_template(id: String, t: Variant) -> void:
 	var dx := int(t["door_x"])
 	if dx < 1 or dx > w - 2:
 		_fail("template %s: door_x %d leaves no wall beside the door" % [id, dx])
-	for door in t.get("doors", []):
+	var extras: Variant = t.get("doors", [])
+	if not extras is Array:
+		_fail("template %s: doors must be a list" % id)
+		extras = []
+	var taken := {"n": [], "s": [dx], "w": [], "e": []}  # where the doors on each wall are
+	for door in extras:
 		var side := str(door.get("side", "")) if door is Dictionary else ""
 		if not side in ["n", "s", "w", "e"]:
 			_fail("template %s: door %s needs a side of n, s, w or e" % [id, str(door)])
+			continue
+		if not _is_door(door):
+			_fail("template %s: door %s needs a number for at" % [id, str(door)])
 			continue
 		var length := w if side in ["n", "s"] else d
 		var at := int(door.get("at", 0))
 		if at < 1 or at > length - 2:
 			_fail("template %s: door %s leaves no wall beside it" % [id, str(door)])
+		if taken[side].any(func(other): return absi(at - other) < 2):
+			_fail("template %s: door %s overlaps another door on that wall" % [id, str(door)])
+		taken[side].append(at)
 	for room in t["rooms"]:
 		var r: Array = room["rect"]
 		if int(r[0]) < 0 or int(r[1]) < 0 or int(r[0]) + int(r[2]) > w or int(r[1]) + int(r[3]) > d:
