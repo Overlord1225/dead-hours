@@ -11,7 +11,7 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 
 ## Playing together
 
-Press Chat (or Enter) to talk to players within 25 m; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
+Press Chat (or Enter) to talk to everyone on the server; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
 
 ## Running
 

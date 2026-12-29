@@ -118,7 +118,7 @@ Type them in the server console, one per line. When the server runs as a service
 
 Nobody can kick or ban themselves or the host. Names with spaces work as typed; when two players share a name, kick, ban and `/tp` ask for the number shown by `/players`, for example `/kick #12345`. `/unban <name>` lifts every ban with that name.
 
-**Chat.** Players within 25 m see each other's messages (120 characters, 5 messages per 10 seconds). Chat is written to `server.log`, so tell your players.
+**Chat.** Every player on the server sees every message (120 characters, 5 messages per 10 seconds). Chat is written to `server.log`, so tell your players.
 
 **Limits of the protection.** Each game reports its own device id and the server trusts it. Someone who learns an admin's id can act as that admin, so keep ids private. A banned player can get a new id by clearing the app's data. There are no passwords and no IP bans.
 

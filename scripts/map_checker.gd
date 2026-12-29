@@ -3,6 +3,7 @@ extends RefCounted
 ## Run it with tools/check_map.gd. Checks, in order:
 ##   - water: not under roads or buildings (a bridge is a road over a gap in the water)
 ##   - buildings, roads and trees inside the map; buildings not overlapping each other, roads or trees
+##     (large buildings are checked whole, not as their chunk pieces)
 ##   - no two containers on one cell, none on a wall
 ##   - spawn points and vehicles on free ground, not inside a building footprint
 ##   - flood fill (1 m cells, 4 directions) from the spawn points: every spawn, door (outside and inside),
@@ -45,13 +46,14 @@ static func check(map) -> Array[String]:
 	var water: Array = []
 	for c in chunks:
 		var p: Dictionary = map.plan(c)
-		buildings.append_array(p["buildings"])
+		buildings.append_array(p["buildings"].filter(func(b): return not b.has("large")))  # pieces: added whole below
 		roads.append_array(p["roads"])
 		containers.append_array(p["containers"])
 		vehicles.append_array(p["vehicles"])
 		trees.append_array(p["trees"])
 		water.append_array(p["water"])
 		map.drop_plan(c)
+	buildings.append_array(map.large_buildings())
 
 	var rule := _Report.new()
 
@@ -69,7 +71,8 @@ static func check(map) -> Array[String]:
 			rule.add("road %s lies in water" % str(r))
 	for b in buildings:
 		var rect: Rect2i = b["rect"]
-		if not world.encloses(rect):
+		# A large building's east or south wall on the map edge would lie in a chunk outside the map, never drawn.
+		if not world.encloses(rect) or (b.has("large") and (rect.end.x == world.end.x or rect.end.y == world.end.y)):
 			rule.add("building %s at %s sticks out of the map" % [b["id"], str(rect.position)])
 			continue
 		if _any_flag(grid, world, rect, WATER):
@@ -135,14 +138,15 @@ static func check(map) -> Array[String]:
 			if not _seen(grid, world, cell):
 				rule.add("spawn point %s cannot reach the first spawn point" % str(cell))
 		for b in buildings:
-			var o := GEOM.door_outside(b)
-			var i := GEOM.door_inside(b)
-			if not world.has_point(o):
-				rule.add("door of %s faces the map edge: the cell outside %s is not on the map" % [b["id"], str(o)])
-			elif not _seen(grid, world, o):
-				rule.add("door of %s: the cell outside %s cannot be reached from the spawn points" % [b["id"], str(o)])
-			elif not _seen(grid, world, i):
-				rule.add("door of %s: the cell inside %s cannot be reached through the door" % [b["id"], str(i)])
+			for door in b["doors"]:
+				var o := GEOM.door_outside(door)
+				var i := GEOM.door_inside(door)
+				if not world.has_point(o):
+					rule.add("door of %s faces the map edge: the cell outside %s is not on the map" % [b["id"], str(o)])
+				elif not _seen(grid, world, o):
+					rule.add("door of %s: the cell outside %s cannot be reached from the spawn points" % [b["id"], str(o)])
+				elif not _seen(grid, world, i):
+					rule.add("door of %s: the cell inside %s cannot be reached through the door" % [b["id"], str(i)])
 		for ct in containers:
 			var cell := Vector2i(floori(ct["pos"].x), floori(ct["pos"].y))
 			var reach := false

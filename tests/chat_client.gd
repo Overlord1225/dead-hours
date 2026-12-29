@@ -280,7 +280,7 @@ func _on_cue(name: String) -> void:
 			me.position = home + Vector3(40, 0, 0)
 		"report_far":
 			check("near message heard", heard_text("near"))
-			check("far message not heard", not heard_text("far"))
+			check("far message heard", heard_text("far"))
 			check("/say reaches far away", heard_text("all"))
 		"back":
 			me.position = home

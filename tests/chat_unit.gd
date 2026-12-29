@@ -28,9 +28,6 @@ func _process(_delta: float) -> bool:
 	check("five messages then refused", got == [true, true, true, true, true, false], str(got))
 	check("allowed again after 10 s", Chat.allow(times, 10000))
 
-	check("25 m is in range", Chat.in_range(Vector3.ZERO, Vector3(25.0, 0, 0)))
-	check("25.1 m is not", not Chat.in_range(Vector3.ZERO, Vector3(25.1, 0, 0)))
-	check("height does not count", Chat.in_range(Vector3.ZERO, Vector3(25.0, 30.0, 0)))
 
 	var names := {2: "Ana", 3: "Juan Cruz", 4: "Bo", 5: "bo"}
 	var r: Dictionary = Chat.take_name(["ana"], names)

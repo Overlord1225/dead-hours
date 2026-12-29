@@ -82,6 +82,14 @@ if (-not $p8.WaitForExit(60000)) { Stop-Process -Id $p8.Id -Force; Write-Output 
 Get-Content $tt | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $tt | Select-String "templates unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== large building test =="
+$lb = Join-Path $env:TEMP "dh_large.txt"
+$pl = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $lb -RedirectStandardError "$lb.err" `
+	-ArgumentList "--headless", "--path", "`"$project`"", "--script", "res://tests/large_building_unit.gd"
+if (-not $pl.WaitForExit(60000)) { Stop-Process -Id $pl.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $lb | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $lb | Select-String "large building unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== zone test =="
 $zt = Join-Path $env:TEMP "dh_zone.txt"
 $p10 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $zt -RedirectStandardError "$zt.err" `
