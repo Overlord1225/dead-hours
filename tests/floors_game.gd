@@ -97,6 +97,7 @@ func _run() -> void:
 	await _check_no_floor()
 	await _check_follow()
 	await _check_visibility()
+	await _check_fading()
 	await _check_same_floor()
 	_finish()
 
@@ -423,6 +424,58 @@ func _check_visibility() -> void:
 	await _frames(1)
 	check("a zombie on a flight follows its height", zed.position.y > 1.0 and absf(zed.position.y - world.height_at(zed.position)) < 0.05,
 		str(zed.position))
+
+
+# ---------------------------------------------------------------- fading walls
+
+## The walls and doors faded now, as sorted "x,y,z" of their positions.
+func _faded() -> Array:
+	var out: Array = []
+	for chunk in world._chunks.values():
+		for e in chunk.get_meta("view"):
+			if e["node"].faded:
+				var p: Vector3 = e["node"].position
+				out.append(Vector3i(roundi(p.x), floori(p.y / 2.8), roundi(p.z)))
+	out.sort()
+	return out
+
+
+## True if a faded wall or door lies across the flat line from `a` to `b` on floor `f`.
+func _fades(a: Vector2, b: Vector2, f: int) -> bool:
+	for chunk in world._chunks.values():
+		for e in chunk.get_meta("view"):
+			if e["floor"] == f and e["node"].faded and e["rect"].intersects(Rect2(a, b - a).abs().grow(0.01)):
+				return true
+	return false
+
+
+func _check_fading() -> void:
+	# house2 spans x 6..18, z 8..18.
+	await _put(Vector3(14, 0, 16))
+	check("the wall south of the player is faded", _fades(Vector2(14, 17), Vector2(14, 19), 0), str(_faded()))
+	check("the wall north of the player is not", not _fades(Vector2(14, 7), Vector2(14, 9), 0), str(_faded()))
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(14, 1, 16), Vector3(14, 1, 20))
+	ray.exclude = [player.get_rid()]
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	check("a faded wall still stops a ray", not hit.is_empty() and absf(hit["position"].z - 18.0) < 0.3
+		and hit["collider"].get("faded") == true, str(hit))
+	await _put(Vector3(14, 2.8, 16))
+	check("upstairs only that floor's walls fade", not _faded().is_empty()
+		and _faded().all(func(p): return p.y == 1), str(_faded()))
+	await _put(Vector3(2, 0, 22))
+	check("after leaving no wall is faded", _faded().is_empty(), str(_faded()))
+	await _put(Vector3(12, 0, 17.8))  # in the front doorway
+	var first := _faded()
+	var steady := not first.is_empty()
+	for i in 30:
+		await _frames(1)
+		steady = steady and _faded() == first
+	check("standing in the doorway never changes what is faded", steady, str(first))
+	# hall2 spans x -10..10, z 36..48: its south wall is in two chunks.
+	await _put(Vector3(-1, 0, 46))
+	check("a building across a chunk border fades walls of both chunks",
+		_fades(Vector2(-1.5, 47), Vector2(-1.5, 49), 0) and _fades(Vector2(1, 47), Vector2(1, 49), 0), str(_faded()))
+	await _put(Vector3(2, 0, 22))
 
 
 # ---------------------------------------------------------------- same-floor rules

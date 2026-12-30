@@ -114,6 +114,12 @@ static func floor_of(y: float) -> int:
 	return clampi(roundi(y / STOREY), 0, 2)
 
 
+## True if something `height` tall standing in `rect` can hide `at`. The camera looks from +x +z, so only what
+## is inside the square of side `height` that starts at `at` can.
+static func in_view(rect: Rect2, at: Vector2, height: float) -> bool:
+	return rect.intersects(Rect2(at, Vector2(height, height)))
+
+
 ## True if two heights are close enough to be on the same floor (or near each other on a flight).
 static func same_level(a: float, b: float) -> bool:
 	return absf(a - b) < STOREY * 0.5

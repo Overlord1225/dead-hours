@@ -36,8 +36,10 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	_add_boxes(chunk, "Roads", _slabs(plan["roads"], 0.02), world._mat(ROAD_COLOR))
 	_build_water(chunk, plan["water"], solid)
 	var storeys: Array = []
+	var view: Array = []  # the walls and doors that can fade (world.gd)
 	for b in plan["buildings"]:
-		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys)
+		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys, view)
+	chunk.set_meta("view", view)
 	_build_walls(chunk, plan["walls"], solid)
 	var cids: Array = []
 	for ct in plan["containers"]:
@@ -174,16 +176,28 @@ func _add_floor(parent: Node3D, r: Rect2i, color: Color, y: float = 0.0) -> void
 
 
 ## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.
-func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, y: float = 0.0) -> void:
+func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, y: float = 0.0) -> Node3D:
 	var size := _wall_size(a, b)
 	if size == Vector3.ZERO:
-		return
+		return null
 	var w = world.WALL_SCRIPT.new()
 	w.size = size
 	var mid := Vector2(a + b) * 0.5
 	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
 	parent.add_child(w)
 	solid.append_array(GEOM.segment_cells(a, b))
+	return w
+
+
+## Lists a wall or door of the building `full` on floor `f` in `view`; `size` is its box before any turn.
+func _viewed(view: Array, node: Node3D, size: Vector3, f: int, full: Rect2i) -> void:
+	if node == null:
+		return
+	var flat := Vector2(size.x, size.z)
+	if not is_zero_approx(node.rotation.y):
+		flat = Vector2(size.z, size.x)
+	view.append({"node": node, "rect": Rect2(Vector2(node.position.x, node.position.z) - flat * 0.5, flat),
+		"floor": f, "full": Rect2(full).grow(0.3)})
 
 
 ## The size of the box of a wall from a to b, zero if it has no length.
@@ -198,28 +212,32 @@ func _wall_size(a: Vector2i, b: Vector2i) -> Vector3:
 
 ## Each door gap is 2 m wide, centered on the door's pos.
 func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, weighted: Array,
-		rects: Array, stairs: Array, upper: Dictionary, storeys: Array) -> void:
+		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
 	for seg in GEOM.wall_segments(b):
-		_seg(chunk, seg[0], seg[1], solid)
+		var w := _seg(chunk, seg[0], seg[1], solid)
+		if w != null:
+			_viewed(view, w, w.size, 0, b["full"])
 
 	for door in b["doors"]:
-		_build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"])
+		var d := _build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"])
+		_viewed(view, d, d.SIZE, 0, b["full"])
 		weighted.append_array(GEOM.door_cells(door))
 
 	var own := {}  # floor -> this building's storey node
 	for u in b["upper"]:
 		var f: int = u["floor"]
 		if r.has_area() or not u["segments"].is_empty() or b["room_doors"].any(func(d): return d["floor"] == f):
-			own[f] = _build_storey(chunk, b, u, upper)
+			own[f] = _build_storey(chunk, b, u, upper, view)
 			storeys.append(own[f])
 
 	for door in b["room_doors"]:
 		var f: int = door["floor"]
 		var turned: bool = door["axis"] == "v"
-		_build_door(own.get(f, chunk), door["id"], door["pos"], f * GEOM.STOREY, turned)
+		var d := _build_door(own.get(f, chunk), door["id"], door["pos"], f * GEOM.STOREY, turned)
+		_viewed(view, d, d.SIZE, f, b["full"])
 		var cells := GEOM.door_cells({"pos": door["pos"], "side": "w" if turned else "s"})
 		(weighted if f == 0 else _upper_of(upper, f)["weighted"]).append_array(cells)
 
@@ -233,7 +251,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		_build_roof(chunk, r, b["full"], (b["storeys"] - 1) * GEOM.STOREY, rects)
 
 
-func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bool) -> void:
+func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bool) -> Node3D:
 	var d = world.DOOR_SCRIPT.new()
 	d.id = id
 	d.position = Vector3(pos.x, y, pos.y)
@@ -242,6 +260,7 @@ func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bo
 	parent.add_child(d)
 	var info := BreakIn.door(world.door_state, world.door_barricade, GameState.world_seed, id)
 	d.apply_state(info["open"], info["barricade"], true, info["locked"])
+	return d
 
 
 func _upper_of(upper: Dictionary, f: int) -> Dictionary:
@@ -252,7 +271,7 @@ func _upper_of(upper: Dictionary, f: int) -> Dictionary:
 
 ## One upper storey of a building (piece): walls, floor slab and light under one node, which world.gd hides
 ## while the local player is in the building below it.
-func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionary) -> Node3D:
+func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionary, view: Array) -> Node3D:
 	var f: int = u["floor"]
 	var y := f * GEOM.STOREY
 	var r: Rect2i = b["rect"]
@@ -264,7 +283,9 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 	chunk.add_child(node)
 	var info := _upper_of(upper, f)
 	for seg in u["segments"]:
-		_seg(node, seg[0], seg[1], info["solid"], y)
+		var w := _seg(node, seg[0], seg[1], info["solid"], y)
+		if w != null:
+			_viewed(view, w, w.size, f, b["full"])
 	if r.has_area():
 		info["open"].append(r)
 		var holes: Array = b["stairs"].filter(func(s): return s["floor"] == f - 1).map(func(s): return s["rect"])

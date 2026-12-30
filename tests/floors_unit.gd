@@ -122,6 +122,12 @@ func _process(_delta: float) -> bool:
 
 
 func _geometry() -> void:
+	var at := Vector2(10, 10)
+	check("in_view: a wall 2 m east", GEOM.in_view(Rect2(11.85, 8, 0.3, 6), at, 3.0))
+	check("in_view: a wall 2 m south", GEOM.in_view(Rect2(8, 11.85, 6, 0.3), at, 3.0))
+	check("in_view: not one to the west", not GEOM.in_view(Rect2(7.85, 8, 0.3, 6), at, 3.0))
+	check("in_view: not one to the north", not GEOM.in_view(Rect2(8, 7.85, 6, 0.3), at, 3.0))
+	check("in_view: not one 4 m away", not GEOM.in_view(Rect2(13.85, 8, 0.3, 6), at, 3.0))
 	check("floor_of", [-1.0, 0.0, 1.3, 1.5, 2.8, 5.6, 20.0].map(func(y): return GEOM.floor_of(y)) == [0, 0, 0, 1, 1, 2, 2])
 	check("same_level", GEOM.same_level(0.0, 1.3) and not GEOM.same_level(0.0, 1.4) and GEOM.same_level(2.8, 2.0))
 	var ends := {

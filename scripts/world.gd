@@ -99,6 +99,7 @@ var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
 var _built_nodes := {}
+var _faded := {}  # instance id -> the wall or door faded for the local player
 var _vehicle_nodes := {}
 var _vehicle_noise_timer := 0.0
 var _stream_timer := 0.0
@@ -454,18 +455,54 @@ func _unload_chunk(c: Vector2i) -> void:
 func _update_roofs() -> void:
 	var lp := local_player()
 	var inside := Vector2.INF
+	var indoors := false
+	var here := local_floor()
+	var floor_y := here * GEOM.STOREY
+	var roofs := get_tree().get_nodes_in_group("roofs")
 	if lp:
 		inside = Vector2(lp.position.x, lp.position.z)
-	for roof in get_tree().get_nodes_in_group("roofs"):
+		indoors = roofs.any(func(roof): return roof.get_meta("rect").has_point(inside))
+	for roof in roofs:
 		var r: Rect2 = roof.get_meta("rect")
-		roof.visible = lp == null or not r.has_point(inside)
+		# Indoors, a neighbour's roof goes too when it is between the camera and the player.
+		roof.visible = lp == null or not (r.has_point(inside)
+			or indoors and roof.position.y > floor_y and GEOM.in_view(r, inside, roof.position.y + 0.1 - floor_y))
 	# Inside a building, the storeys above the player are hidden too.
-	var here := local_floor()
 	for storey in get_tree().get_nodes_in_group("storeys"):
 		var r: Rect2 = storey.get_meta("rect")
-		storey.visible = lp == null or storey.get_meta("floor") <= here or not r.has_point(inside)
+		var f: int = storey.get_meta("floor")
+		storey.visible = lp == null or f <= here or not (r.has_point(inside)
+			or indoors and GEOM.in_view(r, inside, f * GEOM.STOREY + WALL_H - floor_y))
 	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
 		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5
+	_fade_walls(inside, here)
+
+
+## Fades the walls and doors, of the building the local player is in and on their floor, that stand between the
+## camera and them. Only chunks near the player are searched and only changes are applied.
+func _fade_walls(at: Vector2, here: int) -> void:
+	var wanted := {}
+	if at != Vector2.INF:
+		var area := Rect2(at, Vector2(3, 3)).grow(WALL_T)
+		var lo := Vector2i((area.position / MAP.CHUNK).floor())
+		var hi := Vector2i((area.end / MAP.CHUNK).floor())
+		for x in range(lo.x, hi.x + 1):
+			for z in range(lo.y, hi.y + 1):
+				var chunk: Node3D = _chunks.get(Vector2i(x, z))
+				if chunk == null:
+					continue
+				for e in chunk.get_meta("view"):
+					if e["floor"] == here and e["full"].has_point(at) and GEOM.in_view(e["rect"], at, 3.0):
+						wanted[e["node"].get_instance_id()] = e["node"]
+	for id in _faded.keys():
+		if not wanted.has(id):
+			if is_instance_valid(_faded[id]):  # its chunk may have unloaded
+				_faded[id].set_faded(false)
+			_faded.erase(id)
+	for id in wanted:
+		if not _faded.has(id):
+			wanted[id].set_faded(true)
+			_faded[id] = wanted[id]
 
 
 func _update_building_lights() -> void:
