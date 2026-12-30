@@ -27,7 +27,8 @@ func _process(_delta: float) -> bool:
 	for t in ["pharmacy", "hardware", "restaurant", "supermarket", "classroom", "ward", "warehouse", "police", "church", "office"]:
 		check("loot table exists: " + t, db.LOOT.has(t))
 	for t in ["garage", "hardware", "warehouse"]:
-		check("a crowbar can be found: " + t, db.LOOT[t].any(func(e): return e[0] == "crowbar"))
+		for id in ["crowbar", "shovel", "matches"]:
+			check("%s can be found: %s" % [id, t], db.LOOT[t].any(func(e): return e[0] == id))
 	for tag in ["medical", "food", "hardware", "police"]:
 		check("tag table exists: " + tag, db.TAG_LOOT.has(tag))
 

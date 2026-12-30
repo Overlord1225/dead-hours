@@ -137,6 +137,9 @@ var _task_total := 0.0
 var _break_door: Node3D  # door being broken in
 var _break_how := ""  # "pry", "planks" or "bash"
 var _break_t := 0.0  # s of work done, or until the next hit
+var _body: Node3D  # corpse being burned or buried
+var _body_how := ""
+var _body_t := 0.0
 
 var _near: Node3D
 var _e_was := false
@@ -368,6 +371,7 @@ func _physics_process(delta: float) -> void:
 	_i_was = i_down
 
 	_tick_break(delta, input)
+	_tick_dispose(delta, input)
 	if driving:
 		sprinting = false
 		crouching = false
@@ -1180,6 +1184,7 @@ func _die() -> void:
 		exit_vehicle()
 	dead = true
 	_stop_break()
+	_stop_dispose()
 	_stand_down()
 	health = 0.0
 	if Net.solo:  # a solo world ends with its character: nothing to drop, report or respawn
@@ -1299,6 +1304,8 @@ func _update_near() -> void:
 	_near = null
 	var best := INTERACT_RANGE
 	for n in get_tree().get_nodes_in_group("interactables"):
+		if n.has_method("wants") and not n.wants(self):
+			continue
 		var d: float = n.global_position.distance_to(global_position)
 		if d < best and GEOM.same_level(n.global_position.y, global_position.y) and _line_clear(n.global_position, n):
 			best = d
@@ -1549,6 +1556,63 @@ func _wear_weapon(weapon: Dictionary, winfo: Dictionary) -> bool:
 
 func has_melee() -> bool:
 	return ItemDB.info(str(inv.equipped.get("id", ""))).get("type", "") == "melee"
+
+
+## Starts getting rid of a body: "burn" or "bury", standing still.
+func start_dispose(body: Node3D, how: String) -> void:
+	if _body != null or _break_door != null or _task_car != null:
+		return
+	if how == "bury" and not _world().can_bury(body.position):
+		toast("You can only bury a body outdoors, on the ground")
+		return
+	if how == "bury" and exhausted:
+		toast("Out of breath")
+		return
+	_body = body
+	_body_how = how
+	_body_t = 0.0
+	toast("Setting it alight... stand still" if how == "burn" else "Digging a grave... stand still")
+
+
+func _stop_dispose(said: String = "") -> void:
+	if _body_how == "":
+		return
+	_body = null
+	_body_how = ""
+	if hud:
+		hud.set_vehicle_text("")
+	if said != "":
+		toast(said)
+
+
+func _tick_dispose(delta: float, input: Vector2) -> void:
+	if _body_how == "":
+		return
+	if not is_instance_valid(_body) or _body.is_queued_for_deletion():
+		_stop_dispose()  # it rotted away, or someone else got there first
+		return
+	var tool := "matches" if _body_how == "burn" else "shovel"
+	if input.length() > 0.3 or driving or riding or inv.count_of(tool) <= 0 \
+			or position.distance_to(_body.position) > CORPSE.REACH:
+		_stop_dispose("You stopped")
+		return
+	_body_t += delta
+	var total: float = CORPSE.SECONDS[_body_how]
+	hud.set_vehicle_text("%s %d%%" % ["Burning" if _body_how == "burn" else "Burying", int(minf(_body_t / total, 1.0) * 100.0)])
+	if _body_t < total:
+		return
+	report_state()  # the host checks the tool against this, before it is used up
+	_world().request_dispose.rpc_id(1, _body.cid, _body_how)
+	if _body_how == "burn":
+		inv.remove("matches", 1)
+	else:
+		_spend_stamina(CORPSE.BURY_STAMINA)
+		var shovel: Dictionary = inv.equipped if str(inv.equipped.get("id", "")) == "shovel" \
+			else inv.stacks.filter(func(s): return s["id"] == "shovel")[0]
+		for i in CORPSE.BURY_WEAR:
+			if _wear_weapon(shovel, ItemDB.info("shovel")):
+				break
+	_stop_dispose()
 
 
 ## Starts breaking in: "pry" and "planks" take a while standing still, "bash" hits until the door gives.

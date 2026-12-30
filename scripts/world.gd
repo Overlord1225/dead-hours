@@ -1024,12 +1024,77 @@ func _remove_corpse(cid: int) -> void:
 func _make_corpse_node(cid: int) -> void:
 	var body: Dictionary = corpses[cid]
 	var c := CORPSE.new()
+	c.cid = cid
 	c.zombie_name = body["name"]
 	c.born = body["born"]
 	c.position = body["pos"]
 	c.rotation.y = body["rot"]
 	add_child(c)
 	_corpse_nodes[cid] = c
+
+
+## Host. A player burned or buried a body. Inventories live on the clients: the last one reported must hold
+## the tool.
+@rpc("any_peer", "call_local", "reliable")
+func request_dispose(cid: int, how: String) -> void:
+	if not multiplayer.is_server() or not corpses.has(cid) or not CORPSE.SECONDS.has(how):
+		return
+	var p := entities.get_node_or_null(str(_sender()))
+	var pos: Vector3 = corpses[cid]["pos"]
+	if p == null or p.dead or not GEOM.same_level(p.position.y, pos.y) or p.position.distance_to(pos) > CORPSE.REACH + 1.0:
+		return
+	var item := "matches" if how == "burn" else "shovel"
+	var held: Array = saved_players.get(_uid_of(_sender()), {}).get("inv", {}).get("stacks", [])
+	if not held.any(func(s): return s["id"] == item):
+		return
+	if how == "burn":
+		noise(pos, CORPSE.BURN_NOISE)
+		_fire.rpc(pos)
+	elif not can_bury(pos):
+		return
+	_remove_corpse.rpc(cid)
+
+
+func can_bury(pos: Vector3) -> bool:
+	return pos.y < 0.5 and not is_indoors(pos)
+
+
+## Flames and smoke where a body burns.
+@rpc("authority", "call_local", "reliable")
+func _fire(pos: Vector3) -> void:
+	var fire := Node3D.new()
+	fire.position = pos
+	fire.add_to_group("fires")
+	for spec in [[Color(1.0, 0.5, 0.1), 0.18, 1.6, 0.6, true], [Color(0.25, 0.25, 0.25, 0.6), 0.35, 1.0, 3.0, false]]:
+		var parts := CPUParticles3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE * float(spec[1])
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = spec[0]
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if spec[4]:
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mesh.material = mat
+		parts.mesh = mesh
+		parts.amount = 16
+		parts.lifetime = spec[3]
+		parts.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		parts.emission_box_extents = Vector3(0.6, 0.05, 0.6)
+		parts.direction = Vector3.UP
+		parts.spread = 12.0
+		parts.gravity = Vector3.ZERO
+		parts.initial_velocity_min = spec[2] * 0.6
+		parts.initial_velocity_max = spec[2]
+		fire.add_child(parts)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.omni_range = 7.0
+	light.position.y = 0.8
+	fire.add_child(light)
+	add_child(fire)
+	get_tree().create_timer(CORPSE.FIRE_SECONDS).timeout.connect(func():
+		if is_instance_valid(fire):
+			fire.queue_free())
 
 
 # ---------------------------------------------------------------- containers, items, water

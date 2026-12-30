@@ -14,6 +14,15 @@ const SICK_AFTER := 10.0  # s by fresh bodies until a player is sick
 const SICK_AFTER_ROTTEN := 5.0
 const ROT_TINT := Color(0.18, 0.24, 0.14)
 
+# Getting rid of a body: "burn" takes matches and is heard, "bury" takes a shovel, outdoors at ground level.
+const REACH := 2.2
+const SECONDS := {"burn": 4.0, "bury": 10.0}
+const BURN_NOISE := 18.0  # burying makes none
+const FIRE_SECONDS := 15.0
+const BURY_STAMINA := 25.0
+const BURY_WEAR := 4  # durability off the shovel
+
+var cid := 0
 var zombie_name := ""  # the clothes are chosen by the zombie's name
 var born := 0.0  # GameState.abs_hours() of the death
 
@@ -23,6 +32,7 @@ var _rotten := false
 
 func _ready() -> void:
 	add_to_group("corpses")
+	add_to_group("interactables")
 	_model = ModelScript.new()
 	add_child(_model)
 	var shade := float(zombie_name.hash() % 100) / 100.0
@@ -34,6 +44,36 @@ func _ready() -> void:
 	_model.rotation.x = -PI * 0.5
 	_model.position.y = 0.2
 	_process(0.0)
+
+
+## False while the player has nothing to use on it, so it never takes the USE button from a door.
+func wants(player: Node) -> bool:
+	return visible and how_for(player) != ""
+
+
+## The shovel in hand buries, else matches burn, else a shovel in the bag buries. "" with neither.
+static func how_for(player: Node) -> String:
+	if str(player.inv.equipped.get("id", "")) == "shovel":
+		return "bury"
+	if player.inv.count_of("matches") > 0:
+		return "burn"
+	return "bury" if player.inv.count_of("shovel") > 0 else ""
+
+
+func prompt() -> String:
+	var player := get_tree().get_first_node_in_group("local_player")
+	var both: bool = player.inv.count_of("matches") > 0 and player.inv.count_of("shovel") > 0
+	if how_for(player) == "burn":
+		return "Burn body (equip the shovel to bury)" if both else "Burn body"
+	return "Bury body (put the shovel away to burn)" if both else "Bury body"
+
+
+func verb(player: Node) -> String:
+	return how_for(player).to_upper()
+
+
+func interact(player: Node) -> void:
+	player.start_dispose(self, how_for(player))
 
 
 func is_rotten() -> bool:

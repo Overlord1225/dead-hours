@@ -100,6 +100,7 @@ func _run() -> void:
 	_check_falloff()
 	await _check_downed_seen()
 	await _check_corpses()
+	await _check_disposal()
 	_end()
 
 
@@ -209,6 +210,83 @@ func _check_corpses() -> void:
 		world.add_corpse("Body%d" % i, SPOT + EAST * 5.0, 0.0)
 	var names: Array = world.corpses.values().map(func(b): return b["name"])
 	check("no more than 40 bodies, the oldest goes first", names.size() == 40 and not names.has("Body0"))
+	for cid in world.corpses.keys():
+		world._remove_corpse(cid)
+
+
+## A new body at `at` with the player beside it holding `items`.
+func body_at(at: Vector3, items: Array) -> Node3D:
+	for cid in world.corpses.keys():
+		world._remove_corpse(cid)
+	await frames(2)
+	p._stop_dispose()
+	p.inv.clear()
+	p.inv.equipped = {}
+	for id in items:
+		p.inv.add(id, 1)
+	p.position = at + Vector3(1.0, 0, 0)
+	p.stamina = 100.0
+	p.exhausted = false
+	world.add_corpse("Gone", at, 0.0)
+	await frames(2)
+	return get_nodes_in_group("corpses")[0]
+
+
+## Bodies can be burned with matches, which is heard, or buried with a shovel, which is not.
+func _check_disposal() -> void:
+	var at := SPOT + EAST * 2.0
+	var body: Node3D = await body_at(at, [])
+	check("a body offers nothing to empty hands", not body.wants(p))
+
+	body = await body_at(at, ["matches"])
+	var z := zombie(at + EAST * 15.0)
+	check("matches burn it", body.wants(p) and body.verb(p) == "BURN" and p._near == body, str(p._near))
+	body.interact(p)
+	await frames(270)
+	check("burning removes it in a few seconds and uses a match", world.corpses.is_empty() and p.inv.count_of("matches") == 0)
+	check("there is a fire, and a zombie 15 m away hears it", not get_nodes_in_group("fires").is_empty() and z._investigate_t > 0.0)
+	z.free()
+
+	body = await body_at(at, ["shovel"])
+	z = zombie(at + EAST * 6.0)
+	var db = root.get_node("/root/ItemDB")
+	var dur: int = db.dur_now(int(p.inv.stacks[0]["dur"]))
+	check("a shovel buries it", body.verb(p) == "BURY")
+	body.interact(p)
+	await frames(300)
+	check("burying takes longer", world.corpses.size() == 1)
+	await frames(330)
+	check("then it is gone, the shovel worn and the digger tired", world.corpses.is_empty()
+		and db.dur_now(int(p.inv.stacks[0]["dur"])) == dur - 4 and p.stamina < 100.0)
+	check("burying is silent", z._investigate_t <= 0.0)
+	z.free()
+
+	body = await body_at(at, ["matches", "shovel"])
+	var burns: String = body.prompt()
+	p.inv.equipped = p.inv.stacks.filter(func(s): return s["id"] == "shovel")[0]
+	check("with both, the hand chooses and the prompt says how", burns.begins_with("Burn") and burns.contains("shovel")
+		and body.verb(p) == "BURY" and body.prompt().begins_with("Bury"))
+	p.position = at + EAST * 10.0
+	p.report_state()
+	world.request_dispose(body.cid, "burn")
+	check("the host refuses from far away", world.corpses.size() == 1)
+	p.position = at + EAST
+	p.inv.clear()
+	p.report_state()
+	world.request_dispose(body.cid, "burn")
+	check("and without the tool", world.corpses.size() == 1)
+
+	var rect := Rect2()
+	for chunk in world._chunks.values():
+		for r in chunk.get_meta("rects"):
+			rect = r
+	var middle := Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+	body = await body_at(middle, ["shovel"])
+	p.report_state()
+	world.request_dispose(body.cid, "bury")
+	body.interact(p)
+	check("no burying indoors", not world.can_bury(middle) and world.corpses.size() == 1 and p._body == null)
+	check("nor upstairs", not world.can_bury(at + Vector3(0, 2.8, 0)))
 	for cid in world.corpses.keys():
 		world._remove_corpse(cid)
 
