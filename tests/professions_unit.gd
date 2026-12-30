@@ -235,7 +235,8 @@ func _run() -> void:
 	p.skills.reset()
 	var stomp: int = await stomp_damage()
 	check("security guard: a stomp takes 27 hp", stomp == 27, str(stomp))
-	ratio("security guard: rest drains 20% faster", survival_drain()["fatigue"], body["fatigue"], 1.2)
+	ratio("security guard: rest drains 25% faster", survival_drain()["fatigue"], body["fatigue"], 1.25)
+	check("security guard: zombies notice as usual", p.CharData.mod("security_guard", "notice") == 1.0)
 
 	become("athlete")
 	ratio("athlete: stamina drains 25% slower", sprint_drain(), stamina, 0.75)
@@ -247,6 +248,8 @@ func _run() -> void:
 	check("burglar: noticed from 20% less far by sight", not seen_from(12.5) and seen_from(10.5))
 	check("burglar: noticed from 20% less far by sound", not heard_from(9.0) and heard_from(7.5))
 	ratio("burglar: carries 15% less", p.inv.max_weight, carry, 0.85)
+
+	check("burglar: the buff says so", p.CharData.PROFESSIONS["burglar"]["buff"] == "Zombies must be 20% closer to notice you.")
 
 	become("park_ranger")
 	var d := survival_drain()
@@ -274,6 +277,8 @@ func _run() -> void:
 	ratio("a loaded burglar still carries less", p.inv.max_weight, carry, 0.85)
 	check("a loaded burglar gains XP as usual", near(xp_gain("combat"), xp))
 
+	_check_starting_items()
+
 	# Shown on the character screen and the skills screen.
 	var editor = load("res://scripts/character_editor.gd").new()
 	root.add_child(editor)
@@ -292,6 +297,34 @@ func _run() -> void:
 			skills_text.contains(prof.get("buff", "?")) and skills_text.contains(prof.get("debuff", "?")))
 	editor.free()
 	_end()
+
+
+## What a new character of each changed profession holds, the common items included.
+func _check_starting_items() -> void:
+	var wanted := {
+		"unemployed": {"canned_beans": 1, "water_bottle": 2, "bandage": 3},
+		"security_guard": {"pistol": 1, "boots": 1, "bandage": 2, "bat": 0, "ammo_9mm": 0},
+		"athlete": {"bat": 1, "water_bottle": 3, "sneakers": 0},
+		"burglar": {"crowbar": 1, "cloth": 2, "beanie": 1, "knife": 0},
+		"park_ranger": {"canned_beans": 2, "knife": 1, "bandage": 3, "boots": 1, "seed_potato": 0},
+	}
+	var db = root.get_node("/root/ItemDB")
+	for prof in wanted:
+		p.create_character({"profession": prof})
+		var bad := ""
+		for id in wanted[prof]:
+			if p.inv.count_of(id) != wanted[prof][id]:
+				bad += "%s=%d " % [id, p.inv.count_of(id)]
+		# Everything in the list got into the bag.
+		for it in p.CharData.PROFESSIONS[prof]["items"]:
+			if p.inv.count_of(it[0]) < it[1]:
+				bad += "missing %s " % it[0]
+		check("%s: starting items" % prof, bad == "", bad)
+		if prof == "security_guard":
+			var gun: Array = p.inv.stacks.filter(func(s): return s["id"] == "pistol")
+			check("security guard: the pistol has 9 rounds and is new", gun.size() == 1
+				and db.loaded(int(gun[0]["dur"])) == 9
+				and db.dur_now(int(gun[0]["dur"])) == int(db.info("pistol")["durability"]))
 
 
 func _texts(n: Node) -> String:

@@ -33,9 +33,12 @@ func _process(_delta: float) -> bool:
 		check("weapon data ok: " + id, ok)
 	for c in ["blunt", "blade", "sword", "pistol", "rifle", "shotgun"]:
 		check("class present: " + c, classes.has(c))
-	var named := ["bat", "pipe", "knife", "machete", "sword", "pistol", "rifle", "shotgun"]
+	var named := ["bat", "pipe", "knife", "machete", "sword", "pistol", "rifle", "shotgun", "crowbar"]
 	for id in named:
 		check("item exists: " + id, ItemData.ITEMS.has(id))
+	var bar := Combat.stats(ItemData.ITEMS.get("crowbar", {}))
+	check("the crowbar is a blunt weapon about as strong as the pipe", bar["class"] == "blunt"
+		and absf(float(bar["damage"]) - float(ItemData.ITEMS["pipe"]["damage"])) <= 3.0)
 	var bat := Combat.stats(ItemData.ITEMS["bat"])
 	var machete := Combat.stats(ItemData.ITEMS["machete"])
 	check("blunt arc wider and range shorter than blade", bat["arc"] > machete["arc"] and bat["range"] < machete["range"])

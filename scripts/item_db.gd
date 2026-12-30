@@ -38,6 +38,7 @@ const ITEMS := {
 	# Ranged: spread = base cone half-angle (rad), move_spread = added while moving, recoil = added per shot.
 	"pipe": {"name": "Lead pipe", "type": "melee", "class": "blunt", "weight": 1.5, "stack": 1, "damage": 28, "range": 1.7, "arc": 1.1, "cooldown": 0.55, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 50, "color": "#7d8590"},
 	"bat": {"name": "Baseball bat", "type": "melee", "class": "blunt", "weight": 2.0, "stack": 1, "damage": 35, "range": 1.8, "arc": 1.1, "cooldown": 0.65, "targets": 2, "noise": 6.0, "stamina": 10, "durability": 40, "color": "#b5834a"},
+	"crowbar": {"name": "Crowbar", "type": "melee", "class": "blunt", "weight": 1.8, "stack": 1, "damage": 29, "range": 1.7, "arc": 1.1, "cooldown": 0.6, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 80, "color": "#8a2f2f"},
 	"knife": {"name": "Knife", "type": "melee", "class": "blade", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "durability": 60, "color": "#c8c8d0"},
 	"machete": {"name": "Machete", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 38, "range": 2.1, "arc": 0.55, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 70, "color": "#9fb0a0"},
 	"sword": {"name": "Sword", "type": "melee", "class": "sword", "weight": 1.5, "stack": 1, "damage": 50, "range": 2.5, "arc": 0.5, "cooldown": 0.6, "targets": 2, "noise": 4.0, "stamina": 9, "durability": 90, "color": "#d8dce8"},

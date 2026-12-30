@@ -1234,7 +1234,10 @@ func create_character(choice: Dictionary) -> void:
 	inv.add("water_bottle", 1)
 	inv.add("crackers", 1)
 	for it in data["items"]:
-		inv.add(it[0], it[1])
+		var dur := -1
+		if it.size() > 2:  # a gun that starts loaded
+			dur = ItemDB.with_loaded(int(ItemDB.info(it[0])["durability"]), it[2])
+		inv.add(it[0], it[1], dur)
 	for s in inv.stacks:
 		var info: Dictionary = ItemDB.info(s["id"])
 		if info.get("type", "") == "clothing" and not inv.worn.has(info["slot"]):
