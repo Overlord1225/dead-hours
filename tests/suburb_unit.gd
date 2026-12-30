@@ -1,6 +1,6 @@
 extends SceneTree
 ## Villa Sampaguita (maps/suburb, made by tools/osm_convert.py): loads, passes the map checker, and its spawn
-## points lie among buildings. Reads the whole 6 km map, so it takes a few minutes.
+## points lie among buildings. Reads the whole 10 km map, so it takes a few minutes.
 
 const MapData := preload("res://scripts/map_data.gd")
 const MapChecker := preload("res://scripts/map_checker.gd")
@@ -21,9 +21,9 @@ func _initialize() -> void:
 
 	var map = MapData.load_map("suburb")
 	check("loads", map.ok())
-	check("is 188 x 188 chunks", map.world_rect().size == Vector2(6016, 6016))
+	check("is 314 x 314 chunks", map.world_rect().size == Vector2(10048, 10048))
 	check("has 8 spawn points", map.spawn_points.size() == 8)
-	check("is revision 4", map.rev == 4)
+	check("is revision 5", map.rev == 5)
 	check("reads no region at load", map._regions.is_empty())
 	check("has a zone at a spawn", not map.zone_at(map.spawn_points[0].x, map.spawn_points[0].z).is_empty())
 	var started := Time.get_ticks_msec()

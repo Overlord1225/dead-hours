@@ -316,6 +316,17 @@ class Place(unittest.TestCase):
         got, _ = placed([building(1, -20, -20, 40, 30)])
         self.assertTrue(got[0][0].startswith("hall_"), got)
 
+    def test_hall_sides_go_in_steps(self):
+        """Every hall size is a template of its own that the game reads at load, so there are only a few."""
+        for n, (w, d) in enumerate([(40, 30), (47, 39), (90, 70), (200, 9)]):
+            got, _ = placed([building(n + 1, -w / 2, -d / 2, w, d)])
+            names = [c for c in O._candidates(O.Catalog(), {"id": n, "w": w, "d": d, "kind": None, "levels": 1.0}, "s")
+                     if c.startswith("hall_")]
+            self.assertTrue(names, (w, d))
+            for name in names:
+                for side in (int(v) for v in name.split("@")[0][5:].split("x")):
+                    self.assertTrue(side == 6 or side % O.HALL_STEP == 0, name)
+
 
 def land_of(roads=(), water=(), trees=()):
     return {"roads": [list(r) for r in roads], "water": [list(r) for r in water], "soil": [], "walls": [],
@@ -430,7 +441,7 @@ class Build(unittest.TestCase):
             for name in first:
                 self.assertEqual(first[name], second[name], name)
             meta = json.loads(first["map.json"])
-            self.assertEqual((meta["rev"], meta["region"]), (4, 16))
+            self.assertEqual((meta["rev"], meta["region"]), (5, 16))
             self.assertEqual(meta["hash"], map_hash(first))
             self.assertTrue(meta["zones"] and all(set(z) == {"id", "density", "day", "night"} for z in meta["zones"]))
             grids = [json.loads(v)["zones"] for k, v in first.items() if k.startswith("regions")]

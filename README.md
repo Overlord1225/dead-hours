@@ -11,7 +11,7 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 
 ## Map data
 
-Villa Sampaguita (`maps/suburb/`, made by `tools/osm_convert.py`): Map data © OpenStreetMap contributors, under the [Open Database License](maps/suburb/LICENSE.txt).
+Villa Sampaguita (`maps/suburb/`, 10 km, made by `tools/osm_convert.py`): Map data © OpenStreetMap contributors, under the [Open Database License](maps/suburb/LICENSE.txt).
 
 ## Surviving
 

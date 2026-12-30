@@ -204,7 +204,7 @@ func _build_mode(title: String, note: String, solo: bool) -> Control:
 	pick.add_item("Map: Bayanihan Bay (City, 1.5 km)")
 	pick.set_item_metadata(0, "town")
 	pick.set_item_metadata(1, "city")
-	pick.add_item("Map: Villa Sampaguita (6 km)")
+	pick.add_item("Map: Villa Sampaguita (10 km)")
 	pick.set_item_metadata(2, "suburb")
 	box.add_child(pick)
 	_map_pick[solo] = pick

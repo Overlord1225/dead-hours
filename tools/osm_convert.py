@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns OpenStreetMap data into the game's map format (scripts/map_data.gd). Standard library only.
 
-Usage: python tools/osm_convert.py --size 6016 --centre 14.417 120.940
+Usage: python tools/osm_convert.py --size 10048 --centre 14.417 120.940
 
 Map data (c) OpenStreetMap contributors, ODbL. The name, brand and operator tags are never read.
 World x is metres east of the centre, z metres south. The download is kept in build/osm/.
@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 4  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 5  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -463,6 +463,7 @@ KIND_TEMPLATES = {"school": ("school", "school2"), "clinic": ("clinic",), "hospi
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
 HALL_OVER = 400  # m2
 HALL_MAX = (64, 48)
+HALL_STEP = 8  # hall sides go in these steps: every size is a template that the game reads at load
 TWO_STOREY_SHARE = 30  # percent of houses
 MOVE = 3  # meters a building may move from its footprint
 OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1) for dz in range(-MOVE, MOVE + 1)),
@@ -679,7 +680,8 @@ def _candidates(catalog, fp, side):
     if w * d > HALL_OVER and _floor_area(catalog, flat[0]) * 2 < w * d:
         wide = d if side in "ew" else w, w if side in "ew" else d
         for scale in (1.0, 0.75, 0.5):
-            hw, hd = (max(6, min(int(v * scale), most)) for v, most in zip(wide, HALL_MAX))
+            sides = (min(int(v * scale), most) for v, most in zip(wide, HALL_MAX))
+            hw, hd = (max(6, v - v % HALL_STEP) for v in sides)
             lead.append("hall_%dx%d@%s" % (hw, hd, side))
     best = _floor_area(catalog, flat[0])
     first = mixed(flat)[0][0]
@@ -1405,7 +1407,7 @@ def _road_spawn(land):
 def main():
     global CENTRE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--size", type=int, default=6016, help="side of the map in metres, a multiple of 64")
+    parser.add_argument("--size", type=int, default=10048, help="side of the map in metres, a multiple of 64")
     parser.add_argument("--centre", type=float, nargs=2, default=CENTRE, metavar=("LAT", "LON"))
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "osm"))
     parser.add_argument("--out", default=os.path.join(ROOT, "maps", "suburb"), help="the map folder to write")

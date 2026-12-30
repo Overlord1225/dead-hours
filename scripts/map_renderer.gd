@@ -142,15 +142,13 @@ static func text(img: Image, at: Vector2i, s: String, color: Color) -> void:
 
 
 ## Writes full.png (1 px/m) and crop_<x>_<z>.png tiles (2 px/m, equal tiles of at most 500 m)
-## into `out_dir`. Returns the file paths written.
+## into `out_dir`. Returns the file paths written. Works tile by tile and lets the plans go, so that the memory
+## needed does not grow with everything on the map.
 static func render_all(map, out_dir: String) -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var written: Array[String] = []
 	var world := Rect2i(map.world_rect())
-	var full := render(map, world, 1)
-	var path := out_dir.path_join("full.png")
-	if full.save_png(path) == OK:
-		written.append(path)
+	var full := Image.create(world.size.x, world.size.y, false, Image.FORMAT_RGBA8)
 	# Equal tiles of at most 500 m, so the last one is never a sliver.
 	var nx := ceili(world.size.x / 500.0)
 	var nz := ceili(world.size.y / 500.0)
@@ -161,7 +159,17 @@ static func render_all(map, out_dir: String) -> Array[String]:
 			var x := world.position.x + tx * tw
 			var z := world.position.y + tz * th
 			var area := Rect2i(x, z, mini(tw, world.end.x - x), mini(th, world.end.y - z))
+			var part := render(map, area, 1)
+			full.blit_rect(part, Rect2i(Vector2i.ZERO, area.size), area.position - world.position)
 			var p := out_dir.path_join("crop_%d_%d.png" % [tx, tz])
 			if render(map, area, 2).save_png(p) == OK:
 				written.append(p)
+			var lo := MAP.chunk_of(Vector3(area.position.x, 0, area.position.y))
+			var hi := MAP.chunk_of(Vector3(area.end.x - 1, 0, area.end.y - 1))
+			for cx in range(lo.x, hi.x + 1):
+				for cz in range(lo.y, hi.y + 1):
+					map.drop_plan(Vector2i(cx, cz))
+	var path := out_dir.path_join("full.png")
+	if full.save_png(path) == OK:
+		written.push_front(path)
 	return written
