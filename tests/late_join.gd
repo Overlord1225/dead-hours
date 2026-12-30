@@ -35,6 +35,7 @@ func _boot() -> void:
 	net.player_name = "Late" + role
 	net.pending_load = {}
 	if role == "host":
+		root.get_node("/root/SaveSystem").dir = "user://late_join_test_saves"  # never touch real saves
 		net.host(port, 4, true)  # solo: local address only and no LAN broadcast
 		change_scene_to_file("res://scenes/world.tscn")
 		return

@@ -5,6 +5,7 @@ extends SceneTree
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
+const SAVE_DIR := "user://smoke_test_saves"  # never touch real saves
 
 var frames := 0
 var step := 0
@@ -35,6 +36,7 @@ func _boot() -> void:
 	gs = root.get_node("/root/GameState")
 	idb = root.get_node("/root/ItemDB")
 	var net = root.get_node("/root/Net")
+	root.get_node("/root/SaveSystem").dir = SAVE_DIR
 	net.pending_load = {}
 	var err = net.host()
 	print("host() = ", err)
@@ -433,7 +435,7 @@ func _process(_delta: float) -> bool:
 				player.inv.clear()
 			# Save.
 			world.save_now()
-			var path := "user://saves/world_%d.json" % gs.world_seed
+			var path := "%s/world_%d.json" % [SAVE_DIR, gs.world_seed]
 			check("save file written", FileAccess.file_exists(path))
 			var data: Dictionary = SaveSystemHelper.read(path)
 			check("save parses", data.has("seed") and data.has("built"))
@@ -495,7 +497,7 @@ func _process(_delta: float) -> bool:
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
 			check("the host changes the difficulty", said == "Difficulty is hard." and rules["difficulty"] == "hard", said)
-			var saved: Dictionary = SaveSystemHelper.read("user://saves/world_%d.json" % gs.world_seed)
+			var saved: Dictionary = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
 			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hard" and not saved.has("rules_file"), str(saved.get("rules")))
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)

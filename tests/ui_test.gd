@@ -24,6 +24,7 @@ func check(name: String, cond: bool, detail: String = "") -> void:
 func _process(_delta: float) -> bool:
 	frames += 1
 	if frames == 1:
+		root.get_node("/root/SaveSystem").dir = "user://ui_test_saves"  # never touch real saves
 		settings = root.get_node("/root/Settings")
 		change_scene_to_file("res://scenes/menu.tscn")
 		return false
@@ -104,7 +105,6 @@ func _process(_delta: float) -> bool:
 ## The chat panel in a solo game.
 func _chat_ui() -> void:
 	var net = root.get_node("/root/Net")
-	root.get_node("/root/SaveSystem").dir = "user://ui_test_saves"  # never touch real saves
 	net.host(net.GAME_PORT, 1, true)
 	change_scene_to_file("res://scenes/world.tscn")
 	var p: Node = null

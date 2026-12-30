@@ -88,6 +88,7 @@ func _process(_delta: float) -> bool:
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
 		root.get_node("/root/GameState").map_name = "town"
+		root.get_node("/root/SaveSystem").dir = "user://region_test_saves"  # never touch real saves
 		net.host()
 		_host_next()
 		return false

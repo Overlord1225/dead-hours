@@ -41,6 +41,7 @@ func _process(_delta: float) -> bool:
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
 		root.get_node("/root/GameState").map_name = "town"
+		root.get_node("/root/SaveSystem").dir = "user://vehicle_test_saves"  # never touch real saves
 		net.host()
 		change_scene_to_file("res://scenes/world.tscn")
 		return false

@@ -64,6 +64,7 @@ func _boot() -> void:
 	net.player_uid = "mp-test-host"
 	net.player_name = "MPHost"
 	net.pending_load = {}
+	root.get_node("/root/SaveSystem").dir = "user://mp_test_saves"  # never touch real saves
 	print("host() = ", net.host())
 	get_multiplayer().peer_disconnected.connect(func(id):
 		_disc = true

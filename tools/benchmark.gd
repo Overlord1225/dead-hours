@@ -77,6 +77,7 @@ func _process(_engine_delta: float) -> bool:
 		host_usec = Time.get_ticks_usec()
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
+		root.get_node("/root/SaveSystem").dir = "user://benchmark_saves"  # never touch real saves
 		net.host()
 		change_scene_to_file("res://scenes/world.tscn")
 		return false
