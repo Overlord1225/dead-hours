@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns OpenStreetMap data into the game's map format (scripts/map_data.gd). Standard library only.
 
-Usage: python tools/osm_convert.py --size 10048 --centre 14.417 120.940
+Usage: python tools/osm_convert.py --size 6016 --centre 14.417 120.940
 
 Map data (c) OpenStreetMap contributors, ODbL. The name, brand and operator tags are never read.
 World x is metres east of the centre, z metres south. The download is kept in build/osm/.
@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 6  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 7  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -454,27 +454,37 @@ SHOPS = {"mall": "mall", "chemist": "pharmacy", "pharmacy": "pharmacy", "medical
 BUILDING_KINDS = {"school": "school", "kindergarten": "school", "university": "school", "hospital": "hospital",
                   "church": "worship", "chapel": "worship", "cathedral": "worship", "mosque": "worship",
                   "mall": "mall"}
-KIND_TEMPLATES = {"school": ("school", "school2"), "clinic": ("clinic",), "hospital": ("hospital",),
-                  "worship": ("church",), "fuel": ("gas_station", "gas_station_b"), "market": ("market_stalls",),
-                  "mall": ("mall_hall",), "civic": ("barangay_hall",), "pharmacy": ("pharmacy",),
-                  "police": ("police_station",), "eatery": ("restaurant",), "sari": ("sari_sari",),
-                  "supermarket": ("supermarket",), "grocery": ("grocery",), "hardware": ("hardware_store",),
-                  "shop": ("shop_generic", "sari_sari", "shophouse")}
+# The building types (the "look" of tools/suburb_templates.py) that serve a use found in OpenStreetMap.
+KIND_TYPES = {"school": ("classroom_block", "school_2f"), "clinic": ("health_station",), "hospital": ("hospital",),
+              "worship": ("chapel", "parish_church"), "fuel": ("gas_station", "gas_station_big"),
+              "market": ("public_market", "market_stall"), "mall": ("mall",), "civic": ("barangay_hall", "municipal_hall"),
+              "pharmacy": ("pharmacy",), "police": ("police_station",), "eatery": ("carinderia", "fast_food"),
+              "sari": ("sari_sari_house", "sari_sari"), "supermarket": ("convenience_store",),
+              "grocery": ("convenience_store",), "hardware": ("hardware_store",),
+              "shop": ("shophouse", "sari_sari_house", "bakery", "water_station", "convenience_store", "pharmacy")}
+# What an unnamed footprint becomes, in parts of a thousand: mostly homes, the rest what a barangay has.
+MIX = (("rowhouse_social", 70), ("rowhouse_econ", 80), ("duplex", 55), ("single_econ", 120), ("townhouse", 75),
+       ("bungalow", 120), ("openmarket", 55), ("nipa_hut", 30), ("shack", 50), ("house_two", 80), ("farmhouse", 10),
+       ("apartment_row", 30), ("boarding_house", 25), ("sari_sari_house", 45), ("sari_sari", 20), ("carinderia", 18),
+       ("shophouse", 15), ("bakery", 9), ("water_station", 9), ("pharmacy", 6), ("convenience_store", 6),
+       ("hardware_store", 5), ("fast_food", 4), ("chapel", 5), ("day_care", 4), ("market_stall", 6),
+       ("health_station", 3), ("covered_court", 3), ("barangay_hall", 3), ("classroom_block", 2), ("gas_station", 2),
+       ("grain_warehouse", 2), ("police_station", 1), ("evacuation_center", 1), ("school_2f", 1),
+       ("gas_station_big", 1), ("parish_church", 1), ("public_market", 1), ("fire_station", 1), ("hospital", 1),
+       ("municipal_hall", 1), ("mall", 1))
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
-HALL_OVER = 400  # m2
-HALL_MAX = (64, 48)
+SMALL_HOMES = ("rowhouse_social", "rowhouse_econ", "single_econ")  # where the pick does not fit
+HALL_OVER = 600  # m2
+HALL_MAX = (32, 24)
 HALL_STEP = 8  # hall sides go in these steps: every size is a template that the game reads at load
-TWO_STOREY_SHARE = 30  # percent of houses
-MOVE = 6  # meters a building may move from its footprint
-OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1) for dz in range(-MOVE, MOVE + 1)),
+MOVE = 6  # meters a building may move from its footprint, in steps of 2
+OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1, 2) for dz in range(-MOVE, MOVE + 1, 2)),
                  key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the road
-FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1)),
+FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1, 2) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1, 2)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
-TRIES = 8  # templates tried for one footprint, the nearest first
-SPACING = 6  # meters between two buildings
-GROW = 0  # houses are scored against a footprint this much larger on each side
-NEAR = 2  # meters of misfit over the best within which the choice is left to the footprint's id
+LOT = 11  # meters of open ground each building keeps round itself; lots do not overlap
+VERGE = 5  # meters between a building and a road or water
 
 
 def _own_kind(tags):
@@ -642,51 +652,35 @@ class Catalog:
 
 
 def _candidates(catalog, fp, side):
-    """Template names to try for a footprint turned with its front to `side`, the best first. Similar lots get
-    different houses: of those that fit nearly as well as the best, the footprint's id picks."""
+    """Template names to try for a footprint turned with its front to `side`, the best first. The footprint's id picks
+    the type, so neighbours differ."""
+    def mixed(*types):
+        names = [n for n, t in TEMPLATES.items() if t["look"] in types]
+        names.sort(key=lambda n: (zlib.crc32(("%s %s" % (fp["id"], n)).encode()), n))
+        return [n + "@" + side for n in names]
+
     w, d = fp["w"], fp["d"]
-
-    def score(name, grow=0):
-        tw, td = catalog.template(name)["size"]
-        return (abs(tw - w - grow) + abs(td - d - grow), tw * td, name)
-
-    def house_score(name):
-        return score(name, GROW)
-
-    def mixed(names):
-        """`names`, sorted by house_score: those near the best in the order the id gives, then the others."""
-        if not names:
-            return [], []
-        best = house_score(names[0])[0]
-        close = [n for n in names if house_score(n)[0] <= best + NEAR]
-        close.sort(key=lambda n: (zlib.crc32(("%s %s" % (fp["id"], n)).encode()), n))
-        return close, names[len(close):]
-
+    roll = zlib.crc32(("type %s" % fp["id"]).encode())
+    small = mixed(*SMALL_HOMES)[:3]
     kind = fp["kind"]
-    houses = sorted((n + "@" + side for n, t in TEMPLATES.items() if t["kind"] in HOUSE_KINDS), key=house_score)
     if kind:
-        own = sorted((n + "@" + side for n in KIND_TEMPLATES[kind]), key=score)
-        first = houses[:1]
-        rest = [n for n in houses[1:] if _floor_area(catalog, n) <= _floor_area(catalog, first[0])]
-        return own + (first + rest)[:TRIES]
-    two = fp["levels"] >= 2 or fp["id"] * 2654435761 % (2 ** 32) % 100 < TWO_STOREY_SHARE
-    lead = []
-    if two:  # a two storey house, if the footprint is not much smaller than it
-        fitting = [n for n in houses if catalog.template(n).get("floors")
-                   and all(t <= f + MOVE for t, f in zip(catalog.template(n)["size"], (w, d)))]
-        close, others = mixed(fitting)
-        lead = close + others
-    flat = [n for n in houses if not catalog.template(n).get("floors")]
-    if w * d > HALL_OVER and _floor_area(catalog, flat[0]) * 2 < w * d:
-        wide = d if side in "ew" else w, w if side in "ew" else d
-        for scale in (1.0, 0.75, 0.5):
-            sides = (min(int(v * scale), most) for v, most in zip(wide, HALL_MAX))
-            hw, hd = (max(6, v - v % HALL_STEP) for v in sides)
-            lead.append("hall_%dx%d@%s" % (hw, hd, side))
-    best = _floor_area(catalog, flat[0])
-    first = mixed(flat)[0][0]
-    smaller = [n for n in flat if n != first and _floor_area(catalog, n) <= best][:TRIES - 1]
-    return lead + [first] + smaller
+        types = KIND_TYPES[kind]
+        first = types[roll % len(types)]
+        if kind in ("worship", "civic", "market"):  # the large one for a large footprint
+            large = {"worship": "parish_church", "civic": "municipal_hall", "market": "public_market"}[kind]
+            first = large if w * d > 400 else next(t for t in types if t != large)
+        return mixed(first)[:4] + mixed(*(t for t in types if t != first))[:4] + small
+    if w * d > HALL_OVER:
+        wide = (d, w) if side in "ew" else (w, d)
+        sizes = [[max(8, min(int(v * scale), most) // HALL_STEP * HALL_STEP) for v, most in zip(wide, HALL_MAX)]
+                 for scale in (1.0, 0.5)]
+        return ["hall_%dx%d@%s" % (hw, hd, side) for hw, hd in sizes] + small
+    left = roll % sum(n for _, n in MIX)
+    for name, parts in MIX:
+        left -= parts
+        if left < 0:
+            break
+    return mixed(name)[:4] + small
 
 
 def _floor_area(catalog, name):
@@ -711,7 +705,7 @@ class _Ground:
         self.roads = {}
         for x, z, w, d in land["roads"]:
             self.roads.setdefault((x // CHUNK, z // CHUNK), []).append((x, z, x + w, z + d))
-        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells)
+        self.near = {}  # bucket -> lots (x0, z0, x1, z1)
 
     def side_to_road(self, x, z, w, d):
         """The side of a box nearest a road; "s" if there is none within about 100 m."""
@@ -752,39 +746,30 @@ class _Ground:
     def fits(self, shape, x, z, near):
         """None if a building of `shape` may stand at (x, z), else why not."""
         w, d = shape["size"]
-        x1, z1, half = x + w, z + d, self.half
-        boxes = [(x, z, x1, z1)] + [(x + px, z + pz, x + px + 1, z + pz + 1) for px, pz in shape["pumps"]]
-        for a, b, c, e in boxes:
-            if a < -half + 1 or b < -half + 1 or c > half - 2 or e > half - 2:
-                return "off_map"
-        if not self._clear(x, z, w + 1, d + 1) or not all(self._clear(x + px, z + pz, 1, 1) for px, pz in shape["pumps"]):
-            return "road_or_water"
-        for a, b, c, e in boxes:
-            pump = c - a == 1
-            for r in near:
-                gx = r[0] - c if r[0] - c > a - r[2] else a - r[2]
-                gz = r[1] - e if r[1] - e > b - r[3] else b - r[3]
-                g = gx if gx > gz else gz
-                if g < (2 if pump or r[2] - r[0] == 1 else SPACING):  # a pump, 1 x 1, needs less room
-                    return "neighbour"
-        mine = [(x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells]
+        half = self.half
+        x0, z0, x1, z1 = self._bounds(shape, x, z)
+        if x0 < -half + 1 or z0 < -half + 1 or x1 > half - 2 or z1 > half - 2:
+            return "off_map"
+        a, b, c, e = x0 - LOT, z0 - LOT, x1 + LOT, z1 + LOT
         for r in near:
-            for cx, cz in mine:
-                if r[0] <= cx <= r[2] and r[1] <= cz <= r[3]:
-                    return "door_blocked"
-            for cx, cz in r[4]:
-                if x <= cx <= x1 and z <= cz <= z1:
-                    return "door_blocked"
+            if a < r[2] and r[0] < c and b < r[3] and r[1] < e:
+                return "no_lot"
+        if not self._clear(x0 - VERGE, z0 - VERGE, x1 - x0 + 2 * VERGE + 1, z1 - z0 + 2 * VERGE + 1):
+            return "road_or_water"
         return None
 
-    def add(self, shape, x, z):
+    def _bounds(self, shape, x, z):
+        """The rect of a building and its pumps."""
         w, d = shape["size"]
-        doors = tuple((x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells)
-        records = [(x, z, x + w, z + d, doors)]
-        records += [(x + px, z + pz, x + px + 1, z + pz + 1, ()) for px, pz in shape["pumps"]]
-        for r in records:
-            for key in _buckets_of(*r[:4]):
-                self.near.setdefault(key, []).append(r)
+        xs = [x, x + w] + [x + p + i for p, _ in shape["pumps"] for i in (0, 1)]
+        zs = [z, z + d] + [z + p + i for _, p in shape["pumps"] for i in (0, 1)]
+        return min(xs), min(zs), max(xs), max(zs)
+
+    def add(self, shape, x, z):
+        x0, z0, x1, z1 = self._bounds(shape, x, z)
+        lot = (x0 - LOT, z0 - LOT, x1 + LOT, z1 + LOT)
+        for key in _buckets_of(*lot):
+            self.near.setdefault(key, []).append(lot)
 
 
 def _one_chunk(shape, x, z):
@@ -807,7 +792,7 @@ def place(footprints, terrain, size=6016):
         side = ground.side_to_road(fp["x"], fp["z"], fp["w"], fp["d"])
         names = _candidates(catalog, fp, side)
         biggest = [max(catalog.shape(n)["size"][i] for n in names) for i in (0, 1)]
-        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20  # pumps stand up to 14 m out
+        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20 + LOT  # pumps stand up to 14 m out
         near = ground.around(int(fp["x"]) - biggest[0] // 2 - reach, int(fp["z"]) - biggest[1] // 2 - reach,
                              int(fp["x"]) + biggest[0] // 2 + reach, int(fp["z"]) + biggest[1] // 2 + reach)
         why = None
@@ -837,7 +822,7 @@ def place(footprints, terrain, size=6016):
 
 POCKET = 16  # cells: a smaller closed space is left alone
 PASSES = 6
-YARD_DEPTHS = (8, 7, 6, 5, 4)  # meters from a house to its front fence, the deepest first
+YARD_DEPTHS = (6, 5, 4, 3)  # meters from a house to its front fence, the deepest first
 YARD_SIDE = 2  # meters round the three fences that hold nothing else
 YARD_ROAD = 1  # the front fence may stand this near a road
 YARD_REACH = 8  # meters: the yards this near a building that a fence shut in are taken away
@@ -1067,7 +1052,7 @@ def _yards(land, spots, size, catalog, refused=None):
 
     out = []
     for spot in spots:
-        if catalog.template(spot[0])["kind"] != "house":
+        if catalog.template(spot[0])["kind"] not in HOUSE_KINDS:
             continue
         for depth in YARD_DEPTHS:
             yard = _Yard(catalog, spot, depth)
@@ -1178,7 +1163,7 @@ VEHICLES_PER_KM2 = 40
 WIDEST = 14  # road width that carries the jeepneys
 DISTRICT = {"dense": "cbd", "housing": "housing", "open": "outskirts", "farm": "outskirts"}
 ZONES = {"dense": 1.0, "housing": 0.6, "open": 0.15, "farm": 0.05}  # zombies per chunk
-DENSE, HOUSING = 8, 3  # buildings per chunk
+DENSE, HOUSING = 4, 2  # buildings per chunk
 SPAWNS = 8
 
 
@@ -1407,7 +1392,7 @@ def _road_spawn(land):
 def main():
     global CENTRE
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--size", type=int, default=10048, help="side of the map in metres, a multiple of 64")
+    parser.add_argument("--size", type=int, default=6016, help="side of the map in metres, a multiple of 64")
     parser.add_argument("--centre", type=float, nargs=2, default=CENTRE, metavar=("LAT", "LON"))
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "osm"))
     parser.add_argument("--out", default=os.path.join(ROOT, "maps", "suburb"), help="the map folder to write")
