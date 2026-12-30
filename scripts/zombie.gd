@@ -21,6 +21,7 @@ const DOWN_MIN := 2.5  # s a knocked down zombie lies, at least
 const DOWN_MAX := 4.0
 const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
+const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 
 var hp := 50
 var downed := false  # replicated: lying on the ground, set on the host
@@ -29,6 +30,7 @@ var _down_t := 0.0
 var _stagger_t := 0.0
 var _push := Vector3.ZERO  # the whole way of the shove under way
 var _push_t := 0.0
+var _seen_t := 0.0
 var _model: Node3D
 
 var _bite_cd := 0.0
@@ -84,13 +86,17 @@ func _process(delta: float) -> void:
 	var w := 1.0 - exp(-12.0 * delta)
 	_model.rotation.x = lerpf(_model.rotation.x, -PI * 0.5 if downed else 0.0, w)
 	_model.position.y = lerpf(_model.position.y, 0.2 if downed else 0.0, w)
+	_model.set_downed(downed)
 	var lp := get_tree().get_first_node_in_group("local_player")
 	if lp == null:
 		return
 	var d: float = position.distance_to(lp.position)
 	# Darkness limits how far you can make out a zombie.
 	# By day an aimed gun is seen along as far as it reaches.
-	visible = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
+	# One seen lying down stays in sight a while, or it would pass for dead.
+	_seen_t = SEEN_KEEP if downed and visible else maxf(0.0, _seen_t - delta)
+	var near: bool = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0)
+	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = randf_range(6.0, 14.0)

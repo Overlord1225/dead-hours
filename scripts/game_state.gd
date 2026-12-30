@@ -1,7 +1,7 @@
 extends Node
 ## Autoload "GameState": world seed, day counter, time of day, weather, utilities. Host is the source of truth.
 
-const HOUR_SECONDS := 30.0  # real seconds per in-game hour
+const HOUR_SECONDS := 150.0  # real seconds per in-game hour
 const START_TIME := 8.0
 const NIGHT_START := 20.0
 const NIGHT_END := 6.0

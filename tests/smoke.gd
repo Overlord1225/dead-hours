@@ -238,6 +238,29 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 240
 			step = 10
 		10:
+			match get_meta("rain", 0):
+				0:
+					world._rain.amount = 123
+					set_meta("rain", 1)
+					wait_until = frames + 3
+					return false
+				1:
+					check("steady rain is not restarted", world._rain.amount == 123, str(world._rain.amount))
+					gs.weather = "storm"
+					set_meta("rain", 2)
+					wait_until = frames + 2
+					return false
+				2:
+					check("a storm has more drops", world._rain.amount == 700 and world._rain.emitting)
+					gs.weather = "clear"
+					set_meta("rain", 3)
+					wait_until = frames + 2
+					return false
+				3:
+					check("the rain stops when it clears", not world._rain.emitting)
+					gs.weather = "rain"
+					set_meta("rain", 4)
+			check("a game day lasts an hour", gs.HOUR_SECONDS * 24.0 == 3600.0)
 			var rain_t: float = gs.temperature()
 			gs.weather = "clear"
 			check("rain cools the air", rain_t < gs.temperature() - 3.0)

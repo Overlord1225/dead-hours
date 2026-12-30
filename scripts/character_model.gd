@@ -7,6 +7,9 @@ signal step
 const SKIN := Color(0.87, 0.7, 0.55)
 const POSE_BLEND := 0.1  # s into and out of a pose
 const ACT_SECONDS := [0.2, 0.15, 0.3, 0.25]  # swing, shot, stomp, shove
+const DOWN_TINT := Color(0.75, 0.3, 0.25)
+const JERK := 0.35  # rad the limbs of a downed body jerk
+const JERK_SHARE := 0.35  # of each half second spent jerking
 
 static var _mats := {}
 
@@ -33,6 +36,9 @@ var _act := -1  # the move being shown, -1 for none
 var _act_t := 0.0
 var _from := 0.0  # right arm where a swing left it
 var _recover := 0.0
+var downed := false
+var _up_mats := {}  # mesh -> the material it had before going down
+var _jerk_t := randf()  # so a heap of bodies does not twitch in step
 
 
 static func _mat(color: Color) -> StandardMaterial3D:
@@ -141,6 +147,34 @@ func set_outfit(top: Color, legs: Color) -> void:
 		m.material_override = _mat(legs)
 
 
+## Tints the body while it lies, so that it does not pass for dead.
+func set_downed(on: bool) -> void:
+	if on == downed or _torso == null:
+		return
+	downed = on
+	if on:
+		for m in [_torso] + _arm_meshes + _leg_meshes:
+			_up_mats[m] = m.material_override
+			m.material_override = _mat(m.material_override.albedo_color.lerp(DOWN_TINT, 0.5))
+	else:
+		for m in _up_mats:
+			m.material_override = _up_mats[m]
+		_up_mats.clear()
+
+
+## Short bursts in the limbs, two a second.
+func _twitch(delta: float) -> void:
+	_jerk_t += delta
+	var burst := fmod(_jerk_t, 0.5) / (0.5 * JERK_SHARE)
+	if burst >= 1.0:
+		return
+	var a := sin(burst * PI) * JERK * sin(_jerk_t * 40.0)
+	_arm_l.rotation.x += a
+	_arm_r.rotation.x -= a
+	_leg_l.rotation.x -= a
+	_leg_r.rotation.x += a
+
+
 ## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove.
 func act(kind: int) -> void:
 	_act = kind
@@ -204,6 +238,8 @@ func _process(delta: float) -> void:
 		_arm_l.rotation.x = -swing * 0.8
 		_arm_r.rotation.x = swing * 0.8
 		_pose(delta)
+	if downed:
+		_twitch(delta)
 	var s := sin(_phase)
 	if moving and s * _prev_sin < 0.0:
 		step.emit()

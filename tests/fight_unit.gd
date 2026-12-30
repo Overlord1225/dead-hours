@@ -98,7 +98,55 @@ func _run() -> void:
 	await _check_magazines()
 	await _check_settling()
 	_check_falloff()
+	await _check_downed_seen()
 	_end()
+
+
+## A downed zombie must not look like a death: it stays in sight, tinted and twitching.
+func _check_downed_seen() -> void:
+	var gs = root.get_node("/root/GameState")
+	var time_was: float = gs.time
+	clear_zombies()
+	p.aiming = false
+	p.position = SPOT
+	gs.time = 23.0
+	var z := zombie(SPOT + EAST * 10.5)
+	await frames(5)
+	var torso: MeshInstance3D = z._model._torso
+	var first: StandardMaterial3D = torso.material_override
+	z.knock_down()
+	await frames(5)
+	check("a downed zombie in sight is seen", z.visible)
+	check("it is marked and tinted", z._model.downed and torso.material_override.albedo_color != first.albedo_color)
+	var low := INF
+	var high := -INF
+	for i in 30:
+		await physics_frame
+		low = minf(low, z._model._leg_l.rotation.x)
+		high = maxf(high, z._model._leg_l.rotation.x)
+	check("a downed zombie twitches", high - low > 0.02, str(high - low))
+	p.position = SPOT - EAST * 1.5
+	await frames(5)
+	check("once seen it stays in sight while down, past the night limit", z.visible)
+	z.get_up()
+	await frames(60)
+	check("and for a while after it got up", z.visible)
+	check("up again it has its own colour", not z._model.downed and torso.material_override == first)
+	await frames(90)
+	check("then the night hides it", not z.visible)
+	z.knock_down()
+	await frames(5)
+	check("a zombie never seen stays hidden when knocked down", not z.visible)
+	z.free()
+	p.position = SPOT
+	z = zombie(SPOT + EAST * 3.0)
+	z.knock_down()
+	await frames(5)
+	z.position.y = 3.0
+	await frames(5)
+	check("a downed zombie on another floor is hidden", not z.visible)
+	z.free()
+	gs.time = time_was
 
 
 func _check_falling() -> void:

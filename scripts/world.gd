@@ -126,6 +126,7 @@ var has_bed_claim := false  # client: the host holds a bed for me
 var _sun: DirectionalLight3D
 var _env: Environment
 var _rain: CPUParticles3D
+var _rain_weather := ""  # the weather the rain is set up for
 var _bolt_timer := 8.0  # seconds until the next flash of lightning (storm only, drawn on every client)
 var _flash := 0.0
 
@@ -2190,6 +2191,16 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- game loop
 
+## Only on a change: setting the amount restarts every drop, so none would fall far.
+func _update_rain() -> void:
+	if GameState.weather == _rain_weather:
+		return
+	_rain_weather = GameState.weather
+	var wet: bool = GameState.is_wet_weather()
+	if wet:
+		_rain.amount = 350 if _rain_weather == "rain" else 700
+	_rain.emitting = wet
+
 func _process(delta: float) -> void:
 	_tick_lightning(delta)
 	_update_lighting()
@@ -2204,8 +2215,7 @@ func _process(delta: float) -> void:
 	var lp := local_player()
 	if lp:
 		_rain.global_position = lp.position + Vector3(0, 10, 0)
-	_rain.emitting = GameState.is_wet_weather()
-	_rain.amount = 350 if GameState.weather == "rain" else 700
+	_update_rain()
 	_fx_timer -= delta
 	if _fx_timer <= 0.0:
 		_fx_timer = 1.0
