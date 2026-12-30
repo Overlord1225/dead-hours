@@ -35,11 +35,7 @@ func _ready() -> void:
 	add_to_group("interactables")
 	_model = ModelScript.new()
 	add_child(_model)
-	var shade := float(zombie_name.hash() % 100) / 100.0
-	_model.setup(
-		Color.from_hsv(0.08 + shade * 0.5, 0.3, 0.35),
-		Color(0.2 + shade * 0.1, 0.22, 0.28),
-		Color(0.55, 0.68, 0.45))  # not posed as a zombie: the arms lie by its sides
+	_model.setup_dead(zombie_name, false)  # not posed as a zombie: the arms lie by its sides
 	_model.set_process(false)
 	_model.rotation.x = -PI * 0.5
 	_model.position.y = 0.2

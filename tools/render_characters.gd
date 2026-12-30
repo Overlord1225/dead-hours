@@ -1,33 +1,40 @@
 extends SceneTree
-## Draws the character styles of tools/character_styles.gd beside the current model, with the game's camera angle,
-## daylight and drained colours: close up, and at the size they have on a 1080p phone. Needs a real renderer, so do
-## NOT pass --headless. Usage:
+## Draws the character looks (scripts/character_model.gd) with the game's camera angle, daylight and drained
+## colours: clothes and zombies close up, the hair styles, and at the size they have on a 1080p phone. Needs a real
+## renderer, so do NOT pass --headless. Usage:
 ##   godot --path . --script res://tools/render_characters.gd -- [out dir]
-## Default out dir: build/screenshots/next-round/character in the project folder.
+## Default out dir: build/screenshots/next-round/character/final in the project folder.
 
-const Current := preload("res://scripts/character_model.gd")
-const Styled := preload("res://tools/character_styles.gd")
+const Model := preload("res://scripts/character_model.gd")
+const CharData := preload("res://scripts/character_data.gd")
 const YAW := PI / 4.0  # as player.gd
 const PITCH := -0.6155
 const CAM_SIZE := 11.0
-const ALL := ["current", "rounded", "natural", "stylised"]
-const GREEN := Color(0.55, 0.68, 0.45)
-const PEOPLE := [  # gender, hair, hair colour, skin, top, trousers
-	["male", "short", "#1b1410", "#c68e63", "#4a78c2", "#35384f"],
-	["female", "long", "#3a2616", "#e0b48e", "#c24a4a", "#2f4a7a"],
-	["male", "buzz", "#1b1410", "#7a4a2c", "#d6d6d6", "#5a5a3a"],
-	["female", "bun", "#1b1410", "#a06b43", "#e0b020", "#3a3a3a"],
+const PEOPLE := [  # gender, hair, hair colour, skin, top style, top, legs style, legs, shoes, shoe colour
+	["male", "short", "#1b1410", "#c68e63", "tshirt", "#4a78c2", "trousers", "#35384f", "sneakers", "#211f1f"],
+	["female", "long", "#3a2616", "#e0b48e", "tank", "#c24a4a", "jeans", "#2f4a7a", "slippers", "#2e6f40"],
+	["male", "buzz", "#1b1410", "#7a4a2c", "long_sleeve", "#d6d6d6", "shorts", "#5a5a3a", "boots", "#4a3320"],
+	["female", "ponytail", "#1b1410", "#a06b43", "jacket", "#2e6f40", "cargo", "#a89674", "boots", "#4a3320"],
+	["male", "spiky", "#b8602a", "#f1d0b4", "hoodie", "#7a2e3a", "jeans", "#5a7fa8", "sneakers", "#eeeeee"],
+	["female", "bob", "#5b2a1a", "#e0b48e", "tshirt", "#e0b020", "shorts", "#35384f", "shoes", "#8a6a48"],
+	["female", "pigtails", "#1b1410", "#c68e63", "hoodie", "#d88aa0", "trousers", "#3a3a3a", "sneakers", "#eeeeee"],
+	["male", "curly", "#1b1410", "#5a3520", "tank", "#d6d6d6", "cargo", "#5a5a3a", "slippers", "#a83232"],
+	["female", "bun", "#1b1410", "#a06b43", "long_sleeve", "#3a3a3a", "jeans", "#2f4a7a", "shoes", "#211f1f"],
+	["male", "bald", "#1b1410", "#7a4a2c", "jacket", "#3b2a20", "trousers", "#1c1c24", "boots", "#211f1f"],
 ]
+const KEYS := ["gender", "hair_style", "hair_color", "skin", "top_style", "top", "legs_style", "legs", "shoes", "shoe_color"]
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	var out: String = args[0] if args.size() > 0 else ProjectSettings.globalize_path("res://build/screenshots/next-round/character")
+	var out: String = args[0] if args.size() > 0 else ProjectSettings.globalize_path("res://build/screenshots/next-round/character/final")
 	DirAccess.make_dir_recursive_absolute(out)
 	await process_frame
-	for s in ALL:
-		await _close(out, s)
-		await _heads(out, s)
+	await _close(out, "front", 0.4)
+	await _close(out, "back", PI - 0.5)
+	await _zombies(out)
+	await _heads(out, "heads", 0.45)
+	await _heads(out, "heads_back", PI - 0.7)
 	await _ingame(out)
 	quit(0)
 
@@ -81,18 +88,18 @@ func _slab(vp: Node, size: Vector3, pos: Vector3, color: Color) -> void:
 
 
 ## `right` and `near` are metres across the screen and towards the camera; `turn` is from facing the camera.
-func _put(vp: Node, style: String, who: int, right: float, near: float, turn: float, walk := 0.0, zombie := false) -> Node3D:
-	var m = Current.new() if style == "current" else Styled.new()
-	if style != "current":
-		m.style = style
-		m.variant = who
+## `who` indexes PEOPLE; a zombie takes it as its name.
+func _put(vp: Node, who: int, right: float, near: float, turn: float, walk := 0.0, zombie := false) -> Node3D:
+	var m = Model.new()
 	vp.add_child(m)
 	if zombie:
-		m.setup(Color(0.36 + 0.06 * who, 0.33, 0.28 + 0.04 * who), Color(0.22, 0.22, 0.28), GREEN, true)
+		m.setup_dead("zombie%d" % who)
 	else:
-		var p: Array = PEOPLE[who]
-		m.setup(Color(p[4]), Color(p[5]))
-		m.apply_look(p[0], p[1], Color(p[2]), Color(p[3]))
+		var look := {}
+		for i in KEYS.size():
+			look[KEYS[i]] = PEOPLE[who][i]
+		m.setup(Color(look["top"]), Color(look["legs"]))
+		m.dress(CharData.sanitize(look))
 	m.set_process(false)
 	m.position = Vector3(right, 0, near).rotated(Vector3.UP, YAW)
 	m.rotation.y = YAW + turn
@@ -112,50 +119,47 @@ func _shoot(vp: SubViewport, path: String) -> void:
 	vp.queue_free()
 
 
-func _close(out: String, style: String) -> void:
-	var vp := _stage(Vector2i(1800, 560), 2.35, Vector3(0, 0.86, 0), true)
-	var first := _put(vp, style, 0, -3.1, 0, 0.45)
-	_put(vp, style, 1, -2.05, 0, -0.35)
-	_put(vp, style, 2, -1.0, 0, 0.9, 0.35)
-	_put(vp, style, 3, 0.0, 0, PI - 0.5, 0.3)
-	var gun := _put(vp, style, 0, 1.0, 0, 1.1)
-	gun._arm_l.rotation.x = -1.4
-	gun._arm_r.rotation.x = -1.4
-	_put(vp, style, 0, 2.05, 0, 0.5, 0.2, true)
-	_put(vp, style, 1, 3.05, 0, -0.5, -0.2, true)
-	var tris := 0
-	for n in first.find_children("*", "MeshInstance3D", true, false):
-		tris += n.mesh.get_faces().size() / 3
-	print(style, " triangles ", tris, " meshes ", first.find_children("*", "MeshInstance3D", true, false).size())
-	await _shoot(vp, out + "/close_" + style + ".png")
+func _close(out: String, name: String, turn: float) -> void:
+	var vp := _stage(Vector2i(2000, 500), 2.3, Vector3(0, 0.86, 0), true)
+	for i in PEOPLE.size():
+		_put(vp, i, -4.05 + 0.9 * i, 0, turn, 0.15 * (i % 3 - 1))
+	await _shoot(vp, out + "/clothes_" + name + ".png")
 
 
-func _heads(out: String, style: String) -> void:
-	var vp := _stage(Vector2i(1800, 420), 0.95, Vector3(0, 1.5, 0), true)
-	for i in 4:
-		_put(vp, style, i, -1.6 + 0.64 * i, 0, [0.35, -0.35, 0.8, 2.4][i])
-	_put(vp, style, 0, 0.98, 0, 0.2, 0.0, true)
-	_put(vp, style, 2, 1.66, 0, -0.4, 0.0, true)
-	await _shoot(vp, out + "/heads_" + style + ".png")
+func _zombies(out: String) -> void:
+	var vp := _stage(Vector2i(2000, 500), 2.3, Vector3(0, 0.86, 0), true)
+	for i in 8:
+		_put(vp, i, -4.0 + 0.95 * i, 0, 0.6 - 0.15 * i, 0.15, true)
+	var down := _put(vp, 1, 3.9, 0.3, 0.6, 0.0, true)
+	down.rotation.x = -PI * 0.5
+	down.position.y = 0.2
+	down.set_downed(true)
+	await _shoot(vp, out + "/zombies.png")
+
+
+func _heads(out: String, name: String, turn: float) -> void:
+	var vp := _stage(Vector2i(2000, 300), 0.95, Vector3(0, 1.55, 0), true)
+	for i in PEOPLE.size():
+		_put(vp, i, -2.93 + 0.65 * i, 0, turn)
+	await _shoot(vp, out + "/" + name + ".png")
 
 
 ## 1800 pixels of a 1080p screen with the usual zoom, no anti-aliasing: what a phone shows.
 func _ingame(out: String) -> void:
-	for style in ALL:
-		var h := 420
-		var vp := _stage(Vector2i(1800, h), CAM_SIZE * h / 1080.0, Vector3(0, 0.7, 0), false)
-		var b := Basis(Vector3.UP, YAW)
-		_slab(vp, Vector3(7, 0.04, 40), b * Vector3(-7.5, 0, 0), Color(0.33, 0.40, 0.24))
-		_slab(vp, Vector3(4, 0.04, 40), b * Vector3(7.5, 0, 0), Color(0.55, 0.53, 0.49))
-		for i in 4:
-			_put(vp, style, i, -7.6 + 1.5 * i, -0.4 + 0.8 * (i % 2), [0.5, -0.6, 1.3, 2.7][i], [0.0, 0.3, -0.3, 0.2][i])
-		for i in 5:
-			_put(vp, style, i % 4, -0.9 + 1.25 * i, -0.8 + 0.9 * (i % 3), [0.3, -0.7, 0.9, -1.4, 2.8][i], 0.25 * (i % 3 - 1), true)
-		var down := _put(vp, style, 1, 6.3, 0.6, 0.6, 0.0, true)
-		down.rotation.x = -PI * 0.5
-		down.position.y = 0.2
-		down.set_downed(true)
-		var behind := _put(vp, style, 0, 7.7, 0, 0.4)
-		_slab(vp, Vector3(1.0, 1.0, 0.1), behind.position + b * Vector3(0, 0.5, 0.6), Color(0.45, 0.36, 0.28))
-		behind.set_silhouette(true)
-		await _shoot(vp, out + "/ingame_" + style + ".png")
+	var h := 420
+	var vp := _stage(Vector2i(1800, h), CAM_SIZE * h / 1080.0, Vector3(0, 0.7, 0), false)
+	var b := Basis(Vector3.UP, YAW)
+	_slab(vp, Vector3(7, 0.04, 40), b * Vector3(-7.5, 0, 0), Color(0.33, 0.40, 0.24))
+	_slab(vp, Vector3(4, 0.04, 40), b * Vector3(7.5, 0, 0), Color(0.55, 0.53, 0.49))
+	for i in 5:
+		_put(vp, i, -7.8 + 1.3 * i, -0.4 + 0.8 * (i % 2), [0.5, -0.6, 1.3, 2.7, 0.2][i], [0.0, 0.3, -0.3, 0.2, 0.0][i])
+	for i in 5:
+		_put(vp, i, -0.9 + 1.25 * i, -0.8 + 0.9 * (i % 3), [0.3, -0.7, 0.9, -1.4, 2.8][i], 0.25 * (i % 3 - 1), true)
+	var down := _put(vp, 1, 6.3, 0.6, 0.6, 0.0, true)
+	down.rotation.x = -PI * 0.5
+	down.position.y = 0.2
+	down.set_downed(true)
+	var behind := _put(vp, 0, 7.7, 0, 0.4)
+	_slab(vp, Vector3(1.0, 1.0, 0.1), behind.position + b * Vector3(0, 0.5, 0.6), Color(0.45, 0.36, 0.28))
+	behind.set_silhouette(true)
+	await _shoot(vp, out + "/ingame.png")

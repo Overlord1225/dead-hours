@@ -3,14 +3,27 @@ extends RefCounted
 ## Traits are gone. A profession gives level 1 in its own skill, a few starting items, a buff and a debuff.
 
 const GENDERS := ["male", "female"]
-const HAIR_STYLES := ["short", "long", "buzz", "bun", "bald"]
-const HAIR_STYLE_LABELS := {"short": "Short", "long": "Long", "buzz": "Buzz cut", "bun": "Bun", "bald": "Bald"}
-const HAIR_COLORS := ["#1b1410", "#3a2616", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b"]
+const HAIR_STYLES := ["short", "long", "bob", "ponytail", "pigtails", "bun", "curly", "spiky", "buzz", "bald"]
+const HAIR_STYLE_LABELS := {"short": "Short", "long": "Long", "bob": "Bob", "ponytail": "Ponytail",
+	"pigtails": "Pigtails", "bun": "Bun", "curly": "Curly", "spiky": "Spiky", "buzz": "Buzz cut", "bald": "Bald"}
+const HAIR_COLORS := ["#1b1410", "#3a2616", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b",
+	"#d9d4cb", "#b8602a", "#5b2a1a", "#c4628a", "#5a3a7a", "#2f6b5a"]
+const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie"]
+const TOP_STYLE_LABELS := {"tshirt": "T-shirt", "long_sleeve": "Long sleeves", "tank": "Tank top",
+	"jacket": "Jacket", "hoodie": "Hoodie"}
+const LEG_STYLES := ["trousers", "jeans", "cargo", "shorts"]
+const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "Cargo pants", "shorts": "Shorts"}
+const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers"]
+const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers"}
+const SHOE_COLORS := ["#211f1f", "#4a3320", "#8a6a48", "#eeeeee", "#7a7a82", "#2f4a7a", "#a83232", "#2e6f40"]
 const SKIN_TONES := ["#f1d0b4", "#e0b48e", "#c68e63", "#a06b43", "#7a4a2c", "#5a3520"]
-const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a"]
-const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a"]
+const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a",
+	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0"]
+const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
+	"#a89674", "#5a7fa8"]
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
+const DEFAULT_SHOES := "#211f1f"
 
 ## "skill": the skill that starts at level 1. Unemployed has none: it is the challenge start.
 ## "mods": multipliers that last for the character's life, on top of skill effects (see mod()).
@@ -70,7 +83,8 @@ static func perks_text(profession: String) -> String:
 
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
-		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "profession": "unemployed"}
+		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
+		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "profession": "unemployed"}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -79,9 +93,10 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	var out := defaults()
 	if GENDERS.has(str(d.get("gender", ""))):
 		out["gender"] = str(d["gender"])
-	if HAIR_STYLES.has(str(d.get("hair_style", ""))):
-		out["hair_style"] = str(d["hair_style"])
-	for key in ["hair_color", "skin", "top", "legs"]:
+	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES]]:
+		if pair[1].has(str(d.get(pair[0], ""))):
+			out[pair[0]] = str(d[pair[0]])
+	for key in ["hair_color", "skin", "top", "legs", "shoe_color"]:
 		var c := str(d.get(key, ""))
 		if c.length() == 7 and c.begins_with("#") and Color.html_is_valid(c):
 			out[key] = c.to_lower()

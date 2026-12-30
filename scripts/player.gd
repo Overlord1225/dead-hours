@@ -84,6 +84,10 @@ var look_gender := "male"
 var look_hair := "short"
 var look_hair_color := "#3a2616"
 var look_skin := "#e0b48e"
+var look_top_style := "tshirt"
+var look_legs_style := "trousers"
+var look_shoes := "sneakers"
+var look_shoe_color := CharData.DEFAULT_SHOES
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
 var sprinting := false
@@ -199,6 +203,7 @@ func _ready() -> void:
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
+			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
 			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
@@ -299,15 +304,17 @@ func _build_body() -> void:
 	add_child(_light)
 
 
+func _look_key() -> String:
+	return "|".join([look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin,
+		look_top_style, look_legs_style, look_shoes, look_shoe_color])
+
+
 func _apply_look_to_model() -> void:
-	_applied_look = "%s|%s|%s|%s|%s|%s" % [look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin]
-	# Values come from other devices: ignore anything that is not a colour.
-	var top := Color(look_top) if Color.html_is_valid(look_top) else Color(DEFAULT_TOP)
-	var legs := Color(look_legs) if Color.html_is_valid(look_legs) else Color(DEFAULT_LEGS)
-	var hair := Color(look_hair_color) if Color.html_is_valid(look_hair_color) else Color("#3a2616")
-	var skin := Color(look_skin) if Color.html_is_valid(look_skin) else Color("#e0b48e")
-	_model.set_outfit(top, legs)
-	_model.apply_look(look_gender, look_hair, hair, skin)
+	_applied_look = _look_key()
+	# Values come from other devices: sanitize drops anything that is not a known style or a colour.
+	_model.dress(CharData.sanitize({"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color,
+		"skin": look_skin, "top": look_top, "legs": look_legs, "top_style": look_top_style,
+		"legs_style": look_legs_style, "shoes": look_shoes, "shoe_color": look_shoe_color}))
 
 
 func _on_step() -> void:
@@ -354,8 +361,7 @@ func _process(_delta: float) -> void:
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
-	var key := "%s|%s|%s|%s|%s|%s" % [look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin]
-	if key != _applied_look:
+	if _look_key() != _applied_look:
 		_apply_look_to_model()
 
 
@@ -1064,18 +1070,24 @@ func status_effects() -> Array:
 
 
 func _update_look() -> void:
-	var top: String = look_base["top"]
-	var legs: String = look_base["legs"]
 	look_gender = look_base["gender"]
 	look_hair = look_base["hair_style"]
 	look_hair_color = look_base["hair_color"]
 	look_skin = look_base["skin"]
-	if inv.worn.has("torso"):
-		top = str(ItemDB.info(inv.worn["torso"]["id"]).get("color", top))
-	if inv.worn.has("legs"):
-		legs = str(ItemDB.info(inv.worn["legs"]["id"]).get("color", legs))
-	look_top = top
-	look_legs = legs
+	# Worn clothing covers what was chosen in the creator.
+	var torso := _worn_info("torso")
+	var legs := _worn_info("legs")
+	var feet := _worn_info("feet")
+	look_top = str(torso.get("color", look_base["top"]))
+	look_top_style = str(torso.get("style", look_base["top_style"]))
+	look_legs = str(legs.get("color", look_base["legs"]))
+	look_legs_style = str(legs.get("style", look_base["legs_style"]))
+	look_shoe_color = str(feet.get("color", look_base["shoe_color"]))
+	look_shoes = str(feet.get("style", look_base["shoes"]))
+
+
+func _worn_info(slot: String) -> Dictionary:
+	return ItemDB.info(inv.worn[slot]["id"]) if inv.worn.has(slot) else {}
 
 
 func _protection(part: String) -> float:

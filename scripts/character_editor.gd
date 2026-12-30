@@ -22,8 +22,12 @@ func setup(initial: Dictionary) -> void:
 	_choice_row("Hair style", "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS)
 	_swatch_row("Hair colour", "hair_color", CharData.HAIR_COLORS)
 	_swatch_row("Skin tone", "skin", CharData.SKIN_TONES)
-	_swatch_row("Top", "top", CharData.TOP_COLORS)
-	_swatch_row("Trousers", "legs", CharData.LEG_COLORS)
+	_choice_row("Top", "top_style", CharData.TOP_STYLES, CharData.TOP_STYLE_LABELS)
+	_swatch_row("Top colour", "top", CharData.TOP_COLORS)
+	_choice_row("Bottoms", "legs_style", CharData.LEG_STYLES, CharData.LEG_STYLE_LABELS)
+	_swatch_row("Bottoms colour", "legs", CharData.LEG_COLORS)
+	_choice_row("Shoes", "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS)
+	_swatch_row("Shoe colour", "shoe_color", CharData.SHOE_COLORS)
 	add_child(_label("Profession", 26))
 	var group := ButtonGroup.new()
 	for id in CharData.PROFESSIONS:
@@ -100,13 +104,14 @@ func _process(delta: float) -> void:
 
 func _choice_row(title: String, key: String, values: Array, labels: Dictionary) -> void:
 	add_child(_label(title, 24))
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()  # wraps: there are more styles than fit in one line
 	var group := ButtonGroup.new()
 	for v in values:
 		var b := _button(str(labels.get(v, v)), 60, 22)
 		b.toggle_mode = true
 		b.button_group = group
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.x = 110
 		b.button_pressed = data[key] == v
 		b.pressed.connect(_choose.bind(key, v))
 		_buttons["%s:%s" % [key, v]] = b
@@ -146,5 +151,4 @@ func _choose(key: String, value: String) -> void:
 
 func _refresh() -> void:
 	var d := get_data()
-	_model.set_outfit(Color(d["top"]), Color(d["legs"]))
-	_model.apply_look(d["gender"], d["hair_style"], Color(d["hair_color"]), Color(d["skin"]))
+	_model.dress(d)
