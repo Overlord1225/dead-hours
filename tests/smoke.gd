@@ -260,7 +260,15 @@ func _process(_delta: float) -> bool:
 					check("the rain stops when it clears", not world._rain.emitting)
 					gs.weather = "rain"
 					set_meta("rain", 4)
-			check("a game day lasts an hour", gs.HOUR_SECONDS * 24.0 == 3600.0)
+			check("a game day lasts 24 minutes", gs.HOUR_SECONDS * 24.0 == 1440.0)
+			var light := func(t: float) -> float:
+				gs.time = t
+				return gs.daylight()
+			check("night from 21:00 to 05:00, 8 minutes of it", (gs.NIGHT_END + 24.0 - gs.NIGHT_START) * gs.HOUR_SECONDS == 480.0
+				and light.call(21.0) == 0.0 and light.call(2.0) == 0.0 and light.call(5.0) == 0.0)
+			check("day is full from 06:00 to 20:00", light.call(6.0) == 1.0 and light.call(13.0) == 1.0 and light.call(20.0) == 1.0)
+			check("dusk and dawn are gradual", absf(light.call(20.5) - 0.5) < 0.01 and absf(light.call(5.5) - 0.5) < 0.01)
+			gs.time = 8.0
 			var rain_t: float = gs.temperature()
 			gs.weather = "clear"
 			check("rain cools the air", rain_t < gs.temperature() - 3.0)

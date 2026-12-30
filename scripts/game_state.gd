@@ -1,10 +1,11 @@
 extends Node
 ## Autoload "GameState": world seed, day counter, time of day, weather, utilities. Host is the source of truth.
 
-const HOUR_SECONDS := 150.0  # real seconds per in-game hour
+const HOUR_SECONDS := 60.0  # real seconds per in-game hour
 const START_TIME := 8.0
-const NIGHT_START := 20.0
-const NIGHT_END := 6.0
+const NIGHT_START := 21.0
+const NIGHT_END := 5.0
+const TWILIGHT := 1.0  # game hours of dusk before the night and of dawn after it
 const ZOMBIE_BASE := 3  # zombie cap on day 1 (daytime). Raise for normal play.
 const ZOMBIE_PER_DAY := 1
 const ZOMBIE_MAX := 40
@@ -61,15 +62,15 @@ func grid_water() -> bool:
 	return day <= WATER_DAYS
 
 
-## 0 at night, 1 at midday, smooth in between.
+## 0 at night, 1 by day, smooth through dusk and dawn.
 func daylight() -> float:
-	var s := sin((time - 6.0) / 24.0 * TAU)
-	return smoothstep(-0.2, 0.4, s)
+	return smoothstep(NIGHT_END, NIGHT_END + TWILIGHT, time) - smoothstep(NIGHT_START - TWILIGHT, NIGHT_START, time)
 
 
 ## Outdoor temperature in degrees C: warm nights, hot days, cooler in rain.
 func temperature() -> float:
-	return 25.0 + 8.0 * daylight() + float(WEATHER_TEMP.get(weather, 0.0))
+	var sun := smoothstep(-0.2, 0.4, sin((time - 6.0) / 24.0 * TAU))  # heat follows the sun's height
+	return 25.0 + 8.0 * sun + float(WEATHER_TEMP.get(weather, 0.0))
 
 
 ## Thirst multiplier from the heat for someone out in the open (1.0 when it is not hot).
