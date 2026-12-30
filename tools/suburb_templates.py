@@ -203,6 +203,7 @@ CLUTTER = ({"1": "o", "3": "r"}, {"2": "o", "4": "r"})
 # Which piece is searched for loot when a building has more than it may: the rest of them become boxes.
 RANK = ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf"]
 LEFT_OUT = []
+ESSENTIAL = {"bathroom": "toilet", "kitchen": "fridge", "bedroom": "bed"}  # placed first, whatever the loot limit
 
 
 def _table(kind, letter, stock):
@@ -472,7 +473,24 @@ def _furnish(room, furn, letter, stock, variant, left, name):
             elif ch not in ".1234":
                 raise ValueError("%s: unknown furniture %r" % (name, ch))
     order = lambda s_: (RANK.index(LEGEND[s_[0]]) if LEGEND[s_[0]] in RANK else 9, s_[0] == "h")
-    for ch, spot in sorted(spots, key=order):
+    spots.sort(key=order)
+    need = ESSENTIAL.get(ROOMS[letter])
+    if need:
+        mine = next((n for n, s_ in enumerate(spots) if LEGEND[s_[0]] == need), None)
+        ch, spot = spots.pop(mine) if mine is not None else (need, (x0, z0))
+        # The marked spot, then every cell of the room: a piece marked away from the walls only looks close by.
+        others = [(x, z) for z in range(z0, z0 + d) for x in range(x0, x0 + w)]
+        for at in [spot] + sorted(others, key=lambda c_: abs(c_[0] - spot[0]) + abs(c_[1] - spot[1])):
+            made = room.place(need, _table(need, letter, stock), at)
+            if made:
+                if ch in RUGGED:
+                    made["rug"] = 1
+                if need in SEARCHABLE:
+                    left[0] -= 1
+                break
+        else:
+            LEFT_OUT.append((name, letter, spot, need))
+    for ch, spot in spots:
         kind = LEGEND[ch]
         if kind in SEARCHABLE and left[0] <= 0:
             kind = "box"
@@ -596,6 +614,14 @@ def _cut_off(t):
     return failed, total
 
 
+def _essential(floor, ct):
+    for r in floor["rooms"]:
+        x, z, w, d = r["rect"]
+        if x <= ct["pos"][0] < x + w and z <= ct["pos"][1] < z + d:
+            return ESSENTIAL.get(r["type"]) == ct["kind"]
+    return False
+
+
 def _open_up(name, t):
     """Takes pieces out until everything can be reached whichever way the building is turned."""
     def score(t_):
@@ -604,13 +630,18 @@ def _open_up(name, t):
 
     best = score(t)
     while best[0]:
-        trials = []
-        for n, floor in enumerate([t] + t.get("floors", [])):
-            for i in range(len(floor["containers"])):
-                trial = copy.deepcopy(t)
-                del (trial if n == 0 else trial["floors"][n - 1])["containers"][i]
-                trials.append((score(trial), n, i, trial))
-        if not trials or min(trials)[0] >= best:
+        for spare in (False, True):  # the essential piece of a room goes only if taking another does not help
+            trials = []
+            for n, floor in enumerate([t] + t.get("floors", [])):
+                for i, ct in enumerate(floor["containers"]):
+                    if not spare and _essential(floor, ct):
+                        continue
+                    trial = copy.deepcopy(t)
+                    del (trial if n == 0 else trial["floors"][n - 1])["containers"][i]
+                    trials.append((score(trial), n, i, trial))
+            if trials and min(trials)[0] < best:
+                break
+        else:
             print("cannot open up", name, _cut_off(t)[0][:4])
             break
         best, _, _, t = min(trials)
@@ -671,8 +702,8 @@ TWINS = {}
 # Socialized and economic rowhouses, duplex, single detached (BP 220), townhouse, bungalow, open market house.
 add("rowhouse_social", "rowhouse", ["TTTBBBB*4", "XXXXXXX*6"], "XT XB", "sX",
     furn=["l...E.w", ".......", "k......", ".....c.", ".......", "f.....S", "v......", "k...t.V", "u...h..", "......."])
-add("rowhouse_social2", "rowhouse", ["BBBBBB*4", "XXXXXX*5", "TTTRRR*3"], "XB XT XR", "sR nB",
-    furn=["E...w.", "......", "c.....", "...1..", "......", "f....V", "v.....", "k..t..", "u....S", "......", "l.kr.r", "......"])
+add("rowhouse_social2", "rowhouse", ["BBBBBB*4", "XXXXXX*4", "TTTRRR*4"], "XB XT XR", "sR nB",
+    furn=["E...w.", "......", "c.....", "...1..", "f.....", "v....V", "k..t..", "u....S", "......", "......", "l.kr.r", "......"])
 add("rowhouse_econ", "rowhouse", ["BBBBBTTT*5", "XXXXXXXX*7"], "XB XT", "sX",
     furn=["E...wl..", "........", ".......k", "c.......", ".....c..", "........", "f......S", "v.......", "k...T..V", "u.......", "....h...", ".......2"])
 add("rowhouse_econ2", "rowhouse", ["TTTKKKKK*4", "BBBBBBBB*4", "LLLLLLLL*5"], "LB BK KT", "sL nK",
@@ -681,10 +712,10 @@ add("duplex", "rowhouse", ["TTTBBBBbbbbttt*5", "XXXXXXXyyyyyyy*6"], "XT XB yb yt
     furn=["l..E..wE..w..l", "..............", "k.............", "...c.......c..", "..............", "f.....S.S.....", "v.............", "k...t.V.V.t...", "u...h.....h...", "..............", ".............."])
 add("single_econ", "house", ["BBBBBTTTbbbbb*5", "LLLLLLLKKKKKK*6"], "LB LT Kb LK", "sL nB",
     furn=["E...w.l.E...w", ".............", "......k......", "c...1.....c.2", ".............", "S......f.v.k.", ".............", "....t......T.", "V.....u......", "....n........", ".......3....."])
-add("single_econ2", "house", ["BBBBBKKKKKK*5", "TTTLLLLLLLL*3", "bbbLLLLLLLL", "bbbLLLLLLLL*4"], "LB LK Lb LT", "sL",
+add("single_econ2", "house", ["BBBBBKKKKKK*5", "TTTTLLLLLLL*3", "bbbbLLLLLLL*5"], "LB LK Lb LT", "sL",
     furn=["E...w.f.v.k", "...........", "c..........", "......1....", "...........", "l.kV.......", "..........u", ".....S.....", "E.w....t...", "....h......", "...........", "c.........4", "..........."])
-add("single_econ3", "house", ["BBBBKKKKK*5", "LLLLLLTTT*3", "LLLLLLbbb*5"], "LB LK LT Lb", "sL",
-    furn=["E..w.f.vk", ".........", "c........", ".......1.", ".........", "S....V..l", ".........", "....t..k.", "E.....u..", "..w......", "........2", ".........", "........."])
+add("single_econ3", "house", ["BBBBKKKKKK*5", "LLLLLLTTTT*3", "LLLLLLbbbb*5"], "LB LK LT Lb", "sL",
+    furn=["E..w.f.v.k", "..........", "c.........", ".......1..", "..........", "S....V...l", "..........", "....t..k..", "E.....u...", "..w.......", ".........2", "..........", ".........."])
 add("townhouse", "house", ["LLLLLLKKKKK*2", "SSSLLLKKKKK*5", "LLLLLLTTTTT*4"], "LT LK", "sL",
     upper=["HHHHHHBBBBB*4", "HHHHHHTTTTT*3", "HHHHHHbbbbb*4"], up_links="HB HT Hb",
     furn=["V.....f.vk.", "...........", "S..t...u..r", "...........", "...........", ".......k...", "...........", "....2.l..k.", "...........", "...........", "..........."],

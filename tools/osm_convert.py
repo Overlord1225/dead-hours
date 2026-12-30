@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 8  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 9  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -483,7 +483,15 @@ OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1, 2) for dz in range(-
 FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the road
 FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1, 2) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1, 2)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
-LOT = 11  # meters of open ground each building keeps round itself; lots do not overlap
+# Meters of open ground a building keeps round itself; lots do not overlap, so two neighbours stand the sum apart.
+LOT_MAIN = 4  # along the main roads
+LOT_CENTRE = 5  # where the shops and public buildings are
+LOT_TOWN = 7
+LOT_EDGE = 11  # the outer EDGE meters stay open
+EDGE = 500
+MAIN_ROADS = ("trunk", "primary", "secondary", "tertiary")
+MAIN_REACH = 2  # cells of 64 m each way from a main road
+CENTRE_USES = 6  # buildings with a use in a cell of 256 m make it and the cells round it a centre
 VERGE = 5  # meters between a building and a road or water
 
 
@@ -697,7 +705,8 @@ def _buckets_of(x0, z0, x1, z1):
 class _Ground:
     """Where buildings may go: roads, water and what is placed already."""
 
-    def __init__(self, land, size):
+    def __init__(self, land, size, lot=None):
+        self.lot = lot or (lambda x, z: LOT_TOWN)  # (x, z) -> meters of open ground there
         self.half = size // 2
         self.taken = _Cells(self.half)  # road and water cells
         for x, z, w, d in land["roads"] + land["water"]:
@@ -748,9 +757,10 @@ class _Ground:
         w, d = shape["size"]
         half = self.half
         x0, z0, x1, z1 = self._bounds(shape, x, z)
-        if x0 < -half + 1 or z0 < -half + 1 or x1 > half - 2 or z1 > half - 2:
+        if x0 < -half + 4 or z0 < -half + 4 or x1 > half - 4 or z1 > half - 4:  # inside the edge wall
             return "off_map"
-        a, b, c, e = x0 - LOT, z0 - LOT, x1 + LOT, z1 + LOT
+        own = self.lot(x, z)
+        a, b, c, e = x0 - own, z0 - own, x1 + own, z1 + own
         for r in near:
             if a < r[2] and r[0] < c and b < r[3] and r[1] < e:
                 return "no_lot"
@@ -767,7 +777,8 @@ class _Ground:
 
     def add(self, shape, x, z):
         x0, z0, x1, z1 = self._bounds(shape, x, z)
-        lot = (x0 - LOT, z0 - LOT, x1 + LOT, z1 + LOT)
+        own = self.lot(x, z)
+        lot = (x0 - own, z0 - own, x1 + own, z1 + own)
         for key in _buckets_of(*lot):
             self.near.setdefault(key, []).append(lot)
 
@@ -780,19 +791,43 @@ def _one_chunk(shape, x, z):
         and all((x + px) // CHUNK == cx and (z + pz) // CHUNK == cz for px, pz in shape["pumps"])
 
 
-def place(footprints, terrain, size=6016):
+def lot_rule(elements, footprints, size):
+    """(x, z) -> the open ground a building there keeps: tight along main roads and in centres, open at the edges."""
+    main = set()
+    for x, z, _, _ in _road_points(elements, 32, lambda tag: tag.split("_link")[0] in MAIN_ROADS):
+        cx, cz = int(x // 64), int(z // 64)
+        main.update((cx + i, cz + k) for i in range(-MAIN_REACH, MAIN_REACH + 1)
+                    for k in range(-MAIN_REACH, MAIN_REACH + 1))
+    uses = {}
+    for f in footprints:
+        if f["kind"]:
+            key = (int(f["x"] // 256), int(f["z"] // 256))
+            uses[key] = uses.get(key, 0) + 1
+    centres = {(x + i, z + k) for (x, z), n in uses.items() if n >= CENTRE_USES for i in (-1, 0, 1) for k in (-1, 0, 1)}
+
+    def lot(x, z):
+        if max(abs(x), abs(z)) > size / 2 - EDGE:
+            return LOT_EDGE
+        if (int(x // 64), int(z // 64)) in main:
+            return LOT_MAIN
+        return LOT_CENTRE if (int(x // 256), int(z // 256)) in centres else LOT_TOWN
+
+    return lot
+
+
+def place(footprints, terrain, size=6016, lot=None):
     """([(template name, x, z)], {total, kept, dropped_by_reason}). Landmarks go first, then the biggest
     footprints. Each takes the nearest template that fits within MOVE of its place, at the nearest spot inside one
     chunk if there is one, since the game holds less for such a building."""
     catalog = Catalog()
-    ground = _Ground(terrain, size)
+    ground = _Ground(terrain, size, lot)
     spots = []
     dropped = {}
     for fp in sorted(footprints, key=lambda f: (f["kind"] is None, -f["w"] * f["d"], f["id"])):
         side = ground.side_to_road(fp["x"], fp["z"], fp["w"], fp["d"])
         names = _candidates(catalog, fp, side)
         biggest = [max(catalog.shape(n)["size"][i] for n in names) for i in (0, 1)]
-        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20 + LOT  # pumps stand up to 14 m out
+        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20 + LOT_EDGE  # pumps stand up to 14 m out
         near = ground.around(int(fp["x"]) - biggest[0] // 2 - reach, int(fp["z"]) - biggest[1] // 2 - reach,
                              int(fp["x"]) + biggest[0] // 2 + reach, int(fp["z"]) + biggest[1] // 2 + reach)
         why = None
@@ -1338,7 +1373,7 @@ def build(elements, size, out_dir):
     print("terrain: %s" % {key: len(value) for key, value in land.items()})
     done("terrain")
     found = footprints(elements, size)
-    spots, stats = place(found, land, size)
+    spots, stats = place(found, land, size, lot_rule(elements, found, size))
     done("placed %d of %d buildings" % (len(spots), len(found)))
     land, spots = open_up(land, spots, stats, size)
     done("walls and reachability")
