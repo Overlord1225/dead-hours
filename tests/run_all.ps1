@@ -190,6 +190,14 @@ if (-not $pv.WaitForExit(60000)) { Stop-Process -Id $pv.Id -Force; Write-Output 
 Get-Content $vu | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $vu | Select-String "vehicle unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== minimap test =="
+$mm = Join-Path $env:TEMP "dh_minimap.txt"
+$pmm = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $mm -RedirectStandardError "$mm.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/minimap_unit.gd"
+if (-not $pmm.WaitForExit(120000)) { Stop-Process -Id $pmm.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $mm | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $mm | Select-String "minimap unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== city map test =="
 $ct = Join-Path $env:TEMP "dh_city.txt"
 $p9 = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $ct -RedirectStandardError "$ct.err" `

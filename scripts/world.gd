@@ -145,6 +145,9 @@ var _autosave_timer := AUTOSAVE_SECONDS
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
 var beds := {}  # host: player uid -> {id, x, z, floor} of the bed they respawn at
 var has_bed_claim := false  # client: the host holds a bed for me
+var starts := {}  # host: player uid -> Vector3 where that character first started in this world
+var last_bags := {}  # host: player uid -> bid of the loot bag of their last death
+var my_bag := 0  # the loot bag of the local player's last death, 0 none. The minimap marks it while it stands
 var _sun: DirectionalLight3D
 var _env: Environment
 var _rain: CPUParticles3D
@@ -221,8 +224,11 @@ func _init_host() -> void:
 	_world_ready = true
 	var at := spawn_pos()  # of the host's own player
 	if not Net.dedicated:
+		my_bag = int(last_bags.get(Net.player_uid, 0))
 		var mine: Dictionary = saved_players.get(Net.player_uid, {})
-		if not mine.is_empty():
+		if mine.is_empty():
+			at = start_of(Net.player_uid)
+		else:
 			pending_restore = mine
 			if mine.get("dead", false):
 				at = respawn_point(Net.player_uid)["pos"]
@@ -914,10 +920,11 @@ func _client_ready(uid: String, player_name: String) -> void:
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
-	var at := spawn_pos()
+	var at := start_of(uid) if saved.is_empty() else spawn_pos()
 	if saved.get("dead", false):  # left while dead: wake up as after the Respawn button
 		at = respawn_point(uid)["pos"]
 	_bed_state.rpc_id(id, beds.has(uid))
+	_my_bag.rpc_id(id, int(last_bags.get(uid, 0)))
 	_sync_rules.rpc_id(id, Net.rules)
 	if not saved.is_empty():
 		_restore_player.rpc_id(id, saved)
@@ -1055,6 +1062,14 @@ func local_floor() -> int:
 
 func spawn_pos() -> Vector3:
 	return map.random_spawn() + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+
+
+## Where this player's character first started in this world. A save from before this was kept has none: a
+## random start is picked once and then remembered.
+func start_of(uid: String) -> Vector3:
+	if not starts.has(uid):
+		starts[uid] = spawn_pos()
+	return starts[uid]
 
 
 @rpc("any_peer", "call_local", "unreliable")
@@ -2431,8 +2446,11 @@ func _save_data() -> Dictionary:
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
-		"rules": Net.rules.duplicate(), "fallen": fallen,
+		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
+		"starts": {},
 	}
+	for uid in starts:
+		out["starts"][uid] = _vec_to_arr(starts[uid])
 	if Net.dedicated:
 		out["rules_file"] = rules_file
 	elif not Net.password.is_empty():  # a local host keeps the game closed on Continue; a server reads its config
@@ -2451,6 +2469,12 @@ func _load_save(data: Dictionary) -> void:
 	for k in data.get("beds", {}):
 		var b: Dictionary = data["beds"][k]
 		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"]), "floor": int(b.get("floor", 0))}
+	starts = {}
+	for k in data.get("starts", {}):
+		starts[str(k)] = _arr_to_vec(data["starts"][k])
+	last_bags = {}
+	for k in data.get("last_bags", {}):
+		last_bags[str(k)] = int(data["last_bags"][k])
 	door_state = data.get("doors", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
@@ -2617,11 +2641,13 @@ func request_death(pos: Vector3, state: Dictionary) -> void:
 	saved_players[uid] = stored
 	var body := entities.get_node_or_null(str(_sender()))
 	fallen[uid] = ChatRules.clean_name(body.display_name if body else "")
+	last_bags.erase(uid)  # only the last death is marked
 	if not kept:
 		if not left.is_empty():
-			spawn_loot_bag(pos, uid, left)
+			last_bags[uid] = spawn_loot_bag(pos, uid, left)
 		result["bag"] = {"stacks": [], "equipped": -1, "worn": {}}
 	save_now()
+	_my_bag.rpc_id(_sender(), int(last_bags.get(uid, 0)))
 	_death_result.rpc_id(_sender(), result, kept)
 
 
@@ -2670,7 +2696,13 @@ func _bed_state(has_bed: bool) -> void:
 	has_bed_claim = has_bed
 
 
-## Where a player wakes up after dying: beside their bed, or a random start when they have none or it was
+## To one player: which loot bag is the one of their last death, for the minimap.
+@rpc("authority", "call_local", "reliable")
+func _my_bag(bid: int) -> void:
+	my_bag = bid
+
+
+## Where a player wakes up after dying: beside their bed, or where they first started when they have none or it was
 ## built over (a built object within BED_BLOCK_RADIUS of it). Returns {pos, bed}.
 func respawn_point(uid: String) -> Dictionary:
 	var b: Dictionary = beds.get(uid, {})
@@ -2686,7 +2718,7 @@ func respawn_point(uid: String) -> Dictionary:
 		if not blocked:
 			return {"pos": Vector3(at.x + 1.6, y, at.y), "bed": true}
 		beds.erase(uid)
-	return {"pos": spawn_pos(), "bed": false}
+	return {"pos": start_of(uid), "bed": false}
 
 
 @rpc("any_peer", "call_local", "reliable")

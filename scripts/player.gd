@@ -165,6 +165,7 @@ var _i_was := false
 var _h_was := false
 var _l_was := false
 var _esc_was := false
+var _m_was := false
 var _tab_was := false
 var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
 var _mouse_held := false  # its left button
@@ -571,6 +572,10 @@ func _poll_menu_keys() -> void:
 	if tab and not _tab_was and not hud.is_pause_open():
 		hud.toggle_panel()
 	_tab_was = tab
+	var m := Input.is_physical_key_pressed(KEY_M) and not _typing() and not dead
+	if m and not _m_was:
+		hud.minimap.toggle()
+	_m_was = m
 
 
 ## Shows `factor` times as much of the world, within the limits.

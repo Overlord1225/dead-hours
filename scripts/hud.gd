@@ -12,6 +12,7 @@ const SLOT_NAMES := {"head": "Head", "torso": "Body", "legs": "Legs", "feet": "F
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
+const Minimap := preload("res://scripts/minimap.gd")
 const TABS := [["Bag", "bag"], ["Health", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
 const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
@@ -41,6 +42,7 @@ var _fuel: ProgressBar
 var _bag_btn: Button
 var _pause_btn: Button
 var _chat_btn: Button
+var minimap: Minimap
 var chat_panel  # chat_panel.gd
 
 var _panel: Control
@@ -95,6 +97,9 @@ func setup(p, c: Control) -> void:
 	add_child(_root)
 	_build_stats()
 	_build_overlays()
+	minimap = Minimap.new()
+	_root.add_child(minimap)
+	minimap.setup(self, get_tree().current_scene)
 	_build_panel()
 	_build_creation()
 	_build_chat()
@@ -240,6 +245,7 @@ func toggle_chat(force = null) -> void:
 	if want_open:
 		if _create.visible or _pause_menu.visible or (player.dead and Net.solo):
 			return
+		minimap.close()
 		if _panel.visible:
 			toggle_panel(false)
 		chat_panel.open()
@@ -471,8 +477,20 @@ func _build_creation() -> void:
 # ---------------------------------------------------------------- public API
 
 func toast(text: String) -> void:
-	_toast.text = text
+	# Long lines wrap, so that they stay clear of the minimap.
+	var limit := maxf(240.0, _root.size.x - 2.0 * (Minimap.FROM_RIGHT + 24.0))
+	var font := _toast.get_theme_font("font")
+	var px := _toast.get_theme_font_size("font_size")
+	var lines: Array[String] = [""]
+	for word in text.split(" "):
+		var longer: String = word if lines.back() == "" else lines.back() + " " + word
+		if lines.back() != "" and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > limit:
+			lines.append(word)
+		else:
+			lines[-1] = longer
+	_toast.text = "\n".join(lines)
 	_toast_t = 3.0
+	_toast_card.reset_size()
 
 
 func set_vehicle_text(text: String) -> void:
@@ -483,7 +501,9 @@ func set_vehicle_text(text: String) -> void:
 func escape() -> void:
 	if _create.visible:
 		return
-	if chat_panel.visible:
+	if minimap.is_open():
+		minimap.close()
+	elif chat_panel.visible:
 		toggle_chat(false)
 	elif _panel.visible:
 		toggle_panel(false)
@@ -496,10 +516,11 @@ func is_pause_open() -> bool:
 
 
 func is_panel_open() -> bool:
-	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible
+	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible or minimap.is_open()
 
 
 func toggle_panel(force = null) -> void:
+	minimap.close()
 	var want_open: bool = (not _panel.visible) if force == null else bool(force)
 	if want_open:
 		toggle_chat(false)
@@ -581,7 +602,7 @@ func _death_text(had_items: bool) -> String:
 	elif not _death_result.get("left", true):
 		things = "Nothing of yours is left."
 	var cost := _death_cost()
-	var after := "" if get_tree().current_scene.has_bed_claim else "You will wake at a random start. Sleep in a bed to set a respawn point."
+	var after := "" if get_tree().current_scene.has_bed_claim else "You will wake where you first started. Sleep in a bed to set a respawn point."
 	if not Net.rules["respawn"]:
 		after = "This world has no respawn. You are out until an admin runs /revive <name>."
 		if multiplayer.is_server():
@@ -628,6 +649,7 @@ func hide_death() -> void:
 
 
 func toggle_pause(force = null) -> void:
+	minimap.close()
 	toggle_chat(false)
 	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
 	if want:
@@ -1264,6 +1286,8 @@ func _tick_controls() -> void:
 			player.equip_stack(carried[weapon - 1])
 
 	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
+	if minimap.small.visible:
+		controls.blocked.append(minimap.small.get_global_rect())
 	if _chat_btn.visible:
 		controls.blocked.append(_chat_btn.get_global_rect())
 	for chip in _status.get_children() + (_needs.get_children() if _needs.visible else []):

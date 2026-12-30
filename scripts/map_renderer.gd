@@ -173,3 +173,63 @@ static func render_all(map, out_dir: String) -> Array[String]:
 	if full.save_png(path) == OK:
 		written.push_front(path)
 	return written
+
+
+# ---------------------------------------------------------------- the minimap picture
+
+const MINI_SIDE := 3000  # pixels: no side of a minimap picture is longer, so that any phone can hold it
+const MINI_GROUND := Color("#3a3d33")
+const MINI_SOIL := Color("#4e422f")
+const MINI_WATER := Color("#2f5468")
+const MINI_ROAD := Color("#a9a291")
+const MINI_BUILDING := Color("#c59b34")
+const MINI_EDGE := Color("#171411")
+
+
+## Pixels per meter of a map's minimap picture.
+static func mini_scale(map) -> float:
+	var size: Vector2 = map.world_rect().size
+	return minf(2.0, MINI_SIDE / maxf(size.x, size.y))
+
+
+## Where the picture of a map is kept (tools/render_minimaps.gd). The name changes with the map's data.
+static func mini_path(map) -> String:
+	return "res://assets/map/%s_%s.png" % [map.map_name, str(map.data_hash).left(8)]
+
+
+## Ground, water, roads and buildings of the whole map. Reads every chunk and lets the plans go, so give it a
+## MapData of its own when the game is running.
+static func render_mini(map) -> Image:
+	var world: Rect2 = map.world_rect()
+	var scale := mini_scale(map)
+	var img := Image.create(ceili(world.size.x * scale), ceili(world.size.y * scale), false, Image.FORMAT_RGB8)
+	img.fill(MINI_GROUND)
+	var buildings := {}  # whole footprint -> true: a large building comes in pieces
+	var roads: Array = []
+	for c in map.data_chunks():
+		var p: Dictionary = map.plan(c)
+		for r in p["soil"]:
+			_mini_rect(img, world, scale, r, MINI_SOIL)
+		for r in p["water"]:
+			_mini_rect(img, world, scale, r, MINI_WATER)
+		roads.append_array(p["roads"])
+		for b in p["buildings"]:
+			buildings[b.get("full", b["rect"])] = true
+		map.drop_plan(c)
+	for r in roads:  # over all the water, for the bridges
+		_mini_rect(img, world, scale, r, MINI_ROAD)
+	for r in buildings:
+		var at := _mini_rect(img, world, scale, r, MINI_EDGE)
+		if at.size.x > 2 and at.size.y > 2:
+			img.fill_rect(at.grow(-1), MINI_BUILDING)
+		else:
+			img.fill_rect(at, MINI_BUILDING)
+	return img
+
+
+static func _mini_rect(img: Image, world: Rect2, scale: float, r: Rect2i, color: Color) -> Rect2i:
+	var from := Vector2i(((Vector2(r.position) - world.position) * scale).floor())
+	var to := Vector2i(((Vector2(r.end) - world.position) * scale).ceil())
+	var at := Rect2i(from, to - from)
+	img.fill_rect(at, color)
+	return at

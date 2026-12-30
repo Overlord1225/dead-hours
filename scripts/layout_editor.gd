@@ -4,11 +4,12 @@ extends Control
 const UI := preload("res://scripts/ui.gd")
 const Touch := preload("res://scripts/touch_controls.gd")
 const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak", "weapon": "pistol"}
-## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, chat and the bars.
+## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, minimap, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
 const BAG_AT := Rect2(-128, 182, 96, 96)  # x from the right edge
 const CHAT_AT := Rect2(32, 230, 96, 96)
 const BARS_AT := Rect2(0, 0, 380, 200)
+const MAP_AT := Rect2(-352, 24, 200, 200)  # x from the right edge
 
 var _held := ""
 
@@ -36,7 +37,7 @@ func _ready() -> void:
 ## A button cannot be left on any of these.
 func _taken() -> Array:
 	var right := Vector2(size.x, 0)
-	return [Rect2(PAUSE_AT.position + right, PAUSE_AT.size), Rect2(BAG_AT.position + right, BAG_AT.size), CHAT_AT, BARS_AT]
+	return [Rect2(PAUSE_AT.position + right, PAUSE_AT.size), Rect2(BAG_AT.position + right, BAG_AT.size), Rect2(MAP_AT.position + right, MAP_AT.size), CHAT_AT, BARS_AT]
 
 
 func _draw() -> void:

@@ -502,7 +502,7 @@ func _process(_delta: float) -> bool:
 			check("the loot bag holds what the penalty left of the bag", in_bag == left, "%s not %s" % [in_bag, left])
 			check("the dead player's bag is empty", player.inv.stacks.is_empty())
 			var uid: String = world._uid_of(1)
-			check("a player with no bed wakes at a random start", not world.respawn_point(uid)["bed"])
+			check("a player with no bed wakes where they first started", not world.respawn_point(uid)["bed"])
 			world.beds[uid] = {"id": "bed_x", "x": 10.0, "z": 12.0}
 			var rp: Dictionary = world.respawn_point(uid)
 			check("a player with a bed wakes beside it", rp["bed"] and absf(rp["pos"].x - 11.6) < 0.01 and absf(rp["pos"].z - 12.0) < 0.01, str(rp))
