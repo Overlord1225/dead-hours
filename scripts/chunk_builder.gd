@@ -419,6 +419,7 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	node.id = ct["id"]
 	node.kind = ct["kind"]
 	node.table = ct["table"]
+	node.rug = int(ct.get("rug", 0)) != 0
 	var pose: Dictionary = world.CONTAINER_SCRIPT.pose(ct)
 	var p: Vector2 = pose["pos"]
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}

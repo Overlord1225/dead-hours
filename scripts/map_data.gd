@@ -447,7 +447,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
-			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "floor": 0})
+			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "floor": 0})
 	for pp in _list(tpl.get("pumps", [])):
 		if not _is_numbers(pp, 2):
 			continue  # reported by _check_template
@@ -463,7 +463,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 			out.append({
 				"id": prefix + str(first + out.size()),
 				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
-				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "floor": f + 1})
+				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "floor": f + 1})
 	return out
 
 

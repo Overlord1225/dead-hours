@@ -22,8 +22,9 @@ const SIZES := {
 	"counter": Vector3(1.6, 1.0, 0.6),
 	"desk": Vector3(1.0, 0.75, 0.6),
 	"bench": Vector3(1.8, 0.8, 0.5),
+	"box": Vector3(0.8, 0.7, 0.6),
 }
-const FURNITURE := ["table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench"]  # only there to look at
+const FURNITURE := ["table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box"]  # only there to look at
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
@@ -131,6 +132,12 @@ static func _parts(kind: String) -> Array:
 		"bench":
 			return [[0, 0.02, 1.8, 0.42, 0.4, 0.48, WOOD], [0, -0.21, 1.8, 0.06, 0.48, 0.85, WOOD.darkened(0.15)],
 				[-0.8, 0, 0.08, 0.45, 0.0, 0.4, DARK], [0.8, 0, 0.08, 0.45, 0.0, 0.4, DARK]]
+		"box":
+			var card := Color("#a98255")
+			return [[-0.14, 0, 0.5, 0.56, 0.0, 0.4, card], [0.25, 0.05, 0.3, 0.42, 0.0, 0.3, card.darkened(0.2)],
+				[-0.1, -0.02, 0.4, 0.4, 0.4, 0.7, card.lightened(0.1)], [-0.14, 0, 0.08, 0.57, 0.4, 0.41, DARK]]
+		"rug":  # not a container: the flat cloth under a piece that has "rug"
+			return [[0, 0, 1.8, 1.4, 0.0, 0.02, Color("#8c3f36")], [0, 0, 1.5, 1.1, 0.02, 0.025, Color("#c2a36b")]]
 		"pump":
 			return [[0, 0, 0.7, 0.6, 0.0, 1.4, Color("#c0392b")], [0, 0.31, 0.45, 0.02, 0.85, 1.2, PALE],
 				[0, 0, 0.8, 0.7, 1.4, 1.55, PALE]]
@@ -152,6 +159,7 @@ static func mesh_of(kind: String) -> Mesh:
 var id := ""
 var kind := "cupboard"
 var table := "living"
+var rug := false
 
 
 func _ready() -> void:
@@ -170,6 +178,13 @@ func _ready() -> void:
 	mesh.mesh = mesh_of(kind)
 	mesh.material_override = Exterior.Shape._shared()
 	add_child(mesh)
+
+	if rug:  # drawn only, reaching out in front of the piece; no collision
+		var cloth := MeshInstance3D.new()
+		cloth.mesh = mesh_of("rug")
+		cloth.material_override = Exterior.Shape._shared()
+		cloth.position.z = 0.0 if kind == "table" else size.z * 0.5
+		add_child(cloth)
 
 
 func _known_empty() -> bool:

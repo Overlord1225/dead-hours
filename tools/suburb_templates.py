@@ -10,6 +10,11 @@ rectangular room (its use and furniture: ROOMS), and "S" is a 3 x 5 flight of st
 left of or right of it. Walls stand where the letters change. `links` names the pairs of rooms that get a 2 m opening,
 `doors` the outer doors as side + letter, the front one (on the south) first.
 
+`furn` is a second grid of the same size with the furniture (LEGEND; "." is empty). A symbol next to a wall is a piece
+standing against that wall, facing into the room; one away from the walls stands free on its cell. A piece that does
+not fit there takes the nearest place along the same wall, then along another; one that fits nowhere without blocking
+a door or a path is left out and listed.
+
 The engine's wall grid is one-sided, so a container's cell must not touch any wall. A piece against a wall keeps one
 cell between and is only drawn and collides against the wall ("back", see scripts/container.gd)."""
 import copy
@@ -170,44 +175,51 @@ def mirror(t):
 SIZES = {"fridge": (0.9, 0.8), "cupboard": (1.0, 0.6), "wardrobe": (1.0, 0.7), "cabinet": (0.8, 0.5),
          "toolbox": (0.9, 0.5), "shelf": (1.2, 0.5), "bed": (1.2, 2.0), "stove": (0.9, 0.7), "sink": (0.9, 0.5),
          "pump": (0.7, 0.6), "table": (1.4, 0.8), "sofa": (1.8, 0.8), "chair": (0.5, 0.5), "toilet": (0.5, 0.7),
-         "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5)}
+         "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5), "box": (0.8, 0.6)}
 SEARCHABLE = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf")
 MAX_SEARCHABLE = 6  # in a home, so that bigger houses do not mean much more loot
 
-# letter: (room type, furniture). "kind:table" against a wall, "@table" a table with two chairs, "*kind:table" rows
-# over the middle of the room, "=kind:table" one in the middle.
+# letter: room type.
 ROOMS = {}
 
 
-def _rooms(letters, kind, pieces):
+def _rooms(letters, kind):
     for letter in letters:
-        ROOMS[letter] = (kind, pieces.split())
+        ROOMS[letter] = kind
 
 
-_rooms("L", "living", "sofa tv cupboard:living @ cabinet:living")
-_rooms("K", "kitchen", "fridge:kitchen stove sink cupboard:kitchen @")
-_rooms("X", "living", "fridge:kitchen stove sink sofa @ cupboard:living tv")  # sala and kitchen in one
-_rooms("E", "living", "bed:bed cupboard:living stove @ sink")  # everything in one
-_rooms("Bbdm", "bedroom", "bed:bed wardrobe:bedroom cabinet:bedroom chair")
-_rooms("Tt", "bathroom", "toilet sink cabinet:bathroom")
-_rooms("H", "hall", "sofa tv bench")
-_rooms("I", "hall", "bench cabinet:office")  # a corridor or waiting room
-_rooms("G", "garage", "toolbox:garage shelf:garage")
-_rooms("Ff", "store", "counter fridge:* *shelf:*")
-_rooms("P", "store", "counter shelf:* shelf:* cabinet:*")
-_rooms("M", "stall", "*counter shelf:* shelf:*")
-_rooms("D", "hall", "@ @ @ @ @ @")
-_rooms("Rr", "storage", "shelf:warehouse toolbox:garage shelf:warehouse shelf:warehouse")
-_rooms("Oo", "office", "desk chair cabinet:office shelf:office bench")
-_rooms("q", "office", "counter chair cabinet:office bench")  # a front desk
-_rooms("Cce", "classroom", "=desk:* cupboard:classroom shelf:classroom *desk")
-_rooms("N", "nave", "*bench cupboard:church")
-_rooms("A", "hall", "=counter cabinet:church chair chair")
-_rooms("Ww", "ward", "bed:bed bed:bed bed:bed cabinet:ward cabinet:pharmacy chair")
-_rooms("J", "cell", "bed:bed toilet sink")
-_rooms("Z", "storage", "cabinet:police shelf:police cabinet:police")
-_rooms("Q", "hall", "bench bench bench bench bench bench cabinet:classroom shelf:classroom")
-_rooms("V", "garage", "shelf:garage toolbox:garage cabinet:office")  # a truck bay
+for _letters_, _kind in (("LXEz y", "living"), ("K", "kitchen"), ("Bbdm", "bedroom"), ("Tt", "bathroom"),
+                         ("HIDAQ", "hall"), ("GV", "garage"), ("FfP", "store"), ("M", "stall"), ("RrZ", "storage"),
+                         ("Ooq", "office"), ("Cce", "classroom"), ("N", "nave"), ("Ww", "ward"), ("J", "cell")):
+    _rooms(_letters_.replace(" ", ""), _kind)
+
+# symbol: furniture kind. S, E and T are a sofa, a bed and a table with a rug. Digits are clutter that only one of a
+# home and its mirrored twin has: 1 a box and 3 a shelf in the plan as drawn, 2 and 4 in the mirrored one.
+LEGEND = {"f": "fridge", "v": "stove", "k": "sink", "u": "cupboard", "w": "wardrobe", "c": "cabinet", "x": "toolbox",
+          "r": "shelf", "B": "bed", "E": "bed", "t": "table", "T": "table", "h": "chair", "l": "toilet", "s": "sofa",
+          "S": "sofa", "V": "tv", "C": "counter", "d": "desk", "n": "bench", "o": "box"}
+RUGGED = "SET"
+CLUTTER = ({"1": "o", "3": "r"}, {"2": "o", "4": "r"})
+# Which piece is searched for loot when a building has more than it may: the rest of them become boxes.
+RANK = ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf"]
+LEFT_OUT = []
+
+
+def _table(kind, letter, stock):
+    """The loot table of a searchable piece, by the room it stands in."""
+    room = ROOMS[letter]
+    if kind in ("fridge", "wardrobe", "toolbox"):
+        return {"fridge": "kitchen", "wardrobe": "bedroom", "toolbox": "garage"}[kind]
+    if kind not in SEARCHABLE:
+        return "bed" if kind == "bed" else ""
+    if letter == "Z":
+        return "police"
+    if letter in "Aa" or room == "nave":
+        return "church"
+    by_room = {"store": stock, "stall": stock, "kitchen": "kitchen", "classroom": "classroom", "office": "office",
+               "storage": "warehouse", "garage": "garage", "ward": "pharmacy" if kind == "shelf" else "ward",
+               "bathroom": "bathroom", "bedroom": "bedroom", "cell": "police"}
+    return by_room.get(room, "living")
 
 
 def _grid(rows):
@@ -416,58 +428,71 @@ class _Room:
         if gap_cell:
             self.used.add(gap_cell)
 
-    def apart(self, cell):
-        return min((abs(cell[0] - a) + abs(cell[1] - b) for a, b in self.used), default=99)
-
-    def against_wall(self, kind, table):
-        found = []
+    def inside(self, box):
         x0, z0, w, d = self.rect
-        for cell in self.cells:
-            for order, side in enumerate("nwes"):
-                beside = (cell[0] + STEP[side][0], cell[1] + STEP[side][1])
-                if not (x0 <= beside[0] < x0 + w and z0 <= beside[1] < z0 + d) or not _wall_at(self.walls, beside, side):
-                    continue
-                if not self.free(_box(kind, cell, back=side), (cell, beside)):
-                    continue
-                found.append(((-min(self.apart(cell), 3), order, cell[1], cell[0]), cell, side, beside))
-        for _, cell, side, beside in sorted(found):
-            if self.walkable(_box(kind, cell, back=side), cell, kind in SEARCHABLE):
-                self.add(kind, table, cell, back=side, gap_cell=beside)
-                return True
-        return False
+        return box[0] >= x0 + 0.15 and box[1] >= z0 + 0.15 and box[2] <= x0 + w and box[3] <= z0 + d
 
-    def middle(self, kind, table):
+    def place(self, kind, table, spot, face=None):
+        """A piece at the cell its symbol marks, against the wall there if any. Returns its entry or None."""
         x0, z0, w, d = self.rect
-        for cell in sorted(self.cells, key=lambda c_: (abs(c_[0] + 0.5 - x0 - w / 2) + abs(c_[1] + 0.5 - z0 - d / 2), c_)):
-            if self.free(_box(kind, cell), (cell,)) and self.walkable(_box(kind, cell), cell, kind in SEARCHABLE):
-                self.add(kind, table, cell)
-                return cell
+        sides = [s_ for s_ in "nwes" if _wall_at(self.walls, spot, s_)]
+        tries = []
+        if sides:  # the marked place first, then the nearest one along the same wall, then any other wall
+            for x in range(x0, x0 + w):
+                for z in range(z0, z0 + d):
+                    for n, side in enumerate("nwes"):
+                        if _wall_at(self.walls, (x, z), side):
+                            order = (side not in sides, abs(x - spot[0]) + abs(z - spot[1]), n, z, x)
+                            tries.append((order, (x - STEP[side][0], z - STEP[side][1]), side, (x, z)))
+            tries = [t_[1:] for t_ in sorted(tries)]
+        else:
+            tries = [(c_, None, None) for c_ in
+                     sorted(self.cells, key=lambda c_: (abs(c_[0] - spot[0]) + abs(c_[1] - spot[1]), c_))
+                     if abs(c_[0] - spot[0]) + abs(c_[1] - spot[1]) <= 2]
+        for cell, side, at in tries:
+            box = _box(kind, cell, back=side, face=None if side else face)
+            if cell not in self.cells or not self.inside(box) \
+                    or not self.free(box, (cell, at) if side else (cell,), 0.0) \
+                    or not self.walkable(box, cell, kind in SEARCHABLE):
+                continue
+            self.add(kind, table, cell, back=side, face=None if side else face, gap_cell=at)
+            return self.out[-1]
         return None
 
-    def table(self):
-        cell = self.middle("table", "")
-        if cell:
-            for side, face in (((-1, 0), "w"), ((1, 0), "e")):
-                seat = (cell[0] + side[0], cell[1] + side[1])
-                if seat in self.cells and self.free(_box("chair", seat, face=face), (seat,), 0.0) \
-                        and self.walkable(_box("chair", seat, face=face), seat, False):
-                    self.add("chair", "", seat, face=face)
 
-    def rows(self, kind, table, most):
-        """Rows with an aisle down the middle and between rows."""
-        x0, z0, w, d = self.rect
-        step = {"bench": (3, 2), "desk": (2, 2), "shelf": (2, 3), "counter": (3, 3)}[kind]
-        placed = 0
-        for z in range(z0 + 1, z0 + d - 1, step[1]):
-            for x in range(x0 + 1, x0 + w - 1, step[0]):
-                if placed < most and (x, z) in self.cells and self.free(_box(kind, (x, z)), ((x, z),)) \
-                        and self.walkable(_box(kind, (x, z)), (x, z), kind in SEARCHABLE):
-                    self.add(kind, table, (x, z))
-                    placed += 1
-        return placed
+def _furnish(room, furn, letter, stock, variant, left, name):
+    x0, z0, w, d = room.rect
+    spots = []
+    for z in range(z0, z0 + d):
+        for x in range(x0, x0 + w):
+            ch = furn[z][x]
+            ch = CLUTTER[variant].get(ch, ch)
+            if ch in LEGEND:
+                spots.append((ch, (x, z)))
+            elif ch not in ".1234":
+                raise ValueError("%s: unknown furniture %r" % (name, ch))
+    order = lambda s_: (RANK.index(LEGEND[s_[0]]) if LEGEND[s_[0]] in RANK else 9, s_[0] == "h")
+    for ch, spot in sorted(spots, key=order):
+        kind = LEGEND[ch]
+        if kind in SEARCHABLE and left[0] <= 0:
+            kind = "box"
+        face = None
+        if kind == "chair":  # its back away from the table or desk beside it
+            for side, (i, k) in STEP.items():
+                x, z = spot[0] - i, spot[1] - k
+                if 0 <= z < len(furn) and 0 <= x < len(furn[0]) and furn[z][x] in "tTdC":
+                    face = side
+        made = room.place(kind, _table(kind, letter, stock), spot, face)
+        if made is None:
+            LEFT_OUT.append((name, letter, spot, kind))
+            continue
+        if ch in RUGGED:
+            made["rug"] = 1
+        if kind in SEARCHABLE:
+            left[0] -= 1
 
 
-def _storey(grid, links, doors, stair_at, stock, home, stock_left):
+def _storey(grid, furn, links, doors, stair_at, stock, stock_left, variant, name):
     """(floor dict, outer doors, stair position). `stock_left` is [searchable pieces still allowed]."""
     w, d = len(grid[0]), len(grid)
     rects, stair, owner = _letters(grid)
@@ -500,33 +525,17 @@ def _storey(grid, links, doors, stair_at, stock, home, stock_left):
     if flight and owner_of is None:  # an upper floor: the room the flight comes up in
         owner_of = next(k for k, r in rects.items() if r[0] <= flight[0] + 1 < r[0] + r[2] and r[1] <= flight[1] < r[1] + r[3])
     containers = []
-    for letter, rect in sorted(rects.items(), key=lambda r: (r[1][1], r[1][0])):
+    def kitchens_first(r):  # so that the loot limit never takes the fridge
+        x0, z0, rw, rd = r[1]
+        return not any("f" in line[x0:x0 + rw] for line in furn[z0:z0 + rd]), z0, x0
+
+    for letter, rect in sorted(rects.items(), key=kitchens_first):
         mine = [o for o in openings
                 if (rect[o[0]] <= o[2] and o[2] + 2 <= rect[o[0]] + rect[o[0] + 2]
                     and o[1] in (rect[1 - o[0]], rect[1 - o[0]] + rect[3 - o[0]]))]
         room = _Room(rect, all_walls, blocked, containers, mine, flight if flight and letter == owner_of else None)
-        for piece in ROOMS[letter][1]:
-            middle, many = piece[0] == "=", piece[0] == "*"
-            kind, _, table = piece.lstrip("=*").partition(":")
-            if kind == "@":
-                room.table()
-                continue
-            table = stock if table == "*" else table
-            searchable = kind in SEARCHABLE
-            most = stock_left[0] if searchable else 99
-            if most <= 0:
-                continue
-            if many:
-                placed = room.rows(kind, table, most)
-            elif middle:
-                placed = int(room.middle(kind, table) is not None)
-            else:
-                placed = int(room.against_wall(kind, table))
-                if not placed and searchable and home:
-                    placed = int(room.middle(kind, table) is not None)
-            if searchable:
-                stock_left[0] -= placed
-    part = {"rooms": [{"rect": rects[k], "type": ROOMS[k][0]} for k in sorted(rects)], "walls": walls,
+        _furnish(room, furn, letter, stock, variant, stock_left, name)
+    part = {"rooms": [{"rect": rects[k], "type": ROOMS[k]} for k in sorted(rects)], "walls": walls,
             "containers": containers}
     return part, outer, stair
 
@@ -613,138 +622,213 @@ HOME_KINDS = ("house", "shack", "rowhouse", "apartment", "farm")
 
 
 def add(name, kind, plan, links="", doors="", upper=None, up_links="", stock="store", tags=(), pumps=(), most=None,
-        look=None):
+        look=None, furn=None, up_furn=None):
     grid = _grid(plan)
-    home = kind in HOME_KINDS
-    left = [most or (MAX_SEARCHABLE if home else 14)]
     up = _grid(upper) if upper else None
-    if up:
-        _, stair, _ = _letters(grid)
-        ground_left = [left[0] * 2 // 3 if home else left[0]]
-        kept = left[0] - ground_left[0]
-        part, outer, stair = _storey(grid, links, doors, None, stock, home, ground_left)
-        top, _, _ = _storey(up, up_links, "", stair, stock, home, [kept + ground_left[0] if home else kept or left[0]])
-    else:
-        part, outer, stair = _storey(grid, links, doors, None, stock, home, left)
-    if outer[0][0] != "s":
-        raise ValueError("%s: the first door is on the south" % name)
-    t = dict(part, kind=kind, size=[len(grid[0]), len(grid)], door_x=outer[0][1], partition=None,
-             look=look or name.rstrip("0123456789").rstrip("_"))
-    if len(outer) > 1:
-        t["doors"] = [{"side": side, "at": at} for side, at in outer[1:]]
-    if tags:
-        t["tags"] = list(tags)
-    if pumps:
-        t["pumps"] = [list(p) for p in pumps]
-    if up:
-        t["floors"] = [top]
-        t["stairs"] = [{"at": stair, "dir": "n", "floor": 0}]
-    TEMPLATES[name] = _open_up(name, t)
+    home = kind in HOME_KINDS
+
+    def build(variant):
+        left = most or (MAX_SEARCHABLE if home else 14)
+        ground = _grid(furn)
+        if [len(r) for r in ground] != [len(r) for r in grid]:
+            raise ValueError("%s: the furniture grid does not match the plan" % name)
+        if up:
+            _, stair, _ = _letters(grid)
+            ground_left = [left * 2 // 3 if home else left]
+            kept = left - ground_left[0]
+            part, outer, stair = _storey(grid, ground, links, doors, None, stock, ground_left, variant, name)
+            above = _grid(up_furn)
+            if [len(r) for r in above] != [len(r) for r in up]:
+                raise ValueError("%s: the upper furniture grid does not match the plan" % name)
+            rest = [kept + ground_left[0] if home else kept or left]
+            top, _, _ = _storey(up, above, up_links, "", stair, stock, rest, variant, name + " up")
+        else:
+            part, outer, stair = _storey(grid, ground, links, doors, None, stock, [left], variant, name)
+        if outer[0][0] != "s":
+            raise ValueError("%s: the first door is on the south" % name)
+        t = dict(part, kind=kind, size=[len(grid[0]), len(grid)], door_x=outer[0][1], partition=None,
+                 look=look or name.rstrip("0123456789").rstrip("_"))
+        if len(outer) > 1:
+            t["doors"] = [{"side": side, "at": at} for side, at in outer[1:]]
+        if tags:
+            t["tags"] = list(tags)
+        if pumps:
+            t["pumps"] = [list(p) for p in pumps]
+        if up:
+            t["floors"] = [top]
+            t["stairs"] = [{"at": stair, "dir": "n", "floor": 0}]
+        return _open_up(name, t)
+
+    TEMPLATES[name] = build(0)
+    if home:
+        TWINS[name] = build(1)
+
+
+TWINS = {}
 
 
 # --- homes -------------------------------------------------------------------------------------
 # Socialized and economic rowhouses, duplex, single detached (BP 220), townhouse, bungalow, open market house.
-add("rowhouse_social", "rowhouse", ["TTTBBBB*4", "XXXXXXX*6"], "XT XB", "sX")
-add("rowhouse_social2", "rowhouse", ["BBBBBB*4", "XXXXXX*5", "TTTRRR*3"], "XB XT XR", "sR nB")
-add("rowhouse_econ", "rowhouse", ["BBBBBTTT*5", "XXXXXXXX*7"], "XB XT", "sX")
-add("rowhouse_econ2", "rowhouse", ["TTTKKKKK*4", "BBBBBBBB*4", "LLLLLLLL*5"], "LB BK KT", "sL nK")
-_rooms("y", "living", "fridge:kitchen stove sink sofa @ cupboard:living tv")
-add("duplex", "rowhouse", ["TTTBBBBbbbbttt*5", "XXXXXXXyyyyyyy*6"], "XT XB yb yt", "sX sy")
-add("single_econ", "house", ["BBBBBTTTbbbbb*5", "LLLLLLLKKKKKK*6"], "LB LT Kb LK", "sL nB")
-add("single_econ2", "house", ["BBBBBKKKKKK*5", "TTTLLLLLLLL*3", "bbbLLLLLLLL", "bbbLLLLLLLL*4"], "LB LK Lb LT", "sL")
-add("single_econ3", "house", ["BBBBKKKKK*5", "LLLLLLTTT*3", "LLLLLLbbb*5"], "LB LK LT Lb", "sL")
+add("rowhouse_social", "rowhouse", ["TTTBBBB*4", "XXXXXXX*6"], "XT XB", "sX",
+    furn=["l...E.w", ".......", "k......", ".....c.", ".......", "f.....S", "v......", "k...t.V", "u...h..", "......."])
+add("rowhouse_social2", "rowhouse", ["BBBBBB*4", "XXXXXX*5", "TTTRRR*3"], "XB XT XR", "sR nB",
+    furn=["E...w.", "......", "c.....", "...1..", "......", "f....V", "v.....", "k..t..", "u....S", "......", "l.kr.r", "......"])
+add("rowhouse_econ", "rowhouse", ["BBBBBTTT*5", "XXXXXXXX*7"], "XB XT", "sX",
+    furn=["E...wl..", "........", ".......k", "c.......", ".....c..", "........", "f......S", "v.......", "k...T..V", "u.......", "....h...", ".......2"])
+add("rowhouse_econ2", "rowhouse", ["TTTKKKKK*4", "BBBBBBBB*4", "LLLLLLLL*5"], "LB BK KT", "sL nK",
+    furn=["l..f.v.k", "........", "...c...u", ".......t", "E...w...", "........", ".....c..", ".......1", "........", "s....V..", "........", "...t..u.", "......2."])
+add("duplex", "rowhouse", ["TTTBBBBbbbbttt*5", "XXXXXXXyyyyyyy*6"], "XT XB yb yt", "sX sy",
+    furn=["l..E..wE..w..l", "..............", "k.............", "...c.......c..", "..............", "f.....S.S.....", "v.............", "k...t.V.V.t...", "u...h.....h...", "..............", ".............."])
+add("single_econ", "house", ["BBBBBTTTbbbbb*5", "LLLLLLLKKKKKK*6"], "LB LT Kb LK", "sL nB",
+    furn=["E...w.l.E...w", ".............", "......k......", "c...1.....c.2", ".............", "S......f.v.k.", ".............", "....t......T.", "V.....u......", "....n........", ".......3....."])
+add("single_econ2", "house", ["BBBBBKKKKKK*5", "TTTLLLLLLLL*3", "bbbLLLLLLLL", "bbbLLLLLLLL*4"], "LB LK Lb LT", "sL",
+    furn=["E...w.f.v.k", "...........", "c..........", "......1....", "...........", "l.kV.......", "..........u", ".....S.....", "E.w....t...", "....h......", "...........", "c.........4", "..........."])
+add("single_econ3", "house", ["BBBBKKKKK*5", "LLLLLLTTT*3", "LLLLLLbbb*5"], "LB LK LT Lb", "sL",
+    furn=["E..w.f.vk", ".........", "c........", ".......1.", ".........", "S....V..l", ".........", "....t..k.", "E.....u..", "..w......", "........2", ".........", "........."])
 add("townhouse", "house", ["LLLLLLKKKKK*2", "SSSLLLKKKKK*5", "LLLLLLTTTTT*4"], "LT LK", "sL",
-    upper=["HHHHHHBBBBB*4", "HHHHHHTTTTT*3", "HHHHHHbbbbb*4"], up_links="HB HT Hb")
+    upper=["HHHHHHBBBBB*4", "HHHHHHTTTTT*3", "HHHHHHbbbbb*4"], up_links="HB HT Hb",
+    furn=["V.....f.vk.", "...........", "S..t...u..r", "...........", "...........", ".......k...", "...........", "....2.l..k.", "...........", "...........", "..........."],
+    up_furn=["......E...w", "...........", "c..........", "...........", "......l....", "...........", "...4......k", "V...c.E....", "......w....", "...........", "S.........1"])
 add("townhouse2", "house", ["LLLLLLKKKK*2", "SSSLLLKKKK*5", "LLLLLLKKKK", "LLLLLLTTTT*4"], "LK LT", "sL",
-    upper=["HHHHHHBBBB*4", "HHHHHHbbbb*4", "HHHHHHTTTT*4"], up_links="HB Hb HT", look="townhouse")
-add("bungalow", "house", ["BBBBBTTTbbbbbb*5", "HHHHHHHHHHHHHH*3", "LLLLLLKKKKdddd*6"], "HB HT Hb HL HK Hd LK", "sL eH")
-add("bungalow2", "house", ["BBBBBKKKKKKK*5", "TTTTTLLLLLLL*4", "bbbbbLLLLLLL*5"], "LK KB LT Lb", "sL nK")
+    upper=["HHHHHHBBBB*4", "HHHHHHbbbb*4", "HHHHHHTTTT*4"], up_links="HB Hb HT", look="townhouse",
+    furn=["V.....f.vk", "..........", "S..t...u.r", "..........", "..........", "..........", "..........", "..........", "..........", ".....2l..k", "..........", ".........."],
+    up_furn=["......E..w", "..........", "c.........", "..........", "......w..E", "..........", "1.........", "V......c..", "l.........", "..........", "S....4...k", ".........."])
+add("bungalow", "house", ["BBBBBTTTbbbbbb*5", "HHHHHHHHHHHHHH*3", "LLLLLLKKKKdddd*6"], "HB HT Hb HL HK Hd LK", "sL eH",
+    furn=["E...wl..E...w.", "..............", ".......k......", "c............c", "..............", "....2.....1...", "..............", ".r...........r", "S.....f.vkE..w", "........t.....", "V.............", ".......u......", "......4....c..", ".............."])
+add("bungalow2", "house", ["BBBBBKKKKKKK*5", "TTTTTLLLLLLL*4", "bbbbbLLLLLLL*5"], "LK KB LT Lb", "sL nK",
+    furn=["E...wf.v.k.u", "............", "...........o", "c..r........", "............", "l.k.S.......", "..........t.", "............", "....V.......", "E.w.......3.", "............", "....1.......", "c...........", "............"])
 add("openmarket", "house", ["GGGGGBBBBBTTTbbbbb*6", "GGGGGHHHHHHHHHHHHH*3", "GGGGGLLLLLLKKKKmmm*7"],
-    "HB HT Hb HL HK Km GH LK", "sL sG wG")
+    "HB HT Hb HL HK Km GH LK", "sL sG wG",
+    furn=["x...rE..w.l.E..w..", "..................", "r....c.......k..c.", "..................", "....o.............", "..................", "..................", ".x...............o", "..................", "..................", "r...rS.....f.vk..E", "................w.", "......V...t.......", "..................", "..................", ".................."])
 add("openmarket2", "house",
     ["GGGGGLLLLLLKKKKK*2", "GGGGGLLLSSSKKKKK*5", "GGGGGLLLLLLKKKKK", "TTTTTLLLLLLmmmmm*5"], "LG LK Lm LT", "sL wG",
-    upper=["HHHHHHHHHHHBBBBB*5", "HHHHHHHHHHHbbbbb*4", "HHHHHHHHHHHttttt*4"], up_links="HB Hb Ht", look="openmarket")
-add("nipa_hut", "house", ["EEEEEE*6"], "", "sE")
-add("nipa_hut2", "house", ["EEEEEEEE*5", "EEEEEEEE"], "", "sE eE")
-add("shack", "shack", ["EEEEE*5"], "", "sE")
-add("shack2", "shack", ["EEEEEBBBB*6"], "EB", "sE")
+    upper=["HHHHHHHHHHHBBBBB*5", "HHHHHHHHHHHbbbbb*4", "HHHHHHHHHHHttttt*4"], up_links="HB Hb Ht", look="openmarket",
+    furn=["x...r.....f.vk..", "................", "r..........t..u.", "................", ".....V..........", ".....S..........", "................", "....o...........", "l.kr..E.w..E.w..", "................", "................", ".....c.....c....", "................"],
+    up_furn=["E...w.....S..E.w", "................", "..........t.....", "c...............", "................", "...........V..c.", "................", "l...............", "................", "E...w...........", "................", ".....4.......k..", "................"])
+add("nipa_hut", "house", ["EEEEEE*6"], "", "sE",
+    furn=["E...v.", "......", ".....k", "w..t..", "......", "u....2"])
+add("nipa_hut2", "house", ["EEEEEEEE*5", "EEEEEEEE"], "", "sE eE",
+    furn=["E...vk..", ".......u", "........", "w..t....", ".....h..", "......1."])
+add("shack", "shack", ["EEEEE*5"], "", "sE",
+    furn=["E..v.", ".....", "....k", "w.t..", "1...u"])
+add("shack2", "shack", ["EEEEEBBBB*6"], "EB", "sE",
+    furn=["v...kE..w", ".........", "u........", "..t......", ".........", "2.....c.o"])
 add("house_two", "house", ["LLLLLLLKKKKK*2", "SSSLLLLKKKKK*5", "LLLLLLLKKKKK", "LLLLLLLTTTTT*4"], "LK LT", "sL nK",
-    upper=["HHHHHHHBBBBB*4", "HHHHHHHbbbbb*4", "HHHHHHHTTTTT*4"], up_links="HB Hb HT")
-add("farmhouse", "farm", ["BBBBBRRRRR*5", "LLLLLLLLLL*6"], "LB LR", "sL eR", tags=["farm"])
-_rooms("z", "living", "fridge:kitchen stove sofa @ tv")
-add("apartment_row", "apartment", ["BBBBBbbbbbddddd*5", "XXXXXyyyyyzzzzz*8"], "XB yb zd", "sX sy sz nB nb nd", most=9)
+    upper=["HHHHHHHBBBBB*4", "HHHHHHHbbbbb*4", "HHHHHHHTTTTT*4"], up_links="HB Hb HT",
+    furn=["V......f.vk.", "............", "S..t....u...", "............", "...........r", "............", "............", "............", "............", ".......l..k.", "............", "......2....."],
+    up_furn=[".......E...w", "............", "c...........", "............", ".......E...w", "............", "........c...", "V...........", ".......l....", "............", "S....4.....k", "............"])
+add("farmhouse", "farm", ["BBBBBRRRRR*5", "LLLLLLLLLL*6"], "LB LR", "sL eR", tags=["farm"],
+    furn=["E...wx..r.", "..........", ".........r", "c.........", "...1......", "S.....f.v.", ".........k", "......t...", "V.........", ".......u..", "..2......."])
+add("apartment_row", "apartment", ["BBBBBbbbbbddddd*5", "XXXXXyyyyyzzzzz*8"], "XB yb zd", "sX sy sz nB nb nd", most=9,
+    furn=["E...wE...wE...w", "...............", "...............", "c....c....c....", "...............", "f....f....f....", "...............", "v....v....v....", "..t.......t....", ".......t.......", "S.........S....", ".......S.......", "..............."])
 add("boarding_house", "apartment", ["BBBBbbbbdddd*5", "HHHHHHHHHHHH*3", "mmmmTTTTKKKK*5"], "HB Hb Hd Hm HT HK",
-    "sK eH", most=8)
+    "sK eH", most=8,
+    furn=["E..wE..wE..w", "............", "............", "c...c...c...", "............", ".r........r.", "............", ".n...n......", "E..wl..f.vk.", "............", ".....k......", "c........u..", ".....1......"])
 add("boarding_house2", "apartment",
     ["KKKKKKKBBBB*5", "HHHHHHHmmmm*2", "SSSHHHHmmmm*5", "HHHHHHHmmmm*2", "HHHHHHHTTTT*3"], "HK Hm mB HT", "sH",
     upper=["bbbbbbbdddd*5", "HHHHHHHmmmm*9", "HHHHHHHtttt*3"], up_links="Hb Hm md Ht", most=10,
-    look="boarding_house")
+    look="boarding_house",
+    furn=["f.v.k.uE..w", "...........", "....t......", "...........", ".o.........", ".......E...", "...........", ".......w...", "...........", ".......c...", "...........", ".r.........", ".......E...", ".......w...", ".......l..k", "...........", ".n........."],
+    up_furn=["E...w..E..w", "...........", "...........", "c......c...", "...........", ".r.........", "...........", "...........", "...........", "...........", "...........", ".n.........", "...........", ".......l..k", "...........", "...........", "..........o"])
 # --- shops and food ----------------------------------------------------------------------------
 add("sari_sari_house", "store", ["BBBBBTTT*4", "LLLLLLLL*5", "RRRFFFFF*5"], "LB LT LF FR", "sF wL", tags=["food"],
-    most=8)
-add("sari_sari", "store", ["RRRRR*3", "FFFFF*5"], "FR", "sF", tags=["food"], most=4)
-add("carinderia", "store", ["KKKKKKTTT*5", "DDDDDDDDD*7"], "DK KT", "sD eD", stock="restaurant", tags=["food"])
-add("market_stall", "market", ["MMMMMMM*5"], "", "sM nM", stock="supermarket", tags=["food"], most=4)
+    most=8,
+    furn=["E...wl..", "........", ".......k", "c.......", "S.......", "........", "...t...V", "........", "......u.", "r.r.r...", "........", "o...C...", "........", ".r....r."])
+add("sari_sari", "store", ["RRRRR*3", "FFFFF*5"], "FR", "sF", tags=["food"], most=4,
+    furn=["r.r.o", ".....", ".....", ".....", "C....", ".....", "r...r", "....."])
+add("carinderia", "store", ["KKKKKKTTT*5", "DDDDDDDDD*7"], "DK KT", "sD eD", stock="restaurant", tags=["food"],
+    furn=["f.v.ku.l.", ".........", "......k..", "r........", ".........", ".........", ".........", "t...t...t", "h...h...h", ".........", "t...t...t", "C.......o"])
+add("market_stall", "market", ["MMMMMMM*5"], "", "sM nM", stock="supermarket", tags=["food"], most=4,
+    furn=["r..r..r", ".......", ".C...C.", ".......", "r.....o"])
 add("public_market", "market", ["OOOOORRRRRRRRRRRRTTTTT*5", "IIIIIIIIIIIIIIIIIIIIII*4", "MMMMMMMMMMMMMMMMMMMMMM*13"],
-    "IO IR IT IM", "sM nO nR eM wM eI wI", stock="supermarket", tags=["food"], most=22)
-add("convenience_store", "store", ["RRRRRRRTTT*4", "FFFFFFFFFF*8"], "FR FT", "sF", tags=["food"])
+    "IO IR IT IM", "sM nO nR eM wM eI wI", stock="supermarket", tags=["food"], most=22,
+    furn=["d.c.r..r.r.r.r.r..lkl.", ".h....................", "r.....................", "..o.o.o.o.o.o.o.......", "d...d...........c.....", "n.....n.......n.....n.", "......................", "......................", "n.....n.......n.....n.", "......................", "......................", "..r...r...r...r...r...", "......................", "..C..C..C..C..C..C....", "......................", "......................", "..C..C..C..C..C..C....", "......................", "......................", "..r...r...r...r...r...", "......................", "r....................r"])
+add("convenience_store", "store", ["RRRRRRRTTT*4", "FFFFFFFFFF*8"], "FR FT", "sF", tags=["food"],
+    furn=["r.r.r..l.k", "..........", "..........", "o.........", "r.........", "..r..r..r.", "..........", "..........", "..r..r..r.", "..........", "..........", "C........."])
 add("fast_food", "store", ["KKKKKKKRRRRTTTT*6", "DDDDDDDDDDDDDDD*9"], "DK KR DT", "sD eD wD", stock="restaurant",
-    tags=["food"])
-add("bakery", "store", ["KKKKKRRR*5", "FFFFFFFF*5"], "FK KR", "sF", stock="restaurant", tags=["food"], most=7)
-add("water_station", "store", ["KKKKKTTT*5", "FFFFFFFF*5"], "FK FT", "sF", stock="store", most=5)
-add("pharmacy", "store", ["RRRRRTTT*4", "PPPPPPPP*7"], "PR PT", "sP", stock="pharmacy", tags=["medical"], most=7)
+    tags=["food"],
+    furn=["f.v.k.u.r.rl.l.", "...............", "...........k...", "...............", "...............", "...............", "...............", "t...t...t...t..", "h...h...h...h..", "...............", "..T...t...t....", "...............", "...............", "t...t...t...t..", "C.............."])
+add("bakery", "store", ["KKKKKRRR*5", "FFFFFFFF*5"], "FK KR", "sF", stock="restaurant", tags=["food"], most=7,
+    furn=["v.v.k.r.", "........", "u.......", "........", "......o.", ".r....r.", "........", "..C.....", "........", "r......."])
+add("water_station", "store", ["KKKKKTTT*5", "FFFFFFFF*5"], "FK FT", "sF", stock="store", most=5,
+    furn=["k.k.kl..", "........", "u.......", "........", "........", "r.....r.", "........", "...C....", "........", "o.o....."])
+add("pharmacy", "store", ["RRRRRTTT*4", "PPPPPPPP*7"], "PR PT", "sP", stock="pharmacy", tags=["medical"], most=7,
+    furn=["r.r.ol..", "........", ".......k", "........", "r......r", "........", "..r..r..", "........", "........", "..C.....", "r......r"])
 add("hardware_store", "store", ["RRRRRRRRRRRR*6", "FFFFFFFOOOOO*7"], "FR FO", "sF eR", stock="hardware",
-    tags=["hardware"])
+    tags=["hardware"],
+    furn=["r.r.r.r.r.r.", "............", "o..........o", "............", "............", "x..........o", "r..........r", "..r..r..r...", "............", "..r..r..d.c.", ".......h....", "..C.........", "r..........."])
 add("shophouse", "store", ["RRRRRRRR*6", "FFFFFFFF*2", "SSSFFFFF*5", "FFFFFFFF*3"], "FR", "sF", tags=["food"],
-    upper=["BBBBbbbb*5", "LLLLLLLL*11"], up_links="LB Lb")
+    upper=["BBBBbbbb*5", "LLLLLLLL*11"], up_links="LB Lb",
+    furn=["r.r.r.r.", "........", "o.......", "........", "........", "r......r", "........", "......r.", "........", "...r....", "........", "........", "......r.", "........", "........", "....C..."],
+    up_furn=["E..wE..w", "........", "........", "c...c...", "........", "S......V", "........", "........", "...t....", "...h....", "........", "u.......", "........", "f......v", "........", "k......."])
 add("gas_station", "gas", ["FFFFFRRRR*6", "FFFFFTTTT*3"], "FR FT", "sF", stock="store", pumps=((2.5, 14.5), (6.5, 14.5)),
-    most=8)
+    most=8,
+    furn=["r.r.or..o", ".........", ".........", ".........", ".....l...", ".....k...", "r....l...", ".........", "..C......"])
 add("gas_station_big", "gas", ["OOOOORRRRRTTTT*5", "FFFFFFFFFFFFFF*8"], "FO FR FT", "sF", stock="store",
-    pumps=((2.5, 18.5), (6.5, 18.5), (10.5, 18.5)))
+    pumps=((2.5, 18.5), (6.5, 18.5), (10.5, 18.5)),
+    furn=["d.c.or.r.rl.lk", ".h............", "..............", "..............", "..............", "r............r", "..............", "..r..r..r..r..", "..............", "..r..r..r..r..", "..............", "..............", "o...C....C...."])
 add("mall", "mall", ["FFFFFFFPPPPPPPfffffffMMMMMMM*9", "IIIIIIIIIIIIIIIIIIIIIIIIIIII*5", "DDDDDDDDDDKKKKKRRRRRRRRRTTTT*8"],
-    "IF IP If IM ID DK IT IR", "sD sR nF nf nM wI eI", stock="supermarket", tags=["food"], most=30)
+    "IF IP If IM ID DK IT IR", "sD sR nF nf nM wI eI", stock="supermarket", tags=["food"], most=30,
+    furn=["r.r.r.r.r.r.r.r.r.r.r.r.r.r.", "............................", "..r....r.....r....r..C....C.", "............................", "............................", "..r....r.....r....r..r....r.", "............................", "..C....C.....C....C..C....C.", "r..........................r", "............................", ".n......n.......n......n....", "............................", ".n......n.......n......n....", "............................", "............................", ".t..t.....f.v.ku.r.r.l.l.k..", ".h..h.......................", "............................", "............................", ".t..t......C................", ".h..h.......................", "............................"])
 
 # --- schools and public buildings --------------------------------------------------------------
 add("classroom_block", "school", ["CCCCCCCccccccceeeeeeeTTT*7", "IIIIIIIIIIIIIIIIIIIIIIII*3"], "IC Ic Ie IT",
-    "sI wI eI", most=8)
+    "sI wI eI", most=8,
+    furn=["r.u....r.u....r.u....l.l", "........................", ".d.d.d..d.d.d..d.d.d....", "........................", ".d.d.d..d.d.d..d.d.d....", "........................", "..d......d......d....k..", "........................", "..n.......n.......n.....", "........................"])
 add("school_2f", "school", ["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*2", "SSSIIIIIIIIIII*5", "IIIIIIIIIIIIII*2",
     "OOOOOOOTTTTTTT*4"], "IC Ic IO IT", "sO eI",
-    upper=["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*9", "OOOOOOOTTTTTTT*4"], up_links="IC Ic IO IT", most=10)
-add("day_care", "school", ["CCCCCCCCTTT*5", "CCCCCCCCOOO*4"], "CT CO", "sC", most=4)
+    upper=["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*9", "OOOOOOOTTTTTTT*4"], up_links="IC Ic IO IT", most=10,
+    furn=["r.u..d.r.u..d.", "..............", ".d.d.d..d.d.d.", "..............", ".d.d.d..d.d.d.", "..............", "...d......d...", "..............", "..............", ".......n......", "..............", "....n.........", "..............", "....n.........", "..............", ".......n......", "..............", "d.c.r..l.l.k..", ".h............", ".............."],
+    up_furn=["r.u..d.r.u..d.", "..............", ".d.d.d..d.d.d.", "..............", ".d.d.d..d.d.d.", "..............", "...d......d...", "..............", "..............", "....n......n..", "..............", "..............", "..............", "....n.........", "..............", ".......n......", "..............", "d.c.r..l.l.k..", ".h............", ".............."])
+add("day_care", "school", ["CCCCCCCCTTT*5", "CCCCCCCCOOO*4"], "CT CO", "sC", most=4,
+    furn=["r.u.....l.k", "...........", "..t....t...", "..h....h...", "...........", "........d.c", "..t....t...", "........h..", "..........o"])
 add("health_station", "clinic", ["OOOOOPPPPPTTT*5", "IIIIIIIIIIIII*3", "qqqqqqWWWWWWW*6"], "IO IP IT Iq IW", "sq eI",
-    stock="pharmacy", tags=["medical"], most=8)
+    stock="pharmacy", tags=["medical"], most=8,
+    furn=["d.c.rr.r.c.lk", ".h...........", ".............", ".............", ".............", "n...........n", ".............", ".............", "d...cE.E.E..c", ".h...........", ".............", "n............", ".n...n.r....r", "............."])
 add("hospital", "hospital", ["WWWWWWWwwwwwwwPPPPPOOOOO*7", "IIIIIIIIIIIIIIIIIIIIIIII*4", "qqqqqqqqKKKKKKTTTToooooo*7"],
-    "IW Iw IP IO Iq IK IT Io", "sq wI eI", stock="pharmacy", tags=["medical"], most=18)
+    "IW Iw IP IO Iq IK IT Io", "sq wI eI", stock="pharmacy", tags=["medical"], most=18,
+    furn=["E.c.E.cE.c.E.cr.r.rd.c.d", "...................h..h.", "........................", "........................", "E.......E.....r.........", "......E..............n..", "E......................c", "........................", "n......n......n......n..", "........................", "........................", "n......n......n......n..", "d..c.f.v.k.r..l.ld.c.d.c", ".h..................h...", "........................", ".........u.......k......", "..n..n....t..t.......n..", "........................"])
 add("barangay_hall", "civic", ["OOOOOJJJJTTTT*5", "IIIIIIIIIIIII*3", "qqqqqQQQQQQQQ*7"], "IO IJ IT Iq IQ qQ", "sq eQ",
-    most=7)
-add("covered_court", "civic", ["TTTTAAAAAAAAAAARRRR*4", "QQQQQQQQQQQQQQQQQQQ*16"], "QT QA QR", "sQ wQ eQ", most=4)
+    most=7,
+    furn=["d.c.rE...l.l.", ".h...........", "..........k..", ".....l.k.....", ".............", "n............", ".............", ".............", "d.C..n.n.n..r", ".h...........", ".............", ".............", ".............", "n...n...n...u", "............."])
+add("covered_court", "civic", ["TTTTAAAAAAAAAAARRRR*4", "QQQQQQQQQQQQQQQQQQQ*16"], "QT QA QR", "sQ wQ eQ", most=4,
+    furn=["l.k.u....C.....r.r.", "...................", "...........h...h...", "...................", "n.n..n..n...n..n.n.", "...................", "...................", "n.................n", "...................", "n.................n", "...................", "...................", "n.................n", "...................", "n.................n", "...................", "...................", "n.................n", "...................", "u.n..n.......n..n.r"])
 add("police_station", "police", ["JJJJTTTTZZZZOOO*5", "IIIIIIIIIIIIIII*3", "qqqqqqqoooooooo*6"], "IJ IT IZ IO Iq Io", "sq eI", tags=["police"],
-    most=8)
+    most=8,
+    furn=["E...l.l.r.c.d.c", "............h..", "..............c", "....k.k........", "...............", "n.............n", "...............", "...............", "d..c..d..d.c.d.", ".h.....h..h....", "...............", "...............", "C.....n........", "..............."])
 add("police_station2", "police",
     ["JJJJTTTTZZZZ*5", "IIIIIIIIIIII*2", "SSSIIIIIIIII*5", "IIIIIIIIIIII*2", "qqqqqqqqqqqq*5"], "IJ IT IZ Iq", "sq",
     upper=["OOOOOOoooooo*5", "IIIIIIIIIIII*9", "BBBBBBbbbbbb*5"], up_links="IO Io IB Ib", tags=["police"], most=10,
-    look="police_station")
+    look="police_station",
+    furn=["E...l.l.r.c.", "............", "............", "....k.k.r...", "............", "...........n", "............", "............", "............", "............", "...........n", "............", "............", "d.c..C..d.c.", ".h......h...", "............", ".n.........n", "............", "............"],
+    up_furn=["d.c.d.d.c.d.", ".h...h.h....", "............", "............", "............", "...........n", "............", "............", "............", "............", "...........n", "............", "............", "............", "E.w.E.E.w.E.", "............", "............", "c...........", "............"])
 add("evacuation_center", "civic",
     ["KKKKKKTTTTTTOOOO*5", "IIIIIIIIIIIIIIII*2", "SSSIIIIIIIIIIIII*5", "IIIIIIIIIIIIIIII*2", "QQQQQQQQQQQQQQQQ*8"],
     "IK IT IO IQ", "sQ eQ wQ",
-    upper=["WWWWWWWWwwwwwwww*5", "IIIIIIIIIIIIIIII*9", "BBBBBBBBbbbbbbbb*8"], up_links="IW Iw IB Ib", most=10)
-add("chapel", "church", ["AAAAAAA*4", "NNNNNNN*9"], "NA", "sN", most=3)
+    upper=["WWWWWWWWwwwwwwww*5", "IIIIIIIIIIIIIIII*9", "BBBBBBBBbbbbbbbb*8"], up_links="IW Iw IB Ib", most=10,
+    furn=["f.v.k.l.l.l.d.c.", ".............h..", "........k.......", "....t...........", "................", "...............n", "................", "................", "................", "................", "...............n", "................", "................", "................", "n..n..n...n..n.n", "................", "................", "n..n..n...n..n.n", "................", "................", "n..n..n...n..n.r", "................"],
+    up_furn=["E.E.E.c.E.E.E.c.", "................", "................", "................", "E.E.E...E.E.E...", "...............c", "................", "................", "................", "................", "...............n", "................", "................", "................", "E.E.E.w.E.E.E.w.", "................", "................", "................", "E.E.E...E.E.E...", "................", "................", "c..............c"])
+add("chapel", "church", ["AAAAAAA*4", "NNNNNNN*9"], "NA", "sN", most=3,
+    furn=["u.....c", ".......", ".t...t.", ".......", ".......", "n.n.n.n", ".......", ".n...n.", ".......", ".n...n.", ".......", ".n...n.", "......."])
 add("parish_church", "church", ["OOOOAAAAAAAARRRR*5", "NNNNNNNNNNNNNNNN*22"],
-    "NA AO AR NO NR", "sN wN eN", most=7)
-add("grain_warehouse", "warehouse", ["OOOOORRRRRRRRRRRRRR*5", "rrrrrrrrrrrrrrrrrrr*9"], "rO rR", "sr eR", most=8)
+    "NA AO AR NO NR", "sN wN eN", most=7,
+    furn=["d.c.u..C...c.r.r", ".h..............", "................", "r..............o", "................", "................", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "..n..n....n..n..", "................", "................", "................"])
+add("grain_warehouse", "warehouse", ["OOOOORRRRRRRRRRRRRR*5", "rrrrrrrrrrrrrrrrrrr*9"], "rO rR", "sr eR", most=8,
+    furn=["d.c.or.r.r.r.r.r.r.", ".h.................", "...................", "...................", "o..................", "o.r..r..r..r..r..r.", "...................", "..r..r..r..r..r..r.", "...................", "..r..r..r..r..r..r.", "...................", "o.o.o..............", "...................", "..................."])
 add("municipal_hall", "civic", ["OOOOOOoooooorrrrrrTTTT*6",
                                 "IIIIIIIIIIIIIIIIIIIIII*4", "qqqqqqqqQQQQQQQQQQQQQQ*9"],
     "IO Io Ir IT Iq IQ", "sq sQ wI eI",
-    most=12)
+    most=12,
+    furn=["d.c.d.d.c.d.r.r.r.l.l.", ".h...h.h...h..........", "......................", ".r.................k..", "......................", "......................", "n...................n.", "......................", "......................", "n...................n.", "d.c.C...n.n.n.n.n.n.n.", ".h....................", "......................", "......................", ".......n..n..n..n..n..", "......................", "......................", ".......n..n..n..n..n..", "......................"])
 add("fire_station", "civic", ["BBBBBKKKKKTTTT*5", "IIIIIIIIIIIIII*3", "VVVVVVVVVqqqqq*9"], "IB IK IT IV Iq", "sV sq wV",
-    most=8)
+    most=8,
+    furn=["E...wf.v.kl.l.", "..............", "E...w....u..k.", "....c.........", "..............", "..............", ".............n", "..............", "x...r.........", "..............", "..........d.c.", "..........h...", "x.............", "..............", "..............", "..............", "r.x.r........."])
 
 
 # --- finishing ---------------------------------------------------------------------------------
-# Every home again with west and east swapped.
-for name in list(TEMPLATES):
-    if TEMPLATES[name]["kind"] in HOME_KINDS:
-        TEMPLATES[name + "_m"] = mirror(TEMPLATES[name])
+# Every home again with west and east swapped, with its own clutter.
+for name, twin in TWINS.items():
+    TEMPLATES[name + "_m"] = mirror(twin)
 
 
 def hall(w, d):
@@ -754,8 +838,10 @@ def hall(w, d):
     shelves = []
     for z in range(2, d - 3, 6):  # the rows stop short of the front door
         shelves += row("shelf", "warehouse", [x + 0.5 for x in range(2, w - 2, 4)], z + 0.5)
+    for x in (2, w - 3):  # stacked boxes along the back wall
+        shelves = shelves[:14] + [{"pos": [x + 0.5, 1.5], "kind": "box", "table": "", "back": "n"}] + shelves[14:]
     return {"kind": "warehouse", "look": "warehouse", "size": [w, d], "door_x": w // 2, "partition": None,
-            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:16]}
+            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:18]}
 
 
 # --- showroom ----------------------------------------------------------------------------------
@@ -778,4 +864,6 @@ def write_showroom():
 
 if __name__ == "__main__":
     write_showroom()
+    for miss in dict.fromkeys(LEFT_OUT):
+        print("left out", *miss)
 
