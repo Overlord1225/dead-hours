@@ -86,7 +86,7 @@ func _build_body() -> void:
 	add_child(col)
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.5, 0.65)
 	if type == "jeepney":
-		paint = Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.8)  # bright, as jeepneys are
+		paint = Color.from_hsv(float(id.hash() % 360) / 360.0, 0.35, 0.45)  # each its own colour, faded and grimy
 	_model = VehicleModel.build(type, paint)
 	add_child(_model)
 	for lamp_name in ["LampL", "LampR"]:

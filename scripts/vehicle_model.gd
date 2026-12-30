@@ -139,8 +139,8 @@ static func _pickup(root: Node3D, body: Node3D, paint: Color) -> void:
 
 ## Long open-sided body, chrome hood and grille, roof canopy on posts, roof rack, painted side stripe.
 static func _jeepney(root: Node3D, body: Node3D, paint: Color) -> void:
-	var stripe := Color(0.98, 0.82, 0.2)
-	var accent := Color(0.85, 0.2, 0.2)
+	var stripe := Color(0.52, 0.44, 0.22)
+	var accent := Color(0.4, 0.16, 0.12)
 	_wheels4(body, 0.92, 2.0, -1.9, 0.44)
 	_box(body, Vector3(2.0, 0.75, 6.2), Vector3(0, 0.85, 0), paint)
 	_box(body, Vector3(2.02, 0.16, 6.1), Vector3(0, 0.95, 0), stripe)  # side stripe

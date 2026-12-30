@@ -50,7 +50,7 @@ func _render(path: String, size: Vector2i, cam_pos: Vector3, look: Vector3, _unu
 	gm.albedo_color = Color(0.32, 0.33, 0.34)
 	ground.material_override = gm
 	vp.add_child(ground)
-	var colors := [Color(0.55, 0.12, 0.12), Color(0.2, 0.35, 0.55), Color(0.85, 0.3, 0.2), Color(0.25, 0.5, 0.35), Color(0.8, 0.8, 0.82)]
+	var colors := [Color(0.55, 0.12, 0.12), Color(0.2, 0.35, 0.55), Color.from_hsv(0.02, 0.35, 0.45), Color(0.25, 0.5, 0.35), Color(0.8, 0.8, 0.82)]
 	for i in TYPES.size():
 		var m: Node3D = VehicleModel.build(TYPES[i], colors[i])
 		m.position = Vector3((i - 2) * SPACING * 0.62, 0, 0)
