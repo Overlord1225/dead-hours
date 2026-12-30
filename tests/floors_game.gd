@@ -471,11 +471,45 @@ func _check_fading() -> void:
 		await _frames(1)
 		steady = steady and _faded() == first
 	check("standing in the doorway never changes what is faded", steady, str(first))
+	await _check_fading_outside()
 	# hall2 spans x -10..10, z 36..48: its south wall is in two chunks.
 	await _put(Vector3(-1, 0, 46))
 	check("a building across a chunk border fades walls of both chunks",
 		_fades(Vector2(-1.5, 47), Vector2(-1.5, 49), 0) and _fades(Vector2(1, 47), Vector2(1, 49), 0), str(_faded()))
 	await _put(Vector3(2, 0, 22))
+
+
+## The roof over `at`.
+func _roof(at: Vector2) -> Node3D:
+	for roof in get_nodes_in_group("roofs"):
+		if roof.get_meta("rect").has_point(at):
+			return roof
+	return null
+
+
+## Outdoors, a building between the camera and the player opens up: house2 spans x 6..18, z 8..18.
+func _check_fading_outside() -> void:
+	var house := Vector2(12, 12)
+	await _put(Vector3(14, 0, 6.5))  # north of it, facing down at its far side
+	check("outside, the near wall of a building before the player is faded", _fades(Vector2(14, 7), Vector2(14, 9), 0),
+		str(_faded()))
+	check("and its far wall is not", not _fades(Vector2(14, 17), Vector2(14, 19), 0), str(_faded()))
+	check("and its roof and upper storey are hidden", not _roof(house).visible and not _storey(house, 1).visible)
+	var first := _faded()
+	var steady := true
+	for i in 30:
+		player.position.z = 6.5 + (0.1 if i % 2 == 0 else -0.1)
+		await _frames(1)
+		steady = steady and _faded() == first and not _roof(house).visible
+	check("moving a little does not change that", steady, str(_faded()))
+	await _put(Vector3(4.5, 0, 12))  # west of it
+	check("west of a building its west wall fades", _fades(Vector2(5, 12), Vector2(7, 12), 0), str(_faded()))
+	await _put(Vector3(14, 0, 20))  # south of it: the house is behind the player
+	check("a building behind the player is left alone", _faded().is_empty() and _roof(house).visible
+		and _storey(house, 1).visible, str(_faded()))
+	await _put(Vector3(2, 0, 22))
+	check("away from buildings everything is back", _faded().is_empty() and _roof(house).visible
+		and _storey(house, 1).visible, str(_faded()))
 
 
 # ---------------------------------------------------------------- same-floor rules

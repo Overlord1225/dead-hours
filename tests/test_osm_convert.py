@@ -202,19 +202,17 @@ class Place(unittest.TestCase):
         else:
             self.assertEqual(stats["kept"], 1, got)
 
-    def test_only_terraces_share_a_wall(self):
+    def test_no_two_buildings_stand_nearer_than_3_meters(self):
         catalog = O.Catalog()
-        row, house = catalog.shape("rowhouse@s"), catalog.shape("house_s@s")
-        self.assertEqual([catalog.shape(n)["terrace"] for n in ("rowhouse_m@s", "shophouse@e", "house_s@s")],
-                         [True, True, False])
-        for first, second, shares in ((row, row, True), (row, house, False), (house, row, False)):
+        for name in ("rowhouse@s", "shophouse@s", "house_s@s"):
+            shape = catalog.shape(name)
             ground = O._Ground({"roads": [], "water": []}, SIZE)
-            ground.add(first, 0, 0)
+            ground.add(shape, 0, 0)
             near = ground.around(-40, -40, 60, 60)
-            w = first["size"][0]
-            self.assertEqual(ground.fits(second, w, 0, near) is None, shares)
-            self.assertIsNotNone(ground.fits(second, w + 2, 0, near))
-            self.assertIsNone(ground.fits(second, w + 3, 0, near))
+            w = shape["size"][0]
+            for gap_x in (0, 2):
+                self.assertIsNotNone(ground.fits(shape, w + gap_x, 0, near), (name, gap_x))
+            self.assertIsNone(ground.fits(shape, w + 3, 0, near), name)
 
     def test_similar_lots_get_different_houses(self):
         catalog = O.Catalog()

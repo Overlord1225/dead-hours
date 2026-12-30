@@ -10,12 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-30-phase10-map-design.md`. Evidence: `.superpowers/sdd/playtest-0.9.0-diagnosis.md` (local only). Replaces Tasks 3-6 of `docs/plans/PHASE10_VARIETY_PLAN.md`.
 
+**Owner changes during the work (2026-12-30), already applied below:** no terraces; walls fade from outside too.
+
 **Already done, do not redo:** map revision in saves; regions read on demand; furniture turns with its building; the checker's walk test with real furniture sizes; touch aim; reach and melee stopped by walls.
 
 ## Global Constraints
 
 - Map stays `suburb`, 6,016 m, for a mid-range Android phone.
-- At least 3 m between houses, except deliberate terraces (rowhouse, shophouse). About 23% fewer buildings is accepted.
+- At least 3 m between all buildings. Fewer buildings is accepted.
 - Budgets on the owner's PC: `load_map` 150 ms, map memory held 20 MB, new world ready 3000 ms, no benchmark frame over 100 ms.
 - The same `build/osm` cache gives byte-identical files. The cache is keyed by the query text: do not change `QUERY` or `SHOP_QUERY`. Never use Python's `hash()`.
 - No new Python packages. The converter never reads `name`, `brand` or `operator`. The OpenStreetMap credit stays where it is.
@@ -41,11 +43,11 @@
 **Interfaces:**
 - `GEOM.in_view(rect: Rect2, at: Vector2, height: float) -> bool`: true if `rect` meets `Rect2(at, Vector2(height, height))`. The camera looks from +x +z, so something `height` tall hides `at` only from inside that square.
 - `wall.gd` and `door.gd`: `var faded := false` and `func set_faded(on: bool) -> void`. Faded alpha is `FADE_ALPHA := 0.25`. All faded walls share one second static material, `faded_material()`; a door changes its leaf and planks materials. Use materials, not `GeometryInstance3D.transparency`, which the phone renderer ignores. Collision never changes.
-- Chunk meta `"view"`: `[{node, rect: Rect2, floor: int, full: Rect2}]`, one entry per building wall and door. `full` is the whole building's rect grown by 0.3, as for roofs.
+- Chunk meta `"view"`: `[{node, rect: Rect2, floor: int}]`, one entry per building wall and door.
 
-**Rules:** Fading happens only while the local player is inside a building, for entries of that building on `local_floor()`, with `height` 3.0. Scan only the chunks that `Rect2(at, Vector2(3, 3))` touches, and remember the faded nodes so only changes are applied. Indoors, also hide a neighbour's roof or upper storey when `in_view(its rect, at, its top above the player's floor)`. Free standing walls do not fade.
+**Rules:** Entries on `local_floor()` fade when `in_view` with `height` 3.0, indoors and out. Scan only the chunks near that square, and remember the faded nodes so only changes are applied. A roof or upper storey is hidden when the player is in that building, or when `in_view(its rect, at, its top above the player's floor, at least 3.0)`. What is faded or hidden already comes back only 0.25 m farther off, so nothing flickers. Free standing walls do not fade.
 
-- [ ] **Step 1:** Failing tests. `floors_unit.gd`: `in_view` is true for a wall 2 m to the east or south, false for one to the west or north and for one 4 m away. `floors_game.gd`, in a house: the wall south of the player is faded and still stops a ray; the north wall is not faded; upstairs only that floor's walls fade; after leaving, no wall is faded; standing in the front doorway for 30 frames never changes the set; a building across a chunk border fades walls of both chunks.
+- [ ] **Step 1:** Failing tests. `floors_unit.gd`: `in_view` is true for a wall 2 m to the east or south, false for one to the west or north and for one 4 m away. `floors_game.gd`, in a house: the wall south of the player is faded and still stops a ray; the north wall is not faded; upstairs only that floor's walls fade; after leaving, no wall is faded; outside, north of the house, its north wall fades and its roof and upper storey hide, and they come back away from it; standing in the front doorway for 30 frames never changes the set; a building across a chunk border fades walls of both chunks.
 - [ ] **Step 2:** Implement.
 - [ ] **Step 3:** Run both tests plus `large_building_unit.gd`, `break_in_unit.gd` (with `--fixed-fps 60`) and `walls_unit.gd`. Their stub worlds must keep working. Commit `Fade the walls between the camera and the player`.
 
@@ -79,11 +81,11 @@
 **Files:** modify `tools/osm_convert.py` (`_candidates`, `_Ground.fits`, `_Ground.add`, `place`); test `tests/test_osm_convert.py`.
 
 **Interfaces and constants:**
-- `SPACING = 3`, `TERRACE = ("rowhouse", "shophouse")`. `Catalog.shape(name)` gains `"terrace": bool`, true for these and their `_m` versions; the records in `_Ground.near` carry it.
-- `fits`: two buildings need a gap of at least `SPACING`, or exactly 0 when both are terraces. Pumps keep today's rule of at least 2 m.
+- `SPACING = 3`.
+- `fits`: two buildings need a gap of at least `SPACING`. Pumps keep today's rule of at least 2 m.
 - `_candidates(catalog, fp, side)` keeps its signature. `GROW = 1`: houses are scored against `(w + GROW, d + GROW)`. Among templates whose misfit is within 2 m of the best, the order is `zlib.crc32` of `"<id> <name>"`. The two-storey leads are ordered the same way. The smaller fallbacks stay, so a tight lot still gets a house.
 
-- [ ] **Step 1:** Failing tests: two houses 0.5 m apart end at least 3 m apart or one is dropped; two rowhouses may share a wall, a rowhouse and a house may not; 200 footprints of 8 x 10 m with different ids get at least 6 different first choices; the same id twice gets the same one; no first choice misfits by more than 2 m over the best. Replace the "0 or 2 m" assertion in `test_two_footprints_a_meter_apart`.
+- [ ] **Step 1:** Failing tests: two houses 0.5 m apart end at least 3 m apart or one is dropped; no pair of buildings stands nearer than 3 m; 200 footprints of 8 x 10 m with different ids get at least 6 different first choices; the same id twice gets the same one; no first choice misfits by more than 2 m over the best. Replace the "0 or 2 m" assertion in `test_two_footprints_a_meter_apart`.
 - [ ] **Step 2:** Implement and run the Python tests.
 - [ ] **Step 3:** Trial build outside the repository's maps: `python tools/osm_convert.py --out build/trial/suburb`. Report buildings kept, large entries and house templates used. Fewer than 57,000 kept: set `GROW = 0` and report both numbers. No single house template may exceed 12% of buildings; if one does, report it.
 - [ ] **Step 4:** Commit `Keep houses 3 m apart and vary them`.
@@ -99,7 +101,7 @@
 - Free standing walls become fences: `FENCE_H := 1.2` for mesh and collision, `FENCE_COLOR := Color(0.45, 0.47, 0.42)`, posts 0.4 x 1.6 x 0.4 m in the same colour. City and Town have no free standing walls. Lab has one: it becomes a fence too, still blocking walking and shots (fired at 1.0 m). Update the 2.4 m sizes that `walls_unit.gd` expects.
 
 **Yard rules:**
-- Only for `house` templates; terraces, shacks and apartments get none.
+- Only for `house` templates; rowhouses, shacks and apartments get none.
 - Two side fences carry on the house's side walls past the front corners, and a front fence joins them. Depth is the largest of 6, 5, 4 and 3 m that fits.
 - The gate is a permanently open 2 m gap in the front fence, straight ahead of the front door, with a post at each end.
 - The yard, and 2 m around its three fences, hold no road, water, other building, pump or other yard's fence. The front fence may stand 1 m from a road. The two cells outside the gate are reachable from the main area.
@@ -116,7 +118,7 @@
 
 **Files:** `tools/osm_convert.py` (`REV = 4`); regenerate `maps/suburb/`; modify `scripts/network.gd` (`GAME_VERSION := "0.11.0"`), `tests/suburb_unit.gd`, `tests/test_osm_convert.py`, `README.md`, `ROADMAP.md`, `FIXES_LATER.md`, this file.
 
-- [ ] **Step 1:** Tests first. `suburb_unit.gd`: revision 4, `check(map, 32, 0.9)` finds nothing. `test_osm_convert.py`, reading `maps/suburb`: no two buildings under 3 m apart unless both are terraces with a gap of 0; at least 30 house templates in use, not counting facings.
+- [ ] **Step 1:** Tests first. `suburb_unit.gd`: revision 4, `check(map, 32, 0.9)` finds nothing. `test_osm_convert.py`, reading `maps/suburb`: no two buildings under 3 m apart; at least 30 house templates in use, not counting facings.
 - [ ] **Step 2:** `python tools/osm_convert.py`, twice: the second run changes no file.
 - [ ] **Step 3:** Run `check_map.gd -- suburb res://maps 32 0.9` (0 problems), `measure_map.gd -- suburb`, `benchmark.gd -- suburb 20 2 drive`, `render_map.gd -- suburb`. Look at the renders: gaps between houses, yards facing roads, no stray wall pieces. Fill in Measurements.
 - [ ] **Step 4:** Over budget: if `load_map` is over 150 ms because of `buildings.json`, leave out the least used `_m` templates; otherwise report the figure and the cause. Do not raise a budget.

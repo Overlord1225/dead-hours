@@ -471,8 +471,7 @@ FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the
 FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 TRIES = 8  # templates tried for one footprint, the nearest first
-SPACING = 3  # meters between two buildings, except terraces that share a wall
-TERRACE = ("rowhouse", "shophouse")
+SPACING = 3  # meters between two buildings
 GROW = 0  # houses are scored against a footprint this much larger on each side
 NEAR = 2  # meters of misfit over the best within which the choice is left to the footprint's id
 
@@ -636,9 +635,7 @@ class Catalog:
             t = self.template(name)
             pumps = [(math.floor(x), math.floor(z)) for x, z in t.get("pumps", [])]
             boxes = [(math.floor(x), math.floor(z)) for x, z in (c["pos"] for c in t.get("containers", []))]
-            base = name.split("@")[0]
             s = self._shapes[name] = {"size": t["size"], "doors": _doors(t), "pumps": pumps,
-                                      "terrace": (base[:-2] if base.endswith("_m") else base) in TERRACE,
                                       "containers": boxes + pumps, "walls": _ground_walls(t)}
         return s
 
@@ -712,7 +709,7 @@ class _Ground:
         self.roads = {}
         for x, z, w, d in land["roads"]:
             self.roads.setdefault((x // CHUNK, z // CHUNK), []).append((x, z, x + w, z + d))
-        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells, terrace)
+        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells)
 
     def side_to_road(self, x, z, w, d):
         """The side of a box nearest a road; "s" if there is none within about 100 m."""
@@ -766,11 +763,7 @@ class _Ground:
                 gx = r[0] - c if r[0] - c > a - r[2] else a - r[2]
                 gz = r[1] - e if r[1] - e > b - r[3] else b - r[3]
                 g = gx if gx > gz else gz
-                if pump or r[2] - r[0] == 1:  # a touching wall would stand on the cell of a pump, which is 1 x 1
-                    near_it = g < 2
-                else:
-                    near_it = g < SPACING and not (g == 0 and shape["terrace"] and r[5])
-                if near_it:
+                if g < (2 if pump or r[2] - r[0] == 1 else SPACING):  # a pump, 1 x 1, needs less room
                     return "neighbour"
         mine = [(x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells]
         for r in near:
@@ -785,8 +778,8 @@ class _Ground:
     def add(self, shape, x, z):
         w, d = shape["size"]
         doors = tuple((x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells)
-        records = [(x, z, x + w, z + d, doors, shape["terrace"])]
-        records += [(x + px, z + pz, x + px + 1, z + pz + 1, (), False) for px, pz in shape["pumps"]]
+        records = [(x, z, x + w, z + d, doors)]
+        records += [(x + px, z + pz, x + px + 1, z + pz + 1, ()) for px, pz in shape["pumps"]]
         for r in records:
             for key in _buckets_of(*r[:4]):
                 self.near.setdefault(key, []).append(r)
@@ -1029,7 +1022,7 @@ class _Yard:
 
 
 def _yards(land, spots, size, catalog, refused=None):
-    """The _Yard of every house that has room for one, the deepest that fits. Terraces, shacks and apartment blocks
+    """The _Yard of every house that has room for one, the deepest that fits. Rowhouses, shacks and apartment blocks
     get none. `refused`, if given, counts why the shallowest did not fit where none did."""
     half = size // 2
     roads, water = _Cells(half), _Cells(half)
