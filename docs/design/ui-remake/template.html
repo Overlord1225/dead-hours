@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dead Hours interface</title>
+<meta name="claude:search" content="Design draft for the menus, touch controls, logo and icon of Dead Hours, a zombie survival game for phones and PC. The first screen is a working mock-up you tap through: menu, map choice, loading, game, bag, settings. Below it you pick a logo, an icon and two control options, and see what each button is for. Dark asphalt, off-white and blood red, with real game footage behind.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{--ink:#141312;--pan:#1f1d1b;--line:#3b3733;--bone:#ece5d6;--dim:#b8afa0;--red:#b9141f;--hot:#ff6b66}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ink);color:var(--bone);color-scheme:dark;font:500 17px/1.5 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(4vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.lite{background:var(--bone);color:var(--ink)}
+.lite p,.lite td{color:#3a3531}
+h1,h2{font-weight:700;line-height:1.05;margin:0 auto .35em;text-wrap:balance}
+h1{font-size:clamp(30px,3.6vw,44px)}h2{font-size:clamp(28px,3.2vw,40px)}
+h3{font-size:21px;line-height:1.2;margin:0 0 4px}
+p{margin:0 0 14px}.band>p{max-width:1240px}.band>p>span{display:block;max-width:68ch}
+a{color:inherit}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.scroll{overflow-x:auto}
+nav{display:flex;gap:6px;margin-bottom:12px!important;padding-bottom:4px}
+nav button,.btn{flex:none;min-height:44px;padding:0 14px;background:none;border:1px solid var(--line);border-radius:3px;cursor:pointer;font-weight:600}
+nav button[aria-pressed=true]{background:var(--bone);color:var(--ink);border-color:var(--bone)}
+.btn{background:var(--bone);color:var(--ink)}
+
+/* Game screens are drawn at the game's own 1600x720 and scaled, so 1 px here is 1 px in Godot */
+.fit{position:relative;overflow:hidden;aspect-ratio:1600/720;background:#000;border-radius:6px}
+.fit:fullscreen{width:100vw;height:auto;margin:auto;border-radius:0}
+.s{position:absolute;left:0;top:0;width:1600px;height:720px;transform-origin:0 0;overflow:hidden;font-size:28px;line-height:1.2;color:#f4eee2;user-select:none}
+.s *{letter-spacing:0}.s p{margin:0}
+.s button{border:0;background:none;padding:0;cursor:pointer;text-align:left;border-radius:4px}
+.s svg.i{width:44px;height:44px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bg,.bg i,.veil{position:absolute;inset:0}
+.bg i{background-size:cover;background-position:center}
+.bg .pan{right:auto;background-size:100% 100%;animation:pan 70s linear infinite alternate}
+.pan.suburb,.pan.city{width:4800px;--to:-3200px}.pan.town{width:3200px;--to:-1600px}
+@keyframes pan{to{transform:translateX(var(--to))}}
+.off,.off .pan,.off *{animation-play-state:paused!important}
+.menu-v{background:linear-gradient(90deg,#0f0d0cf2 0,#0f0d0cc9 30%,#2a080a55 62%,#0f0d0c66)}
+.flat-v{background:#0f0d0cc4}
+.logo{position:absolute}
+.col{position:absolute;display:flex;flex-direction:column;gap:12px}
+.mi{height:84px;width:460px;padding:0 24px!important;display:flex;align-items:center;gap:20px;font-size:36px;font-weight:600}
+.mi small{font-size:26px;font-weight:500;color:var(--dim);margin-left:auto}
+.pri{background:var(--bone)!important;color:var(--ink)}.pri small{color:#4d463e}
+.mi:not(.pri):hover{background:#ffffff1c}
+.sq{width:96px;height:96px;display:grid;place-items:center;background:#141312b8!important}
+.top{position:absolute;left:48px;top:32px;display:flex;align-items:center;gap:20px;font-size:44px;font-weight:700}
+.go{position:absolute;right:48px;bottom:40px;height:100px;padding:0 48px!important;font-size:40px;font-weight:700;display:flex;align-items:center;gap:18px}
+.mapc{width:500px;height:128px;display:flex;gap:22px;align-items:center;background:#141312b8!important;overflow:hidden}
+.mapc i{width:128px;height:128px;background-size:cover;background-position:center;flex:none}
+.mapc b{display:block;font-size:34px}.mapc span{color:var(--dim);font-size:26px}
+.on.mapc{background:var(--bone)!important;color:var(--ink)}.on.mapc span{color:#4d463e}
+.seg{display:flex;background:#141312b8;border-radius:4px}
+.seg button{height:88px;padding:0 34px;font-size:30px;font-weight:600;flex:1;text-align:center}
+.seg .on{background:var(--bone);color:var(--ink)}
+.tiny{position:absolute;font-size:24px;color:#d5ccbc}
+.r{position:absolute;border-radius:50%!important;display:grid;place-items:center;align-content:center;background:#141312a6!important;border:3px solid #ece5d680!important;font-size:25px;font-weight:700;text-align:center!important;translate:-50% -50%;color:#f4eee2}
+.r .i{width:52px!important;height:52px!important}
+.r.on{background:var(--bone)!important;color:var(--ink)}
+.atk{background:#b9141fd9!important;border-color:#ff8a86!important}.atk .i{width:84px!important;height:84px!important}
+.bar{height:20px;background:#141312b8;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
+.need{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px 0 8px!important;background:#141312b8!important;border-radius:28px!important;font-size:26px;font-weight:600}
+.need .i{width:40px!important;height:40px!important}
+.panel{position:absolute;inset:0;background:#171513f0}
+.tabs{position:absolute;left:0;top:0;bottom:0;width:136px;background:#0f0d0c;display:flex;flex-direction:column}
+.tabs button{height:132px;display:grid;place-items:center;align-content:center;gap:6px;font-size:25px;font-weight:600;color:#c9c0b0;text-align:center;border-radius:0}
+.tabs .on{background:var(--bone);color:var(--ink)}.tabs button:last-child{margin-top:auto}
+.grid{display:grid;grid-template-columns:repeat(5,112px);gap:10px}
+.slot{position:relative;width:112px;height:112px;background:#2b2825!important;display:grid!important;place-items:center;border:3px solid transparent!important}
+.slot.on{border-color:var(--bone)!important;background:#4a443d!important}
+.slot svg{width:72px;height:72px}.slot b{position:absolute;right:7px;bottom:3px;font-size:25px}
+.slot u{position:absolute;left:8px;right:8px;bottom:6px;height:6px;background:linear-gradient(90deg,#ece5d6 var(--c),#000 0)}
+.h{font-size:34px;font-weight:700}.sub{color:#c9c0b0;font-size:26px}
+.act{height:92px;padding:0 34px!important;font-size:32px;font-weight:700;background:#3a3530!important;display:flex;align-items:center;justify-content:center;gap:14px;text-align:center!important}
+.act.pri{background:var(--bone)!important}
+.row{display:flex;align-items:center;gap:20px}
+.set{height:92px;display:grid;grid-template-columns:360px 1fr 90px;align-items:center;font-size:32px;border-bottom:2px solid #35312d}
+.sl{height:10px;background:#4a443d;border-radius:5px;position:relative}.sl i{position:absolute;inset:0 auto 0 0;background:var(--bone);border-radius:5px}
+.sl i::after{content:"";position:absolute;right:-20px;top:-15px;width:40px;height:40px;border-radius:50%;background:var(--bone)}
+.s .sw{width:100px;height:52px;border-radius:26px;background:#4a443d;position:relative;justify-self:end}
+.sw::after{content:"";position:absolute;left:6px;top:6px;width:40px;height:40px;border-radius:50%;background:#b8afa0}
+.s .sw.on{background:var(--bone)}.sw.on::after{left:54px;background:var(--red)}
+.dot{width:72px;height:72px;border-radius:50%!important;border:4px solid #0000!important}.dot.on{border-color:#fff!important;box-shadow:inset 0 0 0 5px #171513}
+/* Loading: the map from above for a second, then a glide over its streets */
+.ld .above{animation:above 7.5s linear infinite}
+.ld .pan{animation:glide 7.5s linear infinite}
+.above{background-size:cover}
+@keyframes above{0%{opacity:1;transform:scale(1)}16%{opacity:1;transform:scale(3.4)}21%,96%{opacity:0;transform:scale(4.4)}100%{opacity:1;transform:scale(1)}}
+@keyframes glide{0%,12%{transform:translateX(-300px)}100%{transform:translateX(-1500px)}}
+.ld .fill{animation:fill 7.5s linear infinite}
+@keyframes fill{0%{width:0}60%{width:70%}93%,100%{width:100%}}
+.ld .hand{animation:hand 7.5s linear infinite;transform-origin:0 0}
+@keyframes hand{from{transform:rotate(0)}93%,to{transform:rotate(360deg)}}
+
+.pick{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.pick label{position:relative;display:flex;flex-direction:column;background:var(--pan);border:2px solid var(--line);border-radius:6px;padding:20px;cursor:pointer}
+.pick label:has(:checked){border-color:var(--bone)}
+.pick label:focus-within{outline:3px solid var(--hot)}
+.pick input{width:22px;height:22px;accent-color:var(--red);margin:0 8px 0 0;vertical-align:-4px}
+.pick p{margin:4px 0 0;color:var(--dim)}
+.pick .art{height:190px;display:grid;place-items:center;margin-bottom:14px}
+.pick .art svg{width:100%;height:100%}
+.ic{display:flex;align-items:end;justify-content:center;gap:16px}
+.pick .ic svg{width:130px;height:130px;border-radius:50%;outline:1px solid #ffffff30}.pick .ic svg+svg{border-radius:24%}.pick .ic svg+svg+svg{width:44px;height:44px}
+.shots{display:grid;gap:34px 26px;grid-template-columns:repeat(2,1fr)}
+.shots figure{margin:0}figcaption{padding-top:10px}figcaption p{color:var(--dim);margin:0}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid #b9b0a0}
+.lite th{color:var(--ink)}td:first-child{font-weight:700;color:var(--ink)!important}
+.kill td:first-child{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px;font-weight:500}
+.two{display:grid;grid-template-columns:repeat(2,1fr);gap:26px 40px}
+.two img{width:100%;border-radius:6px;display:block}
+@media(max-width:820px){.shots,.two{grid-template-columns:minmax(0,1fr)}.wide .fit{width:760px}.wide{overflow-x:auto}
+.stack thead{display:none}.stack tr{display:block;border-bottom:1px solid #b9b0a0;padding:10px 0}.stack td{display:block;border:0;padding:1px 0}}
+@media(prefers-reduced-motion:reduce){.s *{animation:none!important}.ld .above{opacity:0}.ld .fill{width:70%}.pan{transform:translateX(-500px)}}
+/*IMAGES*/
+</style>
+</head>
+<body>
+<!--LOGO-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="icons"></defs></svg>
+
+<section class="band" style="padding-top:22px">
+<h1>Dead Hours: new menus and controls</h1>
+<p><span>A working draft for you to approve. Tap the buttons in the screen, or jump with the row below. The streets are real footage from the game.</span></p>
+<nav class="scroll" id="jump" aria-label="Screens"></nav>
+<div class="wide"><div class="fit" id="play"></div></div>
+<p style="margin-top:12px"><button class="btn" id="full">View full screen</button></p>
+</section>
+
+<section class="band" style="background:#1a1817">
+<h2>Pick a logo</h2>
+<p><span>The clock stopped at three in the morning. One hand has snapped and a piece of the rim has fallen out. Your pick shows in the menu above.</span></p>
+<div class="pick" id="logos"></div>
+<h2 style="margin-top:48px">Pick an app icon</h2>
+<div class="pick" id="iconsPick"></div>
+</section>
+
+<section class="band">
+<h2>Every screen</h2>
+<div class="shots" id="shots"></div>
+</section>
+
+<section class="band lite">
+<h2>What each control is for</h2>
+<p><span>The rule: if it has no job in the next few seconds of play, it isn't on the screen. Three bars, the run button and the line of instructions leave the screen. Two quick slots come in, because they save opening the bag in a fight.</span></p>
+<table class="stack"><thead><tr><th>Control</th><th>Its job</th><th>What changed</th></tr></thead><tbody id="ctl"></tbody></table>
+</section>
+
+<section class="band lite" style="padding-top:0">
+<h2>What each menu item is for</h2>
+<table class="stack"><thead><tr><th>Item</th><th>Its job</th><th>What changed</th></tr></thead><tbody id="men"></tbody></table>
+</section>
+
+<section class="band" style="background:#1a1817">
+<h2>Before</h2>
+<div class="two"><figure style="margin:0"><img src="IMG_before-hud" alt="The game screen today, with five labelled bars, coloured word buttons and a line of instructions"><figcaption><p>The game screen in 0.15. Five bars with words, coloured buttons with words, instructions along the bottom.</p></figcaption></figure>
+<figure style="margin:0"><img src="IMG_before-menu" alt="The main menu today, plain text buttons on a dark background"><figcaption><p>The menu in 0.15. Starting a solo game takes Play, Solo, then New game or Continue.</p></figcaption></figure></div>
+</section>
+
+<section class="band lite">
+<h2>Words removed or shortened</h2>
+<table class="stack"><thead><tr><th>Today</th><th>New</th></tr></thead><tbody id="cuts" class="kill"></tbody></table>
+<p style="margin:16px auto 0"><span>One line stays because the map licence requires it: “© OpenStreetMap contributors”. It moves from the main menu to the map choice and the loading screen of Villa Sampaguita, and to Settings.</span></p>
+</section>
+
+<section class="band">
+<h2>What similar games taught us</h2>
+<div class="two" id="src"></div>
+</section>
+
+<section class="band" style="background:#1a1817">
+<h2>Two control choices</h2>
+<div class="pick" id="opts" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"></div>
+<p style="margin-top:22px"><button class="btn" id="copy">Copy my choices</button> <span id="said" role="status" style="display:inline;margin-left:10px"></span></p>
+<p style="color:var(--dim)"><span>Names, items, servers and numbers in the screens are samples. Nothing in the game has been changed yet.</span></p>
+</section>
+
+<script>
+{
+const $=(q,e=document)=>e.querySelector(q);
+const I={ // 24 px line icons
+bag:'M6 9a6 6 0 0 1 12 0v11H6zM9 5V3h6v2M6 14h12M10 14v3h4v-3',chat:'M4 5h16v11H10l-5 4v-4H4z',pause:'M8 5v14M16 5v14',
+sneak:'M15 4.5a1.8 1.8 0 1 0 .1 0M13 9l-5 3 1 4 5 1v4M9 12l-3-2-3 2M9 16l-4 4',run:'M15 3.5a1.8 1.8 0 1 0 .1 0M13 8l-4 5 4 3v5M13 8l3 4h4M9 13l-2 4H3M13 8L8 7 6 10',
+reload:'M19 8a8 8 0 1 0 1 5M20 3v5h-5',door:'M6 21V3h12v18M3 21h18M14.5 12v.5',water:'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z',
+food:'M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21v-7h-3c0-6 1-10 3-11z',moon:'M19 14A8 8 0 1 1 10 4a7 7 0 0 0 9 10z',heart:'M12 20C5 15 3 12 3 8.500a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 3.500-2 6.500-9 11.500z',
+blood:'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11zM9 15a3 3 0 0 0 3 3',sun:'M12 8a4 4 0 1 0 .1 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19',
+gear:'M12 9a3 3 0 1 0 .1 0M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3',user:'M12 4a4 4 0 1 0 .1 0M4 21c0-5 3-7 8-7s8 2 8 7',play:'M7 4l12 8-12 8z',
+people:'M8 5a3.500 3.500 0 1 0 .1 0M2 20c0-4 2-6 6-6s6 2 6 6M17 7a2.500 2.500 0 1 0 .1 0M16 14c4 0 6 2 6 5',back:'M15 4l-8 8 8 8',x:'M5 5l14 14M19 5L5 19',lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+horn:'M4 10v4h4l7 5V5L8 10zM18 9a4 4 0 0 1 0 6',light:'M10 5c-8 0-8 14 0 14zM14 7h7M14 12h7M14 17h7',exit:'M14 4H5v16h9M10 12h11M17 8l4 4-4 4',fuel:'M5 21V4h9v17M4 21h11M7 8h5M14 10h3v7a1.500 1.500 0 0 0 3 0V8l-3-3',
+craft:'M14 5l5 5-3 3-5-5zM12.500 9.500L4 18l2 2 8.500-8.500M14 5l-3-2',skill:'M5 20v-6M12 20V9M19 20V4',hp:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',sound:'M4 10v4h4l6 5V5L8 10zM18 8a6 6 0 0 1 0 8',screen:'M3 5h18v12H3zM8 21h8',pad:'M7 8h10a5 5 0 0 1 0 10c-2 0-2-2-5-2s-3 2-5 2A5 5 0 0 1 7 8zM8 11v4M6 13h4M16 12v.1M18 14v.1',
+shelf:'M4 3h16v18H4zM4 12h16M10 8h4M10 16h4',bolt:'M13 2L5 14h6l-1 8 8-12h-6z',drop:'M12 4v12M7 11l5 5 5-5M5 20h14',bed:'M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3H9v6M6 11v.1',wifi:'M3 9c5-5 13-5 18 0M6.500 13c3-3 8-3 11 0M12 18v.1'};
+$('#icons').innerHTML=Object.entries(I).map(([k,d])=>`<symbol id="i-${k}" viewBox="0 0 24 24"><path d="${d}"/></symbol>`).join('');
+const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const T={ // items, in the colours of item_db.gd
+beans:['#c98a2b','<rect x="16" y="12" width="32" height="42" rx="3" fill="#8f8a82"/><rect x="16" y="20" width="32" height="26" fill="#c98a2b"/><path d="M24 33c4-6 12-4 14 2-3 5-13 4-14-2z" fill="#6e2a16"/>'],
+water:['','<path d="M27 8h10v8c5 4 7 6 7 12v26H20V28c0-6 2-8 7-12z" fill="#5aa9e6"/><rect x="26" y="5" width="12" height="7" fill="#e9f2f8"/><rect x="20" y="32" width="24" height="11" fill="#e9f2f8"/>'],
+band:['','<circle cx="29" cy="34" r="19" fill="#eee"/><circle cx="29" cy="34" r="8" fill="#b7b2a8"/><path d="M29 53h27V43H45z" fill="#d5d0c6"/><path d="M42 20h8M46 16v8" stroke="#b9141f" stroke-width="4"/>'],
+bat:['','<path d="M10 54l4 2 40-38c4-5-3-13-9-9L9 50z" fill="#b5834a"/><path d="M10 54l4 2 9-9-5-5-9 8z" fill="#2c2623"/>'],
+pistol:['','<path d="M8 18h46v11H34c0 6-3 8-8 8l-4 17H10l5-24H8z" fill="#5b5b6e"/><path d="M8 18h46v5H8z" fill="#83839a"/>'],
+ammo:['','<path d="M12 54V28c0-6 3-10 5-12 2 2 5 6 5 12v26zM27 54V28c0-6 3-10 5-12 2 2 5 6 5 12v26zM42 54V28c0-6 3-10 5-12 2 2 5 6 5 12v26z" fill="#d4af37"/><path d="M12 28h10M27 28h10M42 28h10" stroke="#8a4f22" stroke-width="3"/>'],
+plank:['','<path d="M6 44L46 8l12 8-40 38z" fill="#a47148"/><path d="M6 44l12 10v4L6 49z" fill="#6f4629"/><path d="M16 42l30-27M24 45l26-24" stroke="#7f5433" stroke-width="2"/>'],
+nails:['','<path d="M16 12h12M22 12v38l-1 6M34 16h12M40 16v36l1 5" stroke="#a9a9a9" stroke-width="5" fill="none"/>'],
+hammer:['','<path d="M28 22h8v36h-8z" fill="#8b5a2b"/><path d="M14 10h28l8 6v8H14z" fill="#8b8b8b"/>'],
+jacket:['','<path d="M22 10l10 6 10-6 14 10-6 14-6-3v25H20V31l-6 3-6-14z" fill="#3d5a80"/><path d="M32 16v40" stroke="#22344c" stroke-width="3"/>'],
+crackers:['','<rect x="14" y="14" width="36" height="40" fill="#d8b46a"/><path d="M14 14h36v12H14z" fill="#b9141f"/><circle cx="32" cy="40" r="8" fill="#f1dca9"/>'],
+soda:['','<rect x="20" y="10" width="24" height="46" rx="4" fill="#c0392b"/><path d="M20 40l24-16v8L20 48z" fill="#f0e6da"/>'],
+cloth:['','<path d="M10 22l22-10 22 10-22 10zM10 22v18l22 12V32zM54 22v18L32 52V32z" fill="#9aa0a6"/><path d="M10 22v18l22 12V32z" fill="#747a80"/>'],
+aid:['','<rect x="8" y="18" width="48" height="36" rx="4" fill="#d9534f"/><path d="M24 18v-6h16v6" fill="none" stroke="#a83a36" stroke-width="4"/><path d="M32 26v20M22 36h20" stroke="#fff" stroke-width="7"/>'],
+boots:['','<path d="M18 8h20v26l18 8v12H18z" fill="#6b4a2e"/><path d="M18 50h38v6H18z" fill="#2c2018"/>']};
+const it=n=>`<svg viewBox="0 0 64 64" aria-hidden="true">${T[n][1]}</svg>`;
+const slot=(n,c,u,on)=>n?`<button class="slot${on?' on':''}" aria-label="${n}">${it(n)}${c>1?`<b>${c}</b>`:''}${u?`<u style="--c:${u}%"></u>`:''}</button>`:'<span class="slot"></span>';
+const M={town:['Town','Small. A quick start.'],city:['Bayanihan Bay','City, 1.5 km'],suburb:['Villa Sampaguita','Suburb, 6 km']};
+let map='suburb',diff=1,look=0,sneak=false,cur='menu',timer,ch={logo:'B',icon:'A',needs:'low',run:'push'};
+try{Object.assign(ch,JSON.parse(localStorage.dh||'{}'))}catch{}
+const pan=(m=map)=>`<div class="bg"><i class="pan ${m}"></i></div>`;
+const logo=(x,y,w,h,k=ch.logo)=>{const [,,a,b]=$(`#logo${k}`).getAttribute('viewBox').split(' ');w=Math.min(w,h*a/b);h=w*b/a;return `<svg class="logo" role="img" aria-label="Dead Hours" preserveAspectRatio="xMinYMid meet" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><use href="#logo${k}"/></svg>`};
+const top=(t,to='menu')=>`<div class="top"><button class="sq" data-go="${to}" aria-label="Back">${ic('back')}</button>${t}</div>`;
+const tabs=(on)=>`<div class="tabs">${[['bag','bag','Bag'],['health','hp','Health'],['skills','skill','Skills'],['craft','craft','Craft']].map(([k,i,t])=>`<button data-go="${k}" class="${k==on?'on':''}">${ic(i)}${t}</button>`).join('')}<button data-go="game" aria-label="Close">${ic('x')}</button></div>`;
+const need=(i,t,c,v)=>`<button class="need" data-go="health" style="color:${c}">${ic(i)}<span style="color:#f4eee2">${t}</span></button>`;
+const round=(x,y,r,i,t,c='',go='')=>`<button class="r ${c}" style="left:${x}px;top:${y}px;width:${r*2}px;height:${r*2}px" ${go} ${i&&!t?`aria-label="${c.trim()||i}"`:''}>${i?ic(i):''}${t||''}</button>`;
+const hud=(car)=>`<div class="bg"><i class="${car?'im-drive':'im-game'}"></i></div>
+<div style="position:absolute;left:32px;top:28px;width:330px"><div class="row" style="gap:12px;color:#ff7a75">${ic('heart')}<div class="bar" style="flex:1"><i style="width:72%;background:#d8323a"></i></div></div>
+<div class="row" style="gap:12px;margin-top:6px;color:#ece5d6">${ic('bolt')}<div class="bar" style="flex:1;height:12px"><i style="width:55%;background:#ece5d6"></i></div></div>
+<div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap">${ch.needs=='all'?need('food','80','#e8b04a')+need('water','31','#6fbcf0')+need('moon','64','#bfa3e6'):need('water','Thirsty','#6fbcf0')}${need('blood','Bleeding','#ff7a75')}</div></div>
+<div style="position:absolute;left:0;right:0;top:26px;display:flex;justify-content:center;pointer-events:none"><div class="need">${ic('sun')}Day 4, 15:20</div></div>
+<div class="row" style="position:absolute;right:32px;top:24px;gap:14px"><button class="sq" aria-label="Chat">${ic('chat')}</button><button class="sq" data-go="pause" aria-label="Pause">${ic('pause')}</button><button class="sq" data-go="bag" aria-label="Bag">${ic('bag')}</button></div>
+<div class="r" style="left:200px;top:520px;width:200px;height:200px;background:#1413124d!important"></div><div class="r" style="left:${car?200:250}px;top:${car?470:478}px;width:84px;height:84px;background:#ece5d6cc!important"></div>
+${ch.run=='push'&&!car?`<div class="r" style="left:200px;top:520px;width:300px;height:300px;background:none!important;border-style:dashed!important;opacity:.75"></div><div class="r" style="left:306px;top:414px;width:72px;height:72px;border:0!important">${ic('run')}</div>`:''}
+${car?`<div class="need" style="position:absolute;left:50%;bottom:34px;translate:-50%;height:84px;border-radius:6px!important;padding:0 28px!important;gap:22px"><b style="font-size:52px">38</b>km/h ${ic('fuel')}<div class="bar" style="width:180px"><i style="width:42%;background:#e8b04a"></i></div></div>
+${round(1470,590,84,'horn','Horn')}${round(1290,480,62,'exit','Exit','on','data-go="game"')}${round(1490,408,52,'light','')}`
+:`<div class="row" style="position:absolute;left:50%;bottom:30px;translate:-50%;gap:12px">${slot('bat',1,64)}${slot('band',3)}</div>
+<button class="r atk" aria-label="Attack" style="left:1470px;top:590px;width:172px;height:172px"><svg viewBox="0 0 64 64" style="width:92px;height:92px" aria-hidden="true">${T.pistol[1].replace('#5b5b6e','#fff').replace('#83839a','#f3c9c6')}</svg>7 / 34</button>
+${round(1290,480,62,'door','Open','on','data-go="drive"')}${round(1305,636,52,'reload','')}${round(1490,408,52,'sneak','',sneak?'on':'','data-sneak')}${ch.run=='btn'?round(1368,352,52,'run',''):''}`}`;
+const S={
+menu:()=>pan()+`<div class="veil menu-v"></div>${logo(64,40,600,ch.logo=='B'?300:180)}<div class="col" style="left:64px;top:${ch.logo=='B'?356:250}px;gap:4px">
+<button class="mi pri" data-go="loading">${ic('play')}Continue<small>Day 4</small></button><div class="row" style="gap:4px;flex-wrap:wrap;width:700px">
+<button class="mi" style="width:340px" data-go="maps">New game</button><button class="mi" style="width:340px" data-go="online">Multiplayer</button><button class="mi" style="width:340px" data-go="character">Character</button><button class="mi" style="width:340px" data-go="settings">Settings</button></div></div>
+<span class="tiny" style="right:40px;bottom:28px">0.16</span>`,
+maps:()=>pan()+`<div class="veil menu-v"></div>${top('New game')}<div class="col" style="left:48px;top:164px">${Object.keys(M).map(k=>`<button class="mapc${k==map?' on':''}" data-map="${k}"><i class="map-${k}"></i><div><b>${M[k][0]}</b><span>${M[k][1]}</span></div></button>`).join('')}
+<div class="seg">${['Easy','Normal','Hard'].map((t,i)=>`<button class="${i==diff?'on':''}" data-diff="${i}">${t}</button>`).join('')}</div></div>
+<button class="go pri" data-go="loading">Start</button>${map=='suburb'?'<span class="tiny" style="right:40px;top:36px">© OpenStreetMap contributors</span>':''}`,
+loading:()=>`<div class="ld"><div class="bg"><i class="pan ${map}"></i><i class="above map-${map}"></i></div><div class="veil" style="background:linear-gradient(0deg,#0f0d0ce6,#0f0d0c00 45%)"></div>
+<div style="position:absolute;left:64px;bottom:56px;right:64px;display:flex;align-items:end;gap:28px"><svg viewBox="-52 -52 104 104" style="width:120px;height:120px" aria-hidden="true"><circle r="46" fill="#141312" stroke="#b9141f" stroke-width="10"/><path d="M0 0V-24" stroke="#ece5d6" stroke-width="7" transform="rotate(90)"/><path class="hand" d="M0 0V-34" stroke="#ece5d6" stroke-width="5"/></svg>
+<div style="flex:1"><b style="font-size:64px;line-height:1.1">${M[map][0]}</b><div class="bar" style="margin-top:14px;height:10px"><i class="fill" style="background:#ece5d6;width:70%"></i></div></div></div>${map=='suburb'?'<span class="tiny" style="right:40px;top:32px">© OpenStreetMap contributors</span>':''}</div>`,
+game:()=>hud(0),drive:()=>hud(1),
+bag:()=>`<div class="bg"><i class="im-game"></i></div><div class="panel">${tabs('bag')}
+<div style="position:absolute;left:176px;top:32px;width:600px"><div class="row" style="height:56px;margin-bottom:14px"><span class="h">Bag</span><div class="bar" style="flex:1"><i style="width:47%;background:#ece5d6"></i></div><span>11.8 / 25 kg</span></div>
+<div class="grid">${slot('pistol',1,82)+slot('bat',1,64)+slot('ammo',34)+slot('beans',2,0,1)+slot('water',3)+slot('band',3)+slot('jacket',1,70)+slot('plank',4)+slot('nails',28)+slot('hammer',1)+slot().repeat(5)}</div></div>
+<div style="position:absolute;left:850px;top:32px;width:600px"><div class="row" style="height:56px;margin-bottom:14px;justify-content:space-between"><span class="h">Fridge</span><button class="act" style="height:72px">Take all</button></div>
+<div class="grid">${slot('soda',2)+slot('water',1)+slot('crackers',4)+slot('beans',1)+slot().repeat(6)}</div></div>
+<div class="row" style="position:absolute;left:176px;right:48px;bottom:32px;height:164px;background:#26231f;padding:0 28px;border-radius:4px"><svg viewBox="0 0 64 64" style="width:110px" aria-hidden="true">${T.beans[1]}</svg><div style="flex:1"><b class="h">Canned beans</b><p class="sub">+35 food, 0.5 kg each</p></div><button class="act pri">Eat</button><button class="act">Store</button><button class="act">${ic('drop')}Drop</button></div></div>`,
+health:()=>`<div class="bg"><i class="im-game"></i></div><div class="panel">${tabs('health')}
+<div style="position:absolute;left:200px;top:40px;width:300px;height:640px"><i class="im-who0" style="position:absolute;inset:0;background-size:contain;background-repeat:no-repeat"></i><b style="position:absolute;left:6px;top:270px;width:46px;height:46px;border-radius:50%;background:#d8323a;border:4px solid #fff"></b></div>
+<div class="col" style="left:560px;top:48px;width:460px;gap:18px"><b class="h">Wounds</b><div class="row" style="background:#26231f;padding:22px;border-radius:4px"><div style="flex:1"><b style="font-size:32px">Left arm</b><p class="sub" style="color:#ff8a86">Bite, bleeding</p></div><button class="act pri">Bandage</button></div>
+<b class="h" style="margin-top:14px">Needs</b>${[['food',80,'#e8b04a'],['water',31,'#6fbcf0'],['moon',64,'#bfa3e6']].map(([i,v,c])=>`<div class="row" style="color:${c}">${ic(i)}<div class="bar" style="flex:1"><i style="width:${v}%;background:${c}"></i></div><span style="color:#f4eee2;width:40px">${v}</span></div>`).join('')}</div>
+<div class="col" style="left:1090px;top:48px;width:440px;gap:14px"><div class="row" style="justify-content:space-between"><b class="h">Wearing</b><span class="sub">31 °C outside</span></div>${[['Head',''],['Body','jacket'],['Legs',''],['Feet','boots']].map(([t,n])=>`<div class="row" style="background:#26231f;padding:8px 20px 8px 8px;border-radius:4px">${slot(n,1,n?70:0)}<b>${n?{jacket:'Jacket',boots:'Work boots'}[n]:t}</b></div>`).join('')}</div></div>`,
+skills:()=>`<div class="bg"><i class="im-game"></i></div><div class="panel">${tabs('skills')}<div style="position:absolute;left:200px;top:40px;right:80px"><b class="h">Carpenter</b><p class="sub" style="margin:6px 0 20px">25% fewer materials. Runs 10% slower.</p>${[['Combat',1,40],['Fitness',2,65],['Stealth',0,30],['Crafting',3,20],['Survival',1,75]].map(([t,l,p])=>`<div class="set" style="grid-template-columns:260px 420px 1fr"><b>${t}</b><div class="row" style="gap:10px">${[0,1,2,3,4].map(i=>`<i style="width:66px;height:26px;background:${i<l?'#ece5d6':`linear-gradient(90deg,#8a8175 ${i==l?p:0}%,#35312d 0)`}"></i>`).join('')}</div><span class="sub">${{Combat:'Hit harder, aim better',Fitness:'Tire slower, carry more',Stealth:'Harder to notice',Crafting:'More recipes, tougher walls',Survival:'Food and healing do more'}[t]}</span></div>`).join('')}</div></div>`,
+craft:()=>`<div class="bg"><i class="im-game"></i></div><div class="panel">${tabs('craft')}<div style="position:absolute;left:176px;top:32px;width:600px"><b class="h">Can make now</b><div class="grid" style="margin:14px 0 26px">${slot('band',1,0,1)+slot('plank',1)+slot('aid',1)}</div><b class="h">Missing parts</b><div class="grid" style="margin-top:14px;opacity:.5">${slot('hammer',1)+slot('jacket',1)+slot('bat',1)+slot('ammo',1)}</div></div>
+<div style="position:absolute;left:850px;top:32px;width:690px;bottom:32px;background:#26231f;border-radius:4px;padding:36px"><div class="row"><svg viewBox="0 0 64 64" style="width:130px" aria-hidden="true">${T.band[1]}</svg><div><b style="font-size:44px">Bandage</b><p class="sub">Stops bleeding</p></div></div><div class="row" style="margin-top:40px"><span class="slot">${it('cloth')}<b>2</b></span><span style="font-size:32px">Cloth <span class="sub">you have 6</span></span></div><button class="act pri" style="position:absolute;left:36px;right:36px;bottom:36px">Make</button></div></div>`,
+pause:()=>`<div class="bg"><i class="im-game"></i></div><div class="veil flat-v"></div><div class="col" style="left:570px;top:176px;gap:14px"><span style="font-size:52px;font-weight:700;text-align:center">Paused</span><button class="mi pri" data-go="game">${ic('play')}Resume</button><button class="mi" style="background:#2b2825" data-go="settings">${ic('gear')}Settings</button><button class="mi" style="background:#2b2825" data-go="menu">${ic('exit')}Save and leave</button></div>`,
+settings:()=>pan()+`<div class="veil flat-v" style="background:#0f0d0ce0"></div>${top('Settings')}<div class="col" style="left:48px;top:168px;gap:6px">${[['sound','Sound'],['screen','Graphics'],['pad','Controls'],['gear','Game']].map(([i,t])=>`<button class="mi${t=='Controls'?' pri':''}" style="width:340px">${ic(i)}${t}</button>`).join('')}</div>
+<div style="position:absolute;left:470px;right:64px;top:150px"><div class="set"><span>Button size</span><div class="sl"><i style="width:45%"></i></div></div><div class="set"><span>Stick size</span><div class="sl"><i style="width:35%"></i></div></div><div class="set"><span>Left-handed</span><span></span><button class="sw" aria-label="Left-handed"></button></div><div class="set"><span>Always show needs</span><span></span><button class="sw${ch.needs=='all'?' on':''}" aria-label="Always show needs"></button></div><div class="set" style="border:0;margin-top:12px"><button class="act" style="grid-column:1/3;justify-self:start">Move the buttons</button></div></div>`,
+character:()=>pan()+`<div class="veil flat-v"></div>${top('Character')}<i class="im-who${look}" style="position:absolute;left:150px;top:140px;width:260px;height:560px;background-size:contain;background-repeat:no-repeat"></i><button class="sq" data-look="-1" style="position:absolute;left:40px;top:380px" aria-label="Previous look">${ic('back')}</button><button class="sq" data-look="1" style="position:absolute;left:430px;top:380px;rotate:180deg" aria-label="Next look">${ic('back')}</button>
+<div style="position:absolute;left:600px;top:32px;right:48px"><div class="row" style="background:#141312b8;height:88px;padding:0 24px;font-size:34px;border-radius:4px"><b>Survivor</b></div>
+<div class="seg" style="margin:18px 0"><button class="${look%2?'':'on'}">Male</button><button class="${look%2?'on':''}">Female</button></div>
+${[['Skin',['#e0b48e','#c68e63','#a06b43','#7a4a2c'],[2,1,3,2]],['Hair',['#1b1410','#3a2616','#6b4423','#a8321c'],[0,0,0,1]],['Top',['#4a78c2','#c24a4a','#3a3a3a','#e0b020'],[0,1,2,3]],['Legs',['#35384f','#2f4a7a','#5a5a3a','#3a3a3a'],[0,1,2,3]]].map(([t,c,s],j)=>`<div style="display:inline-flex;width:470px;height:92px;align-items:center;gap:14px"><b style="width:80px">${t}</b>${c.map((k,i)=>`<button class="dot${i==s[look]?' on':''}" style="background:${k}" aria-label="${t} ${i+1}"></button>`).join('')}</div>`).join('')}
+<div class="row" style="margin-top:14px;gap:12px"><button class="act" style="padding:0 20px!important">${ic('back')}</button><div style="flex:1;background:#141312cc;border-radius:4px;padding:18px 26px"><b class="h">Carpenter</b><p class="sub">Crafting 1. Starts with a hammer, nails and planks.</p><p style="margin-top:8px">+ 25% fewer materials</p><p style="color:#ff8a86">− Runs 10% slower</p></div><button class="act" style="padding:0 20px!important;rotate:180deg">${ic('back')}</button></div></div>`,
+online:()=>pan('city')+`<div class="veil flat-v"></div>${top('Multiplayer')}<button class="act pri" style="position:absolute;right:48px;top:32px" data-go="host">Host a game</button>
+<div class="col" style="left:48px;right:48px;top:160px;gap:10px">${[['Bayanihan nights','Bayanihan Bay','12 / 20','42 ms',1],['Sampaguita survivors','Villa Sampaguita','5 / 16','58 ms',0],['Living room','Town','2 / 4','Wi-Fi',0]].map(([n,m,p,g,l])=>`<button class="mi" style="width:100%;height:104px;background:#141312cc;display:grid;grid-template-columns:1fr 340px 150px 130px 44px;font-size:32px"><b>${n}</b><span class="sub">${m}</span><span>${p}</span><span class="sub">${g}</span>${l?ic('lock'):'<span></span>'}</button>`).join('')}<button class="act" style="align-self:start;margin-top:10px">Add by address</button></div>`,
+host:()=>pan('city')+`<div class="veil flat-v"></div>${top('Host a game','online')}<div style="position:absolute;left:48px;top:160px;width:700px"><div class="col" style="position:static"><button class="mapc on" style="width:100%"><i class="map-city"></i><div><b>Bayanihan Bay</b><span>City, 1.5 km</span></div></button><div class="seg"><button>Easy</button><button class="on">Normal</button><button>Hard</button></div><div class="row" style="background:#141312b8;height:88px;padding:0 24px;border-radius:4px">${ic('lock')}<span class="sub">Password, optional</span></div></div></div>
+<div style="position:absolute;left:830px;right:64px;top:142px">${[['Respawn after death',1],['Keep items after death',0],['Players can hurt each other',0],['Only players I list',0]].map(([t,o])=>`<div class="set" style="grid-template-columns:1fr 100px"><span>${t}</span><button class="sw${o?' on':''}" aria-label="${t}"></button></div>`).join('')}</div><button class="go pri" data-go="loading">Start</button>`,
+death:()=>`<div class="bg"><i class="im-game" style="filter:grayscale(1) brightness(.45)"></i></div><div class="veil" style="background:#4a060ab0"></div><div class="col" style="left:0;right:0;top:120px;align-items:center;gap:16px"><svg viewBox="-125 -115 250 250" style="width:190px;height:190px" aria-hidden="true"><use href="#clock"/></svg><b style="font-size:72px;line-height:1">You died on day 4</b><p style="font-size:32px">Your bag is where you fell. It’s yours for 2 days.</p><button class="mi pri" style="justify-content:center;margin-top:14px" data-go="game">${ic('bed')}Respawn at bed</button><button class="mi" style="justify-content:center" data-go="menu">Main menu</button></div>`};
+const N={menu:['Main menu','The camera glides over your last map. Continue is one tap; new game is two.'],maps:['New game','Choosing a map changes the street behind it at once. Map and difficulty share one screen.'],loading:['Loading','Starts high above the chosen map, drops to its streets and glides for at least 3 seconds. The clock hand goes round once.'],
+game:['In game','Icons in place of words. Open shows only beside something you can use, reload only with a gun in hand.'],drive:['Driving','Same places, different jobs: horn where attack was, exit where open was.'],bag:['Bag','Pictures in a grid. Tap one, then act on it in the bar below. Whatever you opened sits on the right.'],
+health:['Health','Wounds, needs and clothes together, since you check them together.'],skills:['Skills','Five skills, five steps each. What it does, in three or four words.'],craft:['Craft','What you can make now comes first. Cooking appears here when you stand at a stove.'],
+pause:['Pause','Three choices. The keyboard list moves to Settings, on PC only.'],settings:['Settings','Four short pages in place of one long scroll. You can move the buttons.'],character:['Character','The person stays in view while you change them. Jobs flip one at a time.'],
+online:['Multiplayer','Saved, public and Wi-Fi games in one list. Tap to join.'],host:['Host a game','The switches say what they do, so the lines of explanation under them go.'],death:['Death','What happened, where your things are, what next.']};
+$('#jump').innerHTML=Object.entries(N).map(([k,[t]])=>`<button data-go="${k}">${t}</button>`).join('');
+$('#shots').innerHTML=Object.entries(N).map(([k,[t,d]])=>`<figure><div class="fit" data-s="${k}" inert></div><figcaption><h3>${t}</h3><p>${d}</p></figcaption></figure>`).join('');
+const size=e=>{const s=e.firstElementChild;if(s)s.style.transform=`scale(${e.clientWidth/1600})`};
+const sizer=new ResizeObserver(a=>a.forEach(x=>size(x.target)));
+const seen=new IntersectionObserver(a=>a.forEach(x=>x.target.classList.toggle('off',!x.isIntersecting)));
+const fill=(e,k)=>{e.innerHTML=`<div class="s">${S[k]()}</div>`;size(e)};
+const rm=matchMedia('(prefers-reduced-motion: reduce)');
+const show=k=>{clearTimeout(timer);cur=k;fill($('#play'),k);document.querySelectorAll('#jump button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go==k));if(k=='loading')timer=setTimeout(()=>show('game'),7000)};
+const all=()=>{document.querySelectorAll('[data-s]').forEach(e=>fill(e,e.dataset.s));show(cur)};
+document.querySelectorAll('.fit').forEach(e=>{sizer.observe(e);seen.observe(e)});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.go)show(d.go);else if(d.map){map=d.map;show(cur)}else if(d.diff){diff=+d.diff;show(cur)}else if(d.look){look=(look+ +d.look+4)%4;show(cur)}else if('sneak' in d){sneak=!sneak;show(cur)}
+else if(b.classList.contains('sw'))b.classList.toggle('on')});
+const rad=(g,v,t,p,art='')=>`<label>${art}<span style="font-size:20px;font-weight:700"><input type="radio" name="${g}" id="${g}-${v}" value="${v}" ${ch[g]==v?'checked':''}>${t}</span><p>${p}</p></label>`;
+const la=k=>`<div class="art"><svg aria-hidden="true"><use href="#logo${k}"/></svg></div>`;
+$('#logos').innerHTML=rad('logo','A','One line','Fits a banner or a store page. Smaller in the menu.',la('A'))+rad('logo','B','Stacked','Recommended. Fills the left of the menu and works as a poster.',la('B'))+rad('logo','C','Cut through','The whole name is sliced. A plain clock, clearest when tiny.',la('C'));
+const ia=k=>`<div class="art"><div class="ic">${`<svg aria-hidden="true"><use href="#icon${k}"/></svg>`.repeat(3)}</div></div>`;
+$('#iconsPick').innerHTML=rad('icon','A','On black','Recommended. The red rim matches the O in the name.',ia('A'))+rad('icon','B','On blood red','Louder among other apps. The rim turns black.',ia('B'));
+$('#opts').innerHTML=rad('needs','low','Needs show when low','Recommended. Food, water and rest stay hidden until one needs you.')+rad('needs','all','Needs always show','All three numbers stay on screen.')+rad('run','push','Run by pushing the stick','Recommended. Push past the ring to run, so the right thumb stays on attack.')+rad('run','btn','Keep a run button','As today: hold it to run. One more button on the right.');
+document.addEventListener('change',e=>{if(e.target.type!='radio')return;ch[e.target.name]=e.target.value;try{localStorage.dh=JSON.stringify(ch)}catch{}all()});
+$('#copy').onclick=async()=>{const t=`Logo ${{A:'one line',B:'stacked',C:'cut through'}[ch.logo]}, icon ${{A:'on black',B:'on blood red'}[ch.icon]}, needs ${{low:'show when low',all:'always show'}[ch.needs]}, run ${{push:'by pushing the stick',btn:'button'}[ch.run]}.`;try{await navigator.clipboard.writeText(t);$('#said').textContent='Copied: '+t}catch{$('#said').textContent=t}};
+$('#full').onclick=()=>$('#play').requestFullscreen?.().catch(()=>{});
+if(!document.fullscreenEnabled)$('#full').hidden=true;
+const tr=(id,a)=>$(id).innerHTML=a.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+tr('#ctl',[['Stick','Walk. Push past the ring to run.','Took over the Run button'],['Attack','Hold and drag to aim, attacks by itself. Shows the weapon in hand and its rounds.','Took over the weapon text'],['Open, search, drink…','Does the one useful thing in reach and says which.','Hidden when there is nothing. The second text in mid-screen is gone'],['Reload','Refill the gun before you need it.','Only with a gun in hand, as today'],['Sneak','Walk quietly past zombies. Tap on, tap off.','Icon, no word'],['Two quick slots','Swap weapon or use a bandage without opening the bag.','New. The most common reasons to open the bag in a fight'],['Health and stamina','Decide to fight or flee.','Two bars, no words'],['Needs and wounds','Warn you while there is still time.','Food, water and rest leave the screen until low. A tap opens Health'],['Day and time','Plan to be home before dark.','Weather becomes the icon'],['Bag','Everything you own, wear and can make.','Larger'],['Chat','Talk to others.','Multiplayer only. Gone in solo'],['Pause','Stop, change settings, leave.','Larger'],['Horn, lights, exit','Driving: draw zombies away, see at night, get out.','Take the places of attack, sneak and open']]);
+tr('#men',[['Continue','Back into your last game.','New on the first screen. Was three taps deep'],['New game','Choose a map and difficulty, start.','Merges Play and Solo'],['Multiplayer','Join or host.','Merges Server, Local game, Add server and Refresh. The list refreshes itself'],['Character','Your look, name and job.','Two pages of scrolling become one screen'],['Settings','Sound, graphics, controls, game.','Four pages, no scrolling'],['Quit','Close the game.','PC only, as today']]);
+tr('#cuts',[['Left side: move. ATTACK: hold and drag to aim, attacks by itself. USE: doors, search, pick up, drive. Bag: items, body, skills.','A moving hand on the stick, then on attack, the first time only'],['ATTACK, RUN, SNEAK, RELOAD','Icons'],['HP, Food, Water, Rest, Stam','Icons'],['Get water from the sink (above) + WATER (button)','Water, on the button'],['Pistol 7 / 12 (34)','Weapon picture, 7 / 34'],['Fuel 42 Speed 38','A fuel bar and 38 km/h'],['Your own name and health number above your head','Removed: the health bar says it. Other players keep theirs'],['Loading...','The name of the map'],['Play alone. Nobody can join.','Removed'],['Host on this device. Players on the same Wi-Fi find it in their server list.','Removed'],['Map: Villa Sampaguita (10 km)','Villa Sampaguita, 6 km (the map file is 6 km, the menu is wrong)'],['Keep inventory + Players keep their items when they die. A few may still be lost and gear is damaged.','Keep items after death'],['Whitelist + Only players you list can join. Add them in chat with…','Only players I list'],['This is your character on every server. You confirm it when you first join.','Removed'],['Keyboard: WASD move, mouse aims, left click fires, Shift run…','Settings, Controls, on PC only'],['Use furniture, a car trunk or a shelf to see what is inside.','Removed: the right side is empty until you open something'],['Your things are in a loot bag where you fell. Only you can open it for 2 days.','Your bag is where you fell. It’s yours for 2 days.']]);
+$('#src').innerHTML=[['Last Day on Earth','The attack button shows the weapon in your hand.','We do the same and add the rounds left.','https://www.appgamer.com/last-day-on-earth-survival/strategy-guide/what-are-the-controls-in-last-day-on-earth-survival'],['Project Zomboid','A status icon appears only while you have that problem.','Food, water, rest and wounds work this way now.','https://www.bisecthosting.com/de-de/blog/project-zomboid-moodles-status-effects-pictures-icons-faces-moods'],['LifeAfter','Settings let you move and resize the controls.','“Move the buttons” in Settings.','https://www.appgamer.com/lifeafter/strategy-guide/how-to-optimize-the-game-for-big-screens'],['Rules of Survival','Hold the thumb at the top of the stick to run.','Frees the right thumb. One fewer button.','https://twinfinite.net/guides/rules-of-survival-sprint-run-faster-how/'],['Zombeast','Move on the left, a small aiming stick on the right.','Matches our attack button, so that stays as it is.','https://www.appgamer.com/zombeast-survival/strategy-guide/controls-guide'],['Google’s Android guidance','Touch targets of at least 48 dp, 8 dp apart.','Main buttons are about 96 px on our 1600 × 720 screen. Bag and Pause were 70 px high.','https://support.google.com/accessibility/android/answer/7101858']].map(([t,a,b,u])=>`<div><h3><a href="${u}">${t}</a></h3><p>${a}<br><span style="color:var(--dim)">${b}</span></p></div>`).join('')+'<p style="color:var(--dim)">Dysmantle was checked too, but no source described its touch controls well enough to learn from. No artwork or layout is copied from any game.</p>';
+all();
+}
+</script>
+</body>
+</html>
