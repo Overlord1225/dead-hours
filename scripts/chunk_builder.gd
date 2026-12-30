@@ -7,6 +7,7 @@ const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const Exterior := preload("res://scripts/exterior.gd")
 const Ground := preload("res://scripts/ground.gd")
+const MapEdge := preload("res://scripts/map_edge.gd")
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
 const FENCE_H := 1.2  # free standing walls: mesh and collision
@@ -57,6 +58,7 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 		Exterior.tree(outdoors, t)
 	_build_wrecks(chunk, Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))), solid)
 	chunk.add_child(outdoors.node("Outdoors"))
+	MapEdge.build(chunk, world.map, c)
 	return chunk
 
 

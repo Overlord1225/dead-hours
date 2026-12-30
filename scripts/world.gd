@@ -12,6 +12,7 @@ const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
+const MapEdge := preload("res://scripts/map_edge.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const INDOOR_VIEW := preload("res://scripts/indoor_view.gd")
 const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
@@ -167,6 +168,7 @@ func _ready() -> void:
 		_to_menu()
 		return
 	_builder = CHUNK_BUILDER.new(self)
+	add_child(MapEdge.walls(map.world_rect()))
 	if not Net.dedicated:
 		_indoor_view = INDOOR_VIEW.new()
 		add_child(_indoor_view)
