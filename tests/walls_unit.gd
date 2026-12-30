@@ -79,6 +79,7 @@ func _process(_delta: float) -> bool:
 		_loading()
 		_too_close()
 		_built()
+		_posts()
 		_checked()
 		_drawn()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
@@ -148,18 +149,40 @@ func _built() -> void:
 	# Free walls and soil are merged: one mesh, and one body with a box shape per wall.
 	var body: StaticBody3D = chunk.get_node_or_null("WallBody")
 	var boxes: Array = [] if body == null else body.get_children().map(func(n): return [n.position, n.shape.size])
-	check("one collision box per wall, on the wall", boxes.size() == 2
-		and boxes[0][0].is_equal_approx(Vector3(7, 1.2, 8)) and boxes[0][1].is_equal_approx(Vector3(6.3, 2.4, 0.3))
-		and boxes[1][0].is_equal_approx(Vector3(20, 1.2, 6.5)) and boxes[1][1].is_equal_approx(Vector3(0.3, 2.4, 5.3)), str(boxes))
+	check("one collision box per fence, 1.2 m high", boxes.size() == 2
+		and boxes[0][0].is_equal_approx(Vector3(7, 0.6, 8)) and boxes[0][1].is_equal_approx(Vector3(6.3, 1.2, 0.3))
+		and boxes[1][0].is_equal_approx(Vector3(20, 0.6, 6.5)) and boxes[1][1].is_equal_approx(Vector3(0.3, 1.2, 5.3)), str(boxes))
 	var drawn: AABB = chunk.get_node("Walls").mesh.get_aabb()
-	check("the walls are one mesh over both", drawn.position.is_equal_approx(Vector3(3.85, 0, 3.85))
-		and drawn.end.is_equal_approx(Vector3(20.15, 2.4, 9.15)), str(drawn))
+	check("the fences are one mesh over both", drawn.position.is_equal_approx(Vector3(3.85, 0, 3.85))
+		and drawn.end.is_equal_approx(Vector3(20.15, 1.2, 9.15)), str(drawn))
+	check("a map without posts draws none", chunk.get_node_or_null("Posts") == null)
 	var soil: MeshInstance3D = chunk.get_node("Soil")
 	var area: AABB = soil.mesh.get_aabb()
 	check("soil is one flat box", soil.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() == BoxMesh.new().get_mesh_arrays()[Mesh.ARRAY_VERTEX].size()
 		and area.position.is_equal_approx(Vector3(2, 0, 20)) and area.size.is_equal_approx(Vector3(5, 0.015, 3)), str(area))
 	chunk.free()
 	world.free()
+
+
+func _posts() -> void:
+	var m = _map("posts", {"0_0": {"posts": [[4, 8], [6, 8]]}, "1_0": {"posts": [[32, 8]]}})
+	var errs: Array = m.validate_all()
+	check("map with posts loads", errs.is_empty(), str(errs))
+	check("a post on a chunk border is in the chunk after it", m.plan(Vector2i(1, 0))["posts"] == [Vector2i(32, 8)])
+	var world := StubWorld.new()
+	var chunk: Node3D = load("res://scripts/chunk_builder.gd").new(world).build(Vector2i.ZERO, m.plan(Vector2i.ZERO), [], [],
+		[], [], {})
+	var drawn: AABB = chunk.get_node("Posts").mesh.get_aabb()
+	check("posts are drawn", drawn.position.is_equal_approx(Vector3(3.8, 0, 7.8))
+		and drawn.end.is_equal_approx(Vector3(6.2, 1.6, 8.2)), str(drawn))
+	check("posts have no collision", chunk.find_children("*", "StaticBody3D", true, false).is_empty())
+	chunk.free()
+	world.free()
+	for bad in [["another chunk", [32, 8]], ["not whole", [4.5, 8]], ["short", [4]]]:
+		m = _map("bad", {"0_0": {"posts": [bad[1]]}})
+		errs = m.validate_all()
+		check("a post in %s is a load error" % bad[0], _has(errs, "post"), str(errs))
+		check("a post in %s is left out" % bad[0], m.plan(Vector2i.ZERO)["posts"] == [])
 
 
 ## A square ring of walls, 12 m each side, round a hut and its container, with `gap` m left out of the south side.
@@ -189,6 +212,7 @@ func _narrow_once(label: String, chunks: Dictionary) -> void:
 func _checked() -> void:
 	# The hut is at (40, 40), 6 x 6, in chunk (1, 1).
 	_clean("the hut map", {})
+	_clean("a front yard with a gate", {"1_1": _yard()})
 	_reports("wall on a road", "road", {"0_0": {"roads": [[0, 8, 20, 6]], "walls": [[4, 11, 10, 11]]}})
 	_reports("wall across a road", "road", {"0_0": {"roads": [[0, 8, 20, 6]], "walls": [[4, 4, 4, 20]]}})
 	_clean("walls along both edges of a road",
@@ -218,6 +242,12 @@ func _checked() -> void:
 	_reports("soil on a road", "soil", {"0_0": {"roads": [[0, 8, 20, 6]], "soil": [[4, 10, 6, 8]]}})
 	_clean("soil beside a road", {"0_0": {"roads": [[0, 8, 20, 6]], "soil": [[4, 14, 6, 8], [4, 2, 6, 6]]}})
 	_reports("soil past the edge", "soil", {"0_0": {"soil": [[-4, 10, 8, 8]]}})
+
+
+## A yard as tools/osm_convert.py builds it: the fences carry on the hut's side walls and the gate faces its door.
+func _yard() -> Dictionary:
+	return {"walls": [[40, 46, 40, 50], [46, 46, 46, 50], [40, 50, 42, 50], [44, 50, 46, 50]],
+		"posts": [[42, 50], [44, 50]]}
 
 
 func _drawn() -> void:

@@ -9,6 +9,9 @@ const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
 const ROOF_OVERHANG := 0.4  # m past the outer walls
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)
+const FENCE_H := 1.2  # free standing walls: mesh and collision
+const FENCE_COLOR := Color(0.45, 0.47, 0.42)
+const POST := Vector3(0.4, 1.6, 0.4)  # at each end of a gate; only drawn
 const SOIL_COLOR := Color(0.22, 0.14, 0.08)
 const ROAD_COLOR := Color(0.12, 0.12, 0.13)
 const WATER_COLOR := Color(0.1, 0.25, 0.4)
@@ -41,6 +44,8 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys, view)
 	chunk.set_meta("view", view)
 	_build_walls(chunk, plan["walls"], solid)
+	_add_boxes(chunk, "Posts", plan["posts"].map(func(p): return AABB(Vector3(p.x - POST.x * 0.5, 0.0, p.y - POST.z * 0.5), POST)),
+		world._mat(FENCE_COLOR))
 	var cids: Array = []
 	for ct in plan["containers"]:
 		var f: int = ct["floor"]
@@ -89,7 +94,7 @@ func _build_water(chunk: Node3D, water: Array, solid: Array) -> void:
 	_add_body(chunk, "WaterBody", walls)
 
 
-## The free standing walls of a chunk: the same boxes as the walls of buildings, as one mesh and one body.
+## The free standing walls of a chunk are fences: lower than the walls of buildings, as one mesh and one body.
 func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
 	var boxes: Array = []
 	for w in walls:
@@ -97,11 +102,12 @@ func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
 		if size == Vector3.ZERO:
 			continue
 		var mid: Vector2 = Vector2(w[0] + w[1]) * 0.5
-		boxes.append(AABB(Vector3(mid.x, world.WALL_H * 0.5, mid.y) - size * 0.5, size))
+		size.y = FENCE_H
+		boxes.append(AABB(Vector3(mid.x, FENCE_H * 0.5, mid.y) - size * 0.5, size))
 		solid.append_array(GEOM.segment_cells(w[0], w[1]))
 	if boxes.is_empty():
 		return
-	_add_boxes(chunk, "Walls", boxes, world.WALL_SCRIPT.material())
+	_add_boxes(chunk, "Walls", boxes, world._mat(FENCE_COLOR))
 	_add_body(chunk, "WallBody", boxes).add_to_group("barriers")
 
 

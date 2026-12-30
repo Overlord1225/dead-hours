@@ -11,6 +11,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const GROUND := Color(0.13, 0.17, 0.12)
 const ROAD := Color(0.36, 0.36, 0.38)
 const WALL := Color(0.05, 0.05, 0.06)
+const POST := Color(0.75, 0.75, 0.68)  # gate posts
 const DOOR := Color(1.0, 0.85, 0.1)
 const WATER := Color(0.1, 0.25, 0.5)
 const SOIL := Color(0.3, 0.2, 0.11)
@@ -73,6 +74,8 @@ static func render(map, area: Rect2i, scale: int) -> Image:
 		for w in p["walls"]:
 			for cell in GEOM.segment_cells(w[0], w[1]):
 				_rect(img, area, scale, Rect2i(cell, Vector2i.ONE), WALL)
+		for post in p["posts"]:
+			_rect(img, area, scale, Rect2i(post, Vector2i.ONE), POST)
 	for p in plans:
 		for t in p["trees"]:
 			_rect(img, area, scale, Rect2i(floori(t.x), floori(t.y), 1, 1), TREE)

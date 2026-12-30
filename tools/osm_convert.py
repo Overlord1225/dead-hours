@@ -269,55 +269,6 @@ def _area(element):
     return [] if ends else edges
 
 
-def _wall_units(points):
-    """The 1 m pieces (along x, x, z) of a wall through `points`; a slanted stretch becomes stair steps."""
-    out = []
-    corners = [(math.floor(x + 0.5), math.floor(z + 0.5)) for x, z in points]
-    for (x, z), (x1, z1) in zip(corners, corners[1:]):
-        nx, nz = abs(x1 - x), abs(z1 - z)
-        sx, sz = 1 if x1 > x else -1, 1 if z1 > z else -1
-        i = k = 0
-        while i < nx or k < nz:
-            if (2 * i + 1) * nz < (2 * k + 1) * nx:
-                out.append((True, min(x, x + sx), z))
-                x += sx
-                i += 1
-            else:
-                out.append((False, x, min(z, z + sz)))
-                z += sz
-                k += 1
-    return out
-
-
-def _walls(lines, roads, water, half):
-    """The 1 m pieces of all walls: cut where they run along the middle of a road or water, then thinned so that
-    none are 1 m apart (GEOM.too_close) - two side by side on neighbouring lines, or a 1 m opening on one line."""
-    def blocked(h, x, z):  # both cells beside it are road, or both water
-        other = (x, z - 1) if h else (x - 1, z)
-        return any(c.has(x, z) and c.has(*other) for c in (roads, water))
-
-    def crowded(h, x, z):
-        return any(((h, x, z + o) if h else (h, x + o, z)) in kept for o in (-1, 1))
-
-    kept = set()
-    for points in lines:
-        for h, x, z in _wall_units(points):
-            # A wall on the line of the east or south map edge would belong to a chunk outside the map.
-            if -half <= x < half and -half <= z < half and not blocked(h, x, z) and not crowded(h, x, z):
-                kept.add((h, x, z))
-    for h, x, z in sorted(kept):
-        def along(n):
-            return (h, x + n, z) if h else (h, x, z + n)
-
-        if (h, x, z) in kept and along(1) not in kept and along(2) in kept:  # a 1 m opening: close or widen it
-            gap = along(1)
-            if blocked(*gap) or crowded(*gap):
-                kept.remove(along(2))
-            else:
-                kept.add(gap)
-    return kept
-
-
 def _segments(units):
     """[x0, z0, x1, z1] walls from 1 m pieces, joined, none across a chunk border."""
     out = []
@@ -362,11 +313,11 @@ def _trees(planted, blocked, half):
 
 
 def terrain(elements, size):
-    """{roads, water, soil: [[x, z, w, d]], walls: [[x0, z0, x1, z1]], trees: [[x, z]]} of a size x size map,
-    everything inside it and cut to chunks. `size` is a multiple of two chunks."""
+    """{roads, water, soil: [[x, z, w, d]], walls: [], trees: [[x, z]]} of a size x size map, everything inside it
+    and cut to chunks. `size` is a multiple of two chunks. The walls are the yard fences that open_up() adds; the
+    wall lines of OpenStreetMap are left out."""
     half = size // 2
     roads, water, soil, planted = (_Cells(half) for _ in range(4))
-    wall_lines = []
     skipped = 0
     for e in sorted(elements, key=lambda e: (e["type"], e["id"])):
         tags = e.get("tags", {})
@@ -380,8 +331,6 @@ def terrain(elements, size):
             if width and tags.get("tunnel", "no") == "no":  # a culvert or buried stream is not seen
                 for rect in rasterize(_line(e["geometry"]), width):
                     water.paint(*rect)
-            if tags.get("barrier") == "wall":
-                wall_lines.append(_line(e["geometry"]))
         if not way and e["type"] != "relation":
             continue
         cells = None
@@ -401,17 +350,14 @@ def terrain(elements, size):
     water.subtract(roads)  # a road over water is a bridge
     soil.subtract(roads)
     soil.subtract(water)
-    units = _walls(wall_lines, roads, water, half)
 
     blocked = _Cells(half)
     for cells in (roads, water, soil):
         for key, rows in cells.chunks.items():
             old = blocked.chunks.get(key, [0] * CHUNK)
             blocked.chunks[key] = [a | b for a, b in zip(old, rows)]
-    for h, x, z in units:  # the cells on both sides of the wall
-        blocked.paint(*((x, z - 1, 1, 2) if h else (x - 1, z, 2, 1)))
 
-    return {"roads": roads.rects(), "water": water.rects(), "walls": _segments(units), "soil": soil.rects(),
+    return {"roads": roads.rects(), "water": water.rects(), "walls": [], "soil": soil.rects(),
             "trees": _trees(planted, blocked, half)}
 
 
@@ -892,11 +838,14 @@ def place(footprints, terrain, size=6016):
     return spots, {"total": len(footprints), "kept": len(spots), "dropped_by_reason": dropped}
 
 
-# ---------------------------------------------------------------- walls, trees and reachability
+# ---------------------------------------------------------------- closed ground, yards and reachability
 
-GAP = 8  # meters cut from a wall that shuts something in
-POCKET = 16  # cells: a smaller closed space without a door is left alone
+POCKET = 16  # cells: a smaller closed space is left alone
 PASSES = 6
+YARD_DEPTHS = (6, 5, 4, 3)  # meters from a house to its front fence, the deepest first
+YARD_SIDE = 2  # meters round the three fences that hold nothing else
+YARD_ROAD = 1  # the front fence may stand this near a road
+YARD_REACH = 8  # meters: the yards this near a building that a fence shut in are taken away
 
 
 def _wall_set(walls):
@@ -908,57 +857,6 @@ def _wall_set(walls):
         else:
             out.update((False, x0, z) for z in range(z0, z1))
     return out
-
-
-def _trim(units, catalog, spots):
-    """Removes the wall pieces that are not 0 or 2 m from every building and pump: those inside one, along its
-    outer wall or 1 m from it."""
-    for name, x, z in spots:
-        shape = catalog.shape(name)
-        w, d = shape["size"]
-        rects = [(x, z, x + w, z + d)] + [(x + px, z + pz, x + px + 1, z + pz + 1) for px, pz in shape["pumps"]]
-        for x0, z0, x1, z1 in rects:
-            for h in (True, False):
-                a0, a1, b0, b1 = (x0, x1, z0, z1) if h else (z0, z1, x0, x1)
-                for line in range(b0 - 1, b1 + 2):
-                    off = max(b0 - line, line - b1)  # negative inside, 0 on the outer wall
-                    for at in range(a0 - 2, a1 + 2):
-                        gap = max(a0 - at - 1, at - a1)  # negative where the piece lies beside the building
-                        if (off < 2 if gap < 0 else max(gap, off) == 1):
-                            units.discard((h, at, line) if h else (h, line, at))
-
-
-def _widen(units):
-    """Removes wall pieces until no opening is 1 m: on one line, or from the end of a wall to another wall."""
-    points = {}
-
-    def ends(u):
-        h, x, z = u
-        return (x, z), ((x + 1, z) if h else (x, z + 1))
-
-    for u in units:
-        for p in ends(u):
-            points[p] = points.get(p, 0) + 1
-    todo = sorted(units)
-    while todo:
-        again = set()
-        for u in todo:
-            if u not in units:
-                continue
-            h, x, z = u
-            dx, dz = (1, 0) if h else (0, 1)
-            a, b = ends(u)
-            for p, q, step in ((a, (a[0] - dx, a[1] - dz), (h, x - dx, z - dz)),
-                               (b, (b[0] + dx, b[1] + dz), (h, x + dx, z + dz))):
-                if step not in units and points.get(q):
-                    units.remove(u)
-                    for end in (a, b):
-                        points[end] -= 1
-                        for near in ((True, end[0], end[1]), (True, end[0] - 1, end[1]), (False, end[0], end[1]),
-                                     (False, end[0], end[1] - 1)):
-                            again.add(near)
-                    break
-        todo = sorted(again & units)
 
 
 class _Areas:
@@ -1058,49 +956,167 @@ def _shut(areas, catalog, spot):
     return out
 
 
-def _openings(areas, units, wanted):
-    """The wall pieces to cut so that the closed areas open: for each area a GAP long stretch of a wall on its
-    border, towards the main area if there is one."""
-    best = {}  # area -> (other side is not main, piece)
-    for h, x, z in sorted(units):
-        sides = (areas.at(x, z - 1), areas.at(x, z + 1)) if h else (areas.at(x - 1, z), areas.at(x + 1, z))
-        for mine, other in (sides, sides[::-1]):
-            if mine is None or mine == areas.main or mine == other or not (mine in wanted or areas.sizes[mine] >= POCKET):
-                continue
-            found = best.get(mine)
-            rank = 0 if other == areas.main else (1 if other is not None else 2)
-            line = [(h, x + n, z) if h else (h, x, z + n) for n in range(-GAP // 2, GAP // 2)]
-            score = (rank, -sum(u in units for u in line))  # the middle of a wall before its end
-            if found is None or score < found[0]:
-                best[mine] = (score, (h, x, z))
-    cut = set()
-    for area, (score, (h, x, z)) in best.items():
-        start = x if h else z
+def _openers(areas, catalog, spots):
+    """The houses to drop so that closed ground opens: for each closed area of POCKET cells or more, the smallest
+    house that borders both it and another area."""
+    closed = {a for a, n in areas.sizes.items() if a != areas.main and n >= POCKET}
+    best = {}  # area -> (rank, spot)
+    for spot in spots if closed else ():
+        name, x, z = spot
+        t = catalog.template(name)
+        if t["kind"] not in HOUSE_KINDS:
+            continue
+        w, d = t["size"]
+        # The cells next to the house and its wall cells; walls on its south and east lines are the cells x + w, z + d.
+        ring = [(i, k) for i in range(x, x + w + 1) for k in (z - 1, z + d + 1)]
+        ring += [(i, k) for i in (x - 1, x + w + 1) for k in range(z, z + d + 1)]
+        beside = {areas.at(*c) for c in ring} - {None}
+        if len(beside) < 2:
+            continue
+        rank = (w * d, z, x, name)
+        for area in beside & closed:
+            if area not in best or rank < best[area][0]:
+                best[area] = (rank, spot)
+    return {spot for _, spot in best.values()}
 
-        def piece(n):
-            return (h, n, z) if h else (h, x, n)
 
-        # GAP pieces of this line around the chosen one, shifted so that they lie on the wall
-        lo = start
-        while lo > start - GAP // 2 and piece(lo - 1) in units:
-            lo -= 1
-        hi = start + 1
-        while hi < lo + GAP and piece(hi) in units:
-            hi += 1
-        while hi - lo < GAP and piece(lo - 1) in units:
-            lo -= 1
-        cut.update(piece(n) for n in range(lo, hi))
-    return cut & units
+def _free(cells, x0, z0, x1, z1):
+    """True if `cells` (a _Cells) has no cell in the rect."""
+    for cx in range(x0 // CHUNK, (x1 - 1) // CHUNK + 1):
+        a = max(x0 - cx * CHUNK, 0)
+        mask = ((1 << (min(x1 - cx * CHUNK, CHUNK) - a)) - 1) << a
+        for row in range(z0, z1):
+            rows = cells.chunks.get((cx, row // CHUNK))
+            if rows is not None and rows[row % CHUNK] & mask:
+                return False
+    return True
+
+
+def _meet(a, b):
+    """True if two rects (x0, z0, x1, z1) overlap; a line counts as a rect of no width."""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+class _Yard:
+    """The front yard of a house, `depth` m deep. Its places are told as (u, v): u along the front of the house from
+    its west or north end, v outwards from that wall."""
+
+    def __init__(self, catalog, spot, depth):
+        self.spot, self.depth = spot, depth
+        name, x, z = spot
+        t = catalog.template(name)
+        w, d = t["size"]
+        side = name.split("@")[1]
+        self.wide = w if side in "ns" else d
+        at = t["door_x"] if t["door_x"] >= 0 else t["doors"][0]["at"]
+
+        def world(u, v):
+            return {"s": (x + u, z + d + v), "n": (x + u, z - v), "e": (x + w + v, z + u), "w": (x - v, z + u)}[side]
+
+        def rect(u0, v0, u1, v1):
+            (a, b), (c, e) = world(u0, v0), world(u1, v1)
+            return (min(a, c), min(b, e), max(a, c), max(b, e))
+
+        self.rect = rect
+        lines = [(0, 0, 0, depth), (self.wide, 0, self.wide, depth), (0, depth, at - 1, depth),
+                 (at + 1, depth, self.wide, depth)]
+        self.fences = [rect(*line) for line in lines if line[0] != line[2] or line[1] != line[3]]
+        self.units = _wall_set(self.fences)
+        self.posts = [world(at - 1, depth), world(at + 1, depth)]
+        x0, z0, x1, z1 = rect(at - 1, depth, at + 1, depth + 1)
+        self.gate = [(i, k) for i in range(x0, x1) for k in range(z0, z1)]  # the two cells outside it
+        self.ahead = rect(at - 1, depth, at + 1, depth + 2)
+
+
+def _yards(land, spots, size, catalog, refused=None):
+    """The _Yard of every house that has room for one, the deepest that fits. Terraces, shacks and apartment blocks
+    get none. `refused`, if given, counts why the shallowest did not fit where none did."""
+    half = size // 2
+    roads, water = _Cells(half), _Cells(half)
+    for cells, key in ((roads, "roads"), (water, "water")):
+        for rect in land[key]:
+            cells.paint(*rect)
+    buildings, fences = {}, {}  # bucket -> rects
+
+    def near(found, rect):
+        return (r for key in _buckets_of(*rect) for r in found.get(key, ()))
+
+    def keep(found, rect):
+        for key in _buckets_of(*rect):
+            found.setdefault(key, []).append(rect)
+
+    for name, x, z in spots:
+        shape = catalog.shape(name)
+        w, d = shape["size"]
+        keep(buildings, (x, z, x + w, z + d))
+        for px, pz in shape["pumps"]:
+            keep(buildings, (x + px, z + pz, x + px + 1, z + pz + 1))
+
+    def problem(yard):
+        wide, depth = yard.wide, yard.depth
+        around = yard.rect(-YARD_SIDE, 0, wide + YARD_SIDE, depth + YARD_SIDE)
+        wider = yard.rect(-YARD_SIDE, -YARD_SIDE, wide + YARD_SIDE, depth + YARD_SIDE)  # the fences' near ends too
+        if around[0] < -half + 1 or around[1] < -half + 1 or around[2] > half - 1 or around[3] > half - 1:
+            return "off_map"
+        if not _free(roads, *yard.rect(-YARD_SIDE, 0, wide + YARD_SIDE, depth + YARD_ROAD)):
+            return "road"
+        if not _free(water, *around):
+            return "water"
+        name, x, z = yard.spot
+        w, d = catalog.shape(name)["size"]
+        if any(_meet(wider, r) and r != (x, z, x + w, z + d) for r in near(buildings, wider)):
+            return "building"
+        if any(_meet(wider, r) for r in near(fences, wider)):
+            return "fence"
+        return None
+
+    out = []
+    for spot in spots:
+        if catalog.template(spot[0])["kind"] != "house":
+            continue
+        for depth in YARD_DEPTHS:
+            yard = _Yard(catalog, spot, depth)
+            why = problem(yard)
+            if why is None:
+                out.append(yard)
+                for rect in yard.fences:
+                    keep(fences, rect)
+                break
+        else:
+            if refused is not None:
+                refused[why] = refused.get(why, 0) + 1
+    return out
+
+
+def yards(land, spots, size):
+    """(units, posts): the 1 m pieces of the fences of all front yards, and [[x, z]] the two ends of each gate."""
+    made = _yards(land, spots, size, Catalog())
+    return (set().union(*(y.units for y in made)) if made else set(),
+            [list(p) for y in made for p in y.posts])
+
+
+def _clear_trees(trees, made):
+    """`trees` without those within 1 m of a fence or in front of a gate."""
+    taken = {}
+    for yard in made:
+        x0, z0, x1, z1 = yard.ahead
+        for rect in [(a - 1, b - 1, c + 1, e + 1) for a, b, c, e in yard.fences] + [(x0, z0, x1, z1)]:
+            for key in _buckets_of(*rect):
+                taken.setdefault(key, []).append(rect)
+    return [[x, z] for x, z in trees
+            if not any(a <= x <= c and b <= z <= e
+                       for a, b, c, e in taken.get((int(x // CHUNK), int(z // CHUNK)), ()))]
+
+
+def _apart(a, b):
+    """The wider of the gaps along x and z between two rects (x0, z0, x1, z1)."""
+    return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
 
 
 def open_up(land, spots, stats, size=6016):
-    """Fits the terrain to the placed buildings: walls end up 0 or 2 m from them, trees next to them go, walls that
-    shut a space in get a gap, and a building that still cannot be entered is dropped. Returns (land, spots)."""
+    """Fits the land to the placed buildings: trees next to them go, houses that shut ground in are dropped, so is a
+    building that still cannot be entered, and then the houses get their front yards. Returns (land, spots)."""
     catalog = Catalog()
-    units = _wall_set(land["walls"])
-    _trim(units, catalog, spots)
-    _widen(units)
-
     clear = _Cells(size // 2)
     for name, x, z in spots:
         shape = catalog.shape(name)
@@ -1110,22 +1126,54 @@ def open_up(land, spots, stats, size=6016):
             clear.paint(x + px - 2, z + pz - 2, 5, 5)
     land = dict(land, trees=[t for t in land["trees"] if not clear.has(math.floor(t[0]), math.floor(t[1]))])
 
+    def areas_of(units, buildings):
+        return _Areas(_solid_rows(land, units, catalog, buildings, size), size)
+
+    kept = list(spots)
+    areas = areas_of(set(), kept)
     for n in range(PASSES):
-        areas = _Areas(_solid_rows(land, units, catalog, spots, size), size)
-        wanted = {areas.at(*cell) for spot in spots for cell in _shut(areas, catalog, spot)}
-        cut = _openings(areas, units, wanted)
-        if not cut:
+        drop = _openers(areas, catalog, kept)
+        if not drop:
             break
-        units -= cut
-        _widen(units)
-        print("pass %d: cut %d wall pieces" % (n + 1, len(cut)))
-    else:
-        areas = _Areas(_solid_rows(land, units, catalog, spots, size), size)
-    kept = [s for s in spots if not _shut(areas, catalog, s)]
-    if len(kept) < len(spots):  # without their walls more is open, so nothing else gets shut in
-        stats["dropped_by_reason"]["unreachable"] = len(spots) - len(kept)
-        stats["kept"] = len(kept)
-    land["walls"] = _segments(units)
+        kept = [s for s in kept if s not in drop]
+        stats["dropped_by_reason"]["closed_ground"] = stats["dropped_by_reason"].get("closed_ground", 0) + len(drop)
+        print("pass %d: dropped %d houses that shut ground in" % (n + 1, len(drop)))
+        areas = areas_of(set(), kept)
+    reachable = [s for s in kept if not _shut(areas, catalog, s)]
+    if len(reachable) < len(kept):  # without their walls more is open, so nothing else gets shut in
+        stats["dropped_by_reason"]["unreachable"] = len(kept) - len(reachable)
+        kept = reachable
+        areas = areas_of(set(), kept)
+    stats["kept"] = len(kept)
+    stats["closed"] = sum(a != areas.main and n >= POCKET for a, n in areas.sizes.items())
+
+    refused = {}
+    made = _yards(land, kept, size, catalog, refused)
+    reach = YARD_REACH
+    while made:
+        areas = areas_of(set().union(*(y.units for y in made)), kept)
+        lost = [s for s in kept if _shut(areas, catalog, s)]
+        lost += [y.spot for y in made if any(areas.at(*c) != areas.main for c in y.gate)]
+        if not lost:
+            break
+        boxes = []
+        for name, x, z in lost:
+            w, d = catalog.shape(name)["size"]
+            boxes.append((x, z, x + w, z + d))
+        left = []
+        for yard in made:
+            name, x, z = yard.spot
+            w, d = catalog.shape(name)["size"]
+            if all(_apart((x, z, x + w, z + d), box) > reach for box in boxes):
+                left.append(yard)
+        if len(left) == len(made):
+            reach *= 2  # the fence that shuts it in stands farther off
+        made = left
+    stats["yards"] = len(made)
+    stats["no_yard"] = refused
+    land["trees"] = _clear_trees(land["trees"], made)
+    land["walls"] = _segments(set().union(*(y.units for y in made)) if made else set())
+    land["posts"] = [list(p) for p in sorted({p for y in made for p in y.posts})]
     return land, kept
 
 
@@ -1388,6 +1436,7 @@ def main():
     stats = build(elements, args.size, args.out)
     print("buildings: %(kept)d of %(total)d kept, %(large)d large entries, dropped %(dropped_by_reason)s" % stats)
     print("kept share %.3f" % (stats["kept"] / max(stats["total"], 1)))
+    print("yards %(yards)d, closed areas %(closed)d, houses without a yard %(no_yard)s" % stats)
 
 
 if __name__ == "__main__":

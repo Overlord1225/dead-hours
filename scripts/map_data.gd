@@ -28,8 +28,9 @@ extends RefCounted
 ##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}],
-##                       walls: [[x0, z0, x1, z1]] (free standing; whole meters, axis-aligned, x0 <= x1 and z0 <= z1, cut to
-##                       the chunk by the GEOM.clip_segments rule),
+##                       walls: [[x0, z0, x1, z1]] (free standing fences; whole meters, axis-aligned, x0 <= x1 and z0 <= z1,
+##                       cut to the chunk by the GEOM.clip_segments rule),
+##                       posts: [[x, z]] (optional gate posts, whole meters, in chunk (floor(x / 32), floor(z / 32)); only drawn),
 ##                       soil: [[x, z, w, d]] (tilled ground, whole meters; only drawn)}  world meters. A missing file is
 ##                       empty terrain.
 ## Region storage, for big maps: map.json has "region": 16 and, instead of chunks/ and "large", the map has
@@ -155,7 +156,7 @@ func _make_large(e: Vector4i) -> Dictionary:
 
 ## Plan for one chunk, ready for the chunk builder:
 ## {cell, roads: [Rect2i], water: [Rect2i], trees: [Vector2], containers: [{id, pos: Vector2, kind, table, tags, floor}],
-##  vehicles: [{id, pos: Vector3, rot, fuel}], walls: [[Vector2i, Vector2i]], soil: [Rect2i],
+##  vehicles: [{id, pos: Vector3, rot, fuel}], walls: [[Vector2i, Vector2i]], posts: [Vector2i], soil: [Rect2i],
 ##  buildings: [{id, door_id, rect: Rect2i, full: Rect2i, kind, door_x,
 ##               doors: [{id, pos: Vector2i, side}] (the door_x one first),
 ##               partition: {x, gap_z} or {}, walls: [[Vector2i, Vector2i]], rooms: [{rect, type}],
@@ -224,7 +225,7 @@ func validate_all() -> Array[String]:
 
 func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
-		"walls": [], "soil": []}
+		"walls": [], "posts": [], "soil": []}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
@@ -233,6 +234,9 @@ func _build_plan(c: Vector2i) -> Dictionary:
 	for w in _list(raw.get("walls", [])):
 		if _is_chunk_wall(w, c):  # else reported by _check_chunk
 			out["walls"].append([Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))])
+	for post in _list(raw.get("posts", [])):
+		if _is_chunk_post(post, c):  # else reported by _check_chunk
+			out["posts"].append(Vector2i(int(post[0]), int(post[1])))
 	for s in _list(raw.get("soil", [])):
 		if _is_soil(s):
 			out["soil"].append(Rect2i(int(s[0]), int(s[1]), int(s[2]), int(s[3])))
@@ -377,6 +381,10 @@ static func _is_chunk_wall(w: Variant, c: Vector2i) -> bool:
 		return false
 	var seg := [Vector2i(int(w[0]), int(w[1])), Vector2i(int(w[2]), int(w[3]))]
 	return GEOM.clip_segments([seg], c, CHUNK) == [seg]
+
+
+static func _is_chunk_post(p: Variant, c: Vector2i) -> bool:
+	return _is_whole(p, 2) and Vector2i(floori(float(p[0]) / CHUNK), floori(float(p[1]) / CHUNK)) == c
 
 
 static func _is_soil(s: Variant) -> bool:
@@ -1193,13 +1201,16 @@ func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int)
 func _check_chunk(c: Vector2i, raw: Dictionary) -> void:
 	var lo := c * CHUNK
 	var area := Rect2i(lo, Vector2i(CHUNK, CHUNK))
-	for key in ["walls", "soil"]:
+	for key in ["walls", "posts", "soil"]:
 		if not raw.get(key, []) is Array:
 			_fail("chunk %d_%d: %s must be a list" % [c.x, c.y, key])
 	for w in _list(raw.get("walls", [])):
 		if not _is_chunk_wall(w, c):
 			_fail("chunk %d_%d: wall %s must be a straight [x0, z0, x1, z1] in whole meters, min end first, inside the chunk"
 				% [c.x, c.y, str(w)])
+	for post in _list(raw.get("posts", [])):
+		if not _is_chunk_post(post, c):
+			_fail("chunk %d_%d: post %s must be [x, z] in whole meters, inside the chunk" % [c.x, c.y, str(post)])
 	for s in _list(raw.get("soil", [])):
 		if not _is_soil(s):
 			_fail("chunk %d_%d: soil %s must be [x, z, w, d] in whole meters" % [c.x, c.y, str(s)])

@@ -135,28 +135,9 @@ class Terrain(unittest.TestCase):
             {"type": "way", "role": "outer", "geometry": geo(ring(-40, -40, 80, 80)[:3])}]}
         self.assertEqual(O.terrain([rel], SIZE)["water"], [])
 
-    def test_wall_crossed_by_a_road_has_a_gap(self):
-        for points in ([(0, -60), (0, 60)], [(-40, -60), (40, 60)]):  # straight and slanted
-            t = O.terrain([way(1, [(-60, 10), (60, 10)], barrier="wall"), way(2, points, highway="residential")], SIZE)
-            have = {x for h, x, z in units(t["walls"]) if h and z == 10}
-            gap = [x for x in range(-60, 60) if x not in have]
-            self.assertGreaterEqual(len(gap), 5)
-            self.assertTrue(have)
-
-    def test_walls_are_cut_to_chunks(self):
-        t = O.terrain([way(1, [(-60, 10), (60, 10)], barrier="wall")], SIZE)
-        self.assertEqual(len(t["walls"]), 4)
-        for x0, z0, x1, z1 in t["walls"]:
-            self.assertEqual(x0 // 32, (x1 - 1) // 32)
-
-    def test_walls_are_never_one_meter_apart(self):
-        elements = [way(1, [(-60, 10), (60, 10)], barrier="wall"), way(2, [(-60, 11), (60, 11)], barrier="wall"),
-                    way(3, [(-50, 30), (0, 30)], barrier="wall"), way(4, [(1, 30), (50, 30)], barrier="wall"),
-                    way(5, [(-50, -50), (37, 44)], barrier="wall"), way(6, [(-48, -50), (39, 44)], barrier="wall"),
-                    way(7, ring(5, -40, 1, 20), barrier="wall")]
-        walls = O.terrain(elements, SIZE)["walls"]
-        self.assertTrue(walls)
-        self.assertEqual(narrow(walls), [])
+    def test_wall_lines_of_openstreetmap_add_no_wall(self):
+        slanted = way(1, [(-60, -50), (37, 44)], barrier="wall")
+        self.assertEqual(O.terrain([slanted], SIZE)["walls"], [])
 
     def test_farm_is_soil_but_not_on_roads_or_water(self):
         t = O.terrain([way(1, ring(-50, -50, 100, 100), landuse="farmland"),
@@ -337,27 +318,82 @@ class Place(unittest.TestCase):
         got, _ = placed([building(1, -20, -20, 40, 30)])
         self.assertTrue(got[0][0].startswith("hall_"), got)
 
-    def test_wall_next_to_a_building_is_cut_back(self):
-        elements = [building(1, 0, 0, 6, 8), way(2, [(-40, -1), (40, -1)], barrier="wall")]
-        land = O.terrain(elements, SIZE)
-        spots, stats = O.place(O.footprints(elements, SIZE), land, SIZE)
-        land, spots = O.open_up(land, spots, stats, SIZE)
-        catalog = O.Catalog()
-        name, x, z = spots[0]
-        w, d = catalog.template(name)["size"]
-        for h, wx, wz in units(land["walls"]):
-            wall = (wx, wz, wx + 1, wz) if h else (wx, wz, wx, wz + 1)
-            g = gap(wall, (x, z, x + w, z + d))
-            self.assertTrue(g == 0 or g >= 2, (wall, x, z, w, d))
 
-    def test_a_walled_in_building_gets_an_opening(self):
-        elements = [building(1, 0, 0, 6, 8), way(2, ring(-20, -20, 50, 50), barrier="wall")]
+def land_of(roads=(), water=(), trees=()):
+    return {"roads": [list(r) for r in roads], "water": [list(r) for r in water], "soil": [], "walls": [],
+            "trees": [list(t) for t in trees]}
+
+
+ROAD_SOUTH = [-64, 20, 128, 5]  # in front of a house_s at (0, 0), whose front wall is on z = 6
+
+
+class Yards(unittest.TestCase):
+    def test_a_lone_house_gets_three_fences_and_a_gate(self):
+        walls, posts = O.yards(land_of([ROAD_SOUTH]), [("house_s@s", 0, 0)], SIZE)
+        want = {(False, x, z) for x in (0, 6) for z in range(6, 12)}  # the sides, 6 m out
+        want |= {(True, x, 12) for x in (0, 1, 4, 5)}  # the front, open in front of the door at x = 3
+        self.assertEqual(walls, want)
+        self.assertEqual(sorted(posts), [[2, 12], [4, 12]])
+
+    def test_the_yard_faces_the_front_door_on_every_side(self):
+        for side in "nsew":
+            walls, posts = O.yards(land_of(), [("house_s@" + side, 0, 0)], SIZE)
+            mx = sum(x for x, _ in posts) / 2
+            mz = sum(z for _, z in posts) / 2
+            self.assertEqual({"s": (3, 12), "n": (3, -6), "e": (12, 3), "w": (-6, 3)}[side], (mx, mz))
+            self.assertEqual(O._segments(walls) != [], True)
+
+    def test_a_road_nearby_makes_it_shallower_then_takes_it_away(self):
+        def depth(road_z):
+            _, posts = O.yards(land_of([[-64, road_z, 128, 5]]), [("house_s@s", 0, 0)], SIZE)
+            return posts[0][1] - 6 if posts else 0
+
+        self.assertEqual([depth(z) for z in (13, 12, 11, 10, 9)], [6, 5, 4, 3, 0])
+
+    def test_no_yard_where_a_rule_is_broken(self):
+        house = [("house_s@s", 0, 0)]
+        self.assertEqual(O.yards(land_of([[-64, 9, 128, 5]]), house, SIZE), (set(), []))  # road too near
+        self.assertEqual(O.yards(land_of([[-4, -10, 3, 40]]), house, SIZE), (set(), []))  # road beside it
+        self.assertEqual(O.yards(land_of(water=[[-10, 10, 20, 8]]), house, SIZE), (set(), []))  # water at the gate
+        self.assertEqual(O.yards(land_of(), [("rowhouse@s", 0, 0)], SIZE), (set(), []))
+        self.assertEqual(O.yards(land_of(), [("shack_a@s", 0, 0)], SIZE), (set(), []))
+        # A house 1 m beside it leaves neither room: the fences would stand 1 m from the other's wall.
+        walls, posts = O.yards(land_of(), [("house_s@s", 0, 0), ("house_s@s", 7, 0)], SIZE)
+        self.assertEqual(posts, [])
+        # Two houses apart get one each, but not where the second would stand in the first one's yard.
+        self.assertEqual(len(O.yards(land_of(), [("house_s@s", 0, 0), ("house_s@s", 20, 0)], SIZE)[1]), 4)
+        self.assertEqual(len(O.yards(land_of(), [("house_s@s", 0, 0), ("house_s@n", 0, 16)], SIZE)[1]), 2)
+
+    def test_open_up_removes_trees_at_the_fences_and_adds_posts(self):
+        land = land_of([ROAD_SOUTH], trees=[[-0.5, 10.5], [3.5, 13.5], [30.5, 30.5]])
+        stats = {"dropped_by_reason": {}, "kept": 1}
+        land, spots = O.open_up(land, [("house_s@s", 0, 0)], stats, SIZE)
+        self.assertEqual(land["trees"], [[30.5, 30.5]])
+        self.assertEqual((stats["yards"], stats["closed"]), (1, 0))
+        self.assertEqual(sorted(land["posts"]), [[2, 12], [4, 12]])
+
+    def test_houses_ringing_a_court_lose_one(self):
+        # Eight houses side by side round a court, their doors facing outwards, so nothing gets into it.
+        spots = [("house_s@n", x, 0) for x in (0, 6, 12)] + [("house_s@s", x, 13) for x in (0, 6, 12)]
+        spots += [("house_s@w", 0, 7), ("house_s@e", 12, 7)]
+        stats = {"dropped_by_reason": {}, "kept": len(spots)}
+        _, kept = O.open_up(land_of(), spots, stats, SIZE)
+        self.assertEqual(len(kept), len(spots) - 1, stats)
+        self.assertEqual(stats["closed"], 0)
+        self.assertEqual(stats["dropped_by_reason"], {"closed_ground": 1})
+
+    def test_every_kept_building_and_gate_is_reachable(self):
+        elements = [way(9, [(-120, 20), (120, 20)], highway="residential")]
+        elements += [building(10 + i, -100 + 9 * i, 0, 8, 9) for i in range(20)]
         land = O.terrain(elements, SIZE)
         spots, stats = O.place(O.footprints(elements, SIZE), land, SIZE)
-        before = len(units(land["walls"]))
         land, spots = O.open_up(land, spots, stats, SIZE)
-        self.assertEqual(len(spots), 1)
-        self.assertEqual(before - len(units(land["walls"])), 8)
+        self.assertGreater(stats["yards"], 0)
+        catalog = O.Catalog()
+        areas = O._Areas(O._solid_rows(land, O._wall_set(land["walls"]), catalog, spots, SIZE), SIZE)
+        self.assertEqual([s for s in spots if O._shut(areas, catalog, s)], [])
+        for yard in O._yards(land, spots, SIZE, catalog):
+            self.assertEqual({areas.at(*c) for c in yard.gate}, {areas.main})
 
 
 def map_hash(files):
