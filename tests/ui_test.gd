@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("seven screens exist", screens.size() == 7, str(screens.keys()))
+	check("eight screens exist", screens.size() == 8, str(screens.keys()))
 	check("play offers server, local and solo", screens.has("play") and screens.has("local") and screens.has("solo") and screens.has("servers"))
 	var net = root.get_node("/root/Net")
 	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)

@@ -4,6 +4,7 @@ extends SceneTree
 
 var role := "A"
 var port := 9143
+const PASSWORD := "open sesame"  # the server's, see run_rules.ps1
 var net
 var fails := 0
 var booted := false
@@ -65,7 +66,11 @@ func _run() -> void:
 	net.rejected.connect(func(reason): rejections.append(reason))
 	net.player_uid = "rules-test-" + role
 	net.player_name = "Client" + role
+	net.password_needed.connect(func(wrong): rejections.append("password " + ("wrong" if wrong else "missing")))
 	await process_frame
+	if role == "B":
+		await _password_checks()
+	net.join_password = PASSWORD
 	if await _join():
 		if role == "A":
 			await _admin()
@@ -75,6 +80,14 @@ func _run() -> void:
 		check("joined", false)
 	print("---- client ", role, " done: ", fails, " failure(s) ----")
 	quit(1 if fails > 0 else 0)
+
+
+func _password_checks() -> void:
+	check("no password, no entry", not await _join() and rejections == ["password missing"], str(rejections))
+	await sleep(1.0)
+	net.join_password = "open says me"
+	check("a wrong password is refused", not await _join() and rejections == ["password wrong"], str(rejections))
+	await sleep(1.0)
 
 
 ## Joins and waits for the world. A character screen is confirmed only when it shows.

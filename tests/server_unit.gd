@@ -113,10 +113,13 @@ func _process(_delta: float) -> bool:
 	check("request round trip", ServerQuery.parse_request(req) == "abc123")
 	check("garbage request ignored", ServerQuery.parse_request("hello".to_utf8_buffer()).is_empty())
 	check("oversized request ignored", ServerQuery.parse_request(("DHQ1" + "x".repeat(100)).to_utf8_buffer()).is_empty())
-	var info := {"name": "S", "description": "d", "map": "town", "players": 2, "max_players": 8, "version": "0.2.0", "protocol": 1}
+	var info := {"name": "S", "description": "d", "map": "town", "players": 2, "max_players": 8, "version": "0.2.0", "protocol": 1, "locked": true}
 	var rep := ServerQuery.parse_reply(ServerQuery.make_reply(info, "n1"), "n1")
 	check("reply round trip", rep == info, str(rep))
 	check("reply with wrong nonce rejected", ServerQuery.parse_reply(ServerQuery.make_reply(info, "n1"), "n2").is_empty())
+	var Network = load("res://scripts/network.gd")
+	var proof: String = Network.password_proof("open sesame", "n1")
+	check("password proof depends on the nonce", proof != Network.password_proof("open sesame", "n2") and not proof.contains("sesame"))
 	check("junk reply rejected", ServerQuery.parse_reply("{{{".to_utf8_buffer(), "n1").is_empty())
 
 	# Community list.

@@ -6,6 +6,7 @@ signal connected
 signal connection_failed
 signal rejected(reason: String)
 signal rules_changed
+signal password_needed(wrong: bool)  # client: the server asks for a password we do not have, or ours is wrong
 
 const Rules := preload("res://scripts/server_rules.gd")
 
@@ -15,6 +16,7 @@ const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
 const GAME_VERSION := "0.9.0"
 const PROTOCOL := 10  # raise when the network messages change in a way old clients cannot understand
+const AUTH_TIMEOUT := 10.0  # a peer that has not given the password by then loses its slot
 
 var games := {}  # ip -> {name, port, seen (msec)}
 
@@ -38,11 +40,16 @@ var ready_peers := {}  # peer id -> true once the host has sent that client its 
 var _host_port := GAME_PORT
 var rules: Dictionary = Rules.DEFAULTS.duplicate()  # the live rules (see server_rules.gd), the same on every peer
 var solo := false  # hosting a solo game
+var password := ""  # host: players must give this to join, "" = off. Never logged or sent.
+var join_password := ""  # client: what to answer with, set before join()
+var _nonces := {}  # server side: peer id -> the nonce it must answer with
 
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, client_version, PROTOCOL))
+	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(func(id: int):
+		_nonces.erase(id)
 		_verified.erase(id)
 		peer_uids.erase(id)
 		ready_peers.erase(id))
@@ -110,6 +117,8 @@ func leave() -> void:
 	_verified.clear()
 	peer_uids.clear()
 	ready_peers.clear()
+	_nonces.clear()
+	password = ""
 	rules = Rules.DEFAULTS.duplicate()
 	solo = false
 	multiplayer.multiplayer_peer = null
@@ -156,16 +165,75 @@ func _hello(version: String, protocol: int) -> void:
 		reject_peer(id, "Version mismatch. The server runs %s and you have %s. Install the same version to play." % [
 			GAME_VERSION, version])
 		return
+	if password.is_empty():
+		_admit(id)
+		return
+	_nonces[id] = Crypto.new().generate_random_bytes(16).hex_encode()
+	_secret_ask.rpc_id(id, _nonces[id])
+
+
+func _admit(id: int) -> void:
 	_verified[id] = true
 	_accepted.rpc_id(id, GameState.map_name, map_hash(GameState.map_name))
+
+
+func _on_peer_connected(id: int) -> void:
+	if not multiplayer.is_server() or password.is_empty():
+		return
+	get_tree().create_timer(AUTH_TIMEOUT).timeout.connect(func():
+		if not _verified.has(id):
+			_drop(id))
+
+
+func _drop(id: int) -> void:
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server() and multiplayer.get_peers().has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## What a client sends instead of the password. The nonce is new each time, so an overheard answer is useless.
+static func password_proof(secret: String, nonce: String) -> String:
+	return (nonce + ":" + secret).sha256_text()
+
+
+# New RPCs here must start with "_secret_": Godot numbers RPCs by name, and 0.9.0 clients must still find
+# _accepted, _hello and _rejected.
+@rpc("authority", "reliable")
+func _secret_ask(nonce: String) -> void:
+	if join_password.is_empty():
+		password_needed.emit(false)
+		leave.call_deferred()
+		return
+	_secret_answer.rpc_id(1, password_proof(join_password, nonce))
+
+
+@rpc("any_peer", "reliable")
+func _secret_answer(proof: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not _nonces.has(id):
+		return
+	var nonce: String = _nonces[id]
+	_nonces.erase(id)  # one try per nonce
+	if proof == password_proof(password, nonce):
+		_admit(id)
+		return
+	if dedicated:
+		Server.log_line("Peer %d gave a wrong password." % id)
+	_secret_refused.rpc_id(id)
+	get_tree().create_timer(0.5).timeout.connect(_drop.bind(id))
+
+
+@rpc("authority", "reliable")
+func _secret_refused() -> void:
+	password_needed.emit(true)
+	leave.call_deferred()
 
 
 ## Server side: tell a client why it must go, then disconnect it.
 func reject_peer(id: int, reason: String) -> void:
 	_rejected.rpc_id(id, reason)
-	get_tree().create_timer(0.5).timeout.connect(func():
-		if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(id):
-			multiplayer.multiplayer_peer.disconnect_peer(id))
+	get_tree().create_timer(0.5).timeout.connect(_drop.bind(id))
 
 
 ## Client side: the server says which map it runs. This client must have the same map files.

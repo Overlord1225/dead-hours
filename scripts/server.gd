@@ -64,6 +64,7 @@ func _start(args: PackedStringArray) -> void:
 	Net.dedicated = true
 	Net.host_name = str(config["name"])
 	Net.rules = Rules.sanitize(config)
+	Net.password = str(config["password"])
 	Net.pending_load = SaveSystem.latest()
 	var err := Net.host(int(config["port"]), int(config["max_players"]))
 	if err != OK:
@@ -80,6 +81,7 @@ func _start(args: PackedStringArray) -> void:
 		log_line("Peer %d left (%d player%s now)." % [id, Net.player_count(), "" if Net.player_count() == 1 else "s"]))
 	log_line("Server '%s' on map '%s', UDP port %d (query %d), up to %d players." % [
 		config["name"], config["map"], config["port"], ServerQuery.query_port(config["port"]), config["max_players"]])
+	log_line("Password: %s" % ("off" if Net.password.is_empty() else "on"))
 	log_line("Loaded %s." % ("saved world" if not Net.pending_load.is_empty() else "a new world"))
 	GameState.map_name = str(config["map"])
 	_start_console()
@@ -90,7 +92,7 @@ func _start(args: PackedStringArray) -> void:
 func info() -> Dictionary:
 	return {"name": config.get("name", ""), "description": config.get("description", ""),
 		"map": config.get("map", ""), "players": Net.player_count(), "max_players": config.get("max_players", 0),
-		"version": Net.GAME_VERSION, "protocol": Net.PROTOCOL}
+		"version": Net.GAME_VERSION, "protocol": Net.PROTOCOL, "locked": not Net.password.is_empty()}
 
 
 func log_line(msg: String) -> void:

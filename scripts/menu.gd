@@ -1,5 +1,5 @@
 extends Control
-## Main menu built in code. Screens: main, servers, character, settings. One screen shows at a time.
+## Main menu built in code. Screens: main, play, local, solo, servers, password, character, settings. One shows at a time.
 ## The server list queries each server for its name, map, players, version and ping.
 
 const ServerStore := preload("res://scripts/server_store.gd")
@@ -9,6 +9,8 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const CONNECT_TIMEOUT := 12.0
+
+static var _passwords := {}  # "host:port" -> password that worked, until the app closes
 
 var _screens := {}
 var _current := "main"
@@ -26,6 +28,9 @@ var _servers: Array = []
 var _connecting := false
 var _cancel_btn: Button
 var _connect_timer := 0.0
+var _join_target: Array = []  # [host, port] of the last join
+var _password_address: Label
+var _password_edit: LineEdit
 
 
 func _ready() -> void:
@@ -40,6 +45,7 @@ func _ready() -> void:
 	_screens["local"] = _build_mode("Local game", "Host on this device. Players on the same Wi-Fi find it in their server list.", false)
 	_screens["solo"] = _build_mode("Solo", "Play alone. Nobody can join.", true)
 	_screens["servers"] = _build_servers()
+	_screens["password"] = _build_password()
 	_screens["character"] = _build_character()
 	_screens["settings"] = _build_settings()
 	for k in _screens:
@@ -83,6 +89,7 @@ func _ready() -> void:
 	Net.games_changed.connect(_refresh_lan)
 	Net.connected.connect(_on_connected)
 	Net.rejected.connect(_on_rejected)
+	Net.password_needed.connect(_on_password_needed)
 	Net.connection_failed.connect(func():
 		_end_connecting()
 		_status.text = "Could not connect. Check the address and that the server is running.")
@@ -247,6 +254,28 @@ func _build_servers() -> Control:
 	return s[0]
 
 
+func _build_password() -> Control:
+	var s := _screen(560, "Password")
+	var box: VBoxContainer = s[1]
+	_password_address = _label("", 24)
+	_password_address.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_password_address)
+	_password_edit = LineEdit.new()
+	_password_edit.placeholder_text = "Server password"
+	_password_edit.max_length = 32
+	_password_edit.custom_minimum_size = Vector2(0, 64)
+	_password_edit.add_theme_font_size_override("font_size", 28)
+	_password_edit.text_submitted.connect(func(_t): _join_with_password())
+	box.add_child(_password_edit)
+	var join := _button("Join", 64, 28)
+	join.pressed.connect(_join_with_password)
+	box.add_child(join)
+	var back := _button("Back", 64, 28)
+	back.pressed.connect(_leave_password)
+	box.add_child(back)
+	return s[0]
+
+
 func _build_character() -> Control:
 	var s := _screen(640, "Character")
 	var box: VBoxContainer = s[1]
@@ -301,6 +330,8 @@ func _notification(what: int) -> void:
 		if _connecting:
 			Net.leave()
 			_end_connecting()
+		elif _current == "password":
+			_leave_password()
 		elif _current in ["local", "solo", "servers"]:
 			_show("play")
 		elif _current != "main":
@@ -369,8 +400,8 @@ func _show_info(b: Button, key: String, info: Dictionary) -> void:
 		b.modulate = Color(1, 1, 1, 0.6)
 		return
 	var mismatch: bool = info["version"] != Net.GAME_VERSION or info["protocol"] != Net.PROTOCOL
-	b.text = "%s  [%s]\n%d/%d players  %d ms  v%s%s" % [info["name"], info["map"], info["players"],
-		info["max_players"], info["ping"], info["version"], "   (needs the same version)" if mismatch else ""]
+	b.text = "%s  [%s]%s\n%d/%d players  %d ms  v%s%s" % [info["name"], info["map"], "  password" if info["locked"] else "",
+		info["players"], info["max_players"], info["ping"], info["version"], "   (needs the same version)" if mismatch else ""]
 	b.modulate = Color(1, 0.7, 0.5) if mismatch else Color.WHITE
 
 
@@ -432,9 +463,11 @@ func _remove_server(i: int) -> void:
 
 # ---------------------------------------------------------------- connecting
 
-func _join(host: String, port: int) -> void:
+func _join(host: String, port: int, password := "") -> void:
 	if _connecting:
 		return
+	_join_target = [host, port]
+	Net.join_password = password if not password.is_empty() else str(_passwords.get("%s:%d" % [host, port], ""))
 	_status.text = "Connecting to %s:%d ..." % [host, port]
 	if Net.join(host, port) != OK:
 		_status.text = "Could not start the connection."
@@ -451,7 +484,32 @@ func _end_connecting() -> void:
 
 func _on_connected() -> void:
 	_end_connecting()
+	if not Net.join_password.is_empty():
+		_passwords["%s:%d" % _join_target] = Net.join_password
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
+
+
+func _on_password_needed(wrong: bool) -> void:
+	_end_connecting()
+	var address := "%s:%d" % _join_target
+	_passwords.erase(address)
+	_password_address.text = address
+	_password_edit.text = ""
+	_show("password")
+	_status.text = "Wrong password. Ask the host." if wrong else "This server needs a password."
+
+
+func _join_with_password() -> void:
+	var password := _password_edit.text.strip_edges()
+	if password.is_empty():
+		return
+	_show("servers")
+	_join(_join_target[0], _join_target[1], password)
+
+
+func _leave_password() -> void:
+	_status.text = ""
+	_show("servers")
 
 
 func _on_rejected(reason: String) -> void:
@@ -473,6 +531,7 @@ func _start_local(solo: bool, continue_game: bool) -> void:
 		Net.pending_load = data
 		if not solo:  # or Continue would let the dead back into a world with no respawn
 			Net.rules = Rules.sanitize(data.get("rules", {}))
+			Net.password = str(data.get("password", ""))
 		GameState.map_name = str(data.get("map", "town"))
 	else:
 		var pick: OptionButton = _map_pick[solo]

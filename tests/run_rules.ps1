@@ -11,7 +11,7 @@ $port = 9143
 $data = Join-Path $work "data"
 $cfg = Join-Path $work "server.cfg"
 $dataToml = $data.Replace("\", "/")
-Set-Content $cfg "[server]`nname=`"Rules Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"rules-test-A`"`nsave_dir=`"$dataToml`"`n"
+Set-Content $cfg "[server]`nname=`"Rules Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"rules-test-A`"`nsave_dir=`"$dataToml`"`npassword=`"open sesame`"`n"
 $fails = 0
 
 function Start-Server {
@@ -51,14 +51,18 @@ Check "server booted and is ready" (Wait-Log "Ready\." 60)
 $a = Start-Client "res://tests/rules_client.gd" @("A", "$port") "clientA"
 Start-Sleep -Seconds 3
 $b = Start-Client "res://tests/rules_client.gd" @("B", "$port") "clientB"
-foreach ($p in @($a, $b)) {
+$old = Start-Client "res://tests/mp_badclient.gd" @("$port") "badclient"
+foreach ($p in @($a, $b, $old)) {
 	if (-not $p.WaitForExit(180000)) { Write-Output "TIMEOUT: killing pid $($p.Id)"; Stop-Process -Id $p.Id -Force; $fails++ }
 }
-foreach ($n in @("clientA", "clientB")) {
+foreach ($n in @("clientA", "clientB", "badclient")) {
 	Get-Content "$work\$n.out" | Where-Object { $_ -match "FAIL|done" } | ForEach-Object { Write-Output "[$n] $_" }
 }
 if ((Get-Content "$work\clientA.out" | Select-String "client A done: 0 failure").Count -eq 0) { $fails++ }
 if ((Get-Content "$work\clientB.out" | Select-String "client B done: 0 failure").Count -eq 0) { $fails++ }
+
+if ((Get-Content "$work\badclient.out" | Select-String "badclient done: 0 failure").Count -eq 0) { $fails++ }
+Check "the password is not in server.log" (-not (Select-String -Path (Join-Path $data "server.log") -SimpleMatch -Pattern "open sesame" -Quiet))
 
 Set-Content (Join-Path $data "console.txt") "/stop"
 Check "server stops on /stop" ($srv.WaitForExit(30000))

@@ -2093,6 +2093,8 @@ func _save_data() -> Dictionary:
 	}
 	if Net.dedicated:
 		out["rules_file"] = rules_file
+	elif not Net.password.is_empty():  # a local host keeps the game closed on Continue; a server reads its config
+		out["password"] = Net.password
 	return out
 
 
