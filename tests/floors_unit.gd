@@ -338,9 +338,9 @@ func _bad_input() -> void:
 	_rejected("floor with no flight", {"floors": [_upper(), _upper()]}, words)
 	_rejected("flight above the top floor", {"stairs": [flight, {"at": [5, 2], "dir": "n", "floor": 1}]}, words)
 	_rejected("bad dir", {"stairs": [{"at": [1, 2], "dir": "up", "floor": 0}]}, words)
-	for at in [[0, 2], [9, 2], [1, 1], [1, 4], [1, 2], [8, 2], [2, 1], [2, 4]]:
+	for at in [[1, 1], [1, 4], [1, 2], [8, 2], [2, 1], [2, 4]]:
 		_rejected("flight too near a wall at " + str(at), {"stairs": [{"at": at, "dir": "n", "floor": 0}]}, words)
-	for at in [[1, 2], [2, 0], [2, 7], [6, 2], [2, 1], [2, 6]]:  # dir e: across is z, along is x
+	for at in [[1, 2], [6, 2], [2, 1], [2, 6]]:  # dir e: across is z, along is x
 		_rejected("east flight too near a wall at " + str(at), {"stairs": [{"at": at, "dir": "e", "floor": 0}]}, words)
 	_rejected("flights share cells", {"stairs": [flight, {"at": [4, 2], "dir": "s", "floor": 0}]}, words)
 	for bad in [5, [5], [{"dir": "n", "floor": 0}], [{"at": [1], "dir": "n", "floor": 0}], [{"at": [1, 2], "dir": "n"}],
@@ -355,8 +355,8 @@ func _bad_input() -> void:
 			{"containers": [{"pos": [2, 2], "kind": "cupboard", "table": "nope"}]}]:
 		_rejected("upper floor %s" % str(bad), {"floors": [_upper(bad)]}, words)
 
-	# The smallest clearances are allowed.
-	for spec in [[[2, 2], "n"], [[7, 3], "s"], [[2, 2], "e"], [[5, 5], "w"]]:
+	# The smallest clearances are allowed, and so is a long side lying on an outer wall.
+	for spec in [[[2, 2], "n"], [[7, 3], "s"], [[2, 2], "e"], [[5, 5], "w"], [[0, 2], "n"], [[9, 2], "n"], [[2, 0], "e"], [[2, 7], "e"]]:
 		var m = _map("edge", {"stairs": [{"at": spec[0], "dir": spec[1], "floor": 0}]})
 		check("flight %s %s allowed" % [spec[1], str(spec[0])], m.ok(), str(m.errors))
 

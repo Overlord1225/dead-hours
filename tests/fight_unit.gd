@@ -608,14 +608,12 @@ func _check_melee_stance() -> void:
 	await rest_with("")
 	hold(EAST)
 	touch(1, Vector2(300, 500), true)
-	drag(1, Vector2(300, 500) + screen_of(-EAST) * 100.0)
-	touch(2, c._sprint_pos(), true)
+	drag(1, Vector2(300, 500) + screen_of(-EAST) * c._radius() * 1.5)  # past the ring: run
 	await frames(40)
 	var walk: float = p.SPEED * (1.0 + 0.06 * p.skills.lvl("fitness")) * p._mod("run_speed")
 	check("in the stance you walk at 0.35 speed", absf(p.velocity.length() - walk * 0.35) < 0.01, str(p.velocity.length()))
 	check("and keep facing the aim while walking away", absf(angle_difference(p.rotation.y, PI * 0.5)) < 0.05, str(p.rotation.y))
-	check("RUN does nothing in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
-	touch(2, c._sprint_pos(), false)
+	check("pushing past the ring does not run in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
 	touch(1, Vector2(300, 500), false)
 	touch(0, attack, false)
 	await frames(3)
@@ -779,14 +777,14 @@ func _check_camera() -> void:
 	await rest_with("rifle")
 	await frames(90)
 	touch(0, attack, true)
-	var zoomed := 14.0
+	var zoomed: float = p.CAM_SIZE
 	for i in 8:
 		steer(Vector3(1, 0, 0).rotated(Vector3.UP, i * PI / 4.0))
 		var r: Array = await watch(90)
 		check("direction %d: crosshair and character are on screen" % i,
 			r[0] and _on_screen(p.position + p.crosshair), str(r))
 		zoomed = maxf(zoomed, p.cam.size)
-	check("a rifle zooms out a little at most", zoomed > 14.5 and zoomed < 14.0 * 1.3, str(zoomed))
+	check("a rifle zooms out a little at most", zoomed > p.CAM_SIZE + 0.5 and zoomed < 18.2, str(zoomed))
 	var left := Vector3(-1, 0, 0).rotated(Vector3.UP, PI / 4.0)
 	var views: Array = []
 	for d in [left, -left]:
@@ -801,7 +799,7 @@ func _check_camera() -> void:
 	touch(0, attack, false)
 	var r: Array = await watch(90)
 	check("letting go glides back", r[0] and r[1] <= from.distance_to(_usual_cam()) * 0.1 + 0.001, str(r))
-	check("back at the usual view", p.cam.global_position.distance_to(_usual_cam()) < 0.05 and absf(p.cam.size - 14.0) < 0.05)
+	check("back at the usual view", p.cam.global_position.distance_to(_usual_cam()) < 0.05 and absf(p.cam.size - p.CAM_SIZE) < 0.05)
 
 	await rest_with("rifle")
 	var at := Vector2(1300, 200)
@@ -979,15 +977,13 @@ func _check_magazines() -> void:
 	p.start_reload(true)
 	await frames(45)
 	touch(1, Vector2(300, 500), true)
-	drag(1, Vector2(300, 400))
-	touch(2, c._sprint_pos(), true)
+	drag(1, Vector2(300, 500.0 - c._radius() * 1.5))  # past the ring: run
 	await frames(6)
 	check("sprinting cancels a reload and moves nothing", p.sprinting and not p.reloading and ammo() == 4 and bag() == 20,
 		"%s %s %d %d" % [p.sprinting, p.reloading, ammo(), bag()])
 	load_gun(0)
 	await frames(30)
 	check("it does not start by itself while sprinting", p.sprinting and not p.reloading)
-	touch(2, c._sprint_pos(), false)
 	touch(1, Vector2(300, 400), false)
 	await frames(3)
 	check("and starts after", p.reloading)

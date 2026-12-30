@@ -1170,8 +1170,8 @@ class _Yard:
 
 
 def _yards(land, spots, size, catalog, refused=None):
-    """The _Yard of every house that has room for one, the deepest that fits. Rowhouses, shacks and apartment blocks
-    get none. `refused`, if given, counts why the shallowest did not fit where none did."""
+    """The _Yard of every house that has room for one, the deepest that fits. Every kind in HOUSE_KINDS
+    may get one. `refused`, if given, counts why the shallowest did not fit where none did."""
     half = size // 2
     roads, water = _Cells(half), _Cells(half)
     for cells, key in ((roads, "roads"), (water, "water")):

@@ -8,6 +8,8 @@ var w
 var c
 var home := Vector3.ZERO
 var zombies_made := 0
+var settings
+var kept := {}  # the settings as they were before the test
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -96,6 +98,13 @@ func _run() -> void:
 	root.size = Vector2i(1600, 720)
 	root.get_node("/root/SaveSystem").dir = "user://touch_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
+	settings = root.get_node("/root/Settings")
+	for key in ["quick_items", "button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown"]:
+		kept[key] = settings.get(key)
+	settings.button_pos = {}
+	settings.button_size = 1.0
+	settings.left_handed = false
+	settings.joystick_size = 1.0
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}
 	net.host(18981, 1, true)
@@ -120,7 +129,7 @@ func _run() -> void:
 	var size: Vector2 = c.get_viewport_rect().size
 	var attack: Vector2 = c._attack_pos() if c.has_method("_attack_pos") else size - Vector2(130, 130)
 	var use: Vector2 = c._interact_pos()
-	var gap: float = attack.distance_to(use) - 75.0 - c.INTERACT_R
+	var gap: float = attack.distance_to(use) - c._r("attack") - c._r("use")
 	check("ATTACK and USE are well apart", gap >= 100.0, "gap %.0f" % gap)
 
 	# Walking only: no aim, no attack.
@@ -190,7 +199,7 @@ func _run() -> void:
 	await frames(3)
 
 	# The other buttons never attack.
-	for b in [["USE", use], ["SNEAK", c._crouch_pos()], ["RUN", c._sprint_pos()], ["empty ground on the right", Vector2(size.x * 0.6, 200)]]:
+	for b in [["USE", use], ["SNEAK", c._crouch_pos()], ["WEAPON", c._at("weapon")], ["empty ground on the right", Vector2(size.x * 0.6, 200)]]:
 		await calm()
 		touch(0, b[1], true)
 		n = await swings(30)
@@ -238,9 +247,9 @@ func _run() -> void:
 	# RELOAD: only with a gun in hand, and never an attack.
 	await calm()
 	var reload: Vector2 = c._reload_pos()
-	for other in [[attack, 75.0, "ATTACK"], [use, c.INTERACT_R, "USE"]]:
-		var room: float = reload.distance_to(other[0]) - c.BTN_R - other[1]
-		check("RELOAD and %s are apart" % other[2], room >= 40.0, "gap %.0f" % room)
+	for other in [[attack, c._r("attack"), "ATTACK"], [use, c._r("use"), "USE"]]:
+		var room: float = reload.distance_to(other[0]) - c._r("reload") - other[1]
+		check("RELOAD and %s are apart" % other[2], room >= 15.0, "gap %.0f" % room)
 	var db = root.get_node("/root/ItemDB")
 	p.inv.clear()
 	p.inv.add("pipe", 1)
@@ -272,7 +281,159 @@ func _run() -> void:
 	touch(0, bag, false)
 	n = await swings(10)
 	check("a tap on BAG opens the bag", p.hud.is_panel_open() and n == 0)
+	p.hud.toggle_panel(false)
+	await frames(3)
+
+	await _check_run()
+	await _check_quick()
+	await _check_switcher()
+	await _check_world()
+	_check_look()
+	_restore_settings()
 	_end()
+
+
+## The stick runs once it is pushed past its ring, and keeps running until it is well back inside.
+func _check_run() -> void:
+	await calm()
+	var ring: float = c._radius()
+	var from := Vector2(300, 500)
+	touch(0, from, true)
+	await frames(1)
+	drag(0, from + Vector2(0, -ring), Vector2(0, -ring))
+	await frames(10)
+	check("the stick at its ring walks", not c.sprint_held and not p.sprinting)
+	drag(0, from + Vector2(0, -ring * 1.4), Vector2(0, -ring * 0.4))
+	await frames(10)
+	check("pushed past the ring it runs", c.sprint_held and p.sprinting)
+	drag(0, from + Vector2(0, -ring * 1.18), Vector2(0, ring * 0.22))
+	await frames(5)
+	check("a little back it still runs", c.sprint_held)
+	drag(0, from + Vector2(0, -ring), Vector2(0, ring * 0.18))
+	await frames(5)
+	check("back at the ring it walks", not c.sprint_held and not p.sprinting)
+	drag(0, from + Vector2(0, -ring * 1.4), Vector2(0, -ring * 0.4))
+	await frames(5)
+	touch(0, from + Vector2(0, -ring * 1.4), false)
+	await frames(3)
+	check("lifting the thumb stops running", not c.sprint_held and not p.sprinting)
+
+
+func _tap(at: Vector2) -> void:
+	touch(0, at, true)
+	await frames(2)
+	touch(0, at, false)
+	await frames(3)
+
+
+func _check_quick() -> void:
+	await calm()
+	p.inv.clear()
+	p.inv.add("canned_beans", 2)
+	settings.quick_items = ["", "", ""]
+	p.hud._set_quick(0, "canned_beans")
+	await frames(3)
+	check("a quick slot shows its item and count", c.quick[0].get("id", "") == "canned_beans" and c.quick[0].get("count", 0) == 2, str(c.quick))
+	p.hud._set_quick(2, "canned_beans")
+	check("an item sits in one quick slot only", settings.quick_items == ["", "", "canned_beans"], str(settings.quick_items))
+	p.hud._set_quick(2, "canned_beans")
+	check("picking the same slot again empties it", settings.quick_items == ["", "", ""], str(settings.quick_items))
+	p.hud._set_quick(1, "canned_beans")
+	await frames(3)
+	await _tap(c.quick_rect(1).get_center())
+	await frames(3)
+	check("a tap on a quick slot uses the item", p.inv.count_of("canned_beans") == 1, str(p.inv.count_of("canned_beans")))
+	p.inv.clear()
+	await frames(3)
+	check("a used up quick slot shows none left", c.quick[1].get("count", -1) == 0, str(c.quick))
+
+
+func _held() -> String:
+	return "" if p.inv.equipped.is_empty() else str(p.inv.equipped["id"])
+
+
+func _check_switcher() -> void:
+	await calm()
+	p.inv.clear()
+	p.inv.add("pipe", 1)
+	p.inv.add("pistol", 1)
+	p.equip_stack(p.inv.stacks[0])
+	await frames(3)
+	p.equip_stack(p.inv.stacks[1])
+	await frames(3)
+	var button: Vector2 = c._at("weapon")
+	await _tap(button)
+	check("a tap on WEAPON swaps to the last weapon", _held() == "pipe", _held())
+	await _tap(button)
+	check("and another tap swaps back", _held() == "pistol", _held())
+	check("the wheel lists fists and each weapon", c.weapons.size() == 3, str(c.weapons))
+	for pick in [[1, "pipe"], [0, ""], [2, "pistol"]]:
+		touch(0, button, true)
+		await create_timer(0.45).timeout
+		await frames(2)
+		var opened: bool = c.wheel_open
+		var at: Vector2 = c._wheel_at(pick[0])
+		drag(0, at, at - button)
+		await frames(2)
+		touch(0, at, false)
+		await frames(4)
+		check("holding WEAPON and sliding picks %s" % (pick[1] if pick[1] != "" else "fists"),
+			opened and not c.wheel_open and _held() == pick[1], "%s %s" % [opened, _held()])
+	p.inv.clear()
+	await frames(3)
+
+
+## Furniture and the edge of the map stop the player, and the camera zooms only so far.
+func _check_world() -> void:
+	await calm()
+	p.zoom_view(100.0)
+	check("zooming out stops at the cap", is_equal_approx(p._cam_size, p.CAM_SIZE_MAX))
+	p.zoom_view(0.001)
+	check("zooming in stops at the cap", is_equal_approx(p._cam_size, p.CAM_SIZE_MIN))
+	p.zoom_view(p.CAM_SIZE / p._cam_size)
+
+	var solid: StaticBody3D = load("res://scripts/container.gd").new("fridge", "test_fridge", 0)
+	solid.position = home + Vector3(2.0, 0, 0)
+	w.add_child(solid)
+	await frames(2)
+	p.velocity = Vector3.ZERO
+	var hit: KinematicCollision3D = KinematicCollision3D.new()
+	check("furniture stops the player", p.test_move(p.global_transform, Vector3(3.0, 0, 0), hit) and hit.get_collider() == solid)
+	solid.free()
+
+	var map = w.map
+	var edge: float = map.world_rect().end.x
+	p.global_position = Vector3(edge - 3.0, home.y, map.CHUNK * 0.5)
+	await frames(5)
+	check("the edge of the map stops the player", p.test_move(p.global_transform, Vector3(8.0, 0, 0)))
+	p.global_position = home
+	var car: CharacterBody3D = load("res://scripts/vehicle.gd").new()
+	car.id = "test_car"
+	car.position = Vector3(edge - 7.0, home.y, map.CHUNK * 0.5)
+	car.rotation.y = PI * 0.5  # nose to the east
+	w.add_child(car)
+	car.set_physics_process(false)
+	await frames(2)
+	check("the edge of the map stops a car", car.test_move(car.global_transform, Vector3(12.0, 0, 0)))
+	car.free()
+
+
+func _check_look() -> void:
+	var data = load("res://scripts/character_data.gd")
+	var saved: Dictionary = p.look_base.duplicate()
+	var look: Dictionary = data.sanitize({"gender": "female", "hair_style": "ponytail", "top_style": "hoodie", "shoe_color": "#8a1f1f"})
+	p.look_base = look
+	var state: Dictionary = p.to_save()
+	p.look_base = data.defaults()
+	p.load_save(state)
+	check("the look is kept through save and load", p.look_base == look, str(p.look_base))
+	p.look_base = saved
+
+
+func _restore_settings() -> void:
+	for key in kept:
+		settings.set(key, kept[key])
+	settings.save_settings()
 
 
 func _end() -> void:

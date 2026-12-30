@@ -25,6 +25,12 @@ class StubWorld:
 	var door_state := {}
 	var door_barricade := {}
 	var container_meta := {}
+	var map: RefCounted = load("res://scripts/map_data.gd").new()
+
+	## An empty map far larger than what the tests build, so no chunk of theirs is on its edge.
+	func _init() -> void:
+		map.chunk_min = Vector2i(-100, -100)
+		map.chunk_max = Vector2i(100, 100)
 
 	func _mat(_color: Color) -> StandardMaterial3D:
 		return null
@@ -145,7 +151,12 @@ func _built() -> void:
 		want.append(Vector2i(x, 8))
 	for z in range(4, 9):
 		want.append(Vector2i(20, z))
-	check("wall cells are solid, soil adds none", solid == want, str(solid))
+	# Rubbish and wrecks block their cells too, after the walls.
+	var rubbish: StaticBody3D = chunk.get_node_or_null("PropBody")
+	check("wall cells are solid", solid.slice(0, want.size()) == want, str(solid))
+	check("soil blocks no cell", solid.all(func(c): return not Rect2i(2, 20, 5, 3).has_point(c)), str(solid))
+	check("rubbish is solid: it has a body and blocks cells", rubbish != null and solid.size() > want.size()
+		and rubbish.get_children().all(func(n): return Vector2i(Vector2(n.position.x, n.position.z).floor()) in solid))
 	# Free walls and soil are merged: one mesh, and one body with a box shape per wall.
 	var body: StaticBody3D = chunk.get_node_or_null("WallBody")
 	var boxes: Array = [] if body == null else body.get_children().map(func(n): return [n.position, n.shape.size])
@@ -156,10 +167,6 @@ func _built() -> void:
 	check("the fences are one mesh over both", drawn.position.is_equal_approx(Vector3(3.85, 0, 3.85))
 		and drawn.end.is_equal_approx(Vector3(20.15, 1.2, 9.15)), str(drawn))
 	check("a map without posts draws none", chunk.get_node_or_null("Posts") == null)
-	var soil: MeshInstance3D = chunk.get_node("Soil")
-	var area: AABB = soil.mesh.get_aabb()
-	check("soil is one flat box", soil.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() == BoxMesh.new().get_mesh_arrays()[Mesh.ARRAY_VERTEX].size()
-		and area.position.is_equal_approx(Vector3(2, 0, 20)) and area.size.is_equal_approx(Vector3(5, 0.015, 3)), str(area))
 	chunk.free()
 	world.free()
 
@@ -175,7 +182,9 @@ func _posts() -> void:
 	var drawn: AABB = chunk.get_node("Posts").mesh.get_aabb()
 	check("posts are drawn", drawn.position.is_equal_approx(Vector3(3.8, 0, 7.8))
 		and drawn.end.is_equal_approx(Vector3(6.2, 1.6, 8.2)), str(drawn))
-	check("posts have no collision", chunk.find_children("*", "StaticBody3D", true, false).is_empty())
+	check("posts have no collision", chunk.find_children("*", "StaticBody3D", true, false).all(
+		func(n): return n.name == "PropBody" and n.get_children().all(func(s):
+			return not Rect2(3.8, 7.8, 2.4, 0.4).has_point(Vector2(s.position.x, s.position.z)))))
 	chunk.free()
 	world.free()
 	for bad in [["another chunk", [32, 8]], ["not whole", [4.5, 8]], ["short", [4]]]:

@@ -60,8 +60,11 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("nine screens exist", screens.size() == 9, str(screens.keys()))
-	check("play offers server, local and solo", screens.has("play") and screens.has("local") and screens.has("solo") and screens.has("servers"))
+	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "character", "settings"], str(screens.keys()))
+	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
+	check("the main menu offers a game, multiplayer, character and settings",
+		offered.has("Multiplayer") and offered.has("Character") and offered.has("Settings")
+		and offered.any(func(t): return t == "New game" or t.begins_with("Continue")), str(offered))
 	var net = root.get_node("/root/Net")
 	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)
 	net.leave()
@@ -105,6 +108,8 @@ func _process(_delta: float) -> bool:
 ## The chat panel in a solo game.
 func _chat_ui() -> void:
 	var net = root.get_node("/root/Net")
+	root.get_node("/root/SaveSystem").dir = "user://ui_test_saves"  # the main menu points it at the real saves
+	menu.save_root = "user://ui_test_saves/menu"
 	net.host(net.GAME_PORT, 1, true)
 	change_scene_to_file("res://scenes/world.tscn")
 	var p: Node = null
@@ -183,9 +188,9 @@ func _host_settings() -> void:
 		for f in DirAccess.get_files_at(full):
 			DirAccess.remove_absolute(full.path_join(f))
 
-	menu._show("local")
+	menu._show("servers")
 	menu._open_host(true)
-	check("Continue without a save stays on the Local screen", menu._current == "local" and menu._status.text == "No saved game found.")
+	check("Continue without a save stays on the Multiplayer screen", menu._current == "servers" and menu._status.text == "No saved game found.")
 	menu._open_host(false)
 	var c: Dictionary = menu._host_rules
 	check("New game opens the settings with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
@@ -212,8 +217,8 @@ func _host_settings() -> void:
 	await _enter_world()
 	await _back_to_menu()
 
-	menu._show("solo")
-	check("Solo has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
+	menu._show("maps")
+	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
 	menu._start_solo(false)
 	var hard: Dictionary = net.rules.duplicate()

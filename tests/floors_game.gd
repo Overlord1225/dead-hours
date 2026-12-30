@@ -433,7 +433,7 @@ func _faded() -> Array:
 	var out: Array = []
 	for chunk in world._chunks.values():
 		for e in chunk.get_meta("view"):
-			if e["node"].faded:
+			if e["node"].cut:
 				var p: Vector3 = e["node"].position
 				out.append(Vector3i(roundi(p.x), floori(p.y / 2.8), roundi(p.z)))
 	out.sort()
@@ -444,7 +444,7 @@ func _faded() -> Array:
 func _fades(a: Vector2, b: Vector2, f: int) -> bool:
 	for chunk in world._chunks.values():
 		for e in chunk.get_meta("view"):
-			if e["floor"] == f and e["node"].faded and e["rect"].intersects(Rect2(a, b - a).abs().grow(0.01)):
+			if e["floor"] == f and e["node"].cut and e["rect"].intersects(Rect2(a, b - a).abs().grow(0.01)):
 				return true
 	return false
 
@@ -458,7 +458,7 @@ func _check_fading() -> void:
 	ray.exclude = [player.get_rid()]
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
 	check("a faded wall still stops a ray", not hit.is_empty() and absf(hit["position"].z - 18.0) < 0.3
-		and hit["collider"].get("faded") == true, str(hit))
+		and hit["collider"].get("cut") == true, str(hit))
 	await _put(Vector3(14, 2.8, 16))
 	check("upstairs only that floor's walls fade", not _faded().is_empty()
 		and _faded().all(func(p): return p.y == 1), str(_faded()))
@@ -487,29 +487,14 @@ func _roof(at: Vector2) -> Node3D:
 	return null
 
 
-## Outdoors, a building between the camera and the player opens up: house2 spans x 6..18, z 8..18.
+## Outdoors every building stays whole, also one between the camera and the player: house2 spans x 6..18, z 8..18.
 func _check_fading_outside() -> void:
 	var house := Vector2(12, 12)
-	await _put(Vector3(14, 0, 6.5))  # north of it, facing down at its far side
-	check("outside, the near wall of a building before the player is faded", _fades(Vector2(14, 7), Vector2(14, 9), 0),
-		str(_faded()))
-	check("and its far wall is not", not _fades(Vector2(14, 17), Vector2(14, 19), 0), str(_faded()))
-	check("and its roof and upper storey are hidden", not _roof(house).visible and not _storey(house, 1).visible)
-	var first := _faded()
-	var steady := true
-	for i in 30:
-		player.position.z = 6.5 + (0.1 if i % 2 == 0 else -0.1)
-		await _frames(1)
-		steady = steady and _faded() == first and not _roof(house).visible
-	check("moving a little does not change that", steady, str(_faded()))
-	await _put(Vector3(4.5, 0, 12))  # west of it
-	check("west of a building its west wall fades", _fades(Vector2(5, 12), Vector2(7, 12), 0), str(_faded()))
-	await _put(Vector3(14, 0, 20))  # south of it: the house is behind the player
-	check("a building behind the player is left alone", _faded().is_empty() and _roof(house).visible
-		and _storey(house, 1).visible, str(_faded()))
-	await _put(Vector3(2, 0, 22))
-	check("away from buildings everything is back", _faded().is_empty() and _roof(house).visible
-		and _storey(house, 1).visible, str(_faded()))
+	# north of it facing its far side, west of it, south of it, and away from every building
+	for at in [Vector3(14, 0, 6.5), Vector3(4.5, 0, 12), Vector3(14, 0, 20), Vector3(2, 0, 22)]:
+		await _put(at)
+		check("outside at %s no wall is cut and the house is whole" % at,
+			_faded().is_empty() and _roof(house).visible and _storey(house, 1).visible, str(_faded()))
 
 
 # ---------------------------------------------------------------- same-floor rules

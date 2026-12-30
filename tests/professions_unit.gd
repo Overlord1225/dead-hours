@@ -285,10 +285,11 @@ func _run() -> void:
 	var editor = load("res://scripts/character_editor.gd").new()
 	root.add_child(editor)
 	editor.setup({})
-	var shown := _texts(editor)
 	p.hud._refresh_skills()
 	for id in p.CharData.PROFESSIONS:
 		var prof: Dictionary = p.CharData.PROFESSIONS[id]
+		editor._choose("profession", id)  # one job is shown at a time
+		var shown := _texts(editor)
 		check("%s: buff and debuff on the character screen" % id,
 			shown.contains(prof.get("buff", "?")) and shown.contains(prof.get("debuff", "?")))
 		p.profession = id

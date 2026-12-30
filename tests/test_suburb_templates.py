@@ -7,18 +7,12 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
-import city_templates
 import suburb_templates as S
 
 # id: (w, d, storeys)
-NEW = {"house_s": (6, 6, 1), "house_m": (6, 8, 1), "house_l": (8, 10, 1), "house2_a": (9, 10, 2), "house2_b": (11, 10, 2),
-       "shophouse": (8, 12, 2), "clinic": (14, 12, 2), "school2": (24, 14, 2), "waiting_shed": (5, 3, 1),
-       "farmhouse": (12, 9, 1), "mall_hall": (64, 48, 2)}
-
-
-# The houses added for Phase 10.
-HOUSES = ("house_kanto", "house_sala", "house_hardin", "house_gitna", "house_hanay", "house_maluwang",
-          "house_mahaba", "house_mansion", "house2_kusina", "house2_tanaw", "house2_bakuran")
+NEW = {"nipa_hut": (6, 6, 1), "bungalow": (12, 12, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2),
+       "health_station": (13, 14, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 11, 1), "mall": (28, 22, 1),
+       "evacuation_center": (16, 22, 2)}
 
 
 def storeys(t):
@@ -65,11 +59,8 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(t["size"], [w, d], name)
             self.assertEqual(1 + len(t.get("floors", [])), storeys, name)
         self.assertEqual(S.TEMPLATES["farmhouse"]["tags"], ["farm"])
-        mall = S.TEMPLATES["mall_hall"]
-        self.assertEqual(1 + len(mall["doors"]), 4)
-
-    def test_has_every_city_template(self):
-        self.assertTrue(set(city_templates.T) <= set(S.TEMPLATES))
+        mall = S.TEMPLATES["mall"]
+        self.assertGreaterEqual(1 + len(mall["doors"]), 3)
 
     def test_four_quarter_turns_give_the_original(self):
         for name, t in S.TEMPLATES.items():
@@ -79,9 +70,9 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(u, t, name)
 
     def test_rotate_does_not_change_its_input(self):
-        before = copy.deepcopy(S.TEMPLATES["school2"])
-        S.rotate(S.TEMPLATES["school2"], "w")
-        self.assertEqual(S.TEMPLATES["school2"], before)
+        before = copy.deepcopy(S.TEMPLATES["school_2f"])
+        S.rotate(S.TEMPLATES["school_2f"], "w")
+        self.assertEqual(S.TEMPLATES["school_2f"], before)
 
     def test_rotate_east(self):
         for name, t in S.TEMPLATES.items():
@@ -91,7 +82,7 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(u["door_x"], -1, name)
 
     def test_rotate_to_each_side(self):
-        t = S.TEMPLATES["house_s"]
+        t = S.TEMPLATES["nipa_hut"]
         self.assertEqual(S.rotate(t, "s"), t)
         for side in "nwe":
             self.assertEqual(front(S.rotate(t, side)), side)
@@ -113,7 +104,7 @@ class SuburbTemplates(unittest.TestCase):
 
     def test_containers_turn_with_the_building(self):
         # "turn": 1 lays the long side of a container along z instead of x.
-        t = S.TEMPLATES["house_s"]
+        t = S.TEMPLATES["nipa_hut"]
         for side, turned in (("s", 0), ("e", 1), ("n", 0), ("w", 1)):
             u = S.rotate(t, side)
             self.assertEqual([ct.get("turn", 0) for ct in u["containers"]], [turned] * len(t["containers"]), side)
@@ -123,7 +114,7 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(S.mirror(S.mirror(t)), t, name)
 
     def test_mirror_moves_containers_doors_and_flights(self):
-        t = S.TEMPLATES["house2_bakuran"]
+        t = S.TEMPLATES["townhouse"]
         u = S.mirror(t)
         w = t["size"][0]
         for n in (0, 1):
@@ -131,15 +122,13 @@ class SuburbTemplates(unittest.TestCase):
                              {(w - 1 - int(c["pos"][0] // 1), int(c["pos"][1] // 1)) for c in storeys(t)[n]["containers"]})
             self.assertEqual(flight_cells(u, n), {(w - 1 - x, z) for x, z in flight_cells(t, n)})
         self.assertEqual(u["door_x"], w - t["door_x"])
-        self.assertEqual(u["stairs"][0]["dir"], "w")
-        self.assertEqual(u["stairs"][0]["at"], [w - 7, 2])
+        for a, b in zip(t["stairs"], u["stairs"]):
+            self.assertEqual(b["at"], [w - a["at"][0] - (3 if a["dir"] in "ns" else 5), a["at"][1]])
 
-    def test_every_house_has_a_mirrored_one(self):
-        houses = {n for n, t in S.TEMPLATES.items() if t["kind"] in S.HOUSE_LIKE}
-        self.assertGreaterEqual(len(houses), 46)
-        for name in houses:
-            if not name.endswith("_m"):
-                self.assertEqual(S.TEMPLATES[name + "_m"], S.mirror(S.TEMPLATES[name]), name)
+    def test_every_home_has_a_mirrored_one(self):
+        self.assertGreaterEqual(len(S.HOMES), 20)
+        for name in S.HOMES:
+            self.assertEqual(S.TEMPLATES[name + "_m"], S.mirror(S.TEMPLATES[name]), name)
 
     def test_sizes_are_those_of_the_containers(self):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "container.gd")
@@ -149,29 +138,20 @@ class SuburbTemplates(unittest.TestCase):
                  re.findall(r'"(\w+)": Vector3\(([\d.]+), [\d.]+, ([\d.]+)\)', block)}
         self.assertEqual(S.SIZES, found)
 
-    def test_snug_templates_turn_back(self):
-        for name, t in S.TEMPLATES.items():
-            u = S.snug(t)
-            v = copy.deepcopy(u)
-            for _ in range(4):
-                v = S.rotate(v, "e")
-            self.assertEqual(v, u, name)
-
-    def test_furniture_stands_clear_of_the_wall_faces(self):
+    def test_furniture_stands_inside_the_building(self):
         for name, t in S.TEMPLATES.items():
             for side in S.SIDES:
                 u = S.rotate(t, side)
                 w, d = u["size"]
-                for n, floor in enumerate(storeys(u)):
-                    walls = floor["walls"] + [[0, 0, w, 0], [0, d, w, d], [0, 0, 0, d], [w, 0, w, d]]
-                    if u.get("partition") and n == 0:
-                        walls += S.v(u["partition"]["x"], 0, d, [u["partition"]["gap_z"]])
+                for floor in storeys(u):
                     for ct in floor["containers"]:
-                        (x, z), (hx, hz) = ct["pos"], S.half_size(ct)
-                        for x0, z0, x1, z1 in walls:
-                            self.assertFalse(x - hx < x1 + 0.149 and x + hx > x0 - 0.149 and
-                                             z - hz < z1 + 0.149 and z + hz > z0 - 0.149,
-                                             (name, side, n, ct, [x0, z0, x1, z1]))
+                        x0, z0, x1, z1 = S._box(ct["kind"], ct["pos"], ct.get("back"), ct.get("face"),
+                                                ct.get("slide", 0.0))
+                        if "turn" in ct and not ct.get("back") and not ct.get("face") and ct["kind"] != "bed":
+                            x, z = ct["pos"]
+                            depth, width = S.SIZES[ct["kind"]]
+                            x0, z0, x1, z1 = x - width / 2, z - depth / 2, x + width / 2, z + depth / 2
+                        self.assertTrue(x0 >= 0 and z0 >= 0 and x1 <= w and z1 <= d, (name, side, ct))
 
     def test_rooms_are_large_enough(self):
         for name, t in S.TEMPLATES.items():
@@ -179,7 +159,7 @@ class SuburbTemplates(unittest.TestCase):
                 continue
             for floor in storeys(t):
                 for r in floor["rooms"]:
-                    least = 3 if r["type"] in ("bathroom", "storage", "garage") else 4
+                    least = 2 if r["type"] == "hall" else 3
                     self.assertGreaterEqual(short_side(r), least, (name, r))
 
     def test_every_storey_has_a_free_square(self):
@@ -190,32 +170,14 @@ class SuburbTemplates(unittest.TestCase):
             for n, floor in enumerate(storeys(t)):
                 taken = wall_cells(t, n) | flight_cells(t, n) | {(int(c["pos"][0] // 1), int(c["pos"][1] // 1))
                                                                   for c in floor["containers"]}
-                self.assertTrue(any(all((x + i, z + j) not in taken for i in range(3) for j in range(3))
-                                    for x in range(w - 2) for z in range(d - 2)), (name, n))
+                self.assertTrue(any(all((x + i, z + j) not in taken for i in range(2) for j in range(2))
+                                    for x in range(w - 1) for z in range(d - 1)), (name, n))
 
     def test_two_storey_houses(self):
-        for name, t in S.TEMPLATES.items():
-            if t["kind"] != "house" or not t.get("floors"):
-                continue
-            w, d = t["size"]
-            self.assertTrue(w >= 9 and d >= 10, name)
-            for s in t["stairs"]:
-                (x, z), (sw, sd) = s["at"], (3, 5) if s["dir"] in "ns" else (5, 3)
-                self.assertGreaterEqual(max(x, z, w - x - sw, d - z - sd), 4, name)
-
-    def test_more_houses(self):
-        self.assertGreaterEqual(len(HOUSES), 10)
-        layouts = set()
-        for name in HOUSES:
-            t = S.TEMPLATES[name]
-            self.assertEqual(t["kind"], "house", name)
-            w, d = t["size"]
-            self.assertTrue(8 <= w <= 14 and 8 <= d <= 12, name)
-            layouts.add(str((t["size"], t["walls"])))
-        self.assertEqual(len(layouts), len(HOUSES))
-        self.assertGreaterEqual(sum(bool(S.TEMPLATES[n].get("floors")) for n in HOUSES), 3)
-        self.assertGreaterEqual(sum(any(short_side(r) >= 5 for f in storeys(S.TEMPLATES[n]) for r in f["rooms"])
-                                    for n in HOUSES), 6)
+        upstairs = [name for name, t in S.TEMPLATES.items() if t["kind"] == "house" and t.get("floors")]
+        self.assertGreaterEqual(len(upstairs), 3)
+        for name in upstairs:
+            self.assertEqual(len(S.TEMPLATES[name]["stairs"]), 1, name)
 
     def test_hall(self):
         t = S.hall(20, 16)

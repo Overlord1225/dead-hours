@@ -37,9 +37,21 @@ class StubWorld:
 	var door_state := {}
 	var door_barricade := {}
 	var container_meta := {}
+	var map: RefCounted = load("res://scripts/map_data.gd").new()
+
+	## An empty map far larger than what the tests build, so no chunk of theirs is on its edge.
+	func _init() -> void:
+		map.chunk_min = Vector2i(-100, -100)
+		map.chunk_max = Vector2i(100, 100)
 
 	func _mat(_color: Color) -> StandardMaterial3D:
 		return null
+
+
+## The ground a roof covers.
+func _roof_area(m: MeshInstance3D) -> Rect2:
+	var box: AABB = m.mesh.get_aabb()
+	return Rect2(m.position.x + box.position.x, m.position.z + box.position.z, box.size.x, box.size.z)
 
 
 func check(name: String, cond: bool, detail: String = "") -> void:
@@ -139,6 +151,9 @@ func _several_entrances() -> void:
 		check("door drawn at " + str(c), absf(px.r - MapRenderer.DOOR.r) < 0.01 and absf(px.g - MapRenderer.DOOR.g) < 0.01, str(px))
 
 	var world: Node = load("res://scripts/world.gd").new()
+	var blank := StubWorld.new()
+	world.map = blank.map  # no chunk here is on the edge
+	blank.free()
 	var builder = load("res://scripts/chunk_builder.gd").new(world)
 	var solid: Array = []
 	var weighted: Array = []
@@ -149,7 +164,7 @@ func _several_entrances() -> void:
 	check("west and east doors are turned", turns == [0.0, 0.0, 1.57, 1.57], str(turns))
 	check("door cells are weighted", weighted.size() == 8 and Vector2i(6, 14) in weighted and Vector2i(26, 15) in weighted, str(weighted))
 	var roofs := chunk.get_children().filter(func(n): return n.is_in_group("roofs"))
-	check("ordinary roof overhangs all four walls", roofs.size() == 1 and roofs[0].mesh.size.is_equal_approx(Vector3(20.8, 0.2, 10.8))
+	check("ordinary roof overhangs all four walls", roofs.size() == 1 and _roof_area(roofs[0]).is_equal_approx(Rect2(6, 10, 20, 10).grow(0.5))
 		and roofs[0].position.is_equal_approx(Vector3(16, 2.5, 15)) and roofs[0].get_meta("rect").is_equal_approx(Rect2(6, 10, 20, 10).grow(0.3)))
 	chunk.free()
 	world.free()
@@ -316,8 +331,7 @@ func _built_in_game() -> void:
 		check(label + ": every roof hides for the whole building", not roofs.is_empty()
 			and roofs.all(func(n): return n.get_meta("rect").is_equal_approx(full.grow(0.3))),
 			str(roofs.map(func(n): return n.get_meta("rect"))))
-		var covers: Array = roofs.map(func(n): return Rect2(n.position.x - n.mesh.size.x * 0.5,
-			n.position.z - n.mesh.size.z * 0.5, n.mesh.size.x, n.mesh.size.z))
+		var covers: Array = roofs.map(_roof_area)
 		var area := 0.0
 		var overlap := 0.0
 		for i in covers.size():
@@ -325,7 +339,7 @@ func _built_in_game() -> void:
 			for j in range(i + 1, covers.size()):
 				overlap += covers[i].intersection(covers[j]).get_area()
 		check(label + ": roofs do not overlap", overlap < 0.01, str(overlap))
-		check(label + ": roofs add up to 72.8 x 40.8", absf(area - 72.8 * 40.8) < 0.01, str(area))
+		check(label + ": roofs add up to 72.6 x 40.6", absf(area - 72.6 * 40.6) < 0.01, str(area))
 		var indoor := 0.0
 		for r in rects:
 			indoor += r.get_area()

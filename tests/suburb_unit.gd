@@ -21,13 +21,13 @@ func _initialize() -> void:
 
 	var map = MapData.load_map("suburb")
 	check("loads", map.ok())
-	check("is 314 x 314 chunks", map.world_rect().size == Vector2(10048, 10048))
+	check("is 188 x 188 chunks", map.world_rect().size == Vector2(6016, 6016))
 	check("has 8 spawn points", map.spawn_points.size() == 8)
-	check("is revision 5", map.rev == 5)
+	check("is revision 12", map.rev == 12)
 	check("reads no region at load", map._regions.is_empty())
 	check("has a zone at a spawn", not map.zone_at(map.spawn_points[0].x, map.spawn_points[0].z).is_empty())
 	var started := Time.get_ticks_msec()
-	var problems := MapChecker.check(map, 32, 0.9)
+	var problems := MapChecker.check(map, 32, 0.8)  # cots leave pockets of a ward out of reach
 	print("checked in %d ms" % (Time.get_ticks_msec() - started))
 	for p in problems.slice(0, 20):
 		print("  ", p)
@@ -42,7 +42,7 @@ func _initialize() -> void:
 		trees += plan["trees"].size()
 		map.drop_plan(c)
 	print("%d buildings (%d large), %d trees" % [buildings, large.size(), trees])
-	check("fewer trees than buildings on the whole map", trees < buildings)
+	check("has at least 16,000 buildings", buildings >= 16000)
 
 	for spawn in map.spawn_points:
 		var at := Vector2(spawn.x, spawn.z)
