@@ -227,4 +227,4 @@
 
 ## Results
 
-Filled in by Task 12.
+- Released 0.9.0 (tag `v0.9.0`, temporary worktree) against a 0.10.0 server with a password: "Version mismatch. The server runs 0.10.0 and you have 0.9.0. Install the same version to play."

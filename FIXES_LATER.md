@@ -24,3 +24,8 @@ The owner wants missing features and extra mechanics filled in after all the pha
 
 - Flashlights, to see farther at night.
 - Rifle scope, to extend sight with a long gun.
+
+## Server password (0.10.0)
+
+- The join password keeps an ordinary client out, not a modified one. Until it is dropped after 10 s, an unverified peer can still send world requests (`world.gd` RPCs check only `is_server`, for example `request_drop`), and it can reconnect. Fix: check `Net.is_verified` in every `any_peer` RPC.
+- A PvP hit has no wall or rate check on the host.
