@@ -9,8 +9,7 @@ var id := ""
 var open := false
 var barricade := 0
 var locked := false
-var faded := false
-var _materials: Array[StandardMaterial3D] = []  # the leaf and the planks
+var cut := false
 
 var _col: CollisionShape3D
 var _pivot: Node3D
@@ -53,17 +52,19 @@ func _ready() -> void:
 	_planks.material_override = pmat
 	_planks.visible = false
 	add_child(_planks)
-	_materials = [mat, pmat]
-	set_faded(faded)
+	set_cut(cut)
 	apply_state(open, barricade, true)
 
 
-## See-through like the walls around it (wall.gd). Collision never changes.
-func set_faded(on: bool) -> void:
-	faded = on
-	for m in _materials:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
-		m.albedo_color.a = WALL.FADE_ALPHA if on else 1.0
+## Cut down like the walls around it (wall.gd). Collision never changes.
+func set_cut(on: bool) -> void:
+	cut = on
+	if _pivot == null:
+		return
+	var share: float = WALL.CUT_H / SIZE.y if on else 1.0
+	_pivot.scale.y = share
+	_planks.scale.y = share
+	_planks.position.y = 1.2 * share
 
 
 func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool = false) -> void:
@@ -77,6 +78,7 @@ func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool 
 	_col.set_deferred("disabled", open)
 	_pivot.rotation.y = -PI * 0.5 if open else 0.0
 	_planks.visible = barricade > 0 and not open
+	get_tree().call_group("indoor_view", "dirty")
 
 
 func prompt() -> String:

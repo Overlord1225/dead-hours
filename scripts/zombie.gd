@@ -99,7 +99,8 @@ func _process(delta: float) -> void:
 	# One seen lying down stays in sight a while, or it would pass for dead.
 	_seen_t = SEEN_KEEP if downed and visible else maxf(0.0, _seen_t - delta)
 	var near: bool = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0)
-	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
+	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
+		and get_tree().current_scene.can_see(position)
 	_arm_t -= delta
 	if visible and _arm_t <= 0.0:
 		_arm_t = ARM_CHECK

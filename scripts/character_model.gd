@@ -16,6 +16,7 @@ const ZOMBIE_ARM_X := 0.275  # with ARM_HALF, no wider than the zombie's collisi
 const ARM_EASE := 4.0  # rad/s the arms come back up
 
 static var _mats := {}
+static var _silhouette_mat: StandardMaterial3D
 
 var _torso: MeshInstance3D
 var _head: MeshInstance3D
@@ -168,6 +169,20 @@ func set_downed(on: bool) -> void:
 		for m in _up_mats:
 			m.material_override = _up_mats[m]
 		_up_mats.clear()
+
+
+## A flat shape drawn where something stands in front of the body.
+func set_silhouette(on: bool) -> void:
+	if _torso == null or on == (_torso.material_overlay != null):
+		return
+	if on and _silhouette_mat == null:
+		_silhouette_mat = StandardMaterial3D.new()
+		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
+		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
+	for m in [_torso, _head] + _arm_meshes + _leg_meshes:
+		m.material_overlay = _silhouette_mat if on else null
 
 
 ## Mixes `color` into the whole body, for good.

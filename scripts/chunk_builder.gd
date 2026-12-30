@@ -196,14 +196,14 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, y: float = 0.0
 
 
 ## Lists a wall or door of a building on floor `f` in `view`; `size` is its box before any turn.
-func _viewed(view: Array, node: Node3D, size: Vector3, f: int) -> void:
+func _viewed(view: Array, node: Node3D, size: Vector3, f: int, full: Rect2i) -> void:
 	if node == null:
 		return
 	var flat := Vector2(size.x, size.z)
 	if not is_zero_approx(node.rotation.y):
 		flat = Vector2(size.z, size.x)
 	view.append({"node": node, "rect": Rect2(Vector2(node.position.x, node.position.z) - flat * 0.5, flat),
-		"floor": f})
+		"floor": f, "full": Rect2(full)})
 
 
 ## The size of the box of a wall from a to b, zero if it has no length.
@@ -225,11 +225,11 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 	for seg in GEOM.wall_segments(b):
 		var w := _seg(chunk, seg[0], seg[1], solid)
 		if w != null:
-			_viewed(view, w, w.size, 0)
+			_viewed(view, w, w.size, 0, b["full"])
 
 	for door in b["doors"]:
 		var d := _build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"])
-		_viewed(view, d, d.SIZE, 0)
+		_viewed(view, d, d.SIZE, 0, b["full"])
 		weighted.append_array(GEOM.door_cells(door))
 
 	var own := {}  # floor -> this building's storey node
@@ -243,7 +243,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		var f: int = door["floor"]
 		var turned: bool = door["axis"] == "v"
 		var d := _build_door(own.get(f, chunk), door["id"], door["pos"], f * GEOM.STOREY, turned)
-		_viewed(view, d, d.SIZE, f)
+		_viewed(view, d, d.SIZE, f, b["full"])
 		var cells := GEOM.door_cells({"pos": door["pos"], "side": "w" if turned else "s"})
 		(weighted if f == 0 else _upper_of(upper, f)["weighted"]).append_array(cells)
 
@@ -291,7 +291,7 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 	for seg in u["segments"]:
 		var w := _seg(node, seg[0], seg[1], info["solid"], y)
 		if w != null:
-			_viewed(view, w, w.size, f)
+			_viewed(view, w, w.size, f, b["full"])
 	if r.has_area():
 		info["open"].append(r)
 		var holes: Array = b["stairs"].filter(func(s): return s["floor"] == f - 1).map(func(s): return s["rect"])

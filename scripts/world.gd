@@ -13,6 +13,7 @@ const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const INDOOR_VIEW := preload("res://scripts/indoor_view.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
@@ -99,9 +100,13 @@ var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
 var _built_nodes := {}
-var _faded := {}  # instance id -> the wall or door faded for the local player
-const FADE_HEIGHT := 3.0  # a wall or door fades if something this tall there would hide the player
-const FADE_SLACK := 0.25  # m
+var _cut := {}  # instance id -> the wall or door cut down for the local player
+const CUT_COVER := 3.0  # an inner wall is cut if something this tall there would hide the player
+const CUT_SLACK := 0.25  # m
+const SILHOUETTE_EVERY := 0.1  # s
+var _building := Rect2()  # footprint of the building the local player is in, empty outdoors
+var _indoor_view: Node3D  # none on a dedicated server
+var _silhouette_timer := 0.0
 var _vehicle_nodes := {}
 var _vehicle_noise_timer := 0.0
 var _stream_timer := 0.0
@@ -153,6 +158,9 @@ func _ready() -> void:
 		_to_menu()
 		return
 	_builder = CHUNK_BUILDER.new(self)
+	if not Net.dedicated:
+		_indoor_view = INDOOR_VIEW.new()
+		add_child(_indoor_view)
 	_build_environment()
 	Settings.changed.connect(_apply_settings)
 
@@ -432,6 +440,7 @@ func _load_chunk(c: Vector2i) -> void:
 	chunk.set_meta("rects", rects)
 	chunk.set_meta("stairs", stairs)
 	chunk.set_meta("upper", upper)
+	chunk.set_meta("roofs", chunk.get_children().filter(func(n): return n.is_in_group("roofs")))
 	_set_cells(solid, true)
 	_set_weights(weighted, 4.0)
 	_set_upper(upper, true)
@@ -454,61 +463,129 @@ func _unload_chunk(c: Vector2i) -> void:
 	map.drop_plan(c)
 
 
-func _update_roofs() -> void:
+## Indoors, the roof and the storeys above the local player go, their walls towards the camera are cut down,
+## and buildings in front of what is lit are opened up in the same way. Outdoors every building stays whole.
+func _update_roofs(delta: float) -> void:
 	var lp := local_player()
-	var inside := Vector2.INF
 	var here := local_floor()
 	var floor_y := here * GEOM.STOREY
-	if lp:
-		inside = Vector2(lp.position.x, lp.position.z)
-	# A roof or upper storey goes if the player is in that building, or if it stands between the camera and them.
+	_building = building_at(lp.position) if lp else Rect2()
+	if _indoor_view != null:
+		_indoor_view.update(delta, lp, _building, here)
+	var gone := {}  # footprint -> true for every building opened up
+	if _building.has_area():
+		gone[_building] = true
+		var lit: Rect2 = _building if _indoor_view == null else _building.merge(_indoor_view.lit_rect())
+		for roof in get_tree().get_nodes_in_group("roofs"):
+			var r := _footprint(roof)
+			if not gone.has(r) and _covers(r, roof.position.y + 0.1 - floor_y, lit, not roof.visible):
+				gone[r] = true
 	for roof in get_tree().get_nodes_in_group("roofs"):
-		var r: Rect2 = roof.get_meta("rect")
-		roof.visible = lp == null or not (r.has_point(inside)
-			or roof.position.y > floor_y and _hides(r, inside, roof.position.y + 0.1 - floor_y, not roof.visible))
+		roof.visible = not gone.has(_footprint(roof))
 	for storey in get_tree().get_nodes_in_group("storeys"):
-		var r: Rect2 = storey.get_meta("rect")
-		var f: int = storey.get_meta("floor")
-		storey.visible = lp == null or f <= here or not (r.has_point(inside)
-			or _hides(r, inside, f * GEOM.STOREY + WALL_H - floor_y, not storey.visible))
+		var r := _footprint(storey)
+		storey.visible = not gone.has(r) or r == _building and storey.get_meta("floor") <= here
 	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
-		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5
-	_fade_walls(inside, here)
+		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5 and can_see(node.position)
+	_cut_walls(Vector2(lp.position.x, lp.position.z) if lp else Vector2.ZERO, here, gone)
 
 
-## True if something `height` tall in `rect` is between the camera and `at`. What is out of the way already
-## (`gone`) has to get a little farther off before it comes back, so that nothing flickers at the edge. It counts as
-## at least FADE_HEIGHT tall, so a building's roof goes no later than its walls fade.
-func _hides(rect: Rect2, at: Vector2, height: float, gone: bool) -> bool:
-	return GEOM.in_view(rect.grow(FADE_SLACK) if gone else rect, at, maxf(height, FADE_HEIGHT))
+## The whole footprint a roof or storey belongs to.
+func _footprint(node: Node) -> Rect2:
+	var r: Rect2 = node.get_meta("rect")
+	r = r.grow(-0.3)
+	return Rect2(r.position.round(), r.size.round())
 
 
-## Fades the walls and doors on the local player's floor that stand between the camera and them, whether they are
-## inside the building or outside it. Only chunks near the player are searched and only changes are applied.
-func _fade_walls(at: Vector2, here: int) -> void:
+## The footprint of the building around `pos`, empty outdoors.
+func building_at(pos: Vector3) -> Rect2:
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))
+	if chunk != null:
+		for roof in chunk.get_meta("roofs"):
+			var r := _footprint(roof)
+			if r.has_point(Vector2(pos.x, pos.z)):
+				return r
+	return Rect2()
+
+
+## Whether the local player can see what is at `pos`: always while outdoors.
+func can_see(pos: Vector3) -> bool:
+	if _indoor_view == null or not _building.has_area() or _building.has_point(Vector2(pos.x, pos.z)):
+		return true
+	return _indoor_view.sees(pos)
+
+
+## True if a building on `rect`, `height` above the floor, stands between the camera and part of `lit`. One already
+## out of the way has to get a little farther off before it comes back, so that nothing flickers at the edge.
+func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
+	var r := rect.grow(CUT_SLACK) if gone else rect
+	var lo := maxf(maxf(r.position.x - lit.end.x, r.position.y - lit.end.y), 0.0)
+	return lo < minf(minf(r.end.x - lit.position.x, r.end.y - lit.position.y), height)
+
+
+## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on its +x and
+## +z sides and any inner wall covering the player, on their floor. In other opened buildings it is every ground
+## floor wall. Only changes are applied.
+func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
-	if at != Vector2.INF:
-		var area := Rect2(at, Vector2(FADE_HEIGHT, FADE_HEIGHT)).grow(WALL_T + FADE_SLACK)
-		var lo := Vector2i((area.position / MAP.CHUNK).floor())
-		var hi := Vector2i((area.end / MAP.CHUNK).floor())
+	for rect: Rect2 in gone:
+		var lo := Vector2i(((rect.position - Vector2.ONE) / MAP.CHUNK).floor())
+		var hi := Vector2i(((rect.end + Vector2.ONE) / MAP.CHUNK).floor())
 		for x in range(lo.x, hi.x + 1):
 			for z in range(lo.y, hi.y + 1):
 				var chunk: Node3D = _chunks.get(Vector2i(x, z))
 				if chunk == null:
 					continue
 				for e in chunk.get_meta("view"):
+					if e["full"] != rect:
+						continue
 					var id: int = e["node"].get_instance_id()
-					if e["floor"] == here and _hides(e["rect"], at, FADE_HEIGHT, _faded.has(id)):
+					if rect != _building:
+						if e["floor"] == 0:
+							wanted[id] = e["node"]
+						continue
+					if e["floor"] != here:
+						continue
+					var mid: Vector2 = Rect2(e["rect"]).get_center()
+					if absf(mid.x - rect.end.x) < 0.1 or absf(mid.y - rect.end.y) < 0.1 \
+							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER):
 						wanted[id] = e["node"]
-	for id in _faded.keys():
+	for id in _cut.keys():
 		if not wanted.has(id):
-			if is_instance_valid(_faded[id]):  # its chunk may have unloaded
-				_faded[id].set_faded(false)
-			_faded.erase(id)
+			if is_instance_valid(_cut[id]):  # its chunk may have unloaded
+				_cut[id].set_cut(false)
+			_cut.erase(id)
 	for id in wanted:
-		if not _faded.has(id):
-			wanted[id].set_faded(true)
-			_faded[id] = wanted[id]
+		if not _cut.has(id):
+			wanted[id].set_cut(true)
+			_cut[id] = wanted[id]
+
+
+## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:
+## anything else would give an interior away.
+func _update_silhouettes(delta: float) -> void:
+	_silhouette_timer -= delta
+	if _silhouette_timer > 0.0:
+		return
+	_silhouette_timer = SILHOUETTE_EVERY
+	var outdoors := local_player() != null and not _building.has_area()
+	for n in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("zombies"):
+		n._model.set_silhouette(outdoors and n.visible and _behind_building(n.position))
+
+
+func _behind_building(pos: Vector3) -> bool:
+	if building_at(pos).has_area():
+		return false
+	var p := Vector2(pos.x, pos.z)
+	var c := MAP.chunk_of(pos)
+	for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:  # what hides is towards +x +z
+		var chunk: Node3D = _chunks.get(c + off)
+		if chunk == null:
+			continue
+		for roof in chunk.get_meta("roofs"):
+			if GEOM.in_view(_footprint(roof), p, roof.position.y + 0.1):
+				return true
+	return false
 
 
 func _update_building_lights() -> void:
@@ -2413,7 +2490,8 @@ func _process(delta: float) -> void:
 		_chunk_timer = 0.5
 		_update_chunks()
 	_stream_one_chunk()
-	_update_roofs()
+	_update_roofs(delta)
+	_update_silhouettes(delta)
 	var lp := local_player()
 	if lp:
 		_rain.global_position = lp.position + Vector3(0, 10, 0)

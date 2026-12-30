@@ -85,4 +85,4 @@ func _process(_delta: float) -> void:
 		_rotten = true
 		_model.tint(ROT_TINT, 0.7)
 	var lp := get_tree().get_first_node_in_group("local_player")
-	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5
+	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5 and get_tree().current_scene.can_see(position)

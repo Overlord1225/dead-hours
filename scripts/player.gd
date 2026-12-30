@@ -280,6 +280,10 @@ func _build_body() -> void:
 	_bubble.position.y = 3.05
 	_bubble.no_depth_test = true
 	_bubble.visible = false
+	if is_multiplayer_authority():  # their own stay above the darkness indoors (indoor_view.gd)
+		for label in [_label, _bubble]:
+			label.render_priority = 110
+			label.outline_render_priority = 109
 	add_child(_bubble)
 
 	# Night light so the area around each survivor stays readable.
@@ -340,7 +344,8 @@ func _process(_delta: float) -> void:
 	_tick_bubble(_delta)
 	# Someone more than half a storey above the local player is not drawn, name and light included.
 	var lp := get_tree().get_first_node_in_group("local_player")
-	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5
+	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5 \
+		and (lp == self or get_tree().current_scene.can_see(position))
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
