@@ -10,6 +10,7 @@ var booted := false
 var heard: Array = []  # [speaker, text]
 var notices: Array = []
 var rejections: Array = []
+var sweeping := false
 var world
 var chat
 var me
@@ -183,7 +184,17 @@ func _swing() -> void:
 	await sleep(1.0)
 
 
+## Kills zombies as they appear: a bite would look like damage from a player.
+func _sweep() -> void:
+	sweeping = true
+	while sweeping:
+		for z in get_nodes_in_group("zombies"):
+			z.strike.rpc_id(1, 10000, 0.0)
+		await sleep(0.2)
+
+
 func _pvp() -> void:
+	_sweep()
 	cue("pvp_place")
 	check("B stands on open ground", await wait(func(): return heard_text("placed"), 30.0), str(heard))
 	await _face(1.5)
@@ -245,6 +256,7 @@ func _pvp() -> void:
 	check("a player can kill a player", await wait(func(): return other().dead, 10.0))
 	check("and a loot bag is left", await wait(func(): return _lootbags() == bags + 1, 10.0), "%d then %d" % [bags, _lootbags()])
 	check("B gets up again", await wait(func(): return not other().dead, 20.0))
+	sweeping = false
 
 
 func _touch(at: Vector2, down: bool) -> void:
@@ -337,6 +349,11 @@ func _on_cue(name: String) -> void:
 		"pvp_place":
 			me.position = Vector3(floorf(me.position.x / 32.0) * 32.0 + 16.0, 0.0, floorf(me.position.z / 32.0) * 32.0 + 3.0)  # on a road
 			me.health = 100.0
+			me.wounds.clear()
+			me.bleeding = false
+			me.infected = false
+			me.sick = 0.0
+			await sleep(1.0)  # A clears the zombies away meanwhile
 			me.wounds.clear()
 			me.invulnerable = false
 			await sleep(2.0)
