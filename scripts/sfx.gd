@@ -30,6 +30,7 @@ func _ready() -> void:
 	_streams["wind"] = _loop_noise(2.0, 0.08)
 	_streams["rain"] = _loop_noise(2.0, 0.5)
 	_streams["thunder"] = _noise(1.8, 2.2, 0.85, 0.9)
+	_streams["reload"] = _noise(0.12, 16.0, 0.7, 0.5)  # last: the sounds above are generated in this order
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()

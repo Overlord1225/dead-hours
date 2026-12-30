@@ -112,6 +112,11 @@ func _process(_delta: float) -> bool:
 			check("melee stamina and targets: " + id, st.get("stamina", 0.0) >= 5.0 and st.get("stamina", 0.0) <= 10.0 and st["targets"] in [1, 2])
 		elif info["type"] == "firearm":
 			check("a firearm costs no stamina: " + id, Combat.stats(info).get("stamina", -1.0) == 0.0)
+			var gun := Combat.stats(info)
+			check("a magazine and a reload time: " + id, gun.get("mag", 0) > 0 and gun.get("reload", 0.0) > 0.0)
+		if info["type"] == "melee":
+			var blade := Combat.stats(info)
+			check("no magazine: " + id, blade.get("mag", -1) == 0 and blade.get("reload", -1.0) == 0.0)
 	for c in classes:
 		check("knockdown chance for " + c, Combat.KNOCKDOWN.has(c))
 	check("knockdown chance for fist", Combat.KNOCKDOWN.has("fist"))

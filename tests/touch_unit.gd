@@ -235,6 +235,35 @@ func _run() -> void:
 	n = await swings(40)
 	check("releasing the mouse stops", n == 0, "swings %d" % n)
 
+	# RELOAD: only with a gun in hand, and never an attack.
+	await calm()
+	var reload: Vector2 = c._reload_pos()
+	for other in [[attack, 75.0, "ATTACK"], [use, c.INTERACT_R, "USE"]]:
+		var room: float = reload.distance_to(other[0]) - c.BTN_R - other[1]
+		check("RELOAD and %s are apart" % other[2], room >= 40.0, "gap %.0f" % room)
+	var db = root.get_node("/root/ItemDB")
+	p.inv.clear()
+	p.inv.add("pipe", 1)
+	p.inv.equipped = p.inv.stacks[0]
+	await frames(3)
+	touch(0, reload, true)
+	n = await swings(10)
+	touch(0, reload, false)
+	check("with a pipe there is no RELOAD", not c.gun_mode and not p.reloading and n == 0)
+	p.inv.clear()
+	p.inv.add("pistol", 1)
+	p.inv.add("ammo_9mm", 20)
+	p.inv.equipped = p.inv.stacks[0]
+	p.inv.equipped["dur"] = db.with_loaded(int(p.inv.equipped["dur"]), 3)
+	await frames(3)
+	check("a part-full pistol waits to be reloaded", c.gun_mode and not p.reloading)
+	touch(0, reload, true)
+	n = await swings(10)
+	touch(0, reload, false)
+	check("RELOAD starts a reload and makes no attack", p.reloading and n == 0 and not p.aiming and c.reload_part > 0.0)
+	p.inv.clear()
+	await frames(3)
+
 	# Menu buttons still answer to touch.
 	await calm()
 	var bag: Vector2 = p.hud._bag_btn.get_global_rect().get_center()

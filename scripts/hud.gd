@@ -426,7 +426,7 @@ func is_panel_open() -> bool:
 	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible
 
 
-## "Pistol  7 rounds" for the weapon in hand, empty text when nothing is equipped.
+## "Pistol  7 / 12  (34)" for a gun in hand (loaded, magazine size, rounds in the bag), empty text when nothing is equipped.
 func _weapon_text() -> String:
 	var eq: Dictionary = player.inv.equipped
 	if eq.is_empty():
@@ -434,7 +434,10 @@ func _weapon_text() -> String:
 	var info: Dictionary = ItemDB.info(str(eq["id"]))
 	var text: String = str(info.get("name", eq["id"]))
 	if info.get("type", "") == "firearm":
-		text += "  %d rounds" % player.inv.count_of(str(info["ammo"]))
+		if player.reloading:
+			text += "  Reloading"
+		else:
+			text += "  %d / %d  (%d)" % [ItemDB.loaded(int(eq["dur"])), int(info["mag"]), player.inv.count_of(str(info["ammo"]))]
 	return text
 
 
@@ -556,6 +559,8 @@ func _refresh_bag() -> void:
 		var text := "%s x%d" % [info.get("name", s["id"]), s["count"]]
 		if info.has("durability"):
 			text += " (%d/%d)" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))]
+		if t == "firearm":
+			text += "  %d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(info["mag"])]
 		var fr := ItemDB.freshness(s)
 		if not fr.is_empty():
 			text += " (%s)" % fr

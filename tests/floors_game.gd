@@ -486,6 +486,7 @@ func _check_fight() -> void:
 	for s in player.inv.stacks:
 		if s["id"] == "pistol":
 			player.inv.equipped = s
+			s["dur"] = root.get_node("/root/ItemDB").with_loaded(int(s["dur"]), 5)
 	for c in [["a shot does not hit upstairs", 2.8, false], ["a shot hits half a flight up", 1.3, true]]:
 		zed.position = Vector3(12, c[1], 17)
 		zed.hp = 50

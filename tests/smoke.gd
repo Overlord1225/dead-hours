@@ -408,6 +408,7 @@ func _process(_delta: float) -> bool:
 				player.inv.add("pistol", 1)
 				player.inv.add("ammo_9mm", 5)
 				player.inv.equipped = player.inv.stacks[0]
+				player.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(player.inv.equipped["dur"]), 5)
 				var zs2 := get_nodes_in_group("zombies")
 				if zs2.size() > 0:
 					var z2 = zs2[0]
@@ -426,7 +427,7 @@ func _process(_delta: float) -> bool:
 					player._attack_cd = 0.0
 					player._attack()
 					player.aiming = false
-					check("pistol spends one round", player.inv.count_of("ammo_9mm") == 4)
+					check("pistol spends one round", root.get_node("/root/ItemDB").loaded(int(player.inv.equipped["dur"])) == 4 and player.inv.count_of("ammo_9mm") == 5)
 					check("pistol hits zombie 5 m away", z2.hp < 100 or not is_instance_valid(z2))
 				player.inv.clear()
 			# Save.

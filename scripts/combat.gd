@@ -62,6 +62,8 @@ static func stats(info: Dictionary) -> Dictionary:
 		"recoil": float(info.get("recoil", 0.0)),
 		"pellets": int(info.get("pellets", 1)),
 		"ammo": str(info.get("ammo", "")),
+		"mag": int(info.get("mag", 0)),
+		"reload": float(info.get("reload", 0.0)),
 		"stamina": float(info.get("stamina", 0.0)),
 	}
 	return s

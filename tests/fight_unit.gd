@@ -95,6 +95,7 @@ func _run() -> void:
 	await _check_camera()
 	await _check_bag()
 	await _check_poses()
+	await _check_magazines()
 	_end()
 
 
@@ -166,6 +167,7 @@ func _check_falling() -> void:
 ## Nothing may be awaited before the attack: the next frame reads the controls again and drops the aim.
 func ready_up(weapon: String = "") -> void:
 	clear_zombies()
+	p._cancel_reload()
 	p.profession = ""
 	p.skills.reset()
 	p._apply_modifiers()
@@ -175,7 +177,7 @@ func ready_up(weapon: String = "") -> void:
 		p.inv.add(weapon, 1)
 		p.inv.equipped = p.inv.stacks[0]
 		if weapon == "pistol":
-			p.inv.add("ammo_9mm", 5)
+			p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(p.inv.equipped["dur"]), 5)
 	p.position = SPOT
 	p.stamina = 100.0
 	p.exhausted = false
@@ -223,8 +225,7 @@ func _check_stomp() -> void:
 		var named: String = weapon if weapon != "" else "fists"
 		check("%s: a downed zombie is stomped for 25" % named, z.hp == 25, str(z.hp))
 		check("%s: a stomp costs 6 stamina" % named, is_equal_approx(p.stamina, 94.0), str(p.stamina))
-		check("%s: a stomp costs no durability or ammo" % named,
-			int(p.inv.equipped.get("dur", 0)) == dur and (weapon != "pistol" or p.inv.count_of("ammo_9mm") == 5))
+		check("%s: a stomp costs no durability or ammo" % named, int(p.inv.equipped.get("dur", 0)) == dur)
 	ready_up("pipe")
 	z = zombie(SPOT + EAST * 1.0)
 	z.knock_down()
@@ -338,8 +339,9 @@ func rest_with(weapon: String = "") -> void:
 	await frames(2)
 
 
+## Rounds in the gun in hand.
 func ammo() -> int:
-	return p.inv.count_of(str(p.weapon_stats()["ammo"]))
+	return root.get_node("/root/ItemDB").loaded(int(p.inv.equipped["dur"]))
 
 
 ## Frames until a round is spent, -1 if none within `limit`.
@@ -689,6 +691,137 @@ func _check_poses() -> void:
 	await frames(30)
 	check("zombies keep their raised arms", z._model._arm_r.rotation.x < -1.2 and z._model._arm_l.rotation.x < -1.2)
 	z.free()
+
+
+## Rounds in the bag.
+func bag() -> int:
+	return p.inv.count_of("ammo_9mm")
+
+
+func load_gun(rounds: int) -> void:
+	p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(p.inv.equipped["dur"]), rounds)
+
+
+## One trigger pull east, whatever the cooldown.
+func shoot() -> void:
+	p._attack_cd = 0.0
+	p.aiming = true
+	p.aim_dir = EAST
+	p._attack()
+
+
+## A rested fighter with a pistol holding `rounds`, and `spare` in the bag.
+func armed(rounds: int, spare: int) -> void:
+	await rest_with("pistol")
+	load_gun(rounds)
+	if spare > 0:
+		p.inv.add("ammo_9mm", spare)
+
+
+func _check_magazines() -> void:
+	await rest_with("")
+	p.inv.add("pistol", 1)
+	p.inv.add("ammo_9mm", 20)
+	p.inv.equipped = p.inv.stacks[0]
+	await frames(90)
+	check("an empty pistol starts reloading by itself", p.reloading and p.reload_part > 0.8 and ammo() == 0 and bag() == 20,
+		"%s %s %d %d" % [p.reloading, p.reload_part, ammo(), bag()])
+	await frames(12)
+	check("12 loaded and 8 in the bag after 1.6 s", ammo() == 12 and bag() == 8 and not p.reloading, "%d %d" % [ammo(), bag()])
+	for i in 5:
+		shoot()
+	check("shots come out of the magazine", ammo() == 7 and bag() == 8, "%d %d" % [ammo(), bag()])
+	key(KEY_R, true)
+	await frames(2)
+	key(KEY_R, false)
+	check("R reloads by hand", p.reloading)
+	await frames(102)
+	check("a part-full magazine keeps its rounds", ammo() == 12 and bag() == 3, "%d %d" % [ammo(), bag()])
+	p.start_reload(true)
+	check("a full magazine is not reloaded", not p.reloading)
+	for i in 12:
+		shoot()
+	await frames(102)
+	check("dry, it reloads with what is left", ammo() == 3 and bag() == 0, "%d %d" % [ammo(), bag()])
+
+	await armed(4, 20)
+	p.start_reload(true)
+	await frames(45)
+	touch(1, Vector2(300, 500), true)
+	drag(1, Vector2(300, 400))
+	touch(2, c._sprint_pos(), true)
+	await frames(6)
+	check("sprinting cancels a reload and moves nothing", p.sprinting and not p.reloading and ammo() == 4 and bag() == 20,
+		"%s %s %d %d" % [p.sprinting, p.reloading, ammo(), bag()])
+	load_gun(0)
+	await frames(30)
+	check("it does not start by itself while sprinting", p.sprinting and not p.reloading)
+	touch(2, c._sprint_pos(), false)
+	touch(1, Vector2(300, 400), false)
+	await frames(3)
+	check("and starts after", p.reloading)
+
+	await armed(4, 20)
+	var gun: Dictionary = p.inv.equipped
+	p.inv.add("pipe", 1)
+	p.start_reload(true)
+	await frames(45)
+	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "pipe")[0])
+	await frames(3)
+	check("another weapon cancels the reload", not p.reloading)
+	p.equip_stack(gun)
+	await frames(120)
+	check("and the gun and bag are as before", ammo() == 4 and bag() == 20 and not p.reloading, "%d %d" % [ammo(), bag()])
+
+	await armed(4, 20)
+	p.start_reload(true)
+	await frames(10)
+	p.rest()
+	await frames(3)
+	check("resting cancels the reload", not p.reloading and ammo() == 4 and bag() == 20)
+	p._resting = 0.0
+
+	await armed(4, 20)
+	p.start_reload(true)
+	await frames(2)
+	var z := zombie(SPOT + EAST * 0.8)
+	shoot()
+	check("a shove works while reloading", p._shove_cd > 0.0 and p.reloading)
+	z.get_up()
+	z.position = SPOT + EAST * 2.0
+	var hp: int = z.hp
+	shoot()
+	check("a shot does not", ammo() == 4 and z.hp == hp, "%d %d" % [ammo(), z.hp])
+	var down := zombie(SPOT + EAST * 1.0)
+	down.knock_down()
+	shoot()
+	check("a stomp works while reloading, past a standing zombie", down.hp == 25 and z.hp == hp and p.reloading,
+		"%d %d" % [down.hp, z.hp])
+	down.free()
+	z.free()
+
+	await armed(0, 0)
+	z = zombie(SPOT + EAST * 2.0)
+	shoot()
+	await frames(3)
+	check("an empty gun with no rounds fires nothing", z.hp == 50 and not p.reloading and ammo() == 0)
+	z.free()
+
+	await armed(7, 0)
+	p.drop_stack(p.inv.equipped)
+	await frames(3)
+	check("the dropped gun left the bag", p.inv.count_of("pistol") == 0)
+	for gid in world.ground.keys():
+		if world.ground[gid]["id"] == "pistol":
+			world.request_pickup.rpc_id(1, gid)
+	await frames(3)
+	var held: Array = p.inv.stacks.filter(func(s): return s["id"] == "pistol")
+	check("picked up again it keeps its 7 rounds", held.size() == 1 and root.get_node("/root/ItemDB").loaded(int(held[0]["dur"])) == 7, str(held))
+
+	await armed(5, 0)
+	p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(1, 5)
+	shoot()
+	check("a gun that wears out gives its rounds back", p.inv.count_of("pistol") == 0 and bag() == 4, "%d %d" % [p.inv.count_of("pistol"), bag()])
 
 
 func _end() -> void:

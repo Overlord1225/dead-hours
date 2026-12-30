@@ -1,7 +1,7 @@
 extends Control
 ## On-screen controls: floating move stick on the left half; ATTACK, SPRINT (hold), CROUCH (toggle) and
 ## USE buttons on the right half. ATTACK is an aim stick: hold it and drag to aim, and the player attacks by
-## itself. A tap, or a finger held still, does nothing.
+## itself. A tap, or a finger held still, does nothing. RELOAD shows while a gun is in hand.
 
 const BASE_RADIUS := 90.0
 const DRAG_PIXELS := 24.0  # a thumb this near to where it went down is not aiming
@@ -17,6 +17,16 @@ var sprint_held := false
 var vehicle_mode := false  # driving: the RUN and SNEAK buttons become HORN and LIGHTS
 var lights_on := false
 var crouch_on := false  # shown highlighted; the player owns the real state
+var gun_mode := false:  # a gun is in hand: the RELOAD button shows
+	set(v):
+		if v != gun_mode:
+			gun_mode = v
+			queue_redraw()
+var reload_part := 0.0:  # how far a reload is, drawn around RELOAD
+	set(v):
+		if v != reload_part:
+			reload_part = v
+			queue_redraw()
 
 ## Set false while a full-screen UI is open. blocked: screen Rect2s (HUD buttons) that ignore touches here.
 var enabled := true:
@@ -39,6 +49,7 @@ var use_active := false  # something is in reach
 var _crouch_flag := false
 var _horn_flag := false
 var _lights_flag := false
+var _reload_flag := false
 
 
 ## True while a finger is on ATTACK and dragged.
@@ -75,6 +86,12 @@ func _sprint_pos() -> Vector2:
 func _crouch_pos() -> Vector2:
 	var s := get_viewport_rect().size
 	return Vector2(_mx(s.x - 190), s.y - 300)
+
+
+## Between ATTACK and USE, below both.
+func _reload_pos() -> Vector2:
+	var s := get_viewport_rect().size
+	return Vector2(_mx(s.x - 310), s.y - 90)
 
 
 func set_use(label: String) -> void:
@@ -115,6 +132,13 @@ func take_lights() -> bool:
 	return f
 
 
+## True once per RELOAD tap.
+func take_reload() -> bool:
+	var f := _reload_flag
+	_reload_flag = false
+	return f
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,6 +172,8 @@ func _input(e: InputEvent) -> void:
 				_pos = e.position
 			elif not on_stick_side and e.position.distance_to(_interact_pos()) < INTERACT_R:
 				_interact_flag = true
+			elif not on_stick_side and gun_mode and not vehicle_mode and e.position.distance_to(_reload_pos()) < BTN_R:
+				_reload_flag = true
 			elif not on_stick_side and e.position.distance_to(_crouch_pos()) < BTN_R:
 				if vehicle_mode:
 					_lights_flag = true
@@ -207,6 +233,10 @@ func _draw() -> void:
 	if _stick_id != -1:
 		draw_circle(_origin, _radius(), Color(1, 1, 1, 0.15))
 		draw_circle(_origin + (_pos - _origin).limit_length(_radius()), 36.0 * Settings.joystick_size, Color(1, 1, 1, 0.45))
+	if gun_mode and not vehicle_mode:
+		_button(_reload_pos(), BTN_R, "RELOAD", reload_part > 0.0, Color(0.85, 0.85, 0.9))
+		if reload_part > 0.0:
+			draw_arc(_reload_pos(), BTN_R + 4.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, Color(1, 1, 1, 0.9), 5.0)
 	if not vehicle_mode:
 		if aiming:
 			draw_circle(_aim_origin, AIM_TRAVEL, Color(1, 0.3, 0.3, 0.12))

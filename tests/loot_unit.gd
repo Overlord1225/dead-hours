@@ -91,6 +91,23 @@ func _process(_delta: float) -> bool:
 	check("a weapon past the repair limit is done", not db.can_repair("pipe", 7000 + 5))
 	check("repairing never lowers the durability", db.dur_now(db.repaired("pipe", 48, 0)) >= 48)
 	check("non-weapons cannot be repaired", not db.can_repair("bandage", 0) and db.dur_max("bandage", 0) == 0)
+	# Loaded rounds ride along in the packed durability: loaded * 10000 + wear * 1000 + durability left.
+	var full: int = db.with_loaded(3085, 7)
+	check("loaded rounds pack beside wear and durability", full == 73085 and db.loaded(full) == 7 and db.wear_of(full) == 3 and db.dur_now(full) == 85, str(full))
+	check("unloading keeps wear and durability", db.with_loaded(73085, 0) == 3085)
+	check("a gun from an old save is empty", db.loaded(100) == 0)
+	var fixed: int = db.repaired("pistol", db.with_loaded(3040, 7), 0)
+	check("a repair keeps the loaded rounds", db.loaded(fixed) == 7 and fixed % 10000 == db.repaired("pistol", 3040, 0), str(fixed))
+	check("a loaded gun repairs like an unloaded one", db.can_repair("pistol", db.with_loaded(3040, 7)) and db.dur_max("pistol", full) == db.dur_max("pistol", 3085))
+	var guns: Array = []
+	db.add_to_stacks(guns, "pistol", 1, full)
+	var moved: Dictionary = db.take_fitting(guns, 100.0, "")
+	check("a stored gun keeps its rounds", moved["taken"].size() == 1 and moved["taken"][0]["dur"] == full)
+	var inv = load("res://scripts/inventory.gd").new()
+	inv.load_save({"stacks": [{"id": "pistol", "count": 1, "dur": full}]})
+	var inv2 = load("res://scripts/inventory.gd").new()
+	inv2.load_save(inv.to_save())
+	check("a saved gun keeps its rounds", int(inv2.stacks[0]["dur"]) == full)
 	# Recipes are consistent.
 	for rec in db.RECIPES:
 		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))

@@ -41,9 +41,9 @@ const ITEMS := {
 	"knife": {"name": "Knife", "type": "melee", "class": "blade", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "durability": 60, "color": "#c8c8d0"},
 	"machete": {"name": "Machete", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 38, "range": 2.1, "arc": 0.55, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 70, "color": "#9fb0a0"},
 	"sword": {"name": "Sword", "type": "melee", "class": "sword", "weight": 1.5, "stack": 1, "damage": 50, "range": 2.5, "arc": 0.5, "cooldown": 0.6, "targets": 2, "noise": 4.0, "stamina": 9, "durability": 90, "color": "#d8dce8"},
-	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "durability": 100, "color": "#333344"},
-	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "durability": 100, "color": "#5b4a38"},
-	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "durability": 80, "color": "#44382c"},
+	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "mag": 12, "reload": 1.6, "durability": 100, "color": "#333344"},
+	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "durability": 100, "color": "#5b4a38"},
+	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "mag": 6, "reload": 3.0, "durability": 80, "color": "#44382c"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 30, "color": "#d4af37"},
 	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 20, "color": "#c9a227"},
 	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 20, "color": "#b03a2e"},
@@ -103,10 +103,11 @@ const COOK := [
 ## How near (metres) a workbench must be to count as the "workbench" station.
 const STATION_RANGE := 3.0
 
-## Weapon repair. A weapon's "dur" is packed as wear * 1000 + durability left, so it travels unchanged through
-## drops, containers and saves. Each repair adds one wear and lowers the most it can ever be repaired to
-## by 10% of the new weapon's durability (down to 30%).
+## Weapon repair. A weapon's "dur" is packed as loaded * 10000 + wear * 1000 + durability left (loaded: the
+## rounds in a gun's magazine), so it all travels unchanged through drops, containers and saves. Each repair adds
+## one wear and lowers the most it can ever be repaired to by 10% of the new weapon's durability (down to 30%).
 const WEAR_STEP := 1000
+const LOAD_STEP := 10000
 const MAX_WEAR := 7
 const REPAIR_BASE := 25
 const REPAIR_PER_LEVEL := 8
@@ -139,7 +140,17 @@ func dur_now(v: int) -> int:
 
 
 func wear_of(v: int) -> int:
-	return v / WEAR_STEP
+	return (v % LOAD_STEP) / WEAR_STEP
+
+
+## Rounds in the magazine.
+func loaded(v: int) -> int:
+	return v / LOAD_STEP
+
+
+## The same packed "dur" with another number of rounds in the magazine.
+func with_loaded(v: int, rounds: int) -> int:
+	return rounds * LOAD_STEP + v % LOAD_STEP
 
 
 ## The most durability this weapon can have after the repairs it already had.
@@ -155,7 +166,7 @@ func repaired(id: String, v: int, crafting: int) -> int:
 	var new_max := maxi(1, int(ceil(full * (1.0 - 0.1 * wear))))
 	var now := dur_now(v)
 	var after := maxi(now, mini(now + REPAIR_BASE + REPAIR_PER_LEVEL * crafting, new_max))
-	return wear * WEAR_STEP + after
+	return with_loaded(wear * WEAR_STEP + after, loaded(v))
 
 
 ## True if a repair would add durability and the weapon is not past MAX_WEAR repairs.

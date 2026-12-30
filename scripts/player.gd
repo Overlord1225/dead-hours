@@ -99,6 +99,11 @@ var _lock_t := 0.0  # s on that target
 var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
 var _view_shift := Vector3.ZERO  # camera, away from the player
 var _view_zoom := 1.0
+var reloading := false
+var reload_part := 0.0  # 0 to 1, how far the reload is
+var _reload_gun: Dictionary = {}  # the gun being reloaded
+var _reload_t := 0.0
+var _dry_told := false  # "Out of ammo" was said for this lock
 var bleeding := false
 var respawning := false  # asked the host where to wake up, waiting for the answer
 var sick := 0.0  # seconds of food poisoning left
@@ -135,6 +140,7 @@ var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
 var _mouse_held := false  # its left button
 var _right_held := false
 var _space_was := false
+var _r_was := false
 var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, right button takes the stance
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
@@ -339,6 +345,12 @@ func _physics_process(delta: float) -> void:
 	var e_down := Input.is_key_pressed(KEY_E) and not typing
 	var interact: bool = (e_down and not _e_was) or (controls and controls.take_interact())
 	_e_was = e_down
+	var r_down: bool = Input.is_key_pressed(KEY_R) and not typing and not hud.is_panel_open()
+	var reload_tap: bool = controls != null and controls.take_reload()
+	var reload_asked: bool = (r_down and not _r_was) or reload_tap
+	_r_was = r_down
+	if controls:
+		controls.gun_mode = Combat.is_ranged(weapon_stats()["class"])
 	var i_down := Input.is_key_pressed(KEY_I) and not typing
 	if i_down and not _i_was:
 		hud.toggle_panel()
@@ -376,6 +388,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	position.y = _world().height_at(position)
 	_tick_lock(delta)
+	_tick_reload(delta, reload_asked)  # after the stance: sprinting cancels it
 	stance = 0 if not readying else (2 if Combat.is_ranged(weapon_stats()["class"]) else 1)
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
@@ -601,6 +614,8 @@ func _tick_lock(delta: float) -> void:
 		found = open[i] if i >= 0 else null
 		_lock_at = crosshair
 	_lock_t = _lock_t + delta if found != null and found == held else 0.0
+	if found != held:
+		_dry_told = false
 	locked = found
 	if locked != null:
 		var to := _flat_to(locked.position)
@@ -624,6 +639,7 @@ func _stand_down() -> void:
 	on_target = false
 	locked = null
 	_lock_t = 0.0
+	_cancel_reload()
 
 
 ## How far a gun aimed in the stance needs to see, 0 otherwise. Zombies use it to stay drawn.
@@ -643,6 +659,70 @@ func _auto_attack() -> void:
 			_stomp(down)
 		return
 	_attack()
+
+
+# ---------------------------------------------------------------- reloading
+
+## Moves rounds from the bag into the gun in hand, over its reload time.
+func start_reload(by_hand: bool) -> void:
+	var st := weapon_stats()
+	if reloading or sprinting or not Combat.is_ranged(st["class"]):
+		return
+	if ItemDB.loaded(int(inv.equipped["dur"])) >= int(st["mag"]):
+		if by_hand:
+			toast("Magazine is full")
+		return
+	if inv.count_of(st["ammo"]) <= 0:
+		if by_hand:
+			toast("Out of ammo")
+		return
+	reloading = true
+	_reload_gun = inv.equipped
+	_reload_t = 0.0
+	_world().play_fx.rpc("reload", position)
+	_world().noise.rpc_id(1, position, 4.0)
+
+
+func _cancel_reload() -> void:
+	reloading = false
+	reload_part = 0.0
+	_reload_gun = {}
+	if controls:
+		controls.reload_part = 0.0
+
+
+## Runs the reload, and starts one by itself when the gun in hand is empty.
+func _tick_reload(delta: float, asked: bool) -> void:
+	if reloading and (sprinting or not is_same(inv.equipped, _reload_gun)):
+		_cancel_reload()
+	var st := weapon_stats()
+	if not Combat.is_ranged(st["class"]):
+		return
+	if asked:
+		start_reload(true)
+	elif ItemDB.loaded(int(inv.equipped["dur"])) <= 0:
+		start_reload(false)
+	if not reloading:
+		return
+	_reload_t += delta
+	var total: float = float(st["reload"]) * (1.0 - 0.06 * skills.lvl("combat"))
+	reload_part = clampf(_reload_t / total, 0.0, 1.0)
+	if controls:
+		controls.reload_part = reload_part
+	if _reload_t < total:
+		return
+	var gun := _reload_gun
+	_cancel_reload()
+	var have: int = ItemDB.loaded(int(gun["dur"]))
+	var n: int = mini(int(st["mag"]) - have, inv.count_of(st["ammo"]))
+	gun["dur"] = ItemDB.with_loaded(int(gun["dur"]), have + n)
+	inv.remove(st["ammo"], n)
+	_world().play_fx.rpc("reload", position)
+
+
+## A gun in hand that cannot fire now.
+func _gun_dry() -> bool:
+	return Combat.is_ranged(weapon_stats()["class"]) and (reloading or ItemDB.loaded(int(inv.equipped["dur"])) <= 0)
 
 
 func weapon_stats() -> Dictionary:
@@ -1260,7 +1340,7 @@ func _stomp(z: Node3D) -> void:
 
 
 ## Shoves a pressing zombie, stomps a downed one, else fires or swings the equipped weapon (fists when none),
-## along aim_dir while aiming, else the facing.
+## along aim_dir while aiming, else the facing. A gun that cannot fire does not hold up a stomp.
 func _attack() -> void:
 	var dir := aim_dir if aiming else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 	match _next_action(dir):
@@ -1269,7 +1349,11 @@ func _attack() -> void:
 		"stomp":
 			_stomp(_stomp_target(dir))
 		_:
-			_use_weapon(dir)
+			var down: Node3D = _stomp_target(dir) if _gun_dry() else null
+			if down != null:
+				_stomp(down)
+			else:
+				_use_weapon(dir)
 
 
 func _use_weapon(dir: Vector3) -> void:
@@ -1306,12 +1390,19 @@ func _use_weapon(dir: Vector3) -> void:
 		if landed:
 			skills.add_xp("combat", 6.0)
 	else:
-		var ammo_id: String = st["ammo"]
-		if inv.count_of(ammo_id) <= 0:
-			_attack_cd = 0.5
-			toast("Out of ammo")
+		if reloading:
 			return
-		inv.remove(ammo_id, 1)
+		var rounds: int = ItemDB.loaded(int(weapon["dur"]))
+		if rounds <= 0:
+			if inv.count_of(st["ammo"]) > 0:
+				return  # a reload is about to start
+			_attack_cd = 0.5
+			var by_lock: bool = locked != null and controls != null and controls.aiming
+			if not (by_lock and _dry_told):
+				toast("Out of ammo")
+				_dry_told = by_lock
+			return
+		weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		_attack_cd = float(st["cooldown"])
 		dmg *= 1.0 + 0.06 * combat
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
@@ -1341,6 +1432,11 @@ func _use_weapon(dir: Vector3) -> void:
 		if ItemDB.dur_now(int(weapon["dur"])) <= 0:
 			toast("Your %s broke" % winfo["name"])
 			inv.remove_ref(weapon, 1)
+			var left: int = ItemDB.loaded(int(weapon["dur"]))
+			if left > 0:  # the rounds in it are not lost
+				var kept: int = inv.add(st["ammo"], left)
+				if kept < left:
+					w.request_drop.rpc_id(1, st["ammo"], left - kept, 0, position)
 
 
 ## Distance from `from` to the first wall or shut door on the way to `to`, INF if there is none. Furniture,
