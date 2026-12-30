@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("eight screens exist", screens.size() == 8, str(screens.keys()))
+	check("nine screens exist", screens.size() == 9, str(screens.keys()))
 	check("play offers server, local and solo", screens.has("play") and screens.has("local") and screens.has("solo") and screens.has("servers"))
 	var net = root.get_node("/root/Net")
 	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)
@@ -151,7 +151,82 @@ func _chat_ui() -> void:
 	check("opening the bag closes chat", not hud.is_chat_open())
 	hud.toggle_panel(false)
 	await _solo_death(p)
+	await _host_settings()
 	chat_done = true
+
+
+func _back_to_menu() -> void:
+	current_scene.leave_game()
+	for i in 120:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == "res://scenes/menu.tscn":
+			break
+	menu = current_scene
+
+
+func _enter_world() -> void:
+	for i in 600:
+		await process_frame
+		if current_scene != null and current_scene.name == "World" and current_scene._world_ready:
+			break
+
+
+## The Game settings screen of a local host, and the difficulty picker of Solo.
+func _host_settings() -> void:
+	var net = root.get_node("/root/Net")
+	var saves = root.get_node("/root/SaveSystem")
+	var state = root.get_node("/root/GameState")
+	menu = current_scene
+	menu.save_root = "user://ui_test_saves/menu"  # never touch real saves
+	for dir in ["saves", "saves_solo"]:
+		var full: String = menu.save_root.path_join(dir)
+		for f in DirAccess.get_files_at(full):
+			DirAccess.remove_absolute(full.path_join(f))
+
+	menu._show("local")
+	menu._open_host(true)
+	check("Continue without a save stays on the Local screen", menu._current == "local" and menu._status.text == "No saved game found.")
+	menu._open_host(false)
+	var c: Dictionary = menu._host_rules
+	check("New game opens the settings with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
+		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
+		and not c["whitelist"].button_pressed and menu._host_password.text == "" and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	c["respawn"].button_pressed = false
+	c["difficulty"].selected = 0
+	c["pvp"].button_pressed = true
+	menu._host_password.text = "  open sesame  "
+	menu._start_host()
+	check("the chosen settings are in force", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
+		and net.password == "open sesame" and saves.dir == "user://ui_test_saves/menu/saves", "%s %s" % [net.rules, saves.dir])
+	await _enter_world()
+	current_scene.save_now()
+	await _back_to_menu()
+	menu._open_host(true)
+	c = menu._host_rules
+	check("Continue shows the values of the save", menu._current == "host" and not c["respawn"].button_pressed
+		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame")
+	menu._host_password.text = "   "
+	c["pvp"].button_pressed = false
+	menu._start_host()
+	check("what is chosen wins over the save; spaces are no password", not net.rules["pvp"] and net.password == "")
+	await _enter_world()
+	await _back_to_menu()
+
+	menu._show("solo")
+	check("Solo has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
+	menu._solo_difficulty.selected = 2
+	menu._start_solo(false)
+	var hard: Dictionary = net.rules.duplicate()
+	hard["difficulty"] = "normal"
+	check("a new solo game on Hard has every other setting at its default", net.solo and net.rules["difficulty"] == "hard"
+		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
+	await _enter_world()
+	current_scene.save_now()
+	await _back_to_menu()
+	menu._start_solo(true)
+	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.map_name == "town")
+	await _enter_world()
+	await _back_to_menu()
 
 
 ## A solo world ends with its character: the save is deleted and nothing brings it back.

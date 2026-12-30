@@ -1,5 +1,5 @@
 extends Control
-## Main menu built in code. Screens: main, play, local, solo, servers, password, character, settings. One shows at a time.
+## Main menu built in code. Screens: main, play, local, host, solo, servers, password, character, settings. One shows at a time.
 ## The server list queries each server for its name, map, players, version and ping.
 
 const ServerStore := preload("res://scripts/server_store.gd")
@@ -9,8 +9,10 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const CONNECT_TIMEOUT := 12.0
+const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
+static var save_root := "user://"  # tests point this elsewhere so that they never touch real saves
 
 var _screens := {}
 var _current := "main"
@@ -31,6 +33,10 @@ var _connect_timer := 0.0
 var _join_target: Array = []  # [host, port] of the last join
 var _password_address: Label
 var _password_edit: LineEdit
+var _host_rules := {}  # rule -> its control on the Game settings screen
+var _host_password: LineEdit
+var _host_continue := false
+var _solo_difficulty: OptionButton
 
 
 func _ready() -> void:
@@ -43,6 +49,7 @@ func _ready() -> void:
 	_screens["main"] = _build_main()
 	_screens["play"] = _build_play()
 	_screens["local"] = _build_mode("Local game", "Host on this device. Players on the same Wi-Fi find it in their server list.", false)
+	_screens["host"] = _build_host()
 	_screens["solo"] = _build_mode("Solo", "Play alone. Nobody can join.", true)
 	_screens["servers"] = _build_servers()
 	_screens["password"] = _build_password()
@@ -201,14 +208,70 @@ func _build_mode(title: String, note: String, solo: bool) -> Control:
 	pick.set_item_metadata(2, "suburb")
 	box.add_child(pick)
 	_map_pick[solo] = pick
+	if solo:
+		_solo_difficulty = _difficulty_pick("Difficulty: ")
+		box.add_child(_solo_difficulty)
 	var new_game := _button("New game")
-	new_game.pressed.connect(_start_local.bind(solo, false))
+	new_game.pressed.connect(_start_solo.bind(false) if solo else _open_host.bind(false))
 	box.add_child(new_game)
 	var cont := _button("Continue")
-	cont.pressed.connect(_start_local.bind(solo, true))
+	cont.pressed.connect(_start_solo.bind(true) if solo else _open_host.bind(true))
 	box.add_child(cont)
 	var back := _button("Back", 64, 28)
 	back.pressed.connect(func(): _show("play"))
+	box.add_child(back)
+	return s[0]
+
+
+func _difficulty_pick(prefix: String) -> OptionButton:
+	var pick := OptionButton.new()
+	pick.add_theme_font_size_override("font_size", 28)
+	pick.custom_minimum_size = Vector2(0, 64)
+	for d in DIFFICULTIES:
+		pick.add_item(prefix + d.capitalize())
+	pick.selected = DIFFICULTIES.find(Rules.DEFAULTS["difficulty"])
+	return pick
+
+
+## One setting on the Game settings screen: its control with a short explanation under it.
+func _setting(box: VBoxContainer, control: Control, note: String) -> void:
+	box.add_child(control)
+	var l := _label(note, 20)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.modulate = Color(1, 1, 1, 0.6)
+	box.add_child(l)
+
+
+func _switch(box: VBoxContainer, key: String, title: String, note: String) -> void:
+	var b := CheckButton.new()
+	b.text = title
+	b.custom_minimum_size = Vector2(0, 64)
+	b.add_theme_font_size_override("font_size", 28)
+	_host_rules[key] = b
+	_setting(box, b, note)
+
+
+## What a local host picks before the world loads.
+func _build_host() -> Control:
+	var s := _screen(640, "Game settings")
+	var box: VBoxContainer = s[1]
+	_switch(box, "respawn", "Respawn", "Off: a player who dies is out until you revive them.")
+	_host_rules["difficulty"] = _difficulty_pick("Difficulty: ")
+	_setting(box, _host_rules["difficulty"], "How many zombies there are and how hard they bite.")
+	_switch(box, "keep_inventory", "Keep inventory", "Players keep their items when they die. A few may still be lost and gear is damaged.")
+	_switch(box, "pvp", "PvP", "Players can hurt each other.")
+	_host_password = LineEdit.new()
+	_host_password.placeholder_text = "Password"
+	_host_password.max_length = 32
+	_host_password.custom_minimum_size = Vector2(0, 64)
+	_host_password.add_theme_font_size_override("font_size", 28)
+	_setting(box, _host_password, "Empty: anyone who finds the game can join.")
+	_switch(box, "whitelist", "Whitelist", "Only players you list can join. Add them in chat with /whitelist add <name>.")
+	var start := _button("Start game")
+	start.pressed.connect(_start_host)
+	box.add_child(start)
+	var back := _button("Back", 64, 28)
+	back.pressed.connect(func(): _show("local"))
 	box.add_child(back)
 	return s[0]
 
@@ -316,6 +379,7 @@ func _build_settings() -> Control:
 
 func _show(screen: String) -> void:
 	_current = screen
+	_status.text = "" if screen == "host" else _status.text
 	for k in _screens:
 		_screens[k].visible = k == screen
 	if screen == "servers":
@@ -332,6 +396,8 @@ func _notification(what: int) -> void:
 			_end_connecting()
 		elif _current == "password":
 			_leave_password()
+		elif _current == "host":
+			_show("local")
 		elif _current in ["local", "solo", "servers"]:
 			_show("play")
 		elif _current != "main":
@@ -520,24 +586,75 @@ func _on_rejected(reason: String) -> void:
 var _map_pick := {}  # solo flag -> OptionButton on that mode screen
 
 
-func _start_local(solo: bool, continue_game: bool) -> void:
-	SaveSystem.dir = "user://saves_solo" if solo else "user://saves"
-	Net.pending_load = {}
+func _save_dir(solo: bool) -> String:
+	return save_root.path_join("saves_solo" if solo else "saves")
+
+
+## The newest local or solo save, or {} with a message when there is none.
+func _saved_game(solo: bool) -> Dictionary:
+	SaveSystem.dir = _save_dir(solo)
+	var data := SaveSystem.latest()
+	if data.is_empty():
+		_status.text = "No saved game found."
+	return data
+
+
+## The Game settings screen: the defaults for a new game, the save's values for Continue.
+func _open_host(continue_game: bool) -> void:
+	var data := {}
 	if continue_game:
-		var data := SaveSystem.latest()
+		data = _saved_game(false)
 		if data.is_empty():
-			_status.text = "No saved game found."
 			return
-		Net.pending_load = data
-		if not solo:  # or Continue would let the dead back into a world with no respawn
-			Net.rules = Rules.sanitize(data.get("rules", {}))
-			Net.password = str(data.get("password", ""))
-		GameState.map_name = str(data.get("map", "town"))
-	else:
+	_host_continue = continue_game
+	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
+	for key in _host_rules:
+		if key == "difficulty":
+			_host_rules[key].selected = DIFFICULTIES.find(saved[key])
+		else:
+			_host_rules[key].button_pressed = saved[key]
+	_host_password.text = str(data.get("password", ""))
+	_show("host")
+
+
+## What is chosen here wins over what the save holds.
+func _start_host() -> void:
+	var rules := {}
+	for key in _host_rules:
+		rules[key] = DIFFICULTIES[_host_rules[key].selected] if key == "difficulty" else _host_rules[key].button_pressed
+	var data := {}
+	if _host_continue:
+		data = _saved_game(false)
+		if data.is_empty():
+			return
+	_start_local(false, data, Rules.sanitize(rules), _host_password.text.strip_edges())
+
+
+## Solo takes only the difficulty: from the picker for a new game, from the save for Continue.
+func _start_solo(continue_game: bool) -> void:
+	var data := {}
+	var difficulty: String = DIFFICULTIES[_solo_difficulty.selected]
+	if continue_game:
+		data = _saved_game(true)
+		if data.is_empty():
+			return
+		difficulty = Rules.sanitize(data.get("rules", {}))["difficulty"]
+	_start_local(true, data, Rules.sanitize({"difficulty": difficulty}), "")
+
+
+## data is the save to continue, or {} for a new game on the picked map.
+func _start_local(solo: bool, data: Dictionary, rules: Dictionary, password: String) -> void:
+	SaveSystem.dir = _save_dir(solo)
+	Net.pending_load = data
+	Net.rules = rules
+	Net.password = password
+	if data.is_empty():
 		var pick: OptionButton = _map_pick[solo]
 		GameState.map_name = str(pick.get_item_metadata(pick.selected))
+	else:
+		GameState.map_name = str(data.get("map", "town"))
 	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:
-		Net.leave()  # drops the rules of the save
+		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
