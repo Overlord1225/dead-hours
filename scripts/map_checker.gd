@@ -304,11 +304,9 @@ static func _closed_rooms(map, id: String, tpl: Dictionary, room_share: float) -
 		for ct in containers:
 			if ct["floor"] != f:
 				continue
-			var box: Vector3 = CONTAINER.SIZES.get(ct["kind"], Vector3.ONE)
-			var half := Vector2(box.x, box.z) * 0.5
-			if int(ct.get("turn", 0)) % 2 == 1:
-				half = Vector2(half.y, half.x)
-			_block(grid, n, Rect2(ct["pos"] - half, half * 2.0))
+			var pose: Dictionary = CONTAINER.pose(ct)
+			var half: Vector2 = pose["size"] * 0.5
+			_block(grid, n, Rect2(pose["pos"] - half, half * 2.0))
 		var open: Array[int] = []
 		if f == 0:
 			for x in n.x:

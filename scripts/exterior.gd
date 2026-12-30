@@ -28,7 +28,54 @@ const SIGNS := {"mall": ["CITY MALL", BLUE], "market": ["PUBLIC MARKET", GREEN],
 	"clinic": ["CLINIC", RED], "gas": ["GAS STATION", RED]}
 const SHOP_SIGNS := ["SARI-SARI STORE", "BOTICA", "HARDWARE", "BAKERY", "CARINDERIA", "GROCERY", "LOAD + PADALA",
 	"PAWNSHOP"]
-const HOMES := ["house", "rowhouse", "shack", "apartment"]
+const HOMES := ["house", "rowhouse", "shack", "apartment", "farm"]
+const THATCH := Color(0.66, 0.54, 0.28)
+const BAMBOO := Color(0.62, 0.47, 0.24)
+const YELLOW := Color(0.9, 0.72, 0.2)
+const ORANGE := Color(0.85, 0.45, 0.14)
+# What sets a building type apart (tools/suburb_templates.py); what is left out follows from the kind. "roof": colours
+# to pick from, "wall", "flat" or pitched, "hip", "steep", "sign": [text, board colour].
+const LOOKS := {
+	"rowhouse_social": {"flat": false, "hip": false, "steep": 0.3, "roof": [GREY, RUST, RED]},
+	"rowhouse_econ": {"flat": false, "hip": false, "roof": [RED, TEAL, GREEN]},
+	"duplex": {"hip": false, "steep": 0.6, "roof": [BLUE, MAROON, GREEN]},
+	"townhouse": {"flat": true, "roof": [CONCRETE, GREY]},
+	"bungalow": {"hip": true, "steep": 0.35},
+	"openmarket": {"hip": true, "steep": 0.55, "roof": [MAROON, TEAL, BLUE]},
+	"nipa_hut": {"hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
+	"shack": {"flat": false, "hip": false, "steep": 0.2, "roof": [RUST, GREY]},
+	"house_two": {"hip": false, "roof": [RED, BLUE, GREEN]},
+	"farmhouse": {"hip": false, "steep": 0.7, "roof": [RUST, RED], "wall": Color(0.72, 0.65, 0.52)},
+	"apartment_row": {"flat": true, "roof": [CONCRETE]},
+	"boarding_house": {"flat": true, "roof": [TEAL, CONCRETE], "sign": ["BEDSPACE", TEAL]},
+	"sari_sari_house": {"flat": false, "sign": ["SARI-SARI STORE", RED]},
+	"sari_sari": {"flat": false, "hip": false, "steep": 0.25, "roof": [RUST, BLUE], "sign": ["SARI-SARI", RED]},
+	"carinderia": {"flat": false, "roof": [ORANGE, RED], "wall": Color(0.92, 0.82, 0.55), "sign": ["CARINDERIA", ORANGE]},
+	"market_stall": {"roof": [GREEN, BLUE, ORANGE], "steep": 0.25, "sign": ["GULAY + ISDA", GREEN]},
+	"public_market": {"flat": false, "roof": [GREEN, RUST], "steep": 0.3, "sign": ["PUBLIC MARKET", GREEN]},
+	"convenience_store": {"flat": true, "wall": WHITE, "roof": [GREY], "sign": ["24H MART", GREEN]},
+	"fast_food": {"flat": true, "wall": Color(0.95, 0.9, 0.8), "roof": [RED], "sign": ["CHICKEN HOUSE", RED]},
+	"bakery": {"flat": false, "wall": Color(0.93, 0.78, 0.5), "roof": [MAROON], "sign": ["PANADERIA", MAROON]},
+	"water_station": {"flat": true, "wall": Color(0.6, 0.82, 0.92), "roof": [BLUE], "sign": ["WATER REFILL", BLUE]},
+	"pharmacy": {"flat": true, "wall": WHITE, "roof": [GREEN], "sign": ["BOTICA", GREEN]},
+	"hardware_store": {"flat": false, "hip": false, "steep": 0.28, "wall": Color(0.85, 0.7, 0.35), "roof": [GREY],
+		"sign": ["HARDWARE", BLUE]},
+	"shophouse": {"flat": true, "roof": [CONCRETE], "sign": ["PAWNSHOP", MAROON]},
+	"gas_station_big": {"sign": ["GASOLINE + MART", BLUE]},
+	"classroom_block": {"flat": false, "hip": true, "steep": 0.4},
+	"school_2f": {"flat": true, "roof": [GREEN], "sign": ["HIGH SCHOOL", MAROON]},
+	"day_care": {"flat": false, "wall": Color(0.95, 0.72, 0.75), "roof": [YELLOW], "sign": ["DAY CARE", ORANGE]},
+	"health_station": {"flat": false, "hip": true, "wall": WHITE, "roof": [TEAL], "sign": ["HEALTH CENTER", TEAL]},
+	"barangay_hall": {"flat": false, "roof": [BLUE], "sign": ["BARANGAY HALL", BLUE]},
+	"covered_court": {"flat": false, "hip": false, "steep": 0.22, "wall": Color(0.55, 0.6, 0.68),
+		"roof": [GREY, TEAL], "sign": ["COVERED COURT", BLUE]},
+	"evacuation_center": {"flat": true, "wall": Color(0.93, 0.86, 0.6), "roof": [ORANGE], "sign": ["EVACUATION CENTER", ORANGE]},
+	"chapel": {"wall": Color(0.95, 0.93, 0.85), "roof": [BLUE, TEAL]},
+	"grain_warehouse": {"sign": ["RICE MILL", RUST]},
+	"municipal_hall": {"flat": false, "hip": true, "steep": 0.45, "wall": Color(0.95, 0.92, 0.82), "roof": [MAROON],
+		"sign": ["MUNICIPAL HALL", MAROON]},
+	"fire_station": {"flat": true, "wall": Color(0.78, 0.22, 0.18), "roof": [GREY], "sign": ["FIRE STATION", RED]},
+}
 
 ## Triangles with a colour each, turned into one mesh.
 class Shape:
@@ -101,7 +148,8 @@ static func pick(key: String, salt: int, count: int) -> int:
 
 static func wall_color(b: Dictionary) -> Color:
 	var kind: String = b["kind"]
-	return KIND_WALLS.get(kind, WALL_COLORS[pick(b["id"], 1, WALL_COLORS.size())])
+	var look: Dictionary = LOOKS.get(b.get("look", ""), {})
+	return look.get("wall", KIND_WALLS.get(kind, WALL_COLORS[pick(b["id"], 1, WALL_COLORS.size())]))
 
 
 # ---------------------------------------------------------------- roofs
@@ -119,8 +167,9 @@ static func roof(b: Dictionary, r: Rect2i, top: float) -> MeshInstance3D:
 	s.origin = Vector3(mid.x, y, mid.y)
 	var rise := 0.1
 	var signs: Array = []
-	if r != full or mini(full.size.x, full.size.y) > LARGE_SIDE or kind in ["apartment", "mall", "hospital", "clinic",
-			"police", "gas"] or (kind == "store" and pick(id, 2, 2) == 0):
+	var flat: bool = LOOKS.get(b.get("look", ""), {}).get("flat", mini(full.size.x, full.size.y) > LARGE_SIDE
+			or kind in ["apartment", "mall", "hospital", "clinic", "police", "gas"] or (kind == "store" and pick(id, 2, 2) == 0))
+	if r != full or flat:
 		rise = _flat(s, b, r, y)
 	else:
 		rise = _pitched(s, b, y)
@@ -143,6 +192,9 @@ static func roof(b: Dictionary, r: Rect2i, top: float) -> MeshInstance3D:
 
 static func _roof_color(b: Dictionary) -> Color:
 	var id: String = b["id"]
+	var own: Array = LOOKS.get(b.get("look", ""), {}).get("roof", [])
+	if not own.is_empty():
+		return own[pick(id, 3, own.size())]
 	match b["kind"]:
 		"church": return [RED, MAROON, GREEN][pick(id, 3, 3)]
 		"school": return [GREEN, RED, BLUE][pick(id, 3, 3)]
@@ -169,8 +221,9 @@ static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
 	var along_x := full.size.x >= full.size.y
 	var length := maxf(full.size.x, full.size.y)
 	var width := minf(full.size.x, full.size.y)
-	var steep: float = {"church": 0.8, "shack": 0.25, "warehouse": 0.28, "market": 0.3}.get(kind, 0.5)
-	var hip: bool = kind in ["school", "civic"] or (kind in ["house", "store"] and pick(id, 4, 2) == 0)
+	var look: Dictionary = LOOKS.get(b.get("look", ""), {})
+	var steep: float = look.get("steep", {"church": 0.8, "shack": 0.25, "warehouse": 0.28, "market": 0.3}.get(kind, 0.5))
+	var hip: bool = look.get("hip", kind in ["school", "civic"] or (kind in ["house", "store"] and pick(id, 4, 2) == 0))
 	var half := width * 0.5 + EAVE
 	var rise := minf(half * steep, 3.5 if kind == "church" else 2.3)
 	var long := length + EAVE * 2.0
@@ -356,7 +409,7 @@ static func _drum(s: Shape, at: Vector2, y0: float, y1: float, radius: float, co
 ## Signs and awnings. The camera only sees the +x and +z faces, so they go there.
 static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
 	var kind: String = b["kind"]
-	if kind != "store" and not SIGNS.has(kind):
+	if kind != "store" and not SIGNS.has(kind) and not LOOKS.get(b.get("look", ""), {}).has("sign"):
 		return
 	var full := Rect2(b["full"])
 	var side := "s"
@@ -369,7 +422,7 @@ static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
 	var run := full.size.x if side == "s" else full.size.y
 	# centred on the wall, so that it does not stick out past a corner
 	at = Vector2(full.get_center().x, at.y) if side == "s" else Vector2(at.x, full.get_center().y)
-	_sign(s, signs, kind, b["id"], at, side, run, y)
+	_sign(s, signs, kind, b["id"], at, side, run, y, b.get("look", ""))
 	if kind == "store" or kind == "market":
 		var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
 		var along := Vector2(1, 0) if side == "s" else Vector2(0, 1)
@@ -386,12 +439,17 @@ static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
 
 
 ## A board with a name, standing on the roof edge above `at` on the wall facing `side`.
-static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2, side: String, run: float, y: float) -> void:
+static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2, side: String, run: float, y: float,
+		look: String = "") -> void:
 	var text: String = SHOP_SIGNS[pick(id, 6, SHOP_SIGNS.size())]
 	var color: Color = [RED, BLUE, GREEN, MAROON, TEAL][pick(id, 7, 5)]
 	if SIGNS.has(kind):
 		text = SIGNS[kind][0]
 		color = SIGNS[kind][1]
+	var own: Array = LOOKS.get(look, {}).get("sign", [])
+	if not own.is_empty():
+		text = own[0]
+		color = own[1]
 	var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
 	var grow := 2.6 if kind == "mall" else 1.0
 	var wide := minf(run - 0.6, (1.0 + text.length() * 0.42) * grow)

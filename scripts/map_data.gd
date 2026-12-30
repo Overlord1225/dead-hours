@@ -349,7 +349,7 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
 		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
-	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"],
+	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
 		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
 
@@ -447,7 +447,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
-			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "floor": 0})
+			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "floor": 0})
 	for pp in _list(tpl.get("pumps", [])):
 		if not _is_numbers(pp, 2):
 			continue  # reported by _check_template
@@ -463,7 +463,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 			out.append({
 				"id": prefix + str(first + out.size()),
 				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
-				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "floor": f + 1})
+				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "floor": f + 1})
 	return out
 
 

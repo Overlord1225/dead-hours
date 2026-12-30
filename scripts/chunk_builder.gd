@@ -394,13 +394,16 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	node.id = ct["id"]
 	node.kind = ct["kind"]
 	node.table = ct["table"]
-	var p: Vector2 = ct["pos"]
+	var pose: Dictionary = world.CONTAINER_SCRIPT.pose(ct)
+	var p: Vector2 = pose["pos"]
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
-	if int(ct.get("turn", 0)) % 2 == 1:
-		node.rotation.y = PI * 0.5  # it turned with its building
+	node.rotation.y = pose["yaw"]
 	parent.add_child(node)
-	solid.append(Vector2i(floori(p.x), floori(p.y)))
+	var cell := Vector2i((ct["pos"] as Vector2).floor())
+	solid.append(cell)
+	if Vector2i(p.floor()) != cell:  # pushed to its wall, into the next cell
+		solid.append(Vector2i(p.floor()))
 
 
 func _build_tree(chunk: Node3D, p: Vector2, solid: Array) -> void:
