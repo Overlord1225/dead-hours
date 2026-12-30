@@ -150,6 +150,9 @@ func _process(_delta: float) -> bool:
 		Combat.spread_now(pistol, false, 0.0, false) == Combat.spread_now(pistol, false, 0.0, false, 1.0))
 	check("unsettled spread is capped", Combat.spread_now(pistol, true, 5.0, false, 0.0) <= Combat.MAX_SPREAD)
 
+	var pvp := [50.0, 168.0, 10000.0, -5.0].map(func(a): return Combat.pvp_damage(a))
+	check("a player takes half, never more than 85 or less than 0", pvp == [25.0, 84.0, 85.0, 0.0], str(pvp))
+
 	print("combat done: ", fails, " failure(s)")
 	quit(fails)
 	return true

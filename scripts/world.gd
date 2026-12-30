@@ -16,6 +16,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
+const Combat := preload("res://scripts/combat.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
@@ -2269,6 +2270,19 @@ func _death_result(result: Dictionary, kept: bool) -> void:
 	var p := local_player()
 	if p and p.dead:
 		p.apply_death(result, kept)
+
+
+## A player's weapon hit another. The host alone decides whether it counts.
+@rpc("any_peer", "call_local", "reliable")
+func request_player_hit(victim: int, amount: float) -> void:
+	if not multiplayer.is_server() or not Net.rules["pvp"]:
+		return
+	var a := entities.get_node_or_null(str(_sender()))
+	var v := entities.get_node_or_null(str(victim))
+	if a == null or v == null or a == v or not a.is_in_group("players") or not v.is_in_group("players") or a.dead or v.dead \
+			or not GEOM.same_level(a.position.y, v.position.y) or a.position.distance_to(v.position) > Combat.PVP_MAX_DIST:
+		return
+	v.take_damage.rpc_id(victim, Combat.pvp_damage(amount), false)
 
 
 ## Sleeping in a bed makes it the player's respawn point (one bed per player).

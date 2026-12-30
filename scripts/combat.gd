@@ -4,6 +4,9 @@ extends RefCounted
 
 const MELEE_CLASSES := ["fist", "blunt", "blade", "sword"]
 const ZOMBIE_RADIUS := 0.45
+const PVP_DAMAGE := 0.5  # of what the same hit does to a zombie: no single hit kills a healthy player
+const PVP_MAX_HIT := 170.0  # the most a hit may claim; no weapon reaches it
+const PVP_MAX_DIST := 35.0
 const MAX_SPREAD := 0.6
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
@@ -205,3 +208,7 @@ static func circle_points(center: Vector3, radius: float, steps: int = 24) -> Pa
 		var a := TAU * float(i) / float(steps)
 		pts.append(center + Vector3(cos(a), 0.0, sin(a)) * radius)
 	return pts
+
+
+static func pvp_damage(amount: float) -> float:
+	return clampf(amount, 0.0, PVP_MAX_HIT) * PVP_DAMAGE

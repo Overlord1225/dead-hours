@@ -1106,6 +1106,8 @@ func rest() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func take_damage(amount: float, bite: bool) -> void:
+	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
+		return
 	if not is_multiplayer_authority() or dead or not created or invulnerable:
 		return
 	var r0 := randf()
@@ -1279,13 +1281,19 @@ func toast(text: String) -> void:
 
 # ---------------------------------------------------------------- combat
 
-## Everything weapons can hit on this floor. PvP will add players to the same list.
+## Everything weapons can hit on this floor: zombies and, with PvP on, the other players on foot.
 func _targets() -> Array:
-	return get_tree().get_nodes_in_group("zombies").filter(func(z): return GEOM.same_level(z.position.y, position.y))
+	var out := get_tree().get_nodes_in_group("zombies")
+	if Net.rules["pvp"]:
+		out.append_array(get_tree().get_nodes_in_group("players").filter(func(p): return p != self and not p.dead and not p.in_car))
+	return out.filter(func(t): return GEOM.same_level(t.position.y, position.y))
 
 
 ## One weapon hit on a target.
 func _hit(target: Node3D, amount: int, chance: float) -> void:
+	if target.is_in_group("players"):  # no knockdown for players
+		_world().request_player_hit.rpc_id(1, str(target.name).to_int(), float(amount))
+		return
 	target.strike.rpc_id(1, amount, chance)
 
 
@@ -1442,7 +1450,7 @@ func _use_weapon(dir: Vector3) -> void:
 			var z: Node3D = victims[i][1]
 			_hit(z, int(dmg), chance)
 			w.play_fx.rpc("hit", z.position)
-			landed = true
+			landed = landed or z.is_in_group("zombies")  # hitting players teaches nothing
 		_show_move(0)
 		w.play_fx.rpc("swing", position)
 		if landed:
@@ -1477,7 +1485,7 @@ func _use_weapon(dir: Vector3) -> void:
 			var z: Node3D = zs[i]
 			_hit(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), chance)
 			w.play_fx.rpc("hit", z.position)
-			landed = true
+			landed = landed or z.is_in_group("zombies")
 		_show_move(1)
 		w.play_fx.rpc("shot", position)
 		if landed:

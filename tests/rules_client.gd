@@ -58,6 +58,7 @@ func other() -> Node:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	role = args[0]
+	root.size = Vector2i(1600, 720)  # a headless window is too small for the touch buttons
 	port = int(args[1])
 	net = root.get_node("/root/Net")
 	net.rejected.connect(func(reason): rejections.append(reason))
@@ -141,6 +142,12 @@ func _admin() -> void:
 	check("B is brought back without rejoining", await wait(func(): return other() != null and not other().dead, 20.0))
 	await sleep(1.0)
 
+	chat.send("/respawn on")
+	await wait(func(): return net.rules["respawn"])
+	chat.send("/keepinventory off")
+	await wait(func(): return not net.rules["keep_inventory"])
+	await _pvp()
+
 	cue("done")
 	await sleep(1.0)
 
@@ -162,6 +169,95 @@ func _fill_bag() -> void:
 
 func _bag() -> Array:
 	return me.inv.stacks.map(func(s): return "%s x%d (%d)" % [s["id"], s["count"], s["dur"]])
+
+
+## Puts A `apart` metres west of B, facing it.
+func _face(apart: float) -> void:
+	me.position = other().position + Vector3(-apart, 0, 0)
+	me.aim_dir = Vector3(1, 0, 0)
+	await sleep(1.0)
+
+
+func _swing() -> void:
+	me._use_weapon(Vector3(1, 0, 0))
+	await sleep(1.0)
+
+
+func _pvp() -> void:
+	cue("pvp_place")
+	check("B stands on open ground", await wait(func(): return heard_text("placed"), 30.0), str(heard))
+	await _face(1.5)
+	me.inv.clear()
+	me.inv.add("machete", 1)
+	me.inv.equipped = me.inv.stacks[0]
+	var victim := str(other().name).to_int()
+	var health: float = other().health
+	var off: bool = not me._targets().has(other())
+	await _swing()
+	world.request_player_hit.rpc_id(1, victim, 50.0)
+	other().take_damage.rpc_id(victim, 50.0, false)
+	await sleep(1.0)
+	check("PvP off: B is no target and cannot be hurt, also not by calls", off and other().health == health, "%s %.1f to %.1f" % [off, health, other().health])
+
+	chat.send("/pvp on")
+	check("PvP is on", await wait(func(): return net.rules["pvp"]))
+	var xp := float(me.skills.xp["combat"])
+	await _swing()
+	check("a swing hurts B and teaches A nothing", other().health < health and float(me.skills.xp["combat"]) == xp, "%.1f to %.1f" % [health, other().health])
+	cue("wounds")
+	check("B has no wound", await wait(func(): return heard_text("unwounded"), 20.0), str(heard))
+
+	me.inv.clear()
+	me.inv.add("pistol", 1)
+	me.inv.equipped = me.inv.stacks[0]
+	me.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(me.inv.equipped["dur"]), 12)
+	health = other().health
+	var button: Vector2 = me.controls._attack_pos()
+	var towards := Vector3(1, 0, 0).rotated(Vector3.UP, -me.CAM_YAW)
+	var screen := Vector2(towards.x, towards.z)
+	_touch(button, true)
+	var locked := false
+	for length in range(10, 90, 4):  # until the crosshair is on B
+		_drag(button + screen * length)
+		if await wait(func(): return me.locked == other(), 0.4):
+			locked = true
+			break
+	check("a gun locks onto a player", locked, str(me.crosshair))
+	check("and shoots", await wait(func(): return other().health < health, 8.0), "%.1f" % other().health)
+	_touch(button, false)
+	await sleep(1.0)
+
+	me.inv.clear()
+	me.inv.add("machete", 1)
+	me.inv.equipped = me.inv.stacks[0]
+	await _face(0.8)
+	me._shove_cd = 0.0
+	var next: String = me._next_action(Vector3(1, 0, 0))
+	var at: Vector3 = other().position
+	me._shove()
+	await sleep(1.0)
+	check("no shove against a player", next == "weapon" and other().position.distance_to(at) < 0.1, "%s %s to %s" % [next, at, other().position])
+
+	var bags := _lootbags()
+	cue("pvp_die")
+	check("B is nearly dead", await wait(func(): return other().health < 19.0, 20.0), "%.1f" % other().health)  # it heals a little
+	await _swing()
+	check("a player can kill a player", await wait(func(): return other().dead, 10.0))
+	check("and a loot bag is left", await wait(func(): return _lootbags() == bags + 1, 10.0), "%d then %d" % [bags, _lootbags()])
+	check("B gets up again", await wait(func(): return not other().dead, 20.0))
+
+
+func _touch(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = at
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _drag(at: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.position = at
+	Input.parse_input_event(e)
 
 
 func _follower() -> void:
@@ -238,6 +334,23 @@ func _on_cue(name: String) -> void:
 			check("rejoins once revived, with the same skills", back and not me.dead and me.skills.lvl("combat") >= 3)
 			await sleep(1.0)
 			chat.send("revived")
+		"pvp_place":
+			me.position = Vector3(floorf(me.position.x / 32.0) * 32.0 + 16.0, 0.0, floorf(me.position.z / 32.0) * 32.0 + 3.0)  # on a road
+			me.health = 100.0
+			me.wounds.clear()
+			me.invulnerable = false
+			await sleep(2.0)
+			chat.send("placed")
+		"wounds":
+			if me.wounds.is_empty():
+				chat.send("unwounded")
+		"pvp_die":
+			_fill_bag()
+			me.health = 5.0
+			check("killed by A", await wait(func(): return me.dead, 20.0))
+			await sleep(2.0)
+			me.respawn()
+			await wait(func(): return not me.dead)
 		"die_stay":
 			me.invulnerable = false
 			me._die()
