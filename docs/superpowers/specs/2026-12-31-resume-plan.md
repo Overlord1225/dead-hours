@@ -23,3 +23,6 @@ First: the batches in `2026-12-31-playtest-0.16-plan.md` (owner playtest of 0.16
 
 ## Working notes
 `project.godot` and the two warning lines in `scripts/network.gd` stay uncommitted. `docs/design/ui-styles/` stays untracked. Show designs before building new look or UI.
+
+## Last of all
+Player guide, written after the official release (owner, 2026-12-31).
