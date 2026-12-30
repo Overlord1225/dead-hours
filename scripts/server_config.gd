@@ -1,6 +1,9 @@
 extends RefCounted
 ## Dedicated server settings, read from an ini-style file (see SERVER.md).
 
+const Rules := preload("res://scripts/server_rules.gd")
+const PASSWORD_MAX := 32
+const FATAL_TEXT := "The config file is not valid and it sets a password or whitelist. Fix the file: the server will not start open to everyone."
 const MAPS := ["town", "city", "suburb"]  # maps this build can run. More arrive with the handcrafted maps.
 const DEFAULT_TEXT := """; Dead Hours dedicated server. Edit, then restart the server.
 [server]
@@ -14,24 +17,41 @@ max_players=8
 admins=""
 ; Folder for the world save and server.log. Relative paths are relative to where the server starts.
 save_dir="server_data"
+; The settings below can be changed in game by an admin. A change stays until you edit that line here.
+; "on": dead players come back. "off": a dead player is out until an admin revives them.
+respawn="on"
+; "easy", "normal" or "hard": how many zombies there are and how hard they bite.
+difficulty="normal"
+; "on": players keep their things when they die. "off": their things drop where they fall.
+keep_inventory="off"
+; "on": players can hurt each other.
+pvp="off"
+; Players must type this to join. Empty means no password.
+password=""
+; "on": only players on the whitelist can join.
+whitelist="off"
 """
 
 
 static func defaults() -> Dictionary:
-	return {"name": "A Dead Hours server", "description": "", "map": "town", "port": 8910,
-		"max_players": 8, "admins": [], "save_dir": "server_data"}
+	var out := {"name": "A Dead Hours server", "description": "", "map": "town", "port": 8910,
+		"max_players": 8, "admins": [], "save_dir": "server_data", "password": ""}
+	out.merge(Rules.DEFAULTS)
+	return out
 
 
-## Parses config text. Returns {config: Dictionary, errors: Array[String]}. Bad values fall back to
-## the default and add an error; nothing here ever throws, so a typo cannot stop the server booting.
+## Parses config text. Returns {config: Dictionary, errors: Array[String], fatal: String}. Bad values fall back to
+## the default and add an error; nothing here ever throws, so a typo cannot stop the server booting. The one
+## exception is `fatal`: the file cannot be read and it asks for a closed server, which must not start open.
+## No error text ever holds the password.
 static func parse(text: String) -> Dictionary:
 	var out := defaults()
 	var errors: Array = []
 	var cf := ConfigFile.new()
-	var err := cf.parse(text)
+	var err := cf.parse(_quote_bare(text))
 	if err != OK:
 		errors.append("Config file is not valid (parse error %d). Using defaults." % err)
-		return {"config": out, "errors": errors}
+		return {"config": out, "errors": errors, "fatal": FATAL_TEXT if _asks_closed(text) else ""}
 	out["name"] = _clean(str(cf.get_value("server", "name", out["name"])), 40, out["name"])
 	out["description"] = _clean(str(cf.get_value("server", "description", "")), 120, "")
 	var map := str(cf.get_value("server", "map", out["map"])).strip_edges().to_lower()
@@ -49,7 +69,30 @@ static func parse(text: String) -> Dictionary:
 	out["admins"] = admins
 	var dir := str(cf.get_value("server", "save_dir", out["save_dir"])).strip_edges()
 	out["save_dir"] = dir if not dir.is_empty() else out["save_dir"]
-	return {"config": out, "errors": errors}
+	for key in ["respawn", "keep_inventory", "pvp", "whitelist"]:
+		var v: Variant = cf.get_value("server", key, out[key])
+		var b: Variant = Rules.on_off(v)
+		if b == null:
+			if key == "whitelist":
+				out[key] = true  # whatever was meant, do not open the server
+			errors.append('%s must be "on" or "off". Using "%s".' % [key, "on" if out[key] else "off"])
+		else:
+			out[key] = b
+	var difficulty := str(cf.get_value("server", "difficulty", out["difficulty"])).strip_edges().to_lower()
+	if Rules.DIFFICULTY.has(difficulty):
+		out["difficulty"] = difficulty
+	else:
+		errors.append("difficulty must be easy, normal or hard. Using %s." % out["difficulty"])
+	out["password"] = _clean(str(cf.get_value("server", "password", "")), PASSWORD_MAX, "")
+	# A password or whitelist under a mistyped section name would be ignored, leaving the server open.
+	var fatal := ""
+	for section in cf.get_sections():
+		if section == "server":
+			continue
+		for key in ["password", "whitelist"]:
+			if cf.has_section_key(section, key) and not ["", "off", "false"].has(str(cf.get_value(section, key)).strip_edges().to_lower()):
+				fatal = "A password or whitelist is set outside the [server] section. Fix the file: the server will not start open to everyone."
+	return {"config": out, "errors": errors, "fatal": fatal}
 
 
 ## Loads the file. A missing file is created from the template so a first start just works.
@@ -64,6 +107,33 @@ static func load_file(path: String) -> Dictionary:
 	var r := parse(FileAccess.get_file_as_string(path))
 	r["created"] = false
 	return r
+
+
+## Puts quotes round bare values of the newer settings: Godot rejects the whole file on pvp=on, and reads
+## password=0123 as the number 123.
+static func _quote_bare(text: String) -> String:
+	var re := RegEx.create_from_string('(?m)^([ \\t]*(respawn|difficulty|keep_inventory|pvp|whitelist|password)[ \\t]*=[ \\t]*)([^"\\s][^\\r\\n]*?)[ \\t\\r]*$')
+	var out := ""
+	var from := 0
+	for m in re.search_all(text):
+		var value := m.get_string(3)
+		if m.get_string(2) != "password":  # a password may hold a ";"
+			value = value.get_slice(";", 0).strip_edges()
+		out += text.substr(from, m.get_start() - from) + '%s"%s"' % [m.get_string(1), value.c_escape()]
+		from = m.get_end()
+	return out + text.substr(from)
+
+
+## Whether some line of an unreadable file sets a password or switches the whitelist on.
+static func _asks_closed(text: String) -> bool:
+	var re := RegEx.create_from_string("(?mi)^[ \\t]*(password|whitelist)[ \\t]*=([^\\r\\n]*)")
+	for m in re.search_all(text):
+		var value := m.get_string(2).strip_edges()
+		if m.get_string(1).to_lower() == "whitelist":
+			value = value.get_slice(";", 0).strip_edges()
+		if not ["", '""', "off", '"off"', "false", '"false"'].has(value.to_lower()):
+			return true
+	return false
 
 
 static func _clean(s: String, max_len: int, fallback: String) -> String:

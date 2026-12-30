@@ -54,6 +54,10 @@ func _start(args: PackedStringArray) -> void:
 		log_line("Config: %s" % cfg_path)
 	for e in loaded["errors"]:
 		log_line("Config warning: " + str(e))
+	if loaded["fatal"] != "":
+		log_line(loaded["fatal"])
+		get_tree().quit(1)
+		return
 
 	SaveSystem.dir = dir
 	Net.dedicated = true

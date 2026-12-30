@@ -8,6 +8,7 @@ const Admin := preload("res://scripts/admin.gd")
 const Skills := preload("res://scripts/skills.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
+const Rules := preload("res://scripts/server_rules.gd")
 
 var fails := 0
 
@@ -18,6 +19,58 @@ func check(name: String, cond: bool, detail: String = "") -> void:
 	else:
 		fails += 1
 		print("FAIL  ", name, "  ", detail)
+
+
+func _rules() -> void:
+	check("switches read as on or off", [true, "on", "true", " ON "].all(func(v): return Rules.on_off(v) == true)
+		and [false, "off", "False"].all(func(v): return Rules.on_off(v) == false))
+	check("other values are no switch", ["maybe", "", 1, 0, null, []].all(func(v): return Rules.on_off(v) == null))
+	check("sanitize fills in the defaults", Rules.sanitize({}) == Rules.DEFAULTS)
+	var s := Rules.sanitize({"pvp": "on", "difficulty": "HARD", "respawn": "maybe", "password": "x", "junk": 1})
+	check("sanitize keeps only valid rules", s == {"respawn": true, "difficulty": "hard", "keep_inventory": false, "pvp": true, "whitelist": false}, str(s))
+	check("sanitize refuses a bad difficulty", Rules.sanitize({"difficulty": "brutal"})["difficulty"] == "normal")
+	var file := Rules.DEFAULTS.duplicate()
+	var saved := Rules.sanitize({"pvp": true, "difficulty": "hard"})
+	var m := Rules.merge(file, saved, file.duplicate())
+	check("a change made in game survives a restart", m["pvp"] and m["difficulty"] == "hard", str(m))
+	var edited := file.duplicate()
+	edited["difficulty"] = "easy"
+	m = Rules.merge(edited, saved, file)
+	check("an edited line of the file wins, the others keep the change", m["difficulty"] == "easy" and m["pvp"], str(m))
+	check("a save without rules gives the file's", Rules.merge(edited, {}, {}) == edited)
+	check("saved rules without the file's values are not used", Rules.merge(file, saved, {}) == file)
+	var back: Dictionary = JSON.parse_string(JSON.stringify({"rules": saved, "rules_file": file}))
+	check("rules survive the save file", Rules.merge(file, back["rules"], back["rules_file"]) == saved)
+	check("texts for players", Rules.text("respawn", file) == "Respawn is on." and Rules.text("difficulty", saved) == "Difficulty is hard."
+		and Rules.text("keep_inventory", file) == "Keep inventory is off." and Rules.text("pvp", saved) == "PvP is on."
+		and Rules.text("whitelist", file) == "The whitelist is off.")
+
+
+func _rules_file() -> void:
+	var r := ServerConfig.parse('[server]\nname="Old"\nport=9000\n')
+	check("an old file gets the default rules", Rules.DEFAULTS.keys().all(func(k): return r["config"][k] == Rules.DEFAULTS[k])
+		and r["config"]["password"] == "" and r["errors"].is_empty() and r["fatal"] == "", str(r))
+	for line in ['pvp="on"', "pvp=on", "pvp=true", "pvp = on ; fights\r"]:
+		r = ServerConfig.parse("[server]\n%s\n" % line)
+		check("read " + line.strip_edges(), r["config"]["pvp"] == true and r["errors"].is_empty(), str(r))
+	r = ServerConfig.parse('[server]\npassword=0123\n')
+	check("a bare number is kept as typed", r["config"]["password"] == "0123", str(r["config"]["password"]))
+	r = ServerConfig.parse('[server]\npassword=abc\nname="N"\n')
+	check("a bare word password", r["config"]["password"] == "abc" and r["config"]["name"] == "N")
+	r = ServerConfig.parse('[server]\npassword="%s"\n' % "a".repeat(40))
+	check("a long password is cut", r["config"]["password"] == "a".repeat(32))
+	r = ServerConfig.parse('[server]\npassword="hunter2"\ndifficulty="brutal"\nwhitelist="maybe"\n')
+	check("a bad difficulty is normal with an error, a bad whitelist stays closed", r["config"]["difficulty"] == "normal"
+		and r["config"]["whitelist"] == true and r["errors"].size() == 2 and r["fatal"] == "", str(r))
+	check("no error holds the password", not str(r["errors"]).contains("hunter2"))
+	r = ServerConfig.parse('[server]\npassword="hunter2"\nname=Bad Name\n')
+	check("an unreadable file with a password is fatal", r["fatal"] != "" and not (str(r["errors"]) + r["fatal"]).contains("hunter2"), str(r))
+	r = ServerConfig.parse('[server]\nwhitelist=on\nname=Bad Name\n')
+	check("an unreadable file with a whitelist is fatal", r["fatal"] != "", str(r))
+	r = ServerConfig.parse('[server]\npassword=""\nwhitelist="off"\nname=Bad Name\n')
+	check("an unreadable open server still starts", r["fatal"] == "" and r["errors"].size() == 1, str(r))
+	r = ServerConfig.parse('[sever]\npassword="hunter2"\n')
+	check("a password under a mistyped section is fatal", r["fatal"] != "" and not r["fatal"].contains("hunter2"), str(r))
 
 
 func _process(_delta: float) -> bool:
@@ -33,9 +86,11 @@ func _process(_delta: float) -> bool:
 	check("bad values fall back with errors", r["config"]["port"] == 8910 and r["config"]["max_players"] == 8
 		and r["config"]["map"] == "town" and r["errors"].size() == 3, str(r["errors"]))
 	r = ServerConfig.parse("[server\nport==\n\"")
-	check("broken file gives defaults and an error", r["config"] == ServerConfig.defaults() and r["errors"].size() == 1)
+	check("broken file gives defaults and an error", r["config"] == ServerConfig.defaults() and r["errors"].size() == 1 and r["fatal"] == "")
 	r = ServerConfig.parse('[server]\nport=65535\n')
 	check("port 65535 rejected (query needs port+1)", r["config"]["port"] == 8910)
+	_rules()
+	_rules_file()
 
 	# Admin.
 	var p := Admin.parse("/Kick  Bob   now ")
