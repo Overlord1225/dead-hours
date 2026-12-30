@@ -16,6 +16,13 @@ var render_scale := 1.0
 var joystick_size := 1.0
 var left_handed := false
 var chat_enabled := true
+var button_size := 1.0
+var always_needs := false  # food, water and rest on screen all the time, not only when low
+var less_motion := false  # the pictures behind the menus hold still
+var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
+var last_map := "town"  # shown behind the main menu
+var stick_shown := false  # the moving hand has taught the stick
+var attack_shown := false
 
 
 func _ready() -> void:
@@ -50,6 +57,13 @@ func load_settings() -> void:
 	joystick_size = clampf(float(cfg.get_value("controls", "joystick_size", joystick_size)), 0.7, 1.5)
 	left_handed = bool(cfg.get_value("controls", "left_handed", left_handed))
 	chat_enabled = bool(cfg.get_value("game", "chat_enabled", chat_enabled))
+	button_size = clampf(float(cfg.get_value("controls", "button_size", button_size)), 0.8, 1.3)
+	always_needs = bool(cfg.get_value("controls", "always_needs", always_needs))
+	less_motion = bool(cfg.get_value("graphics", "less_motion", less_motion))
+	button_pos = cfg.get_value("controls", "button_pos", {})
+	last_map = str(cfg.get_value("game", "last_map", last_map))
+	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
+	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
 
 
 func save_settings() -> void:
@@ -63,6 +77,13 @@ func save_settings() -> void:
 	cfg.set_value("controls", "joystick_size", joystick_size)
 	cfg.set_value("controls", "left_handed", left_handed)
 	cfg.set_value("game", "chat_enabled", chat_enabled)
+	cfg.set_value("controls", "button_size", button_size)
+	cfg.set_value("controls", "always_needs", always_needs)
+	cfg.set_value("graphics", "less_motion", less_motion)
+	cfg.set_value("controls", "button_pos", button_pos)
+	cfg.set_value("game", "last_map", last_map)
+	cfg.set_value("controls", "stick_shown", stick_shown)
+	cfg.set_value("controls", "attack_shown", attack_shown)
 	cfg.save(PATH)
 
 

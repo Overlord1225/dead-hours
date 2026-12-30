@@ -1,15 +1,22 @@
 extends Control
-## Main menu built in code. Screens: main, play, local, host, solo, servers, password, character, settings. One shows at a time.
-## The server list queries each server for its name, map, players, version and ping.
+## Main menu built in code over a moving street. Screens: main, maps (new game), servers (multiplayer), host,
+## password, character, settings. One shows at a time. The server list queries each server for its name, map,
+## players, version and ping, and refreshes itself.
 
+const UI := preload("res://scripts/ui.gd")
 const ServerStore := preload("res://scripts/server_store.gd")
 const Rules := preload("res://scripts/server_rules.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
+const Background := preload("res://scripts/menu_background.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const CONNECT_TIMEOUT := 12.0
+const REFRESH_SECONDS := 10.0
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
+const MAP_IDS := ["town", "city", "suburb"]
+const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
+	["pvp", "Players can hurt each other"], ["whitelist", "Only players I list"]]
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
 static var save_root := "user://"  # tests point this elsewhere so that they never touch real saves
@@ -17,71 +24,67 @@ static var save_root := "user://"  # tests point this elsewhere so that they nev
 var _screens := {}
 var _current := "main"
 var _status: Label
+var _status_card: PanelContainer
 const WORLD_SCENE := "res://scenes/world.tscn"
 const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
 var _entering := false
+var _background: Control
+var _main_box: Control
+var _maps := {"solo": "town", "host": "town"}  # map picked for a new game
+var _map_cards := {}  # "solo"/"host" -> {map: Button}
+var _credit: Control
 var _server_list: VBoxContainer
-var _lan_list: VBoxContainer
-var _community_list: VBoxContainer
 var _community: Node
 var _probe: Node
-var _rows := {}  # "host:port" -> buttons showing that server (saved and community lists)
+var _rows := {}  # "host:port" -> rows showing that server
 var _info := {}  # "host:port" -> last query answer ({} = no answer)
-var _row_names := {}  # button -> name to show before the server answers
+var _address_row: Control
 var _address_edit: LineEdit
 var _servers: Array = []
 var _connecting := false
 var _cancel_btn: Button
 var _connect_timer := 0.0
+var _refresh_timer := 0.0
 var _join_target: Array = []  # [host, port] of the last join
 var _password_address: Label
 var _password_edit: LineEdit
-var _host_rules := {}  # rule -> its control on the Game settings screen
+var _host_rules := {}  # rule -> its control on the Host a game screen
 var _host_password: LineEdit
 var _host_continue := false
-var _solo_difficulty: OptionButton
+var _host_from: Control  # "New world / Continue", only with a saved hosted game
+var _solo_difficulty: Control
 
 
 func _ready() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.08, 0.09, 0.1)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	theme = UI.theme()
+	for child in get_tree().root.get_children():
+		if child.name == "Loading":
+			child.queue_free()  # left over from a world that did not open
+	_background = Background.new()
+	add_child(_background)
+	_background.set_map(Settings.last_map)
+	for k in _maps:
+		_maps[k] = Settings.last_map if MAP_IDS.has(Settings.last_map) else "town"
 
 	_servers = ServerStore.load_all()
-	_screens["main"] = _build_main()
-	_screens["play"] = _build_play()
-	_screens["local"] = _build_mode("Local game", "Host on this device. Players on the same Wi-Fi find it in their server list.", false)
-	_screens["host"] = _build_host()
-	_screens["solo"] = _build_mode("Solo", "Play alone. Nobody can join.", true)
+	_screens["main"] = _screen()
+	_screens["maps"] = _build_maps()
 	_screens["servers"] = _build_servers()
+	_screens["host"] = _build_host()
 	_screens["password"] = _build_password()
 	_screens["character"] = _build_character()
 	_screens["settings"] = _build_settings()
 	for k in _screens:
 		add_child(_screens[k])
 
-	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 22)
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_status.offset_top = -100
-	_status.offset_bottom = -40
-	_status.offset_left = 40
-	_status.offset_right = -40
-	add_child(_status)
-
-	var version := Label.new()
-	version.text = "v" + Net.GAME_VERSION
-	version.modulate = Color(1, 1, 1, 0.5)
-	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	version.offset_left = -140
-	version.offset_top = -40
-	version.offset_right = -16
-	version.offset_bottom = -10
-	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(version)
+	_status_card = UI.card(UI.GLASS, 12)
+	_status_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
+	_status_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_status_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_status_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status = UI.label("", 26)
+	_status_card.add_child(_status)
+	add_child(_status_card)
 
 	if not Net.notice.is_empty():
 		_status.text = Net.notice
@@ -92,11 +95,9 @@ func _ready() -> void:
 	_probe.result.connect(_on_probe_result)
 	_community = CommunityList.new()
 	add_child(_community)
-	_community.loaded.connect(func(_l): _refresh_community())
-	_community.failed.connect(func(reason: String):
-		_community_note("Could not load the community list.")
-		print("community list: ", reason))
-	Net.games_changed.connect(_refresh_lan)
+	_community.loaded.connect(func(_l): _refresh_list())
+	_community.failed.connect(func(reason: String): print("community list: ", reason))
+	Net.games_changed.connect(_refresh_list)
 	Net.connected.connect(_on_connected)
 	Net.rejected.connect(_on_rejected)
 	Net.password_needed.connect(_on_password_needed)
@@ -108,12 +109,12 @@ func _ready() -> void:
 	ResourceLoader.load_threaded_request.call_deferred(WORLD_SCENE)
 
 
-## Changes to the world scene, with "Loading..." drawn first.
+## Changes to the world scene, with the loading screen drawn first.
 func _enter_world() -> void:
 	if _entering:
 		return
 	_entering = true
-	add_child(LOADING_SCREEN.new())
+	LOADING_SCREEN.show_in(get_tree().root, GameState.map_name)
 	for i in 3:  # two frames drawn before the main thread is busy
 		await get_tree().process_frame
 	var scene: PackedScene = null
@@ -129,272 +130,306 @@ func _exit_tree() -> void:
 	Net.stop_listening()
 
 
-# ---------------------------------------------------------------- building blocks
+# ---------------------------------------------------------------- screens
 
-func _button(text: String, h: float = 76.0, size: int = 32) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, h)
-	b.add_theme_font_size_override("font_size", size)
+func _screen() -> Control:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return root
+
+
+func _screen_titled(title: String, back: Callable) -> Control:
+	var root := _screen()
+	root.add_child(UI.title_bar(title, back))
+	return root
+
+
+## A box spanning the screen from `top` down, with the given margins.
+func _area(box: Control, parent: Control, left: float, top: float, right: float, bottom: float) -> Control:
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = left
+	box.offset_top = top
+	box.offset_right = -right
+	box.offset_bottom = -bottom
+	parent.add_child(box)
+	return box
+
+
+## The big button in the bottom right corner.
+func _go_button(parent: Control, text: String) -> Button:
+	var b := UI.button(text, 240, 100, "Primary", "", 40)
+	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	b.offset_left = -288
+	b.offset_right = -48
+	b.offset_top = -140
+	b.offset_bottom = -40
+	parent.add_child(b)
 	return b
 
 
-func _label(text: String, size: int = 24) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	return l
+func _menu_item(text: String, icon_name: String, w: float, kind: String, action: Callable) -> Button:
+	var b := UI.button(text, w, 84, kind, icon_name, 36)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(action)
+	return b
 
 
-## A centered column of the given width. Returns [screen root, content box].
-func _screen(width: float, title_text: String) -> Array:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_top = 30
-	scroll.offset_bottom = -110
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(center)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(width, 0)
-	box.add_theme_constant_override("separation", 14)
-	center.add_child(box)
-	var title := _label(title_text, 52)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	return [root, box]
+## Rebuilt on every visit: Continue appears once there is a save.
+func _fill_main() -> void:
+	var root: Control = _screens["main"]
+	for c in root.get_children():
+		c.queue_free()
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.position = Vector2(64, 32)
+	logo.size = Vector2(316, 300)
+	root.add_child(logo)
 
-
-func _back_button(box: Control) -> void:
-	var back := _button("Back", 64, 28)
-	back.pressed.connect(func(): _show("main"))
-	box.add_child(back)
-
-
-# ---------------------------------------------------------------- screens
-
-func _build_main() -> Control:
-	var s := _screen(560, "DEAD HOURS")
-	var box: VBoxContainer = s[1]
-	var play := _button("Play")
-	play.pressed.connect(func(): _show("play"))
-	box.add_child(play)
-	var character := _button("Character")
-	character.pressed.connect(func(): _show("character"))
-	box.add_child(character)
-	var settings := _button("Settings")
-	settings.pressed.connect(func(): _show("settings"))
-	box.add_child(settings)
+	var col := UI.vbox(4)
+	col.position = Vector2(64, 352)
+	root.add_child(col)
+	var newest := _newest_save()
+	var first: Button
+	if newest.is_empty():
+		first = _menu_item("New game", "play", 460, "Primary", _show.bind("maps"))
+	else:
+		var day := int(newest["data"].get("day", 1))
+		first = _menu_item("Continue  -  day %d" % day, "play", 460, "Primary", _continue)
+	first.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(first)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	col.add_child(grid)
+	if not newest.is_empty():
+		grid.add_child(_menu_item("New game", "", 340, "Glass", _show.bind("maps")))
+	grid.add_child(_menu_item("Multiplayer", "", 340, "Glass", _show.bind("servers")))
+	grid.add_child(_menu_item("Character", "", 340, "Glass", _show.bind("character")))
+	grid.add_child(_menu_item("Settings", "", 340, "Glass", _show.bind("settings")))
 	if OS.has_feature("pc"):
-		var quit := _button("Quit")
-		quit.pressed.connect(func(): get_tree().quit())
-		box.add_child(quit)
-	var credit := _label("Map data © OpenStreetMap contributors", 18)
-	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.modulate = Color(1, 1, 1, 0.5)
-	box.add_child(credit)
-	return s[0]
+		grid.add_child(_menu_item("Quit", "", 340, "Glass", func(): get_tree().quit()))
+
+	var version := UI.label(Net.GAME_VERSION, 24, UI.DIM)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
+	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	version.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(version)
 
 
-func _build_play() -> Control:
-	var s := _screen(560, "Play")
-	var box: VBoxContainer = s[1]
-	for e in [["Server", "servers"], ["Local game", "local"], ["Solo", "solo"]]:
-		var b := _button(e[0])
-		b.pressed.connect(_show.bind(e[1]))
-		box.add_child(b)
-	_back_button(box)
-	return s[0]
+func _map_card(map: String, h: float) -> Button:
+	var b := UI.button("", 500, h, "Glass")
+	b.toggle_mode = true
+	var row := UI.hbox(22)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var pic := TextureRect.new()
+	pic.texture = load("res://assets/ui/map-%s.webp" % map)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.custom_minimum_size = Vector2(h, h)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pic)
+	var words := UI.vbox(0)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(words)
+	var title := UI.label(UI.MAPS[map][0], 34, UI.TEXT, true)
+	var sub := UI.label(UI.MAPS[map][1], 26, UI.DIM)
+	words.add_child(title)
+	words.add_child(sub)
+	# a chosen card turns light, so its words turn dark
+	b.toggled.connect(func(on: bool):
+		title.add_theme_color_override("font_color", UI.INK if on else UI.TEXT)
+		sub.add_theme_color_override("font_color", UI.INK if on else UI.DIM))
+	return b
 
 
-## Local (Wi-Fi host) and solo (this device only) share a screen: new game or continue.
-func _build_mode(title: String, note: String, solo: bool) -> Control:
-	var s := _screen(560, title)
-	var box: VBoxContainer = s[1]
-	var n := _label(note, 22)
-	n.autowrap_mode = TextServer.AUTOWRAP_WORD
-	n.modulate = Color(1, 1, 1, 0.7)
-	box.add_child(n)
-	var pick := OptionButton.new()
-	pick.add_theme_font_size_override("font_size", 28)
-	pick.custom_minimum_size = Vector2(0, 64)
-	pick.add_item("Map: Town (small)")
-	pick.add_item("Map: Bayanihan Bay (City, 1.5 km)")
-	pick.set_item_metadata(0, "town")
-	pick.set_item_metadata(1, "city")
-	pick.add_item("Map: Villa Sampaguita (10 km)")
-	pick.set_item_metadata(2, "suburb")
-	box.add_child(pick)
-	_map_pick[solo] = pick
-	if solo:
-		_solo_difficulty = _difficulty_pick("Difficulty: ")
-		box.add_child(_solo_difficulty)
-	var new_game := _button("New game")
-	new_game.pressed.connect(_start_solo.bind(false) if solo else _open_host.bind(false))
-	box.add_child(new_game)
-	var cont := _button("Continue")
-	cont.pressed.connect(_start_solo.bind(true) if solo else _open_host.bind(true))
-	box.add_child(cont)
-	var back := _button("Back", 64, 28)
-	back.pressed.connect(func(): _show("play"))
-	box.add_child(back)
-	return s[0]
+func _map_column(kind: String, h: float) -> VBoxContainer:
+	var col := UI.vbox(8)
+	_map_cards[kind] = {}
+	for map in MAP_IDS:
+		var card := _map_card(map, h)
+		card.pressed.connect(_pick_map.bind(kind, map))
+		col.add_child(card)
+		_map_cards[kind][map] = card
+	_pick_map(kind, _maps[kind], false)
+	return col
 
 
-func _difficulty_pick(prefix: String) -> OptionButton:
-	var pick := OptionButton.new()
-	pick.add_theme_font_size_override("font_size", 28)
-	pick.custom_minimum_size = Vector2(0, 64)
-	for d in DIFFICULTIES:
-		pick.add_item(prefix + d.capitalize())
-	pick.selected = DIFFICULTIES.find(Rules.DEFAULTS["difficulty"])
+## The street behind changes at once with the choice.
+func _pick_map(kind: String, map: String, show := true) -> void:
+	_maps[kind] = map
+	for id in _map_cards[kind]:
+		_map_cards[kind][id].button_pressed = id == map
+	if show:
+		_background.set_map(map)
+		_show_credit()
+
+
+func _show_credit() -> void:
+	if _credit:
+		_credit.visible = _current == "maps" and _maps["solo"] == UI.CREDIT_MAP
+
+
+func _difficulty_pick() -> Control:
+	var pick := UI.Segmented.new()
+	pick.setup(DIFFICULTIES.map(func(d): return d.capitalize()), DIFFICULTIES.find(Rules.DEFAULTS["difficulty"]), 76)
+	pick.custom_minimum_size = Vector2(500, 0)
 	return pick
 
 
-## One setting on the Game settings screen: its control with a short explanation under it.
-func _setting(box: VBoxContainer, control: Control, note: String) -> void:
-	box.add_child(control)
-	var l := _label(note, 20)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(l)
+## New game: map and difficulty on one screen.
+func _build_maps() -> Control:
+	var s := _screen_titled("New game", _show.bind("main"))
+	var col := _map_column("solo", 128)
+	col.position = Vector2(48, 150)
+	s.add_child(col)
+	_solo_difficulty = _difficulty_pick()
+	col.add_child(_solo_difficulty)
+	_go_button(s, "Start").pressed.connect(_start_solo.bind(false))
+	_credit = UI.card(UI.GLASS, 8)
+	_credit.add_child(UI.label(UI.CREDIT, 24, UI.BONE))
+	_credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
+	_credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	s.add_child(_credit)
+	return s
 
 
-func _switch(box: VBoxContainer, key: String, title: String, note: String) -> void:
-	var b := CheckButton.new()
-	b.text = title
-	b.custom_minimum_size = Vector2(0, 64)
-	b.add_theme_font_size_override("font_size", 28)
-	_host_rules[key] = b
-	_setting(box, b, note)
-
-
-## What a local host picks before the world loads.
+## What a host picks before the world loads.
 func _build_host() -> Control:
-	var s := _screen(640, "Game settings")
-	var box: VBoxContainer = s[1]
-	_switch(box, "respawn", "Respawn", "Off: a player who dies is out until you revive them.")
-	_host_rules["difficulty"] = _difficulty_pick("Difficulty: ")
-	_setting(box, _host_rules["difficulty"], "How many zombies there are and how hard they bite.")
-	_switch(box, "keep_inventory", "Keep inventory", "Players keep their items when they die. A few may still be lost and gear is damaged.")
-	_switch(box, "pvp", "PvP", "Players can hurt each other.")
+	var s := _screen_titled("Host a game", _show.bind("servers"))
+	var col := _map_column("host", 96)
+	col.position = Vector2(48, 150)
+	s.add_child(col)
+	_host_rules["difficulty"] = _difficulty_pick()
+	col.add_child(_host_rules["difficulty"])
 	_host_password = LineEdit.new()
-	_host_password.placeholder_text = "Password"
+	_host_password.placeholder_text = "Password, optional"
 	_host_password.max_length = 32
-	_host_password.custom_minimum_size = Vector2(0, 64)
-	_host_password.add_theme_font_size_override("font_size", 28)
-	_setting(box, _host_password, "Empty: anyone who finds the game can join.")
-	_switch(box, "whitelist", "Whitelist", "Only players you list can join. Add them in chat with /whitelist add <name>.")
-	var start := _button("Start game")
-	start.pressed.connect(_start_host)
-	box.add_child(start)
-	var back := _button("Back", 64, 28)
-	back.pressed.connect(func(): _show("local"))
-	box.add_child(back)
-	return s[0]
+	_host_password.custom_minimum_size = Vector2(500, 72)
+	col.add_child(_host_password)
+
+	var right := UI.vbox(4)
+	_area(right, s, 620, 142, 48, 160)
+	var from := UI.Segmented.new()
+	from.setup(["New world", "Continue"], 0, 72)
+	from.picked.connect(func(i): _open_host(i == 1))
+	_host_from = from
+	right.add_child(from)
+	for e in SWITCHES:
+		var row := UI.hbox(20)
+		row.custom_minimum_size = Vector2(0, 80)
+		var l := UI.label(e[1], 32)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(l)
+		var sw := UI.Switch.new()
+		row.add_child(sw)
+		right.add_child(row)
+		_host_rules[e[0]] = sw
+	_go_button(s, "Start").pressed.connect(_start_host)
+	return s
 
 
 func _build_servers() -> Control:
-	var s := _screen(680, "Servers")
-	var box: VBoxContainer = s[1]
-	box.add_child(_label("Saved servers"))
-	_server_list = VBoxContainer.new()
-	_server_list.add_theme_constant_override("separation", 8)
-	box.add_child(_server_list)
-	var refresh := _button("Refresh", 64, 28)
-	refresh.pressed.connect(_refresh_all)
-	box.add_child(refresh)
+	var s := _screen_titled("Multiplayer", _show.bind("main"))
+	var host := UI.button("Host a game", 280, 92, "Primary")
+	host.pressed.connect(func(): _open_host(false))
+	host.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host.offset_left = -328
+	host.offset_right = -48
+	host.offset_top = 32
+	host.offset_bottom = 124
+	s.add_child(host)
 
+	var col := UI.vbox(10)
+	_area(col, s, 48, 150, 48, 40)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	_server_list = UI.vbox(8)
+	_server_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_server_list)
+
+	_address_row = UI.hbox(10)
+	col.add_child(_address_row)
+	var add := UI.button("Add by address", 260, 80, "Glass")
+	_address_row.add_child(add)
 	_address_edit = LineEdit.new()
-	_address_edit.placeholder_text = "Add a server: address or address:port"
-	_address_edit.add_theme_font_size_override("font_size", 28)
-	box.add_child(_address_edit)
-	var add := _button("Add server", 64, 28)
-	add.pressed.connect(_on_add_server)
-	box.add_child(add)
-
-	box.add_child(_label("Community servers"))
-	_community_list = VBoxContainer.new()
-	_community_list.add_theme_constant_override("separation", 8)
-	box.add_child(_community_list)
-
-	box.add_child(_label("Found on this Wi-Fi"))
-	_lan_list = VBoxContainer.new()
-	box.add_child(_lan_list)
-
-	_cancel_btn = _button("Cancel connection", 64, 28)
+	_address_edit.placeholder_text = "address or address:port"
+	_address_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_address_edit.visible = false
+	_address_edit.text_submitted.connect(func(_t): _on_add_server())
+	_address_row.add_child(_address_edit)
+	add.pressed.connect(func():
+		if _address_edit.visible and _address_edit.text != "":
+			_on_add_server()
+		else:
+			_address_edit.visible = not _address_edit.visible
+			if _address_edit.visible:
+				_address_edit.grab_focus())
+	_cancel_btn = UI.button("Cancel connection", 300, 80)
 	_cancel_btn.visible = false
 	_cancel_btn.pressed.connect(func():
 		Net.leave()
 		_end_connecting()
 		_status.text = "Connection cancelled.")
-	box.add_child(_cancel_btn)
-	var back := _button("Back", 64, 28)
-	back.pressed.connect(func(): _show("play"))
-	box.add_child(back)
-	return s[0]
+	_address_row.add_child(_cancel_btn)
+	return s
 
 
 func _build_password() -> Control:
-	var s := _screen(560, "Password")
-	var box: VBoxContainer = s[1]
-	_password_address = _label("", 24)
-	_password_address.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_password_address)
+	var s := _screen_titled("Password", _leave_password)
+	var col := UI.vbox(14)
+	col.position = Vector2(48, 160)
+	s.add_child(col)
+	_password_address = UI.label("", 28, UI.DIM)
+	col.add_child(_password_address)
 	_password_edit = LineEdit.new()
 	_password_edit.placeholder_text = "Server password"
 	_password_edit.max_length = 32
-	_password_edit.custom_minimum_size = Vector2(0, 64)
-	_password_edit.add_theme_font_size_override("font_size", 28)
+	_password_edit.custom_minimum_size = Vector2(560, 84)
 	_password_edit.text_submitted.connect(func(_t): _join_with_password())
-	box.add_child(_password_edit)
-	var join := _button("Join", 64, 28)
+	col.add_child(_password_edit)
+	var join := UI.button("Join", 560, 92, "Primary")
 	join.pressed.connect(_join_with_password)
-	box.add_child(join)
-	var back := _button("Back", 64, 28)
-	back.pressed.connect(_leave_password)
-	box.add_child(back)
-	return s[0]
+	col.add_child(join)
+	return s
 
 
 func _build_character() -> Control:
-	var s := _screen(640, "Character")
-	var box: VBoxContainer = s[1]
-	box.add_child(_label("Your name"))
+	var s := _screen()
+	var editor := CharacterEditor.new()
 	var name_edit := LineEdit.new()
 	name_edit.text = Net.player_name
 	name_edit.placeholder_text = "Your name"
 	name_edit.max_length = 14
-	name_edit.add_theme_font_size_override("font_size", 32)
+	name_edit.custom_minimum_size = Vector2(0, 76)
+	name_edit.add_theme_font_size_override("font_size", 34)
 	name_edit.text_changed.connect(func(t: String):
 		Net.player_name = t.strip_edges() if not t.strip_edges().is_empty() else "Survivor"
 		Net.save_identity())
-	box.add_child(name_edit)
-	var editor := CharacterEditor.new()
-	editor.setup(Net.character)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 100)  # the title bar sits over it
+	editor.setup(Net.character, name_edit, spacer)
 	editor.changed.connect(func():
 		Net.character = editor.get_data()
 		Net.save_identity())
-	box.add_child(editor)
-	var note := _label("This is your character on every server. You confirm it when you first join.", 20)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	note.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(note)
-	_back_button(box)
-	return s[0]
+	_area(editor, s, 48, 24, 48, 24)
+	s.add_child(UI.title_bar("Character", _show.bind("main")))
+	return s
 
 
 func _build_settings() -> Control:
-	var s := _screen(640, "Settings")
-	var box: VBoxContainer = s[1]
-	var panel := SettingsPanel.new()
-	box.add_child(panel)
-	_back_button(box)
-	return s[0]
+	var s := _screen_titled("Settings", _show.bind("main"))
+	_area(SettingsPanel.new(), s, 48, 160, 64, 24)
+	return s
 
 
 # ---------------------------------------------------------------- navigation
@@ -402,8 +437,16 @@ func _build_settings() -> Control:
 func _show(screen: String) -> void:
 	_current = screen
 	_status.text = "" if screen == "host" else _status.text
+	if screen == "main":
+		_fill_main()
+		_background.set_map(Settings.last_map)
+	elif screen == "maps":
+		_background.set_map(_maps["solo"])
+	elif screen == "host":
+		_background.set_map(_maps["host"])
 	for k in _screens:
 		_screens[k].visible = k == screen
+	_show_credit()
 	if screen == "servers":
 		Net.start_listening()
 		_refresh_all()
@@ -419,9 +462,7 @@ func _notification(what: int) -> void:
 		elif _current == "password":
 			_leave_password()
 		elif _current == "host":
-			_show("local")
-		elif _current in ["local", "solo", "servers"]:
-			_show("play")
+			_show("servers")
 		elif _current != "main":
 			_show("main")
 		else:
@@ -429,106 +470,121 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_status_card.visible = _status.text != ""
 	if _connecting:
 		_connect_timer -= delta
 		if _connect_timer <= 0.0:
 			Net.leave()
 			_end_connecting()
 			_status.text = "Connection timed out. Check the address and that the server is running."
+	elif _current == "servers":
+		_refresh_timer -= delta
+		if _refresh_timer <= 0.0:
+			_probe_all()
 
 
 # ---------------------------------------------------------------- server list
 
 func _refresh_all() -> void:
 	_probe.cancel_all()
-	_rows.clear()
 	_info.clear()
-	_row_names.clear()
-	_refresh_servers()
-	_refresh_community()
-	_refresh_lan()
+	_refresh_list()
+	_probe_all()
+
+
+## Asks every listed server again; the rows update as the answers come.
+func _probe_all() -> void:
+	_refresh_timer = REFRESH_SECONDS
+	for key in _rows:
+		var at: PackedStringArray = str(key).rsplit(":", true, 1)
+		_probe.probe(at[0], int(at[1]))
 	if _community.servers.is_empty():
-		_community_note("Loading...")
 		_community.fetch()
 
 
+## Saved, public and Wi-Fi games in one list.
+func _refresh_list() -> void:
+	for c in _server_list.get_children():
+		_server_list.remove_child(c)
+		c.queue_free()
+	_rows.clear()
+	for i in _servers.size():
+		_server_list.add_child(_server_row(_servers[i], i))
+	for e in _community.servers:
+		_server_list.add_child(_server_row(e, -1))
+	for ip in Net.games:
+		_server_list.add_child(_server_row({"name": str(Net.games[ip]["name"]), "host": ip,
+			"port": int(Net.games[ip].get("port", Net.GAME_PORT))}, -1, true))
+	if _server_list.get_child_count() == 0:
+		_server_list.add_child(UI.label("Looking for games...", 28, UI.DIM))
+
+
 ## One tappable server row. It shows the name at once and fills in details when the query answers.
-func _server_row(e: Dictionary, deletable: int) -> Control:
-	var row := HBoxContainer.new()
-	var join := _button("%s\n%s:%d" % [e["name"], e["host"], e["port"]], 76, 24)
+func _server_row(e: Dictionary, deletable: int, wifi := false) -> Control:
+	var row := UI.hbox(8)
+	var join := UI.button("", 0, 100, "Glass")
 	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join.pressed.connect(_join.bind(e["host"], e["port"]))
 	row.add_child(join)
+	var cells := UI.hbox(20)
+	cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cells.offset_left = 24
+	cells.offset_right = -24
+	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	join.add_child(cells)
+	var parts := {}
+	for part in [["name", 0, str(e["name"])], ["map", 340, "%s:%d" % [e["host"], e["port"]]], ["players", 120, ""], ["ping", 210, "Wi-Fi" if wifi else ""]]:
+		var l := UI.label(part[2], 32 if part[0] == "name" else 26, UI.TEXT if part[0] in ["name", "players"] else UI.DIM, part[0] == "name")
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.clip_text = true
+		l.custom_minimum_size = Vector2(part[1], 0)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if part[1] == 0:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cells.add_child(l)
+		parts[part[0]] = l
+	var lock := UI.icon_rect(UI.icon("lock", 40), UI.BONE)
+	lock.custom_minimum_size = Vector2(44, 0)
+	lock.modulate.a = 0.0
+	cells.add_child(lock)
+	parts["lock"] = lock
+	parts["wifi"] = wifi
+	parts["row"] = row
 	if deletable >= 0:
-		var del := _button("X", 76, 28)
-		del.custom_minimum_size.x = 76
+		var del := UI.button("", 92, 100, "Glass", "x")
 		del.pressed.connect(_remove_server.bind(deletable))
 		row.add_child(del)
 	var key: String = QueryProbe.key_of(e["host"], e["port"])
 	if not _rows.has(key):
 		_rows[key] = []
 		_probe.probe(e["host"], e["port"])
-	_rows[key].append(join)
-	_row_names[join] = e["name"]
+	_rows[key].append(parts)
 	if _info.has(key):
-		_show_info(join, key, _info[key])
+		_show_info(parts, _info[key])
 	return row
 
 
 func _on_probe_result(key: String, info: Dictionary) -> void:
 	_info[key] = info
-	for b in _rows.get(key, []):
-		if is_instance_valid(b):
-			_show_info(b, key, info)
+	for parts in _rows.get(key, []):
+		if is_instance_valid(parts["row"]):
+			_show_info(parts, info)
 
 
-func _show_info(b: Button, key: String, info: Dictionary) -> void:
+func _show_info(parts: Dictionary, info: Dictionary) -> void:
+	var row: Control = parts["row"]
 	if info.is_empty():
-		b.text = "%s\n%s  (no answer)" % [_row_names.get(b, key), key]
-		b.modulate = Color(1, 1, 1, 0.6)
+		parts["players"].text = ""
+		parts["ping"].text = "No answer"
+		row.modulate = Color(1, 1, 1, 0.6)
 		return
 	var mismatch: bool = info["version"] != Net.GAME_VERSION or info["protocol"] != Net.PROTOCOL
-	b.text = "%s  [%s]%s\n%d/%d players  %d ms  v%s%s" % [info["name"], info["map"], "  password" if info["locked"] else "",
-		info["players"], info["max_players"], info["ping"], info["version"], "   (needs the same version)" if mismatch else ""]
-	b.modulate = Color(1, 0.7, 0.5) if mismatch else Color.WHITE
-
-
-func _refresh_servers() -> void:
-	for c in _server_list.get_children():
-		c.queue_free()
-	if _servers.is_empty():
-		_server_list.add_child(_label("(none yet, add one below)", 22))
-		return
-	for i in _servers.size():
-		_server_list.add_child(_server_row(_servers[i], i))
-
-
-func _refresh_community() -> void:
-	for c in _community_list.get_children():
-		c.queue_free()
-	if _community.servers.is_empty():
-		_community_note("(none listed yet)")
-		return
-	for e in _community.servers:
-		_community_list.add_child(_server_row(e, -1))
-
-
-func _community_note(text: String) -> void:
-	for c in _community_list.get_children():
-		c.queue_free()
-	_community_list.add_child(_label(text, 22))
-
-
-func _refresh_lan() -> void:
-	for c in _lan_list.get_children():
-		c.queue_free()
-	if Net.games.is_empty():
-		_lan_list.add_child(_label("(searching...)", 22))
-		return
-	for ip in Net.games:
-		var b := _button("%s  (%s)" % [Net.games[ip]["name"], ip], 64, 26)
-		b.pressed.connect(_join.bind(ip, int(Net.games[ip].get("port", Net.GAME_PORT))))
-		_lan_list.add_child(b)
+	parts["name"].text = str(info["name"])
+	parts["map"].text = str(UI.MAPS.get(info["map"], [info["map"]])[0])
+	parts["players"].text = "%d / %d" % [info["players"], info["max_players"]]
+	parts["ping"].text = "Needs %s" % info["version"] if mismatch else ("Wi-Fi" if parts["wifi"] else "%d ms" % info["ping"])
+	parts["lock"].modulate.a = 1.0 if info["locked"] else 0.0
+	row.modulate = Color(1, 0.7, 0.5) if mismatch else Color.WHITE
 
 
 func _on_add_server() -> void:
@@ -539,6 +595,7 @@ func _on_add_server() -> void:
 	ServerStore.add(_servers, parsed["host"], parsed["host"], parsed["port"])
 	ServerStore.save_all(_servers)
 	_address_edit.text = ""
+	_address_edit.visible = false
 	_status.text = ""
 	_refresh_all()
 
@@ -605,8 +662,7 @@ func _on_rejected(reason: String) -> void:
 	_status.text = reason
 
 
-var _map_pick := {}  # solo flag -> OptionButton on that mode screen
-
+# ---------------------------------------------------------------- saves and starting
 
 func _save_dir(solo: bool) -> String:
 	return save_root.path_join("saves_solo" if solo else "saves")
@@ -621,21 +677,59 @@ func _saved_game(solo: bool) -> Dictionary:
 	return data
 
 
-## The Game settings screen: the defaults for a new game, the save's values for Continue.
+## {"solo": bool, "data": save} of the last game played on this device, or {}.
+func _newest_save() -> Dictionary:
+	var newest := {}
+	var newest_time := -1
+	for solo in [true, false]:
+		SaveSystem.dir = _save_dir(solo)
+		var data := SaveSystem.latest()
+		if data.is_empty():
+			continue
+		var at := FileAccess.get_modified_time("%s/world_%d.json" % [SaveSystem.dir, int(data.get("seed", 0))])
+		if at > newest_time:
+			newest_time = at
+			newest = {"solo": solo, "data": data}
+	return newest
+
+
+## Back into the last game, with the rules and password it had.
+func _continue() -> void:
+	var newest := _newest_save()
+	if newest.is_empty():
+		return
+	if newest["solo"]:
+		_start_solo(true)
+		return
+	_open_host(true)
+	_start_host()
+
+
+## The Host a game screen: the defaults for a new world, the save's values for Continue.
 func _open_host(continue_game: bool) -> void:
+	SaveSystem.dir = _save_dir(false)
+	var latest := SaveSystem.latest()
+	_host_from.visible = not latest.is_empty()
 	var data := {}
 	if continue_game:
 		data = _saved_game(false)
 		if data.is_empty():
+			_host_from.selected = 0
 			return
 	_host_continue = continue_game
+	_host_from.selected = 1 if continue_game else 0
 	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
 	for key in _host_rules:
 		if key == "difficulty":
 			_host_rules[key].selected = DIFFICULTIES.find(saved[key])
 		else:
 			_host_rules[key].button_pressed = saved[key]
+			_host_rules[key].queue_redraw()
 	_host_password.text = str(data.get("password", ""))
+	if continue_game:
+		_pick_map("host", str(data.get("map", "town")), false)
+	for card in _map_cards["host"].values():
+		card.disabled = continue_game  # a saved world stays on its map
 	_show("host")
 
 
@@ -671,8 +765,7 @@ func _start_local(solo: bool, data: Dictionary, rules: Dictionary, password: Str
 	Net.rules = rules
 	Net.password = password
 	if data.is_empty():
-		var pick: OptionButton = _map_pick[solo]
-		GameState.map_name = str(pick.get_item_metadata(pick.selected))
+		GameState.map_name = _maps["solo" if solo else "host"]
 	else:
 		GameState.map_name = str(data.get("map", "town"))
 	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:

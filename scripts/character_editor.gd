@@ -1,9 +1,11 @@
-extends VBoxContainer
-## Character editor: preview, gender, hair, colours, profession. Used by the main menu and by the
-## in-game creation screen. Emits `changed` after every edit; get_data() returns a valid dictionary.
+extends HBoxContainer
+## Character editor: the person stays in view on the left, the choices are on the right and jobs flip one at a
+## time. Used by the main menu and by the in-game creation screen. Emits `changed` after every edit; get_data()
+## returns a valid dictionary.
 
 signal changed
 
+const UI := preload("res://scripts/ui.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const ModelScript := preload("res://scripts/character_model.gd")
 const SkillsData := preload("res://scripts/skills.gd")
@@ -11,36 +13,76 @@ const SkillsData := preload("res://scripts/skills.gd")
 var data: Dictionary = CharData.defaults()
 var _model
 var _preview_root: Node3D
-var _buttons := {}  # "group:value" -> Button, to keep toggle state in sync with data
+var _job_name: Label
+var _job_text: Label
+var _job_buff: Label
+var _job_debuff: Label
+var _styles := {}  # data key -> [label, style names, word after the name]
+var _pages: Array[VBoxContainer] = []  # head, top, bottoms, shoes: one is shown
 
 
-func setup(initial: Dictionary) -> void:
+## top and bottom go above and below the person, header above the choices.
+func setup(initial: Dictionary, header: Control = null, top: Control = null, bottom: Control = null) -> void:
 	data = CharData.sanitize(initial)
-	add_theme_constant_override("separation", 10)
-	_build_preview()
-	_choice_row("Body", "gender", CharData.GENDERS, {"male": "Male", "female": "Female"})
-	_choice_row("Hair style", "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS)
-	_swatch_row("Hair colour", "hair_color", CharData.HAIR_COLORS)
-	_swatch_row("Skin tone", "skin", CharData.SKIN_TONES)
-	_choice_row("Top", "top_style", CharData.TOP_STYLES, CharData.TOP_STYLE_LABELS)
-	_swatch_row("Top colour", "top", CharData.TOP_COLORS)
-	_choice_row("Bottoms", "legs_style", CharData.LEG_STYLES, CharData.LEG_STYLE_LABELS)
-	_swatch_row("Bottoms colour", "legs", CharData.LEG_COLORS)
-	_choice_row("Shoes", "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS)
-	_swatch_row("Shoe colour", "shoe_color", CharData.SHOE_COLORS)
-	add_child(_label("Profession", 26))
-	var group := ButtonGroup.new()
-	for id in CharData.PROFESSIONS:
-		var p: Dictionary = CharData.PROFESSIONS[id]
-		var skill_text := "" if p["skill"] == "" else " (%s 1)" % SkillsData.LABELS[p["skill"]]
-		var b := _button("%s%s: %s\n%s" % [p["name"], skill_text, p["desc"], CharData.perks_text(id)], 60, 22)
-		b.toggle_mode = true
-		b.button_group = group
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD
-		b.button_pressed = data["profession"] == id
-		b.pressed.connect(_choose.bind("profession", id))
-		add_child(b)
+	add_theme_constant_override("separation", 32)
+	var left := UI.vbox(8)
+	left.custom_minimum_size = Vector2(400, 0)
+	add_child(left)
+	if top:
+		left.add_child(top)
+	_build_preview(left)
+	if bottom:
+		left.add_child(bottom)
+
+	var right := UI.vbox(8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(right)
+	if header:
+		right.add_child(header)
+	var first := UI.hbox(16)
+	right.add_child(first)
+	var body := UI.Segmented.new()
+	body.setup(["Male", "Female"], maxi(0, CharData.GENDERS.find(data["gender"])), 72)
+	body.custom_minimum_size = Vector2(240, 0)
+	body.picked.connect(func(i): _choose("gender", CharData.GENDERS[i]))
+	first.add_child(body)
+	var tabs := UI.Segmented.new()
+	tabs.setup(["Head", "Top", "Bottoms", "Shoes"], 0, 72)
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.picked.connect(_show_page)
+	first.add_child(tabs)
+	var holder := UI.vbox(0)
+	holder.custom_minimum_size = Vector2(0, 270)  # the job card below stays put between pages
+	right.add_child(holder)
+	for i in 4:
+		var page := UI.vbox(8)
+		holder.add_child(page)
+		_pages.append(page)
+	_style_row(_pages[0], "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS, " hair")
+	_swatch_row(_pages[0], "Skin", "skin", CharData.SKIN_TONES)
+	_swatch_row(_pages[0], "Hair", "hair_color", CharData.HAIR_COLORS)
+	_style_row(_pages[1], "top_style", CharData.TOP_STYLES, CharData.TOP_STYLE_LABELS)
+	_swatch_row(_pages[1], "Colour", "top", CharData.TOP_COLORS)
+	_style_row(_pages[2], "legs_style", CharData.LEG_STYLES, CharData.LEG_STYLE_LABELS)
+	_swatch_row(_pages[2], "Colour", "legs", CharData.LEG_COLORS)
+	_style_row(_pages[3], "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS)
+	_swatch_row(_pages[3], "Colour", "shoe_color", CharData.SHOE_COLORS)
+	_show_page(0)
+
+	var card := UI.card(UI.GLASS)
+	card.custom_minimum_size = Vector2(0, 190)
+	var words := UI.vbox(2)
+	card.add_child(words)
+	_job_name = UI.label("", 34, UI.BONE, true)
+	words.add_child(_job_name)
+	_job_text = UI.wrapped("", 24)
+	words.add_child(_job_text)
+	_job_buff = UI.wrapped("", 24, UI.BONE)
+	words.add_child(_job_buff)
+	_job_debuff = UI.wrapped("", 24, UI.HOT)
+	words.add_child(_job_debuff)
+	right.add_child(_flipper(card, func(step): _flip("profession", CharData.PROFESSIONS.keys(), step), 190))
 	_refresh()
 
 
@@ -48,32 +90,48 @@ func get_data() -> Dictionary:
 	return CharData.sanitize(data)
 
 
-func _label(text: String, size: int) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	return l
+func _show_page(at: int) -> void:
+	for i in _pages.size():
+		_pages[i].visible = i == at
 
 
-func _button(text: String, h: float, size: int) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, h)
-	b.add_theme_font_size_override("font_size", size)
-	return b
+## A named style, flipped through one at a time.
+func _style_row(parent: Control, key: String, values: Array, labels: Dictionary, after := "") -> void:
+	var l := UI.label("", 28)
+	_styles[key] = [l, labels, after]
+	parent.add_child(_flipper(l, func(step): _flip(key, values, step), 72))
 
 
-func _build_preview() -> void:
-	var holder := CenterContainer.new()
-	add_child(holder)
+## < content >
+func _flipper(content: Control, turn: Callable, h: float) -> HBoxContainer:
+	var row := UI.hbox(8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for step in [-1, 1]:
+		var b := UI.button("", 72, h, "Glass", "back" if step < 0 else "next")
+		b.pressed.connect(turn.bind(step))
+		row.add_child(b)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if content is Label:
+		content.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		content.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(content)
+	row.move_child(content, 1)
+	return row
+
+
+func _flip(key: String, values: Array, step: int) -> void:
+	_choose(key, values[posmod(values.find(data[key]) + step, values.size())])
+
+
+func _build_preview(parent: Control) -> void:
 	var box := SubViewportContainer.new()
 	box.stretch = true
-	box.custom_minimum_size = Vector2(240, 300)
-	holder.add_child(box)
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.custom_minimum_size = Vector2(280, 320)
+	parent.add_child(box)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.size = Vector2i(240, 300)
 	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	box.add_child(vp)
 	_preview_root = Node3D.new()
@@ -102,45 +160,29 @@ func _process(delta: float) -> void:
 		_preview_root.rotation.y += delta * 0.8
 
 
-func _choice_row(title: String, key: String, values: Array, labels: Dictionary) -> void:
-	add_child(_label(title, 24))
-	var row := HFlowContainer.new()  # wraps: there are more styles than fit in one line
-	var group := ButtonGroup.new()
-	for v in values:
-		var b := _button(str(labels.get(v, v)), 60, 22)
-		b.toggle_mode = true
-		b.button_group = group
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.x = 110
-		b.button_pressed = data[key] == v
-		b.pressed.connect(_choose.bind(key, v))
-		_buttons["%s:%s" % [key, v]] = b
-		row.add_child(b)
-	add_child(row)
-
-
-func _swatch_row(title: String, key: String, colors: Array) -> void:
-	add_child(_label(title, 24))
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 8)
+func _swatch_row(parent: Control, title: String, key: String, colors: Array) -> void:
+	var row := UI.hbox(10)
+	var l := UI.label(title, 28)
+	l.custom_minimum_size = Vector2(96, 0)
+	row.add_child(l)
+	var flow := HFlowContainer.new()  # wraps: there are more colours than fit in one line
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 10)
+	flow.add_theme_constant_override("v_separation", 8)
+	row.add_child(flow)
 	var group := ButtonGroup.new()
 	for c in colors:
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(64, 64)
+		b.custom_minimum_size = Vector2(62, 62)
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = data[key] == c
 		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(c)
-			sb.set_corner_radius_all(8)
-			sb.set_border_width_all(6 if state.contains("pressed") else 2)
-			sb.border_color = Color.WHITE if state.contains("pressed") else Color(0, 0, 0, 0.5)
-			b.add_theme_stylebox_override(state, sb)
+			var chosen: bool = state.contains("pressed")
+			b.add_theme_stylebox_override(state, UI.box(Color(c), 31, 0, 5 if chosen else 1, Color.WHITE if chosen else UI.INK))
 		b.pressed.connect(_choose.bind(key, c))
-		row.add_child(b)
-	add_child(row)
+		flow.add_child(b)
+	parent.add_child(row)
 
 
 func _choose(key: String, value: String) -> void:
@@ -152,3 +194,11 @@ func _choose(key: String, value: String) -> void:
 func _refresh() -> void:
 	var d := get_data()
 	_model.dress(d)
+	for key in _styles:
+		var row: Array = _styles[key]
+		row[0].text = "Bald" if d[key] == "bald" else str(row[1][d[key]]) + row[2]
+	var p: Dictionary = CharData.PROFESSIONS[d["profession"]]
+	_job_name.text = p["name"]
+	_job_text.text = p["desc"] if p["skill"] == "" else "%s 1. %s" % [SkillsData.LABELS[p["skill"]], p["desc"]]
+	_job_buff.text = "+ " + p["buff"]
+	_job_debuff.text = "- " + p["debuff"]

@@ -1,21 +1,33 @@
 extends Control
-## On-screen controls: floating move stick on the left half; ATTACK, SPRINT (hold), CROUCH (toggle) and
-## USE buttons on the right half. ATTACK is an aim stick: hold it and drag to aim, and the player attacks by
-## itself. A tap, or a finger held still, does nothing. RELOAD shows while a gun is in hand.
+## On-screen controls: a floating move stick on the left half (push past its ring to run); ATTACK, USE, RELOAD
+## and SNEAK on the right half; two quick slots at the bottom. ATTACK is an aim stick: hold it and drag to aim,
+## and the player attacks by itself. A tap, or a finger held still, does nothing. RELOAD shows while a gun is
+## in hand, USE only with something in reach. Driving, HORN, EXIT and LIGHTS take the places of ATTACK, USE
+## and SNEAK. The buttons can be resized and moved in Settings. Colours come from ui.gd.
 
-const BASE_RADIUS := 90.0
+const UI := preload("res://scripts/ui.gd")
+const STICK_R := 100.0  # the ring: full walking speed
+const RUN_ON := 1.25  # ring radii the thumb is pushed out to start running
+const RUN_OFF := 1.1
 const DRAG_PIXELS := 24.0  # a thumb this near to where it went down is not aiming
 const AIM_TRAVEL := 130.0  # pixels of drag for full reach: ATTACK is this far from the screen edges
-const INTERACT_R := 55.0
-const ATTACK_R := 75.0
 const ATTACK_SLACK := 15.0  # a thumb this far outside the ATTACK circle still counts
-const BTN_R := 48.0
 const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one this soon after are a pinch
+const QUICK := 112.0  # side of a quick slot
+## name -> [from the right edge, from the bottom, radius]
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [310.0, 240.0, 62.0], "reload": [295.0, 84.0, 52.0], "sneak": [110.0, 312.0, 52.0]}
+const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
+	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
+	"REFUEL": "fuel", "SIPHON": "fuel"}
 
 var move_vector := Vector2.ZERO
 var aim_vector := Vector2.ZERO  # screen axes, length 0..1, zero while not aiming
 var sprint_held := false
-var vehicle_mode := false  # driving: the RUN and SNEAK buttons become HORN and LIGHTS
+var vehicle_mode := false:  # driving: HORN, EXIT and LIGHTS
+	set(v):
+		if v != vehicle_mode:
+			vehicle_mode = v
+			queue_redraw()
 var lights_on := false
 var crouch_on := false  # shown highlighted; the player owns the real state
 var gun_mode := false:  # a gun is in hand: the RELOAD button shows
@@ -28,11 +40,28 @@ var reload_part := 0.0:  # how far a reload is, drawn around RELOAD
 		if v != reload_part:
 			reload_part = v
 			queue_redraw()
+var weapon_id := "":  # drawn on ATTACK, "" is a fist
+	set(v):
+		if v != weapon_id:
+			weapon_id = v
+			queue_redraw()
+var ammo_text := "":  # "7 / 34" under a gun on ATTACK
+	set(v):
+		if v != ammo_text:
+			ammo_text = v
+			queue_redraw()
+## The two quick slots: {} empty, else {"id", "count", "share" (wear left, -1 none)}.
+var quick: Array = [{}, {}]:
+	set(v):
+		if v != quick:
+			quick = v
+			queue_redraw()
 
 ## Set false while a full-screen UI is open. blocked: screen Rect2s (HUD buttons) that ignore touches here.
 var enabled := true:
 	set(v):
 		enabled = v
+		visible = v
 		if not v:
 			_reset()  # a finger held through a menu must not go on aiming afterwards
 var blocked: Array = []
@@ -43,17 +72,18 @@ var _pos := Vector2.ZERO
 var _aim_id := -1
 var _aim_origin := Vector2.ZERO
 var _aim_pos := Vector2.ZERO
-var _sprint_id := -1
 var _free := {}  # finger id -> position, for fingers on no control: two of them pinch
 var _stick_at := 0  # ms, when the stick finger went down
 var _zoom := 1.0
 var _interact_flag := false
-var use_label := "USE"  # shown on the USE button: the action for what is in reach
+var use_label := "USE"  # the action for what is in reach
 var use_active := false  # something is in reach
 var _crouch_flag := false
 var _horn_flag := false
 var _lights_flag := false
 var _reload_flag := false
+var _quick_flag := -1
+var _hint_t := 0.0
 
 
 ## True while a finger is on ATTACK and dragged.
@@ -63,39 +93,53 @@ var aiming: bool:
 
 
 func _radius() -> float:
-	return BASE_RADIUS * Settings.joystick_size
+	return STICK_R * Settings.joystick_size
 
 
-## Mirrors an x position for the left-handed layout.
-func _mx(x: float) -> float:
-	return get_viewport_rect().size.x - x if Settings.left_handed else x
+## Where a button sits and how large it is, on a screen of `view`. Also used by the layout editor.
+static func button_at(button: String, view: Vector2) -> Dictionary:
+	var d: Array = BUTTONS[button]
+	var moved: Array = Settings.button_pos.get(button, [])
+	var spread := 1.0 + (Settings.button_size - 1.0) * 0.6  # larger buttons stand further apart
+	var from := Vector2(moved[0], moved[1]) if moved.size() == 2 else Vector2(d[0], d[1]) * spread
+	var x := view.x - from.x
+	if Settings.left_handed:
+		x = view.x - x
+	return {"pos": Vector2(x, view.y - from.y), "r": float(d[2]) * Settings.button_size}
+
+
+func _at(button: String) -> Vector2:
+	return button_at(button, get_viewport_rect().size)["pos"]
+
+
+func _r(button: String) -> float:
+	return float(BUTTONS[button][2]) * Settings.button_size
 
 
 func _attack_pos() -> Vector2:
-	var s := get_viewport_rect().size
-	return Vector2(_mx(s.x - 130), s.y - 130)
+	return _at("attack")
 
 
-## Well away from ATTACK: a thumb going for one must not land on the other.
 func _interact_pos() -> Vector2:
-	var s := get_viewport_rect().size
-	return Vector2(_mx(s.x - 360), s.y - 230)
-
-
-func _sprint_pos() -> Vector2:
-	var s := get_viewport_rect().size
-	return Vector2(_mx(s.x - 70), s.y - 300)
+	return _at("use")
 
 
 func _crouch_pos() -> Vector2:
-	var s := get_viewport_rect().size
-	return Vector2(_mx(s.x - 190), s.y - 300)
+	return _at("sneak")
 
 
-## Between ATTACK and USE, below both.
 func _reload_pos() -> Vector2:
+	return _at("reload")
+
+
+func quick_rect(i: int) -> Rect2:
 	var s := get_viewport_rect().size
-	return Vector2(_mx(s.x - 310), s.y - 90)
+	return Rect2(s.x * 0.5 - QUICK - 6.0 + i * (QUICK + 12.0), s.y - QUICK - 30.0, QUICK, QUICK)
+
+
+## True if a mouse click there is for the controls, not a shot.
+func on_quick(at: Vector2) -> bool:
+	return not vehicle_mode and (quick_rect(0).has_point(at) or quick_rect(1).has_point(at))
 
 
 func set_use(label: String) -> void:
@@ -143,6 +187,13 @@ func take_reload() -> bool:
 	return f
 
 
+## The quick slot tapped since the last call, or -1.
+func take_quick() -> int:
+	var f := _quick_flag
+	_quick_flag = -1
+	return f
+
+
 ## How much further out to look, from the pinching since the last call (below 1: closer).
 func take_zoom() -> float:
 	var f := _zoom
@@ -182,12 +233,12 @@ func _pinch_span() -> float:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Settings.changed.connect(queue_redraw)
 
 
 func _reset() -> void:
 	_stick_id = -1
 	_aim_id = -1
-	_sprint_id = -1
 	_free.clear()
 	move_vector = Vector2.ZERO
 	aim_vector = Vector2.ZERO
@@ -195,10 +246,27 @@ func _reset() -> void:
 	queue_redraw()
 
 
+func _process(delta: float) -> void:
+	if not Settings.stick_shown and move_vector.length() > 0.5:
+		Settings.stick_shown = true
+		Settings.save_settings()
+	if not Settings.attack_shown and aiming:
+		Settings.attack_shown = true
+		Settings.save_settings()
+	if enabled and not (Settings.stick_shown and Settings.attack_shown):
+		_hint_t += delta
+		queue_redraw()
+
+
 func _input(e: InputEvent) -> void:
 	if not enabled:
-		if _stick_id != -1 or _aim_id != -1 or _sprint_id != -1 or not _free.is_empty():
+		if _stick_id != -1 or _aim_id != -1 or not _free.is_empty():
 			_reset()
+		return
+	# A real mouse (a PC) can click the quick slots too.
+	if e is InputEventMouseButton:
+		if e.device != InputEvent.DEVICE_ID_EMULATION and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and on_quick(e.position):
+			_quick_flag = 0 if quick_rect(0).has_point(e.position) else 1
 		return
 	var half := get_viewport_rect().size.x * 0.5
 	if e is InputEventScreenTouch:
@@ -207,28 +275,27 @@ func _input(e: InputEvent) -> void:
 			for r in blocked:
 				if r.has_point(e.position):
 					return
-			if on_stick_side and _stick_id == -1 and not _pinch_down(e.index, e.position, true):
+			var right := not on_stick_side
+			if on_quick(e.position):
+				_quick_flag = 0 if quick_rect(0).has_point(e.position) else 1
+			elif on_stick_side and _stick_id == -1 and not _pinch_down(e.index, e.position, true):
 				_stick_id = e.index
 				_stick_at = Time.get_ticks_msec()
 				_origin = e.position
 				_pos = e.position
-			elif not on_stick_side and e.position.distance_to(_interact_pos()) < INTERACT_R:
+			elif right and use_active and e.position.distance_to(_interact_pos()) < _r("use"):
 				_interact_flag = true
-			elif not on_stick_side and gun_mode and not vehicle_mode and e.position.distance_to(_reload_pos()) < BTN_R:
+			elif right and gun_mode and not vehicle_mode and e.position.distance_to(_reload_pos()) < _r("reload"):
 				_reload_flag = true
-			elif not on_stick_side and e.position.distance_to(_crouch_pos()) < BTN_R:
+			elif right and e.position.distance_to(_crouch_pos()) < _r("sneak"):
 				if vehicle_mode:
 					_lights_flag = true
 				else:
 					_crouch_flag = true
-			elif not on_stick_side and e.position.distance_to(_sprint_pos()) < BTN_R:
-				if vehicle_mode:
-					_horn_flag = true
-				elif _sprint_id == -1:
-					_sprint_id = e.index
-					sprint_held = true
-			elif not on_stick_side and _aim_id == -1 and not vehicle_mode \
-					and e.position.distance_to(_attack_pos()) < ATTACK_R + ATTACK_SLACK:
+			elif right and vehicle_mode and e.position.distance_to(_attack_pos()) < _r("attack"):
+				_horn_flag = true
+			elif right and _aim_id == -1 and not vehicle_mode \
+					and e.position.distance_to(_attack_pos()) < _r("attack") + ATTACK_SLACK:
 				_aim_id = e.index
 				_aim_origin = e.position
 				_aim_pos = e.position
@@ -239,12 +306,10 @@ func _input(e: InputEvent) -> void:
 			if e.index == _stick_id:
 				_stick_id = -1
 				move_vector = Vector2.ZERO
+				sprint_held = false
 			elif e.index == _aim_id:
 				_aim_id = -1
 				aim_vector = Vector2.ZERO
-			elif e.index == _sprint_id:
-				_sprint_id = -1
-				sprint_held = false
 		queue_redraw()
 	elif e is InputEventScreenDrag:
 		if _free.has(e.index):
@@ -252,6 +317,11 @@ func _input(e: InputEvent) -> void:
 		elif e.index == _stick_id:
 			_pos = e.position
 			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
+			var out := _pos.distance_to(_origin) / _radius()
+			if vehicle_mode or out < RUN_OFF:
+				sprint_held = false
+			elif out > RUN_ON:
+				sprint_held = true
 		elif e.index == _aim_id:
 			_aim_pos = e.position
 			var off := _aim_pos - _aim_origin
@@ -262,33 +332,106 @@ func _input(e: InputEvent) -> void:
 		queue_redraw()
 
 
-func _button(center: Vector2, radius: float, text: String, on: bool, color: Color) -> void:
-	draw_circle(center, radius, Color(color, 0.55 if on else 0.28))
-	var font := ThemeDB.fallback_font
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	draw_string(font, center + Vector2(-w * 0.5, 7), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+# ---------------------------------------------------------------- drawing
+
+func _icon(icon_name: String, at: Vector2, side: float, color: Color = UI.BONE) -> void:
+	draw_texture_rect(UI.icon(icon_name, 96), Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, color)
+
+
+func _text(text: String, at: Vector2, size_px: int, color: Color = UI.TEXT) -> void:
+	var f := UI.font(true)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	draw_string(f, at + Vector2(-w * 0.5, size_px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, color)
+
+
+func _disc(at: Vector2, r: float, fill: Color, rim: Color = UI.RIM) -> void:
+	draw_circle(at, r, fill)
+	draw_arc(at, r - 1.5, 0.0, TAU, 64, rim, 3.0, true)
+
+
+## A round button: an icon, with a word under it when the icon alone would not do.
+func _round(at: Vector2, r: float, icon_name: String, word: String, on := false) -> void:
+	_disc(at, r, UI.BONE if on else UI.DISC)
+	var color: Color = UI.INK if on else UI.BONE
+	if word == "":
+		_icon(icon_name, at, r, color)
+		return
+	_icon(icon_name, at - Vector2(0, r * 0.2), r * 0.85, color)
+	_text(word, at + Vector2(0, r * 0.48), int(maxf(18.0, r * 0.4)), color)
 
 
 func _draw() -> void:
-	_button(_interact_pos(), INTERACT_R, use_label, use_active, Color(0.3, 0.8, 1))
-	if vehicle_mode:
-		_button(_sprint_pos(), BTN_R, "HORN", true, Color(1, 0.8, 0.2))
-		_button(_crouch_pos(), BTN_R, "LIGHTS", lights_on, Color(0.9, 0.9, 0.5))
-	else:
-		_button(_sprint_pos(), BTN_R, "RUN", sprint_held, Color(1, 0.8, 0.2))
-		_button(_crouch_pos(), BTN_R, "SNEAK", crouch_on, Color(0.5, 0.9, 0.5))
-	if _stick_id != -1:
-		draw_circle(_origin, _radius(), Color(1, 1, 1, 0.15))
-		draw_circle(_origin + (_pos - _origin).limit_length(_radius()), 36.0 * Settings.joystick_size, Color(1, 1, 1, 0.45))
-	if gun_mode and not vehicle_mode:
-		_button(_reload_pos(), BTN_R, "RELOAD", reload_part > 0.0, Color(0.85, 0.85, 0.9))
-		if reload_part > 0.0:
-			draw_arc(_reload_pos(), BTN_R + 4.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, Color(1, 1, 1, 0.9), 5.0)
+	var view := get_viewport_rect().size
+	var rest := Vector2(view.x - 200.0 if Settings.left_handed else 200.0, view.y - 200.0)
+	var center := _origin if _stick_id != -1 else rest
+	var ring := _radius()
+	_disc(center, ring, Color(UI.DISC, 0.3))
 	if not vehicle_mode:
-		if aiming:
-			draw_circle(_aim_origin, AIM_TRAVEL, Color(1, 0.3, 0.3, 0.12))
-		_button(_attack_pos(), ATTACK_R, "ATTACK", _aim_id != -1, Color(1, 0.25, 0.2))
-		draw_arc(_attack_pos(), ATTACK_R, 0.0, TAU, 48, Color(1, 0.45, 0.4, 0.9), 3.0)
-		if aiming:
-			var knob := _aim_origin + (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL)
-			draw_circle(knob, 36.0 * Settings.joystick_size, Color(1, 0.4, 0.4, 0.6))
+		var run := ring * 1.5
+		var dash := Color(UI.BONE, 0.9 if sprint_held else 0.35)
+		for i in 24:
+			draw_arc(center, run, i * TAU / 24.0, (i + 0.55) * TAU / 24.0, 5, dash, 3.0, true)
+		_icon("run", center + Vector2(0.707, -0.707) * run, 52.0, dash)
+	var knob := center if _stick_id == -1 else center + (_pos - _origin).limit_length(ring * (1.5 if sprint_held else 1.0))
+	draw_circle(knob, 42.0 * Settings.joystick_size, Color(UI.BONE, 0.8 if _stick_id != -1 else 0.45))
+
+	if use_active:
+		var verb := use_label.capitalize()
+		_disc(_interact_pos(), _r("use"), UI.BONE)
+		_icon(VERB_ICONS.get(use_label, "hand"), _interact_pos() - Vector2(0, _r("use") * 0.2), _r("use") * 0.8, UI.INK)
+		_text(verb, _interact_pos() + Vector2(0, _r("use") * 0.48), 24 if verb.length() < 8 else 20, UI.INK)
+	if vehicle_mode:
+		_round(_attack_pos(), _r("attack"), "horn", "Horn")
+		_round(_crouch_pos(), _r("sneak"), "light", "", lights_on)
+		return
+	_round(_crouch_pos(), _r("sneak"), "sneak", "", crouch_on)
+	if gun_mode:
+		_round(_reload_pos(), _r("reload"), "reload", "")
+		if reload_part > 0.0:
+			draw_arc(_reload_pos(), _r("reload") + 4.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, Color.WHITE, 5.0, true)
+
+	var atk := _attack_pos()
+	var ar := _r("attack")
+	if aiming:
+		draw_circle(_aim_origin, AIM_TRAVEL, Color(UI.HOT, 0.12))
+	_disc(atk, ar, Color(UI.RED, 0.95 if _aim_id != -1 else 0.82), UI.HOT)
+	var lift := Vector2(0, ar * 0.17) if ammo_text != "" else Vector2.ZERO
+	if weapon_id == "":
+		_icon("fist", atk - lift, ar, Color.WHITE)
+	else:
+		draw_texture_rect(UI.item_icon(weapon_id, 128), Rect2(atk - lift - Vector2.ONE * ar * 0.56, Vector2.ONE * ar * 1.12), false)
+	if ammo_text != "":
+		_text(ammo_text, atk + Vector2(0, ar * 0.56), 26)
+	if aiming:
+		draw_circle(_aim_origin + (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL), 40.0, Color(UI.HOT, 0.7))
+
+	for i in 2:
+		_draw_slot(quick_rect(i), quick[i] if i < quick.size() else {})
+	_draw_hint(center)
+
+
+func _draw_slot(r: Rect2, held: Dictionary) -> void:
+	draw_style_box(UI.box(UI.GLASS, UI.RADIUS, 0, 2, Color(UI.BONE, 0.35)), r)
+	if held.is_empty():
+		return
+	draw_texture_rect(UI.item_icon(held["id"], 128), Rect2(r.get_center() - Vector2.ONE * 38.0, Vector2.ONE * 76.0), false)
+	if int(held["count"]) > 1:
+		_text(str(held["count"]), r.end - Vector2(18, 18), 25)
+	var share: float = held.get("share", -1.0)
+	if share >= 0.0:
+		draw_rect(Rect2(r.position.x + 8, r.end.y - 12, r.size.x - 16, 6), UI.INK)
+		draw_rect(Rect2(r.position.x + 8, r.end.y - 12, (r.size.x - 16) * share, 6), UI.BONE)
+
+
+## A moving hand that shows the stick, then ATTACK, the first time only.
+func _draw_hint(stick: Vector2) -> void:
+	if Settings.stick_shown and Settings.attack_shown:
+		return
+	var from := _attack_pos()
+	var push := Vector2(-90, -60)
+	if not Settings.stick_shown:
+		from = stick
+		push = Vector2(0, -130)
+	var at := from + push * smoothstep(0.0, 1.0, fmod(_hint_t, 1.8) / 1.2)
+	draw_line(from, at, Color(1, 1, 1, 0.35), 10.0, true)
+	_icon("hand", at + Vector2(12, 34), 84.0, Color.WHITE)

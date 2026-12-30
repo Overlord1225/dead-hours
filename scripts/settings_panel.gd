@@ -1,82 +1,121 @@
-extends VBoxContainer
-## Settings rows shared by the main menu and the in-game pause menu. Every change is applied at once
+extends HBoxContainer
+## Settings, shared by the main menu and the in-game pause menu: four pages. Every change is applied at once
 ## and saved through the Settings autoload.
 
+const UI := preload("res://scripts/ui.gd")
+const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
+const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
+const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, 1 and 2 quick slots, wheel zoom, Enter chat, Esc pause, H horn, L lights"
+
+var _tabs: Array[Button] = []
+var _pages: Array[Control] = []
+var _page: VBoxContainer
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 10)
-	_header("Audio")
+	add_theme_constant_override("separation", 48)
+	var rail := UI.vbox(6)
+	add_child(rail)
+	for i in PAGES.size():
+		var b := UI.button(PAGES[i][0], 340, 84, "Flat", PAGES[i][1], 36)
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(show_page.bind(i))
+		rail.add_child(b)
+		_tabs.append(b)
+
+	_new_page()
 	_slider("Master volume", Settings.master, 0.0, 1.0, func(v): Settings.master = v)
 	_slider("Music volume", Settings.music, 0.0, 1.0, func(v): Settings.music = v)
 	_slider("Effects volume", Settings.sfx, 0.0, 1.0, func(v): Settings.sfx = v)
-	_header("Graphics")
+
+	_new_page()
 	_toggle("Shadows", Settings.shadows, func(on): Settings.shadows = on)
-	_choice("View distance", VIEW_NAMES, Settings.view_distance, func(i): Settings.view_distance = i)
+	var view := UI.Segmented.new()
+	view.setup(VIEW_NAMES, Settings.view_distance, 64)
+	view.picked.connect(func(i):
+		Settings.view_distance = i
+		Settings.apply())
+	_row("View distance", view)
 	_slider("Render scale", Settings.render_scale, 0.5, 1.0, func(v): Settings.render_scale = v)
-	_header("Controls")
-	_slider("Joystick size", Settings.joystick_size, 0.7, 1.5, func(v): Settings.joystick_size = v)
-	_toggle("Left-handed layout", Settings.left_handed, func(on): Settings.left_handed = on)
-	_header("Game")
+	_toggle("Less motion", Settings.less_motion, func(on): Settings.less_motion = on)
+
+	_new_page()
+	_slider("Button size", Settings.button_size, 0.8, 1.3, func(v): Settings.button_size = v)
+	_slider("Stick size", Settings.joystick_size, 0.7, 1.5, func(v): Settings.joystick_size = v)
+	_toggle("Left-handed", Settings.left_handed, func(on): Settings.left_handed = on)
+	_toggle("Always show needs", Settings.always_needs, func(on): Settings.always_needs = on)
+	var move := UI.button("Move the buttons", 360, 84)
+	move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	move.pressed.connect(_move_buttons)
+	_page.add_child(move)
+	if OS.has_feature("pc"):
+		var keys := UI.wrapped("Keyboard: " + KEYS, 22)
+		keys.custom_minimum_size.x = 400
+		_page.add_child(keys)
+
+	_new_page()
 	_toggle("Text chat", Settings.chat_enabled, func(on): Settings.chat_enabled = on)
+	_page.add_child(UI.label("Map data " + UI.CREDIT, 24, UI.DIM))
+	_page.add_child(UI.label("Version " + Net.GAME_VERSION, 24, UI.DIM))
+	show_page(0)
 
 
-func _header(text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 30)
-	l.modulate = Color(1, 0.8, 0.5)
-	add_child(l)
+func show_page(i: int) -> void:
+	for n in _pages.size():
+		_pages[n].visible = n == i
+		_tabs[n].set_pressed_no_signal(n == i)
 
 
-func _row(text: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 56)
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 24)
-	l.custom_minimum_size = Vector2(240, 0)
+func _move_buttons() -> void:
+	var editor := LayoutEditor.new()
+	var layer := CanvasLayer.new()
+	layer.layer = 8  # over the HUD and the pause menu
+	layer.add_child(editor)
+	add_child(layer)
+	editor.tree_exited.connect(layer.queue_free)
+
+
+func _new_page() -> void:
+	_page = UI.vbox(10)
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(_page)
+	_pages.append(_page)
+
+
+func _row(text: String, control: Control) -> void:
+	var row := UI.hbox(20)
+	row.custom_minimum_size = Vector2(0, 80)
+	var l := UI.label(text, 32)
+	l.custom_minimum_size = Vector2(300, 0)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(l)
-	add_child(row)
-	return row
+	if control is UI.Switch:
+		control.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	else:
+		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	_page.add_child(row)
 
 
 func _slider(text: String, value: float, lo: float, hi: float, setter: Callable) -> void:
-	var row := _row(text)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = 0.05
 	s.value = value
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.custom_minimum_size = Vector2(0, 40)
+	s.custom_minimum_size = Vector2(0, 48)
 	s.value_changed.connect(func(v: float):
 		setter.call(v)
 		Settings.apply())
-	row.add_child(s)
+	_row(text, s)
 
 
 func _toggle(text: String, value: bool, setter: Callable) -> void:
-	var row := _row(text)
-	var b := CheckButton.new()
-	b.button_pressed = value
+	var b := UI.Switch.new(value)
 	b.toggled.connect(func(on: bool):
 		setter.call(on)
 		Settings.apply())
-	row.add_child(b)
-
-
-func _choice(text: String, options: Array, selected: int, setter: Callable) -> void:
-	var row := _row(text)
-	var o := OptionButton.new()
-	o.add_theme_font_size_override("font_size", 24)
-	for n in options:
-		o.add_item(n)
-	o.select(selected)
-	o.custom_minimum_size = Vector2(200, 50)
-	o.item_selected.connect(func(i: int):
-		setter.call(i)
-		Settings.apply())
-	row.add_child(o)
+	_row(text, b)

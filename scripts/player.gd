@@ -352,7 +352,7 @@ func _process(_delta: float) -> void:
 	_model.visible = show_body
 	_model.stance = stance
 	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
-	_label.visible = not dead
+	_label.visible = not dead and not is_multiplayer_authority()  # their own name and health are on the HUD
 	_tick_bubble(_delta)
 	# Someone more than half a storey above the local player is not drawn, name and light included.
 	var lp := get_tree().get_first_node_in_group("local_player")
@@ -632,6 +632,9 @@ func _read_mouse(reach: float) -> bool:
 	if cam == null or hud.is_panel_open():
 		return false
 	if (click or right) and controls:
+		if controls.on_quick(mp):
+			click = false
+			right = false
 		for r in controls.blocked:  # a click on a HUD button is not a shot
 			if (r as Rect2).has_point(mp):
 				click = false
@@ -862,7 +865,7 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 	_resting = 0.0
 	if seat == 0:
 		driving = car
-		toast("Stick: left and right steer, up is gas, down brakes then reverses. HORN and LIGHTS buttons (H and L). USE to get out.")
+		toast("Stick: left and right steer, up is gas, down brakes, then reverses.")
 	else:
 		riding = car
 		toast("You are riding. USE to get out.")

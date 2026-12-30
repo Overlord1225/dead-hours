@@ -1,52 +1,69 @@
 extends CanvasLayer
-## Local HUD: stat bars, status flags, clock, interaction prompt, toast, tutorial hint, vehicle readout,
-## the tabbed panel (Bag / Body / Skills / Cook), character creation, and the death and game-over screens.
-## Built in code and sized for touch.
+## Local HUD: health and stamina bars, status chips, clock, toast, drive readout, quick slots, the tabbed panel
+## (Bag / Health / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
+## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
+const UI := preload("res://scripts/ui.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SLOTS := ["head", "torso", "legs", "feet"]
+const SLOT_NAMES := {"head": "Head", "torso": "Body", "legs": "Legs", "feet": "Feet"}
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 const ChatPanelScript := preload("res://scripts/chat_panel.gd")
+const LayoutEditor := preload("res://scripts/layout_editor.gd")
+const TABS := [["Bag", "bag"], ["Health", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
+const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
+	"hungry": "food", "thirsty": "water", "tired": "moon"}
+const NEEDS := [["hunger", "food", Color("#e8b04a")], ["thirst", "water", Color("#6fbcf0")], ["fatigue", "moon", Color("#bfa3e6")]]
+const WEATHER_ICONS := {"clear": "sun", "overcast": "cloud", "rain": "rain", "storm": "storm"}
 
 var player
 var controls
 
-var _bars := {}
-var _weapon: Label
-var _status: HBoxContainer
+var _root: Control
+var _health: ProgressBar
+var _stamina: ProgressBar
+var _status: HFlowContainer
 var _status_ids := ""
+var _needs: HBoxContainer
+var _need_labels: Array[Label] = []
 var _clock: Label
-var _prompt: Label
+var _clock_icon: TextureRect
 var _toast: Label
+var _toast_card: Control
 var _toast_t := 0.0
-var _tutorial: Label
-var _tutorial_t := 30.0
-var _vehicle: Label
+var _vehicle: Label  # progress of a task: repairing, burying
+var _vehicle_card: Control
+var _drive_card: Control
+var _speed: Label
+var _fuel: ProgressBar
 var _bag_btn: Button
+var _pause_btn: Button
+var _chat_btn: Button
+var chat_panel  # chat_panel.gd
 
-var _panel: PanelContainer
-var _weight_label: Label
+var _panel: Control
 var _tab := 0
 var _tab_btns: Array[Button] = []
 var _tabs: Array[Control] = []
 var _inv_box: VBoxContainer
-var _cont_title: Label
 var _cont_box: VBoxContainer
-var _craft_box: VBoxContainer
+var _action: PanelContainer
 var _wound_box: VBoxContainer
+var _need_box: VBoxContainer
 var _gear_box: VBoxContainer
 var _skills_box: VBoxContainer
-var _cook_box: VBoxContainer
+var _craft_box: VBoxContainer
+var _recipe_card: PanelContainer
+var _sel := {}  # what is picked in the bag: {"stack": s} or {"cont": index, "id": id}
+var _pick := {}  # what is picked on the Craft tab: {"recipe": r}, {"cook": r} or {"repair": s}
 var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
 var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
 var _cont_filter := ""  # "" = all, else an ItemDB category
-var _pause_btn: Button
-var _chat_btn: Button
-var chat_panel  # chat_panel.gd
+
 var _pause_menu: Control
 var _pause_settings: Control
 
@@ -62,11 +79,19 @@ var _death_kept := false
 var _create: Control
 var _create_editor
 
+var _other_weapon := {}  # the weapon last in hand before this one, for the first quick slot
+var _quick_keys := [false, false]
+
 
 func setup(p, c: Control) -> void:
 	player = p
 	controls = c
 	layer = 5
+	_root = Control.new()
+	_root.theme = UI.theme()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
 	_build_stats()
 	_build_overlays()
 	_build_panel()
@@ -74,7 +99,7 @@ func setup(p, c: Control) -> void:
 	_build_chat()
 	Net.rules_changed.connect(_on_rules_changed)
 	_build_pause_menu()
-	_death = _build_screen("You died")
+	_build_death()
 	player.inv.changed.connect(_refresh)
 	player.skills.leveled.connect(func(_s, _l): _refresh())
 	_refresh()
@@ -82,110 +107,124 @@ func setup(p, c: Control) -> void:
 
 # ---------------------------------------------------------------- building
 
-func _label(text: String, size: int = 22) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	return l
-
-
-func _button(text: String, w: float = 90.0, h: float = 54.0) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(w, h)
-	b.add_theme_font_size_override("font_size", 22)
+func _button(text: String, w := 0.0, h := 92.0, kind := "", icon_name := "", size := 32) -> Button:
+	var b := UI.button(text, w, h, kind, icon_name, size)
+	b.focus_mode = Control.FOCUS_NONE  # Space and Enter are game keys
 	return b
 
 
+func _bar(parent: Control, h: float, color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, h)
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	bar.step = 0.0
+	bar.add_theme_stylebox_override("fill", UI.box(color, 3))
+	parent.add_child(bar)
+	return bar
+
+
+## A pill holding an optional icon and a line of text. Returns [card, icon, label].
+func _pill(size := 28) -> Array:
+	var card := UI.card(UI.GLASS, 10)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := UI.hbox(10)
+	card.add_child(row)
+	var pic := UI.icon_rect(null, UI.BONE)
+	row.add_child(pic)
+	var l := UI.label("", size)
+	row.add_child(l)
+	return [card, pic, l]
+
+
+func _top_center(card: Control, top: float) -> void:
+	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.offset_top = top
+	_root.add_child(card)
+
+
 func _build_stats() -> void:
-	var box := VBoxContainer.new()
-	box.position = Vector2(16, 12)
-	add_child(box)
-	for e in [["health", "HP", Color(0.9, 0.25, 0.25)], ["hunger", "Food", Color(0.9, 0.7, 0.2)],
-			["thirst", "Water", Color(0.3, 0.6, 0.95)], ["fatigue", "Rest", Color(0.7, 0.5, 0.9)],
-			["stamina", "Stam", Color(0.4, 0.85, 0.5)]]:
-		var row := HBoxContainer.new()
-		var caption := _label(e[1], 20)
-		caption.custom_minimum_size = Vector2(64, 0)
-		row.add_child(caption)
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(200, 22)
-		bar.show_percentage = false
-		bar.max_value = 100.0
-		bar.modulate = e[2]
-		row.add_child(bar)
-		box.add_child(row)
-		_bars[e[0]] = bar
-	_status = HBoxContainer.new()
-	_status.add_theme_constant_override("separation", 6)
+	var box := UI.vbox(8)
+	box.position = Vector2(32, 28)
+	box.size = Vector2(330, 0)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(box)
+	_health = _bar(box, 20, UI.HEALTH)
+	_stamina = _bar(box, 12, UI.BONE)
+	_status = HFlowContainer.new()
+	_status.add_theme_constant_override("h_separation", 8)
+	_status.add_theme_constant_override("v_separation", 8)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_status)
-	_weapon = _label("", 20)
-	box.add_child(_weapon)
+	_needs = UI.hbox(8)
+	box.add_child(_needs)
+	for n in NEEDS:
+		var chip := _button("100", 0, 56, "Glass", n[1], 26)
+		chip.add_theme_color_override("icon_normal_color", n[2])
+		chip.add_theme_constant_override("icon_max_width", 34)
+		chip.pressed.connect(_open_health)
+		_needs.add_child(chip)
 
 
 func _build_overlays() -> void:
-	_clock = _label("", 26)
-	_clock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_clock.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_clock.offset_top = 10
-	add_child(_clock)
+	var clock := _pill(28)
+	_top_center(clock[0], 26)
+	_clock_icon = clock[1]
+	_clock = clock[2]
+	var toast_pill := _pill(28)
+	_top_center(toast_pill[0], 100)
+	_toast_card = toast_pill[0]
+	_toast = toast_pill[2]
+	_toast_card.visible = false
+	var task := _pill(28)
+	_top_center(task[0], 164)
+	_vehicle_card = task[0]
+	_vehicle = task[2]
+	_vehicle_card.visible = false
 
-	_toast = _label("", 26)
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.offset_top = 56
-	add_child(_toast)
+	_drive_card = UI.card(UI.GLASS, 14)
+	_drive_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_drive_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_drive_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_drive_card.offset_bottom = -34
+	_drive_card.visible = false
+	_root.add_child(_drive_card)
+	var row := UI.hbox(18)
+	_drive_card.add_child(row)
+	_speed = UI.label("0", 52, UI.TEXT, true)
+	row.add_child(_speed)
+	row.add_child(UI.label("km/h", 28, UI.DIM))
+	row.add_child(UI.icon_rect(UI.icon("fuel", 40), UI.BONE))
+	_fuel = ProgressBar.new()
+	_fuel.custom_minimum_size = Vector2(180, 18)
+	_fuel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fuel.show_percentage = false
+	_fuel.step = 0.0
+	row.add_child(_fuel)
 
-	_vehicle = _label("", 26)
-	_vehicle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_vehicle.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_vehicle.offset_top = 96
-	add_child(_vehicle)
+	# Pause alone in the corner, Bag down the right edge: neither is hit while going for the other.
+	_pause_btn = _corner_button("pause", LayoutEditor.PAUSE_AT, true, func(): toggle_pause())
+	_bag_btn = _corner_button("bag", LayoutEditor.BAG_AT, true, func(): toggle_panel())
 
-	_prompt = _label("", 26)
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_prompt.offset_bottom = -170
-	add_child(_prompt)
 
-	_tutorial = _label("Left side: move.  ATTACK: hold and drag to aim, attacks by itself.  USE: doors, search, pick up, drive.  Bag: items, body, skills.", 22)
-	_tutorial.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_tutorial.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tutorial.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_tutorial.offset_bottom = -20
-	add_child(_tutorial)
-
-	_bag_btn = _button("Bag", 130, 70)
-	_bag_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_bag_btn.offset_left = -150
-	_bag_btn.offset_right = -16
-	_bag_btn.offset_top = 14
-	_bag_btn.offset_bottom = 84
-	_bag_btn.pressed.connect(func(): toggle_panel())
-	add_child(_bag_btn)
-
-	_pause_btn = _button("II", 70, 70)
-	_pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_pause_btn.offset_left = -236
-	_pause_btn.offset_right = -166
-	_pause_btn.offset_top = 14
-	_pause_btn.offset_bottom = 84
-	_pause_btn.pressed.connect(func(): toggle_pause())
-	add_child(_pause_btn)
+func _corner_button(icon_name: String, at: Rect2, from_right: bool, action: Callable) -> Button:
+	var b := _button("", at.size.x, at.size.y, "Glass", icon_name)
+	b.anchor_left = 1.0 if from_right else 0.0
+	b.anchor_right = b.anchor_left
+	b.offset_left = at.position.x
+	b.offset_top = at.position.y
+	b.offset_right = at.position.x + at.size.x
+	b.offset_bottom = at.position.y + at.size.y
+	b.pressed.connect(action)
+	_root.add_child(b)
+	return b
 
 
 func _build_chat() -> void:
-	_chat_btn = _button("Chat", 90, 70)
-	_chat_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_chat_btn.offset_left = -340
-	_chat_btn.offset_right = -250
-	_chat_btn.offset_top = 14
-	_chat_btn.offset_bottom = 84
-	_chat_btn.pressed.connect(func(): toggle_chat())
-	add_child(_chat_btn)
+	_chat_btn = _corner_button("chat", LayoutEditor.CHAT_AT, false, func(): toggle_chat())
 	chat_panel = ChatPanelScript.new()
-	add_child(chat_panel)
+	_root.add_child(chat_panel)
 	chat_panel.setup(get_tree().current_scene.get_node("Chat"))
 	chat_panel.closed.connect(func(): toggle_chat(false))
 	chat_panel.line_added.connect(func(text: String):
@@ -214,197 +253,207 @@ func is_chat_open() -> bool:
 	return chat_panel.visible
 
 
-## Adds a titled, scrollable column; returns the VBox that holds its rows.
-func _column(parent: Control, title: String) -> VBoxContainer:
-	var col := VBoxContainer.new()
+## A titled, scrollable column; returns the VBox that holds its rows.
+func _column(parent: Control, title: String, stretch := 1.0) -> VBoxContainer:
+	var col := UI.vbox(10)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.size_flags_stretch_ratio = stretch
 	parent.add_child(col)
-	col.add_child(_label(title, 24))
+	if title != "":
+		col.add_child(UI.label(title, 34, UI.TEXT, true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
-	var rows := VBoxContainer.new()
+	var rows := UI.vbox(10)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
 	return rows
 
 
-func _tab_root(box: Control) -> HBoxContainer:
-	var h := HBoxContainer.new()
+func _tab_root(parent: Control) -> HBoxContainer:
+	var h := UI.hbox(32)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	h.add_theme_constant_override("separation", 16)
-	box.add_child(h)
+	parent.add_child(h)
 	_tabs.append(h)
 	return h
 
 
 func _build_panel() -> void:
-	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_panel.offset_left = 30
-	_panel.offset_top = 30
-	_panel.offset_right = -30
-	_panel.offset_bottom = -30
+	_panel = Control.new()
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.visible = false
-	add_child(_panel)
-
-	var root := VBoxContainer.new()
-	_panel.add_child(root)
-
-	var top := HBoxContainer.new()
-	root.add_child(top)
-	var names := ["Bag", "Body", "Skills", "Cook"]
-	for i in names.size():
-		var b := _button(names[i], 110, 54)
+	_root.add_child(_panel)
+	_panel.add_child(UI.shade(UI.SCREEN))
+	var rail_bg := ColorRect.new()
+	rail_bg.color = UI.INK
+	rail_bg.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	rail_bg.offset_right = 136
+	_panel.add_child(rail_bg)
+	var rail := UI.vbox(0)
+	rail.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	rail.offset_right = 136
+	_panel.add_child(rail)
+	for i in TABS.size():
+		var b := _button(TABS[i][0], 136, 132, "Flat", TABS[i][1], 25)
+		b.toggle_mode = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.pressed.connect(_set_tab.bind(i))
-		top.add_child(b)
+		rail.add_child(b)
 		_tab_btns.append(b)
-	_weight_label = _label("", 22)
-	_weight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_weight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_child(_weight_label)
-	var close := _button("Close", 110, 54)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.add_child(gap)
+	var close := _button("", 136, 132, "Flat", "x")
 	close.pressed.connect(func(): toggle_panel(false))
-	top.add_child(close)
+	rail.add_child(close)
 
-	var bag := _tab_root(root)
-	_inv_box = _column(bag, "Inventory")
-	_cont_box = _column(bag, "")
-	_cont_title = _cont_box.get_parent().get_parent().get_child(0)
-	_craft_box = _column(bag, "Crafting")
+	var content := UI.vbox(16)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.offset_left = 176
+	content.offset_top = 32
+	content.offset_right = -48
+	content.offset_bottom = -32
+	_panel.add_child(content)
 
-	var body := _tab_root(root)
-	_wound_box = _column(body, "Wounds")
-	_gear_box = _column(body, "Clothing and climate")
+	var bag := _tab_root(content)
+	var left := UI.vbox(16)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag.add_child(left)
+	var pair := UI.hbox(40)
+	pair.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(pair)
+	_inv_box = _column(pair, "")
+	_cont_box = _column(pair, "")
+	_action = UI.card(UI.PAN, 20)
+	_action.custom_minimum_size = Vector2(0, 148)
+	left.add_child(_action)
 
-	var skills_tab := _tab_root(root)
-	_skills_box = _column(skills_tab, "Survivor")
+	var health := _tab_root(content)
+	_wound_box = _column(health, "Wounds")
+	_need_box = _column(health, "Needs")
+	_gear_box = _column(health, "Wearing")
 
-	var cook := _tab_root(root)
-	_cook_box = _column(cook, "Cooking")
+	var skills_tab := _tab_root(content)
+	_skills_box = _column(skills_tab, "")
+
+	var craft := _tab_root(content)
+	_craft_box = _column(craft, "")
+	_recipe_card = UI.card(UI.PAN, 32)
+	_recipe_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	craft.add_child(_recipe_card)
 	_set_tab(0)
 
 
+## A dimmed full screen with a column in the middle. Returns [screen, column].
+func _overlay(color: Color, w: float) -> Array:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	_root.add_child(root)
+	root.add_child(UI.shade(color))
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var box := UI.vbox(14)
+	box.custom_minimum_size = Vector2(w, 0)
+	center.add_child(box)
+	return [root, box]
+
+
+func _title(box: Control, text: String, size: int) -> Label:
+	var l := UI.label(text, size, UI.TEXT, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	return l
+
+
 func _build_pause_menu() -> void:
-	_pause_menu = ColorRect.new()
-	(_pause_menu as ColorRect).color = Color(0, 0, 0, 0.75)
-	_pause_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pause_menu.visible = false
-	add_child(_pause_menu)
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.custom_minimum_size = Vector2(460, 0)
-	box.position = Vector2(-230, -170)
-	box.add_theme_constant_override("separation", 16)
-	_pause_menu.add_child(box)
-	var title := _label("Paused", 44)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var resume := _button("Resume", 0, 76)
+	var made := _overlay(UI.SHADE, 460)
+	_pause_menu = made[0]
+	var box: VBoxContainer = made[1]
+	_title(box, "Paused", 52)
+	var resume := _button("Resume", 0, 84, "Primary", "play", 36)
 	resume.pressed.connect(func(): toggle_pause(false))
 	box.add_child(resume)
-	var settings := _button("Settings", 0, 76)
+	var settings := _button("Settings", 0, 84, "", "gear", 36)
 	settings.pressed.connect(func(): _pause_settings.visible = true)
 	box.add_child(settings)
-	var keys := _label("Keyboard: WASD move, mouse aims, left click fires, Shift run, C sneak, E use, Tab bag, Enter chat, Esc pause, H horn, L lights", 18)
-	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(keys)
-	var leave := _button("Leave server", 0, 76)
+	# Alone there is no chat button, so the commands are reached from here.
+	if Net.solo and not OS.has_feature("pc"):
+		var commands := _button("Commands", 0, 84, "", "chat", 36)
+		commands.pressed.connect(func():
+			toggle_pause(false)
+			toggle_chat(true))
+		box.add_child(commands)
+	var leave := _button("Save and leave" if multiplayer.is_server() else "Leave server", 0, 84, "", "exit", 36)
 	leave.pressed.connect(func(): get_tree().current_scene.leave_game())
 	box.add_child(leave)
 
-	_pause_settings = ColorRect.new()
-	(_pause_settings as ColorRect).color = Color(0.08, 0.09, 0.1, 0.98)
-	_pause_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_settings = Control.new()
+	_pause_settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_settings.visible = false
 	_pause_menu.add_child(_pause_settings)
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 80
-	scroll.offset_right = -80
-	scroll.offset_top = 20
-	scroll.offset_bottom = -20
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_pause_settings.add_child(scroll)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(col)
-	col.add_child(_label("Settings", 44))
-	col.add_child(SettingsPanelScript.new())
-	var back := _button("Back", 0, 64)
-	back.pressed.connect(func(): _pause_settings.visible = false)
-	col.add_child(back)
+	_pause_settings.add_child(UI.shade(UI.SCREEN))
+	_pause_settings.add_child(UI.title_bar("Settings", func(): _pause_settings.visible = false))
+	var panel := SettingsPanelScript.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 48
+	panel.offset_top = 160
+	panel.offset_right = -64
+	panel.offset_bottom = -24
+	_pause_settings.add_child(panel)
 
 
-func _build_screen(text: String) -> Control:
-	var root := ColorRect.new()
-	root.color = Color(0, 0, 0, 0.7)
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.visible = false
-	add_child(root)
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.position = Vector2(-250, -140)
-	box.custom_minimum_size = Vector2(500, 0)
-	box.add_theme_constant_override("separation", 18)
-	root.add_child(box)
-	var l := _label(text, 44)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(l)
-	_death_title = l
-	_death_label = _label("", 22)
-	_death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _build_death() -> void:
+	var made := _overlay(UI.DEATH, 700)
+	_death = made[0]
+	var box: VBoxContainer = made[1]
+	var clock := TextureRect.new()
+	clock.texture = load("res://assets/ui/clock.png")
+	clock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clock.custom_minimum_size = Vector2(0, 170)
+	box.add_child(clock)
+	_death_title = _title(box, "You died", 72)
+	_death_label = UI.wrapped("", 28, UI.TEXT)
 	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_death_label)
-	_respawn_btn = _button("Respawn", 0, 76)
+	_respawn_btn = _button("Respawn", 460, 84, "Primary", "bed", 36)
 	_respawn_btn.pressed.connect(func(): player.respawn())
-	box.add_child(_respawn_btn)
-	_death_chat_btn = _button("Chat", 0, 76)
+	_death_chat_btn = _button("Chat", 460, 84, "", "chat", 36)
 	_death_chat_btn.pressed.connect(func(): toggle_chat(true))
-	box.add_child(_death_chat_btn)
-	var menu := _button("Main menu", 0, 76)
+	var menu := _button("Main menu", 460, 84, "", "", 36)
 	menu.pressed.connect(func(): get_tree().current_scene.leave_game())
-	box.add_child(menu)
-	return root
+	for b in [_respawn_btn, _death_chat_btn, menu]:
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(b)
 
 
 func _build_creation() -> void:
-	_create = ColorRect.new()
-	(_create as ColorRect).color = Color(0.05, 0.06, 0.08, 0.96)
-	_create.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_create = Control.new()
+	_create.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_create.visible = false
-	add_child(_create)
-
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_left = 60
-	scroll.offset_right = -60
-	scroll.offset_top = 20
-	scroll.offset_bottom = -20
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_create.add_child(scroll)
-	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 10)
-	scroll.add_child(box)
-
-	var title := _label("Create your survivor", 40)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	box.add_child(_label("Name: " + Net.player_name + "  (change it in the main menu)", 22))
+	_root.add_child(_create)
+	_create.add_child(UI.shade(UI.SCREEN))
+	var title := UI.label("New survivor", 44, UI.TEXT, true)
+	var start := _button("Start surviving", 0, 92, "Primary", "", 36)
+	var who := UI.label(Net.player_name, 36, UI.BONE, true)
 	_create_editor = CharacterEditor.new()
-	_create_editor.setup(Net.character)
-	box.add_child(_create_editor)
-	var start := _button("Start surviving", 0, 76)
+	_create_editor.setup(Net.character, who, title, start)
+	_create_editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_create_editor.offset_left = 48
+	_create_editor.offset_top = 16
+	_create_editor.offset_right = -48
+	_create_editor.offset_bottom = -16
+	_create.add_child(_create_editor)
 	start.pressed.connect(func():
 		var choice: Dictionary = _create_editor.get_data()
 		Net.character = choice
 		Net.save_identity()
 		player.create_character(choice))
-	box.add_child(start)
 
 
 # ---------------------------------------------------------------- public API
@@ -438,21 +487,6 @@ func is_panel_open() -> bool:
 	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible
 
 
-## "Pistol  7 / 12  (34)" for a gun in hand (loaded, magazine size, rounds in the bag), empty text when nothing is equipped.
-func _weapon_text() -> String:
-	var eq: Dictionary = player.inv.equipped
-	if eq.is_empty():
-		return ""
-	var info: Dictionary = ItemDB.info(str(eq["id"]))
-	var text: String = str(info.get("name", eq["id"]))
-	if info.get("type", "") == "firearm":
-		if player.reloading:
-			text += "  Reloading"
-		else:
-			text += "  %d / %d  (%d)" % [ItemDB.loaded(int(eq["dur"])), int(info["mag"]), player.inv.count_of(str(info["ammo"]))]
-	return text
-
-
 func toggle_panel(force = null) -> void:
 	var want_open: bool = (not _panel.visible) if force == null else bool(force)
 	if want_open:
@@ -464,14 +498,15 @@ func toggle_panel(force = null) -> void:
 		_cont_cap = 0.0
 		_cont_items = []
 		_cook_source = ""
-		if _tab == 3:
-			_tab = 0
+		_sel = {}
+		_pick = {}
 	_set_tab(_tab)
 
 
 func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	if cid != _cont_id:
 		_cont_filter = ""
+		_sel = {}
 	_cont_id = cid
 	_cont_cap = cap
 	_cont_items = contents
@@ -481,16 +516,18 @@ func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	_set_tab(0)
 
 
-## Opens the bag tab, where recipes live, at a workbench.
+## Opens the Craft tab, at a workbench.
 func show_craft() -> void:
 	_cook_source = ""
+	_pick = {}
 	if not _panel.visible:
 		toggle_panel(true)
-	_set_tab(0)
+	_set_tab(3)
 
 
 func show_cook(source: String) -> void:
 	_cook_source = source
+	_pick = {}
 	if not _panel.visible:
 		toggle_panel(true)
 	_set_tab(3)
@@ -514,7 +551,7 @@ func show_death(had_items: bool = true) -> void:
 	var over: bool = get_tree().current_scene.world_over
 	_had_items = had_items
 	_death_result = {}
-	_death_title.text = "This world is over" if over else "You died"
+	_death_title.text = "This world is over" if over else "You died on day %d" % GameState.day
 	_death_chat_btn.visible = not Net.solo
 	_refresh_death()
 	_death.visible = true
@@ -524,7 +561,7 @@ func _death_text(had_items: bool) -> String:
 	if get_tree().current_scene.world_over:
 		return "You lasted until day %d. The save is deleted." % GameState.day
 	var kept: bool = _death_kept if not _death_result.is_empty() else bool(Net.rules["keep_inventory"])
-	var things := "Your things are in a loot bag where you fell. Only you can open it for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
+	var things := "Your loot bag is where you fell. It's yours for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
 	if not had_items:
 		things = "You had nothing on you."
 	elif kept:
@@ -532,18 +569,19 @@ func _death_text(had_items: bool) -> String:
 	elif not _death_result.get("left", true):
 		things = "Nothing of yours is left."
 	var cost := _death_cost()
-	var after := "You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point."
+	var after := "" if get_tree().current_scene.has_bed_claim else "You will wake at a random start. Sleep in a bed to set a respawn point."
 	if not Net.rules["respawn"]:
 		after = "This world has no respawn. You are out until an admin runs /revive <name>."
 		if multiplayer.is_server():
 			after += "\nThe game goes on for the others while you stay here. You are the admin: open Chat to revive yourself."
-	return things + "\n" + (cost + "\n" if cost != "" else "") + after
+	return "\n".join([things, cost, after].filter(func(t): return t != ""))
 
 
 ## The respawn button and the text follow the rules, also when they change while the player is dead.
 func _refresh_death() -> void:
-	var over: bool = get_tree().current_scene.world_over
-	_respawn_btn.visible = not over and Net.rules["respawn"]
+	var world := get_tree().current_scene
+	_respawn_btn.visible = not world.world_over and Net.rules["respawn"]
+	_respawn_btn.text = "Respawn at bed" if world.has_bed_claim else "Respawn"
 	_death_label.text = _death_text(_had_items)
 
 
@@ -589,11 +627,16 @@ func toggle_pause(force = null) -> void:
 
 # ---------------------------------------------------------------- tabs and refresh
 
+func _open_health() -> void:
+	toggle_panel(true)
+	_set_tab(1)
+
+
 func _set_tab(i: int) -> void:
 	_tab = i
 	for n in _tabs.size():
 		_tabs[n].visible = n == i
-	_tab_btns[3].visible = _cook_source != ""
+		_tab_btns[n].set_pressed_no_signal(n == i)
 	_refresh()
 
 
@@ -605,7 +648,6 @@ func _clear(box: Control) -> void:
 func _refresh() -> void:
 	if _panel == null or not _panel.visible:
 		return
-	_weight_label.text = "%.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight]
 	match _tab:
 		0:
 			_refresh_bag()
@@ -614,201 +656,423 @@ func _refresh() -> void:
 		2:
 			_refresh_skills()
 		3:
-			_refresh_cook()
+			_refresh_craft()
+
+
+# ---------------------------------------------------------------- bag
+
+## How many squares fit across half of the bag screen.
+func _columns() -> int:
+	return clampi(int((_root.size.x - 224.0 - 40.0) * 0.5 / 122.0), 3, 5)
+
+
+func _grid(parent: Control, cells: Array, fill := 0) -> void:
+	var grid := GridContainer.new()
+	grid.columns = _columns()
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	parent.add_child(grid)
+	for cell in cells:
+		grid.add_child(cell)
+	for i in maxi(0, fill * grid.columns - cells.size()):
+		grid.add_child(UI.slot(""))
+
+
+## Share of a new item's durability left, -1 for things that do not wear.
+func _wear_share(id: String, dur: int) -> float:
+	var full := float(ItemDB.info(id).get("durability", 0))
+	return -1.0 if full <= 0.0 else clampf(ItemDB.dur_now(dur) / full, 0.0, 1.0)
+
+
+func _cell(id: String, count: int, dur: int, selected: bool, tap: Callable, mark := "") -> Button:
+	var b := UI.slot(id, count, _wear_share(id, dur), selected)
+	b.pressed.connect(tap)
+	if mark != "":
+		var l := UI.label(mark, 18, UI.HOT, true)
+		l.position = Vector2(8, 2)
+		b.add_child(l)
+	return b
+
+
+func _select(sel: Dictionary) -> void:
+	_sel = sel
+	_refresh()
 
 
 func _refresh_bag() -> void:
 	_clear(_inv_box)
-	if player.inv.stacks.is_empty():
-		_inv_box.add_child(_label("(empty)", 20))
-	for s in player.inv.stacks:
-		var info: Dictionary = ItemDB.info(s["id"])
-		var t: String = info.get("type", "")
-		var row := HBoxContainer.new()
-		var text := "%s x%d" % [info.get("name", s["id"]), s["count"]]
-		if info.has("durability"):
-			text += " (%d/%d)" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))]
-		if t == "firearm":
-			text += "  %d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(info["mag"])]
-		var fr := ItemDB.freshness(s)
-		if not fr.is_empty():
-			text += " (%s)" % fr
-		if player.inv.is_equipped(s):
-			text = "[E] " + text
-		if player.inv.is_worn(s):
-			text = "[W] " + text
-		var l := _label(text, 20)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		row.add_child(l)
-		if t in ["food", "drink", "medical", "kit", "seed"]:
-			var use := _button("Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), 80, 50)
-			use.pressed.connect(player.use_stack.bind(s))
-			row.add_child(use)
-		if t == "clothing":
-			var wear := _button("Remove" if player.inv.is_worn(s) else "Wear", 100, 50)
-			wear.pressed.connect(player.wear_stack.bind(s))
-			row.add_child(wear)
-		if t in ["melee", "firearm"]:
-			var eq := _button("Unequip" if player.inv.is_equipped(s) else "Equip", 100, 50)
-			eq.pressed.connect(player.equip_stack.bind(s))
-			row.add_child(eq)
-		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
-			var store := _button("Store", 80, 50)
-			store.pressed.connect(_store.bind(s))
-			row.add_child(store)
-		var drop := _button("Drop", 70, 50)
-		drop.pressed.connect(player.drop_stack.bind(s))
-		row.add_child(drop)
-		_inv_box.add_child(row)
+	var head := UI.hbox(20)
+	head.custom_minimum_size = Vector2(0, 72)
+	head.add_child(UI.label("Bag", 34, UI.TEXT, true))
+	var weight := ProgressBar.new()
+	weight.custom_minimum_size = Vector2(0, 14)
+	weight.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	weight.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	weight.show_percentage = false
+	weight.max_value = player.inv.max_weight
+	weight.step = 0.0
+	weight.value = player.inv.weight()
+	head.add_child(weight)
+	head.add_child(UI.label("%.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight], 28))
+	_inv_box.add_child(head)
+	var cells: Array = []
+	var held: Dictionary = {}
+	for s: Dictionary in player.inv.stacks:
+		var chosen: bool = _sel.has("stack") and is_same(_sel["stack"], s)
+		if chosen:
+			held = s
+		var mark := "IN HAND" if player.inv.is_equipped(s) else ("WORN" if player.inv.is_worn(s) else "")
+		cells.append(_cell(str(s["id"]), int(s["count"]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark))
+	_grid(_inv_box, cells, 3)
 
 	_clear(_cont_box)
-	_cont_title.text = "Container" if _cont_id != "" else "Nearby"
-	if _cont_id == "":
-		_cont_box.add_child(_label("Use furniture, a car trunk or a shelf to see what is inside.", 20))
-	else:
+	if _cont_id != "":
 		_build_container_header()
-		if _cont_items.is_empty():
-			_cont_box.add_child(_label("(empty)", 20))
-		elif _filtered_indices().is_empty():
-			_cont_box.add_child(_label("(nothing of that kind)", 20))
-	for i in _filtered_indices():
-		var s: Dictionary = _cont_items[i]
-		var row2 := HBoxContainer.new()
-		var l2 := _label("%s x%d" % [ItemDB.item_name(s["id"]), s["count"]], 20)
-		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row2.add_child(l2)
-		var take := _button("Take", 80, 50)
-		take.pressed.connect(_take.bind(i))
-		row2.add_child(take)
-		_cont_box.add_child(row2)
+		var shown: Array = []
+		for i in _filtered_indices():
+			var s: Dictionary = _cont_items[i]
+			var chosen: bool = _sel.get("cont", -1) == i and _sel.get("id", "") == s["id"]
+			shown.append(_cell(str(s["id"]), int(s["count"]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]})))
+		_grid(_cont_box, shown, 2)
+	_refresh_action(held)
 
-	_clear(_craft_box)
-	for r in ItemDB.RECIPES:
-		var row3 := HBoxContainer.new()
-		var need := []
-		var ins: Dictionary = player.recipe_ins(r)
-		for id in ins:
-			need.append("%d %s" % [ins[id], ItemDB.item_name(id)])
-		var desc := "%s\n%s" % [ItemDB.item_name(r["out"]), ", ".join(need)]
-		if not str(r["tool"]).is_empty():
-			desc += " (tool: %s)" % ItemDB.item_name(r["tool"])
-		for sk in r.get("skill", {}):
-			desc += " (%s %d)" % [SkillsData.LABELS[sk], r["skill"][sk]]
-		if str(r.get("station", "")) != "":
-			desc += " (at a %s)" % r["station"]
-		var l3 := _label(desc, 18)
-		l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l3.autowrap_mode = TextServer.AUTOWRAP_WORD
-		row3.add_child(l3)
-		var craft := _button("Craft", 80, 50)
-		craft.disabled = not player.can_craft(r)
-		if craft.disabled:
-			row3.modulate = Color(1, 1, 1, 0.5)  # greyed: missing items, skill, tool or station
-		craft.pressed.connect(player.craft.bind(r))
-		row3.add_child(craft)
-		_craft_box.add_child(row3)
-	var damaged: Array = []
-	for s in player.inv.stacks:
-		if ItemDB.info(str(s["id"])).has("durability") and ItemDB.can_repair(str(s["id"]), int(s["dur"])):
-			damaged.append(s)
-	if not damaged.is_empty():
-		_craft_box.add_child(_label("Repair (needs a repair kit)", 20))
-	for s in damaged:
-		var rrow := HBoxContainer.new()
-		var rl := _label("%s (%d/%d)" % [ItemDB.item_name(str(s["id"])), ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))], 18)
-		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rrow.add_child(rl)
-		var rb := _button("Repair", 100, 50)
-		rb.disabled = player.inv.count_of("repair_kit") <= 0
-		rb.pressed.connect(player.repair_stack.bind(s))
-		rrow.add_child(rb)
-		_craft_box.add_child(rrow)
+
+## Container title, Take all and the category chips, shown above the container's squares.
+func _build_container_header() -> void:
+	var top := UI.hbox(12)
+	top.custom_minimum_size = Vector2(0, 72)
+	var title := UI.label("Container", 34, UI.TEXT, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	if _cont_cap > 0.0:
+		top.add_child(UI.label("Stored %.1f / %.0f kg" % [ItemDB.stacks_weight(_cont_items), _cont_cap], 24, UI.DIM))
+	var all := _button("Take all", 160, 72, "", "", 28)
+	all.disabled = _filtered_indices().is_empty()
+	all.pressed.connect(_take_all)
+	top.add_child(all)
+	_cont_box.add_child(top)
+	var chips := HFlowContainer.new()
+	for cat in [""] + ItemDB.CATEGORIES:
+		var chip := _button("All" if cat == "" else str(ItemDB.CATEGORY_LABELS[cat]), 0, 48, "Glass", "", 24)
+		chip.toggle_mode = true
+		chip.button_pressed = _cont_filter == cat
+		chip.pressed.connect(_set_filter.bind(cat))
+		chips.add_child(chip)
+	_cont_box.add_child(chips)
+
+
+## What an item does, in a few words.
+func _describe(id: String) -> String:
+	var info: Dictionary = ItemDB.info(id)
+	var parts: Array = []
+	match str(info.get("type", "")):
+		"food", "drink":
+			if info.get("hunger", 0.0) > 0.0:
+				parts.append("+%d food" % int(info["hunger"]))
+			if info.get("thirst", 0.0) > 0.0:
+				parts.append("+%d water" % int(info["thirst"]))
+			if info.get("raw", false) or info.get("dirty", false):
+				parts.append("cook it first")
+		"medical":
+			if info.get("treat_all", false):
+				parts.append("Treats every wound")
+			elif info.get("treat", "") == "wound":
+				parts.append("Stops bleeding")
+			elif info.get("treat", "") == "fracture":
+				parts.append("Splints a broken bone")
+			elif info.get("cure_infection", false):
+				parts.append("Cures infection")
+			elif info.get("cure_sick", false):
+				parts.append("Cures sickness")
+		"melee", "firearm":
+			parts.append("%d damage" % int(info["damage"]))
+		"ammo":
+			parts.append("Ammunition")
+		"clothing":
+			parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
+			if info.get("rain", false):
+				parts.append("keeps rain off")
+		"kit":
+			parts.append("Place it where you stand")
+		"seed":
+			parts.append("Plant it")
+		"material":
+			parts.append("For crafting")
+	return ", ".join(parts)
+
+
+func _facts(s: Dictionary) -> String:
+	var id := str(s["id"])
+	var info: Dictionary = ItemDB.info(id)
+	var parts: Array = [_describe(id), "%s kg%s" % [str(snappedf(float(info.get("weight", 0.1)), 0.01)), " each" if int(s["count"]) > 1 else ""]]
+	if info.has("durability"):
+		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
+	if info.get("type", "") == "firearm":
+		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(info["mag"])])
+	var fresh := ItemDB.freshness(s)
+	if fresh != "":
+		parts.append(fresh)
+	return ", ".join(parts.filter(func(t): return t != ""))
+
+
+## The bar under the bag: the picked item and what can be done with it.
+func _refresh_action(held: Dictionary) -> void:
+	_clear(_action)
+	var from_cont: int = _sel.get("cont", -1)
+	var s: Dictionary = held
+	if from_cont >= 0 and from_cont < _cont_items.size() and _cont_items[from_cont]["id"] == _sel.get("id", ""):
+		s = _cont_items[from_cont]
+	else:
+		from_cont = -1
+	var row := UI.hbox(14)
+	_action.add_child(row)
+	if s.is_empty():
+		var hint := UI.label("Tap an item.", 28, UI.DIM)
+		row.add_child(hint)
+		return
+	var id := str(s["id"])
+	var t := str(ItemDB.info(id).get("type", ""))
+	row.add_child(UI.icon_rect(UI.item_icon(id, 100)))
+	var words := UI.vbox(2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 34, UI.TEXT, true))
+	words.add_child(UI.wrapped(_facts(s), 24))
+	row.add_child(words)
+	var acts: Array = []  # [text, call]
+	if from_cont >= 0:
+		acts.append(["Take", _take.bind(from_cont)])
+	else:
+		if t in ["food", "drink", "medical", "kit", "seed"]:
+			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_stack.bind(s)])
+		if t == "clothing":
+			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])
+		if t in ["melee", "firearm"]:
+			acts.append(["Unequip" if player.inv.is_equipped(s) else "Equip", player.equip_stack.bind(s)])
+		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
+			acts.append(["Store", _store.bind(s)])
+		acts.append(["Drop", player.drop_stack.bind(s)])
+	for i in acts.size():
+		var b := _button(acts[i][0], 150, 92, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(acts[i][1])
+		row.add_child(b)
+
+
+# ---------------------------------------------------------------- health
+
+func _line(box: Control, color: Color = UI.PAN) -> HBoxContainer:
+	var card := UI.card(color, 14)
+	box.add_child(card)
+	var row := UI.hbox(12)
+	card.add_child(row)
+	return row
 
 
 func _refresh_body() -> void:
 	_clear(_wound_box)
 	var effects: Array = player.status_effects()
 	if effects.is_empty() and player.wounds.is_empty():
-		_wound_box.add_child(_label("No wounds. You feel fine.", 20))
-	for e in effects:
-		var el := _label("%s: %s %s" % [str(e["name"]).to_upper(), e["cause"], e["cure"]], 18)
-		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		el.modulate = (e["color"] as Color).lightened(0.3)
-		_wound_box.add_child(el)
+		_wound_box.add_child(UI.label("No wounds.", 28, UI.DIM))
 	for wd in player.wounds:
-		var row := HBoxContainer.new()
+		var row := _line(_wound_box)
 		var state := "treated" if wd["treated"] else ("broken" if wd["type"] == "fracture" else ("bleeding" if player.wound_bleed(wd) > 0.0 else "clotted"))
-		var l := _label("%s: %s (%s)" % [str(wd["part"]).capitalize(), wd["type"], state], 20)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
+		var words := UI.vbox(0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_child(UI.label(str(wd["part"]).capitalize(), 32, UI.TEXT, true))
+		words.add_child(UI.wrapped("%s, %s" % [str(wd["type"]).capitalize(), state], 24, UI.DIM if wd["treated"] else UI.HOT))
+		row.add_child(words)
 		if not wd["treated"]:
 			var need: String = "splint" if wd["type"] == "fracture" else "bandage"
-			var b := _button("Use " + need, 150, 50)
+			var b := _button(need.capitalize(), 150, 80, "Primary", "", 28)
 			b.disabled = player.inv.count_of(need) <= 0
 			b.pressed.connect(player.treat_wound.bind(wd))
 			row.add_child(b)
-		_wound_box.add_child(row)
+	for e in effects:
+		_wound_box.add_child(UI.label(str(e["name"]), 28, (e["color"] as Color).lightened(0.3), true))
+		_wound_box.add_child(UI.wrapped("%s %s" % [e["cause"], e["cure"]], 22))
+
+	_clear(_need_box)
+	for n in [["health", "heart", UI.HEALTH]] + NEEDS:
+		var row := UI.hbox(12)
+		row.custom_minimum_size = Vector2(0, 56)
+		row.add_child(UI.icon_rect(UI.icon(n[1], 40), n[2]))
+		var bar := _bar(row, 20, n[2])
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.value = player.get(n[0])
+		var num := UI.label(str(int(player.get(n[0]))), 28)
+		num.custom_minimum_size = Vector2(48, 0)
+		row.add_child(num)
+		_need_box.add_child(row)
 
 	_clear(_gear_box)
-	_gear_box.add_child(_label("Outside %d C, %s.%s" % [int(GameState.temperature()), GameState.weather,
-		"  The heat makes you thirsty." if player.heat > 1.0 else ""], 20))
+	_gear_box.add_child(UI.wrapped("%d C outside, %s.%s" % [int(GameState.temperature()), GameState.weather,
+		"  The heat makes you thirsty." if player.heat > 1.0 else ""], 24))
 	for slot in SLOTS:
-		var row2 := HBoxContainer.new()
+		var row := _line(_gear_box)
 		var worn: Variant = player.inv.worn.get(slot)
-		var text := "%s: %s" % [slot.capitalize(), ItemDB.item_name(worn["id"]) if worn != null else "-"]
-		var l2 := _label(text, 20)
-		l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row2.add_child(l2)
+		row.add_child(UI.slot("" if worn == null else str(worn["id"]), 1, -1.0, false, 72))
+		var l := UI.wrapped(SLOT_NAMES[slot] if worn == null else ItemDB.item_name(worn["id"]), 28, UI.DIM if worn == null else UI.TEXT)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
 		if worn != null:
-			var rm := _button("Remove", 100, 50)
+			var rm := _button("Remove", 130, 72, "", "", 26)
 			rm.pressed.connect(player.take_off.bind(slot))
-			row2.add_child(rm)
-		_gear_box.add_child(row2)
-	_gear_box.add_child(_label("Wear items from the Bag tab. Tougher clothes stop bites.", 18))
+			row.add_child(rm)
 
+
+# ---------------------------------------------------------------- skills
 
 func _refresh_skills() -> void:
 	_clear(_skills_box)
 	var prof := str(player.profession)
 	if CharData.PROFESSIONS.has(prof):
-		_skills_box.add_child(_label("Profession: " + CharData.PROFESSIONS[prof]["name"], 22))
-		var perks := _label(CharData.perks_text(prof), 18)
-		perks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_skills_box.add_child(perks)
+		_skills_box.add_child(UI.label(CharData.PROFESSIONS[prof]["name"], 34, UI.TEXT, true))
+		_skills_box.add_child(UI.wrapped(CharData.perks_text(prof), 24))
 	for sk in SkillsData.NAMES:
 		var lv: int = player.skills.lvl(sk)
 		var pr: Dictionary = player.skills.progress(sk)
-		var col := VBoxContainer.new()
-		var head := _label("%s  Lv %d %s" % [SkillsData.LABELS[sk], lv, SkillsData.LEVEL_NAMES[lv]], 22)
-		col.add_child(head)
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(0, 22)
-		bar.show_percentage = false
-		bar.max_value = maxf(1.0, pr["need"])
-		bar.value = pr["cur"] if pr["need"] > 0.0 else bar.max_value
-		col.add_child(bar)
-		var xp_text := "%d XP (max level)" % int(pr["total"]) if pr["need"] <= 0.0 else "%d / %d XP to level %d" % [
-			int(pr["cur"]), int(pr["need"]), lv + 1]
-		col.add_child(_label(xp_text + "  -  " + SkillsData.HINTS[sk], 16))
-		_skills_box.add_child(col)
+		var row := UI.hbox(20)
+		row.custom_minimum_size = Vector2(0, 80)
+		var name_label := UI.label(SkillsData.LABELS[sk], 32)
+		name_label.custom_minimum_size = Vector2(170, 0)
+		row.add_child(name_label)
+		var steps := UI.hbox(8)
+		steps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for i in SkillsData.MAX_LEVEL:
+			var step := ProgressBar.new()
+			step.custom_minimum_size = Vector2(60, 26)
+			step.show_percentage = false
+			step.max_value = 1.0
+			step.step = 0.0
+			step.value = 1.0 if i < lv else (pr["cur"] / pr["need"] if i == lv and pr["need"] > 0.0 else 0.0)
+			step.add_theme_stylebox_override("background", UI.box(UI.SLOT, 3))
+			step.add_theme_stylebox_override("fill", UI.box(UI.BONE if i < lv else UI.DIM, 3))
+			steps.add_child(step)
+		row.add_child(steps)
+		row.add_child(UI.wrapped(SkillsData.HINTS[sk], 22))
+		_skills_box.add_child(row)
 
 
-func _refresh_cook() -> void:
-	_clear(_cook_box)
-	_cook_box.add_child(_label("Cooking on the " + _cook_source, 20))
-	for r in ItemDB.COOK:
-		var have: int = player.inv.count_of(r["in"])
-		var row := HBoxContainer.new()
-		var l := _label("%s  ->  %s  (you have %d)" % [ItemDB.item_name(r["in"]), ItemDB.item_name(r["out"]), have], 20)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var b := _button("Cook", 90, 50)
-		b.disabled = have <= 0
-		b.pressed.connect(player.cook.bind(r))
-		row.add_child(b)
-		_cook_box.add_child(row)
+# ---------------------------------------------------------------- craft
 
+func _choose(pick: Dictionary) -> void:
+	_pick = pick
+	_refresh()
+
+
+func _picked(kind: String, what: Variant) -> bool:
+	return _pick.has(kind) and is_same(_pick[kind], what)
+
+
+func _refresh_craft() -> void:
+	_clear(_craft_box)
+	var ready: Array = []
+	var missing: Array = []
+	for r in ItemDB.RECIPES:
+		var cell := _cell(str(r["out"]), int(r["count"]), 0, _picked("recipe", r), _choose.bind({"recipe": r}))
+		if player.can_craft(r):
+			ready.append(cell)
+		else:
+			cell.modulate = Color(1, 1, 1, 0.5)
+			missing.append(cell)
+	var repairs: Array = []
+	for s in player.inv.stacks:
+		if ItemDB.info(str(s["id"])).has("durability") and ItemDB.can_repair(str(s["id"]), int(s["dur"])):
+			repairs.append(_cell(str(s["id"]), 1, int(s["dur"]), _picked("repair", s), _choose.bind({"repair": s})))
+	var cooking: Array = []
+	if _cook_source != "":
+		for r in ItemDB.COOK:
+			var cell := _cell(str(r["out"]), player.inv.count_of(r["in"]), 0, _picked("cook", r), _choose.bind({"cook": r}))
+			if player.inv.count_of(r["in"]) <= 0:
+				cell.modulate = Color(1, 1, 1, 0.5)
+			cooking.append(cell)
+	for group in [["Cook on the " + _cook_source, cooking], ["Can make now", ready], ["Repair", repairs], ["Missing parts", missing]]:
+		if group[1].is_empty():
+			continue
+		_craft_box.add_child(UI.label(group[0], 34, UI.TEXT, true))
+		_grid(_craft_box, group[1])
+	_refresh_recipe()
+
+
+## A line "Cloth 2  (you have 6)" with its picture.
+func _ingredient(box: Control, id: String, need: int) -> void:
+	var row := UI.hbox(14)
+	row.add_child(UI.slot(id, need, -1.0, false, 80))
+	var have: int = player.inv.count_of(id)
+	var l := UI.label("%s, you have %d" % [ItemDB.item_name(id), have], 28, UI.TEXT if have >= need else UI.HOT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	box.add_child(row)
+
+
+func _refresh_recipe() -> void:
+	_clear(_recipe_card)
+	var box := UI.vbox(12)
+	_recipe_card.add_child(box)
+	if _pick.is_empty():
+		box.add_child(UI.label("Tap something to make.", 28, UI.DIM))
+		return
+	var id := ""
+	var note: Array = []
+	var verb := "Make"
+	var act: Callable
+	var can := true
+	var ins := {}
+	if _pick.has("recipe"):
+		var r: Dictionary = _pick["recipe"]
+		id = r["out"]
+		ins = player.recipe_ins(r)
+		if str(r["tool"]) != "":
+			note.append("Needs a %s" % ItemDB.item_name(r["tool"]).to_lower())
+		for sk in r.get("skill", {}):
+			note.append("%s %d" % [SkillsData.LABELS[sk], r["skill"][sk]])
+		if str(r.get("station", "")) != "":
+			note.append("At a %s" % r["station"])
+		act = player.craft.bind(r)
+		can = player.can_craft(r)
+	elif _pick.has("cook"):
+		var r: Dictionary = _pick["cook"]
+		id = r["out"]
+		ins = {r["in"]: 1}
+		verb = "Cook"
+		act = player.cook.bind(r)
+		can = _cook_source != "" and player.inv.count_of(r["in"]) > 0
+	else:
+		var s: Dictionary = _pick["repair"]
+		if not player.inv.stacks.any(func(o): return is_same(o, s)) or not ItemDB.can_repair(str(s["id"]), int(s["dur"])):
+			_pick = {}
+			box.add_child(UI.label("Tap something to make.", 28, UI.DIM))
+			return
+		id = s["id"]
+		ins = {"repair_kit": 1}
+		verb = "Repair"
+		note.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
+		act = player.repair_stack.bind(s)
+		can = player.inv.count_of("repair_kit") > 0
+	var head := UI.hbox(20)
+	head.add_child(UI.icon_rect(UI.item_icon(id, 110)))
+	var words := UI.vbox(0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_child(UI.wrapped(ItemDB.item_name(id), 40, UI.TEXT))
+	words.add_child(UI.wrapped(_describe(id), 24))
+	head.add_child(words)
+	box.add_child(head)
+	for part in ins:
+		_ingredient(box, part, int(ins[part]))
+	if not note.is_empty():
+		box.add_child(UI.wrapped(". ".join(note), 24))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(gap)
+	var make := _button(verb, 0, 92, "Primary")
+	make.disabled = not can
+	make.pressed.connect(act)
+	box.add_child(make)
+
+
+# ---------------------------------------------------------------- containers
 
 ## Indices into _cont_items that pass the category filter.
 func _filtered_indices() -> Array:
@@ -823,29 +1087,6 @@ func _free_weight() -> float:
 	return maxf(player.inv.max_weight - player.inv.weight(), 0.0)
 
 
-## Bag weight, Take All and the category chips, shown above the container list.
-func _build_container_header() -> void:
-	var top := HBoxContainer.new()
-	var wl := _label("Bag %.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight], 20)
-	if _cont_cap > 0.0:
-		wl.text += "   Stored %.1f / %.0f kg" % [ItemDB.stacks_weight(_cont_items), _cont_cap]
-	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(wl)
-	var all := _button("Take all", 130, 50)
-	all.disabled = _filtered_indices().is_empty()
-	all.pressed.connect(_take_all)
-	top.add_child(all)
-	_cont_box.add_child(top)
-	var chips := HFlowContainer.new()
-	for cat in [""] + ItemDB.CATEGORIES:
-		var chip := _button("All" if cat == "" else str(ItemDB.CATEGORY_LABELS[cat]), 90, 48)
-		chip.toggle_mode = true
-		chip.button_pressed = _cont_filter == cat
-		chip.pressed.connect(_set_filter.bind(cat))
-		chips.add_child(chip)
-	_cont_box.add_child(chips)
-
-
 func _set_filter(cat: String) -> void:
 	_cont_filter = cat
 	_refresh()
@@ -856,6 +1097,7 @@ func _store(s: Dictionary) -> void:
 	var id: String = str(s["id"])
 	var count: int = int(s["count"])
 	var dur: int = int(s.get("dur", 0))
+	_sel = {}
 	player.inv.remove_ref(s, count)
 	get_tree().current_scene.store_in_container.rpc_id(1, _cont_id, id, count, dur)
 
@@ -880,7 +1122,9 @@ func _take(i: int) -> void:
 	get_tree().current_scene.take_from_container.rpc_id(1, _cont_id, i, fit, str(s["id"]))
 
 
-## One chip per status effect: a coloured icon letter and its name. Rebuilt only when the set changes.
+# ---------------------------------------------------------------- every frame
+
+## One chip per status effect: its icon and name. A tap opens Health. Rebuilt only when the set changes.
 func _refresh_status(effects: Array) -> void:
 	var key := ""
 	for e in effects:
@@ -890,51 +1134,95 @@ func _refresh_status(effects: Array) -> void:
 	_status_ids = key
 	_clear(_status)
 	for e in effects:
-		var chip := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0.55)
-		sb.set_corner_radius_all(6)
-		sb.content_margin_left = 4
-		sb.content_margin_right = 8
-		sb.content_margin_top = 2
-		sb.content_margin_bottom = 2
-		chip.add_theme_stylebox_override("panel", sb)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var icon := PanelContainer.new()
-		var isb := StyleBoxFlat.new()
-		isb.bg_color = e["color"]
-		isb.set_corner_radius_all(12)
-		isb.content_margin_left = 8
-		isb.content_margin_right = 8
-		icon.add_theme_stylebox_override("panel", isb)
-		var il := _label(str(e["icon"]), 18)
-		il.add_theme_color_override("font_color", Color(0, 0, 0))
-		icon.add_child(il)
-		row.add_child(icon)
-		row.add_child(_label(str(e["name"]), 18))
-		chip.add_child(row)
+		var chip := _button(str(e["name"]), 0, 56, "Glass", CHIP_ICONS.get(e["id"], "hp"), 26)
+		chip.add_theme_color_override("icon_normal_color", (e["color"] as Color).lightened(0.3))
+		chip.add_theme_constant_override("icon_max_width", 34)
+		chip.pressed.connect(_open_health)
 		_status.add_child(chip)
+
+
+func _weapons() -> Array:
+	return player.inv.stacks.filter(func(s): return ItemDB.info(str(s["id"])).get("type", "") in ["melee", "firearm"])
+
+
+## The first slot swaps to the other weapon, the second bandages.
+func _quick_stack(i: int) -> Dictionary:
+	if i == 0:
+		var spare := _weapons().filter(func(s): return not player.inv.is_equipped(s))
+		for s in spare:
+			if is_same(s, _other_weapon):
+				return s
+		return spare[0] if not spare.is_empty() else {}
+	for id in ["bandage", "first_aid_kit"]:
+		for s in player.inv.stacks:
+			if s["id"] == id:
+				return s
+	return {}
+
+
+func use_quick(i: int) -> void:
+	var s := _quick_stack(i)
+	if s.is_empty():
+		toast("No other weapon" if i == 0 else "No bandage")
+	elif i == 0:
+		_other_weapon = player.inv.equipped
+		player.equip_stack(s)
+	else:
+		player.use_stack(s)
+
+
+func _tick_controls() -> void:
+	var quick: Array = []
+	for i in 2:
+		var s := _quick_stack(i)
+		quick.append({} if s.is_empty() else {"id": s["id"], "count": int(s["count"]), "share": _wear_share(str(s["id"]), int(s["dur"]))})
+	controls.quick = quick
+	var eq: Dictionary = player.inv.equipped
+	var info: Dictionary = {} if eq.is_empty() else ItemDB.info(str(eq["id"]))
+	controls.weapon_id = "" if eq.is_empty() else str(eq["id"])
+	controls.ammo_text = "%d / %d" % [ItemDB.loaded(int(eq["dur"])), player.inv.count_of(str(info["ammo"]))] if info.get("type", "") == "firearm" else ""
+	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
+
+	var playing: bool = not is_panel_open() and not player.dead
+	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
+	var tapped: int = controls.take_quick()
+	for i in 2:
+		var down := Input.is_physical_key_pressed(KEY_1 + i) and not typing
+		if down and not _quick_keys[i]:
+			tapped = i
+		_quick_keys[i] = down
+	if playing and tapped >= 0 and player.driving == null and player.riding == null:
+		use_quick(tapped)
+
+	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
+	if _chat_btn.visible:
+		controls.blocked.append(_chat_btn.get_global_rect())
+	for chip in _status.get_children() + (_needs.get_children() if _needs.visible else []):
+		controls.blocked.append(chip.get_global_rect())
 
 
 func _process(delta: float) -> void:
 	if player == null:
 		return
-	for k in _bars:
-		_bars[k].value = player.get(k)
+	_health.value = player.health
+	_stamina.value = player.stamina
 	_refresh_status(player.status_effects())
-	_weapon.text = _weapon_text()
-	_clock.text = GameState.clock_text() + ("  (night)" if GameState.is_night() else "") \
-		+ ("" if GameState.weather == "clear" else "  " + GameState.weather)
-	_prompt.text = player.near_prompt if not _panel.visible and not player.dead else ""
-	if controls:
-		controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
-
+	_needs.visible = Settings.always_needs
+	if _needs.visible:
+		for i in NEEDS.size():
+			(_needs.get_child(i) as Button).text = str(int(player.get(NEEDS[i][0])))
+	_clock.text = GameState.clock_text().replace("  ", ", ")
+	_clock_icon.texture = UI.icon("moon" if GameState.is_night() else WEATHER_ICONS.get(GameState.weather, "sun"), 40)
 	_toast_t -= delta
-	_toast.visible = _toast_t > 0.0
-	_tutorial_t -= delta
-	_tutorial.visible = _tutorial_t > 0.0
-	_vehicle.visible = _vehicle.text != ""
+	_toast_card.visible = _toast_t > 0.0
 
-	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect(), _chat_btn.get_global_rect()]
+	var car = player.driving if player.driving != null else player.riding
+	_drive_card.visible = car != null and not player.dead
+	if car != null:
+		_speed.text = str(int(absf(car.speed if car == player.driving else car._est_speed) * 3.6))
+		_fuel.max_value = car.max_fuel
+		_fuel.value = car.fuel
+	_vehicle_card.visible = car == null and _vehicle.text != ""
+	_chat_btn.visible = not Net.solo and Settings.chat_enabled
+	_tick_controls()
 	_respawn_btn.disabled = player.respawning

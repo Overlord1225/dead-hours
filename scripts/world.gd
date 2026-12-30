@@ -173,8 +173,9 @@ func _ready() -> void:
 		_indoor_view = INDOOR_VIEW.new()
 		add_child(_indoor_view)
 		loading = true
-		_loading_screen = LOADING_SCREEN.new()
-		add_child(_loading_screen)
+		_loading_screen = LOADING_SCREEN.show_in(self, GameState.map_name)
+		Settings.last_map = GameState.map_name
+		Settings.save_settings()
 	_build_environment()
 	Settings.changed.connect(_apply_settings)
 
@@ -447,7 +448,7 @@ func _tick_loading(delta: float) -> void:
 		_loading_screen.set_progress(float(_chunks.size()) / maxi(1, _chunks.size() + _wanted.size()))
 		if _wanted_for_me and _wanted.is_empty():
 			_settled += 1
-	if _settled > SETTLE_FRAMES or _loading_t >= LOADING_MAX:
+	if (_settled > SETTLE_FRAMES or _loading_t >= LOADING_MAX) and _loading_screen.watched():
 		loading = false
 		_loading_screen.finish()
 
