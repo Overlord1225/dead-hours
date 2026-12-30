@@ -209,6 +209,8 @@ Done when: two phones chat from anywhere on the map, and an admin can run every 
 
 Done when: the map checker passes and a playtest covers the whole map.
 
+Status (0.11.0): built and passing the checker; the playtest is still to be done.
+
 ### Phase 11: Forest map
 
 - Same pipeline. Dense tropical forest, rice terraces, coconut groves, a few villages with nipa-style houses, a ranger station, a river and a mountain road. Foraging and farming are strongest here.

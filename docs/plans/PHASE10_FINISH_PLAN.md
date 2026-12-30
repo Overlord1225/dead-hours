@@ -134,11 +134,13 @@ Filled in by Task 5.
 
 | Measure | Before (0.10.2) | After |
 |---|---|---|
-| Buildings, large entries | | |
-| House templates in use, share of the most common | | |
-| Yards, closed areas | none, not measured | |
-| `load_map`, memory held, disk size | | |
-| World ready, worst frame | | |
-| Converter and checker time | | |
+| Buildings, large entries | 78,589, 15,663 | 57,293, 13,282 |
+| House templates in use, share of the most common | 13, 18.9% | 48, 8.5% |
+| Yards, closed areas | none, not measured | 11,004, 6 |
+| `load_map`, memory held, disk size | 119 ms, 19 MB, 11.4 MB | 116 ms, 21 MB, 10.4 MB |
+| World ready, worst frame | 1,777 ms, 36.2 ms | 1,445 ms, 36.9 ms |
+| Converter and checker time | not measured, 35 s (share 0.5) | 165 s, 38 s (share 0.9) |
+
+Memory held is 1 MB over its 20 MB budget: `buildings.json` holds 737 templates instead of 583, because of the mirrored and new houses (most are warehouse halls, one per size). The budget is not raised. `load_map` was 116 ms right after the build. Later in the same session it varied between 110 and 217 ms, with the old and the new map giving the same median (162 and 164 ms), so no templates were left out for it. `GROW` is 0: with 1, fewer than 57,000 buildings were kept (53,268).
 
 The "before" column comes from running the same tools before Step 2.

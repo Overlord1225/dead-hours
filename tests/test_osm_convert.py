@@ -430,7 +430,7 @@ class Build(unittest.TestCase):
             for name in first:
                 self.assertEqual(first[name], second[name], name)
             meta = json.loads(first["map.json"])
-            self.assertEqual((meta["rev"], meta["region"]), (3, 16))
+            self.assertEqual((meta["rev"], meta["region"]), (4, 16))
             self.assertEqual(meta["hash"], map_hash(first))
             self.assertTrue(meta["zones"] and all(set(z) == {"id", "density", "day", "night"} for z in meta["zones"]))
             grids = [json.loads(v)["zones"] for k, v in first.items() if k.startswith("regions")]
@@ -441,6 +441,47 @@ class Build(unittest.TestCase):
             large = [e for k, v in first.items() if k.startswith("regions") for e in json.loads(v)["large"]]
             self.assertEqual(len({e["id"] for e in large}), 1)
             self.assertIn(b"OpenStreetMap", first["LICENSE.txt"])
+
+
+class Suburb(unittest.TestCase):
+    """The committed map, maps/suburb."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "maps", "suburb")
+
+        def read(*name):
+            with open(os.path.join(root, *name), encoding="utf-8") as f:
+                return json.load(f)
+
+        templates = read("buildings.json")
+        entries, large = [], {}
+        for name in os.listdir(os.path.join(root, "regions")):
+            region = read("regions", name)
+            for chunk in region["chunks"].values():
+                entries += chunk.get("buildings", [])
+            large.update((e["id"], e) for e in region["large"])
+        cls.names = [e["template"].split("@")[0] for e in entries + list(large.values())]
+        cls.kinds = {name.split("@")[0]: t["kind"] for name, t in templates.items()}
+        cls.rects = []  # (x0, z0, x1, z1)
+        for e in entries + list(large.values()):
+            w, d = templates[e["template"]]["size"]
+            cls.rects.append((e["x"], e["z"], e["x"] + w, e["z"] + d))
+
+    def test_buildings_stand_3_meters_apart(self):
+        buckets, close = {}, []
+        for r in self.rects:
+            keys = O._buckets_of(r[0] - O.SPACING, r[1] - O.SPACING, r[2] + O.SPACING, r[3] + O.SPACING)
+            for other in {o for key in keys for o in buckets.get(key, ())}:
+                if gap(r, other) < O.SPACING:
+                    close.append((other, r))
+            for key in keys:
+                buckets.setdefault(key, []).append(r)
+        self.assertEqual(close[:5], [], len(close))
+
+    def test_many_house_templates_are_used(self):
+        houses = {n for n in self.names if self.kinds[n] in O.HOUSE_KINDS}
+        self.assertGreaterEqual(len(houses), 30, sorted(houses))
 
 
 BBOX = (14.40, 120.93, 14.41, 120.94)  # about 1.1 km: one tile

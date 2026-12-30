@@ -4,12 +4,10 @@ Owner's decision (2026-12-29): these wait for the priority list that follows the
 
 ## From the 0.9.1 test
 
-- Villa Sampaguita: map generation is still broken and houses are too close. Wanted: fewer houses with real gaps; yard walls stay and become proper yards with gates.
 - Attack: a joystick appears while using the ATTACK button. Change it.
 
 ## Found earlier, not fixed
 
-- Causes and measurements of the 0.9.0 map problems: `.superpowers/sdd/playtest-0.9.0-diagnosis.md` (local only). Includes closed yards, small interiors, near walls hiding the player and neighbours' roofs covering the house.
 - Crafting at a workbench, barricade-kit door selection and zombie bites reach through walls.
 - Respawn beside a bed does not check for a wall.
 - Holding ATTACK still with a gun fires a round before the player can drag to aim.
