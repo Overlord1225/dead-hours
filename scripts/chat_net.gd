@@ -185,7 +185,7 @@ func _cmd_weather(args: Array) -> String:
 	if not GameState.WEATHERS.has(w):
 		return _usage("weather")
 	GameState.weather = w
-	GameState.weather_until = GameState.abs_hours() + randf_range(3.0, 8.0)
+	GameState.weather_until = GameState.abs_hours() + GameState.spell_hours(GameState.weather)
 	_push_clock()
 	return "Weather set to %s." % w
 

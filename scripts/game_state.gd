@@ -1,11 +1,12 @@
 extends Node
 ## Autoload "GameState": world seed, day counter, time of day, weather, utilities. Host is the source of truth.
 
-const HOUR_SECONDS := 60.0  # real seconds per in-game hour
+const HOUR_SECONDS := 150.0  # real seconds per in-game hour
 const START_TIME := 8.0
-const NIGHT_START := 21.0
-const NIGHT_END := 5.0
+const NIGHT_START := 22.0
+const NIGHT_END := 4.0
 const TWILIGHT := 1.0  # game hours of dusk before the night and of dawn after it
+const WET_HOURS := 8.0  # game hours a rain or storm spell lasts: 20 real minutes
 const ZOMBIE_BASE := 3  # zombie cap on day 1 (daytime). Raise for normal play.
 const ZOMBIE_PER_DAY := 1
 const ZOMBIE_MAX := 40
@@ -125,7 +126,12 @@ func _process(delta: float) -> void:
 
 func _roll_weather() -> void:
 	weather = next_weather(weather, randf())
-	weather_until = abs_hours() + randf_range(3.0, 8.0)
+	weather_until = abs_hours() + spell_hours(weather)
+
+
+## Game hours a spell of `w` lasts.
+static func spell_hours(w: String) -> float:
+	return WET_HOURS if w == "rain" or w == "storm" else randf_range(3.0, 8.0)
 
 
 @rpc("authority", "unreliable")
