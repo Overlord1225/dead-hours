@@ -1,0 +1,587 @@
+extends RefCounted
+## The outside look of buildings, yards and trees, drawn from code with vertex colours and one shared material.
+## Looks only: no collision. Everything comes from the building id or the position, so every peer draws the same.
+
+const WALL_TOP := 2.4  # m above a floor; a roof node sits 0.1 above it
+const EAVE := 0.5  # m a pitched roof reaches past the walls
+const FLAT_OVER := 0.3
+const LARGE_SIDE := 20  # m; a building with both sides longer gets a flat roof
+const WALL_COLORS := [Color(0.86, 0.8, 0.66), Color(0.62, 0.76, 0.78), Color(0.83, 0.6, 0.48), Color(0.66, 0.75, 0.55),
+	Color(0.9, 0.73, 0.42), Color(0.78, 0.78, 0.76), Color(0.86, 0.66, 0.68), Color(0.72, 0.65, 0.52),
+	Color(0.55, 0.65, 0.8), Color(0.9, 0.88, 0.8)]
+const RED := Color(0.66, 0.2, 0.15)
+const GREEN := Color(0.22, 0.46, 0.27)
+const BLUE := Color(0.2, 0.36, 0.62)
+const RUST := Color(0.55, 0.32, 0.17)
+const GREY := Color(0.54, 0.56, 0.58)
+const MAROON := Color(0.45, 0.16, 0.18)
+const TEAL := Color(0.17, 0.45, 0.45)
+const CONCRETE := Color(0.5, 0.49, 0.45)
+const WHITE := Color(0.88, 0.89, 0.87)
+const WOOD := Color(0.42, 0.29, 0.17)
+const HOUSE_ROOFS := [RED, GREEN, BLUE, RUST, GREY, MAROON, TEAL, RED, GREEN]
+const KIND_WALLS := {"church": Color(0.92, 0.89, 0.8), "school": Color(0.9, 0.8, 0.5), "hospital": WHITE,
+	"clinic": WHITE, "police": Color(0.6, 0.7, 0.85), "civic": Color(0.88, 0.85, 0.72), "mall": Color(0.85, 0.78, 0.72),
+	"gas": Color(0.85, 0.85, 0.82), "warehouse": Color(0.6, 0.62, 0.62)}
+const SIGNS := {"mall": ["CITY MALL", BLUE], "market": ["PUBLIC MARKET", GREEN], "police": ["POLICE", BLUE],
+	"civic": ["BARANGAY HALL", GREEN], "school": ["ELEMENTARY SCHOOL", MAROON], "hospital": ["HOSPITAL", RED],
+	"clinic": ["CLINIC", RED], "gas": ["GAS STATION", RED]}
+const SHOP_SIGNS := ["SARI-SARI STORE", "BOTICA", "HARDWARE", "BAKERY", "CARINDERIA", "GROCERY", "LOAD + PADALA",
+	"PAWNSHOP"]
+const HOMES := ["house", "rowhouse", "shack", "apartment"]
+
+## Triangles with a colour each, turned into one mesh.
+class Shape:
+	static var _mat: StandardMaterial3D
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var origin := Vector3.ZERO  # subtracted from every point
+
+	static func _shared() -> StandardMaterial3D:
+		if _mat == null:
+			_mat = StandardMaterial3D.new()
+			_mat.vertex_color_use_as_albedo = true
+			_mat.vertex_color_is_srgb = true
+			_mat.roughness = 0.9
+		return _mat
+
+	## `out` is roughly where the face looks; the winding follows from it.
+	func tri(a: Vector3, b: Vector3, c: Vector3, color: Color, out: Vector3) -> void:
+		var n := (b - a).cross(c - a)
+		if n.length_squared() < 0.000001:
+			return
+		if n.dot(out) > 0.0:  # front faces wind clockwise
+			var swap := b
+			b = c
+			c = swap
+		else:
+			n = -n
+		n = n.normalized()
+		for p: Vector3 in [a, b, c]:
+			verts.append(p - origin)
+			normals.append(n)
+			colors.append(color)
+
+	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, out: Vector3) -> void:
+		tri(a, b, c, color, out)
+		tri(a, c, d, color, out)
+
+	## A box over the ground rect `r` from y0 to y1, without its underside.
+	func box(r: Rect2, y0: float, y1: float, color: Color) -> void:
+		var x0 := r.position.x
+		var z0 := r.position.y
+		var x1 := r.end.x
+		var z1 := r.end.y
+		quad(Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x0, y1, z1), color, Vector3.UP)
+		quad(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1), color, Vector3.BACK)
+		quad(Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), color, Vector3.RIGHT)
+		quad(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x0, y1, z0), color, Vector3.FORWARD)
+		quad(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), color, Vector3.LEFT)
+
+	func node(node_name: String) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		m.name = node_name
+		if not verts.is_empty():
+			var arrays: Array = []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = normals
+			arrays[Mesh.ARRAY_COLOR] = colors
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			m.mesh = mesh
+		m.material_override = _shared()
+		return m
+
+
+static func pick(key: String, salt: int, count: int) -> int:
+	return posmod(hash("%s/%d" % [key, salt]), count)
+
+
+static func wall_color(b: Dictionary) -> Color:
+	var kind: String = b["kind"]
+	return KIND_WALLS.get(kind, WALL_COLORS[pick(b["id"], 1, WALL_COLORS.size())])
+
+
+# ---------------------------------------------------------------- roofs
+
+## The roof of the floor area `r` of building `b` (a piece of a large building has less than b["full"]), with what
+## stands on it and hangs from it: it all hides with the roof. `top` is the height of the top storey's floor.
+## Meta "rise" is how high it reaches above the node.
+static func roof(b: Dictionary, r: Rect2i, top: float) -> MeshInstance3D:
+	var full: Rect2i = b["full"]
+	var kind: String = b["kind"]
+	var id: String = b["id"]
+	var y := top + WALL_TOP + 0.1
+	var s := Shape.new()
+	var mid := Rect2(r).get_center()
+	s.origin = Vector3(mid.x, y, mid.y)
+	var rise := 0.1
+	var signs: Array = []
+	if r != full or mini(full.size.x, full.size.y) > LARGE_SIDE or kind in ["apartment", "mall", "hospital", "clinic",
+			"police", "gas"] or (kind == "store" and pick(id, 2, 2) == 0):
+		rise = _flat(s, b, r, y)
+	else:
+		rise = _pitched(s, b, y)
+	if r == full:
+		_front(s, b, y, signs)
+	elif kind == "mall":
+		for door in b["doors"]:  # the piece with a door carries the sign
+			if door["side"] == "s":
+				_sign(s, signs, kind, id, Vector2(door["pos"]), "s", 16.0, y)
+				rise = maxf(rise, 3.0)
+				break
+	var m := s.node("Roof")
+	m.position = s.origin
+	m.set_meta("rise", rise)
+	for label in signs:
+		label.position -= s.origin
+		m.add_child(label)
+	return m
+
+
+static func _roof_color(b: Dictionary) -> Color:
+	var id: String = b["id"]
+	match b["kind"]:
+		"church": return [RED, MAROON, GREEN][pick(id, 3, 3)]
+		"school": return [GREEN, RED, BLUE][pick(id, 3, 3)]
+		"shack": return [RUST, GREY, RUST.darkened(0.2), GREY.darkened(0.15)][pick(id, 3, 4)]
+		"warehouse": return [GREY, GREY.lightened(0.2), RUST, TEAL.lerp(GREY, 0.5)][pick(id, 3, 4)]
+		"market": return [GREEN, BLUE, RUST][pick(id, 3, 3)]
+		"civic": return GREEN
+		"hospital", "clinic": return WHITE
+		"police": return BLUE.lerp(GREY, 0.3)
+		"gas": return WHITE
+		"mall": return Color(0.68, 0.68, 0.66)
+		"apartment": return CONCRETE
+		"store": return [CONCRETE, GREY, RED, BLUE, GREEN, RUST][pick(id, 3, 6)]
+	return HOUSE_ROOFS[pick(id, 3, HOUSE_ROOFS.size())]
+
+
+## A gable or hip roof over the whole building. Returns its rise.
+static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
+	var full := Rect2(b["full"])
+	var kind: String = b["kind"]
+	var id: String = b["id"]
+	var color := _roof_color(b)
+	var wall := wall_color(b)
+	var along_x := full.size.x >= full.size.y
+	var length := maxf(full.size.x, full.size.y)
+	var width := minf(full.size.x, full.size.y)
+	var steep: float = {"church": 0.8, "shack": 0.25, "warehouse": 0.28, "market": 0.3}.get(kind, 0.5)
+	var hip: bool = kind in ["school", "civic"] or (kind in ["house", "store"] and pick(id, 4, 2) == 0)
+	var half := width * 0.5 + EAVE
+	var rise := minf(half * steep, 3.5 if kind == "church" else 2.3)
+	var long := length + EAVE * 2.0
+	# Points are (u along the ridge, v across it) from the eave corner.
+	var o := full.position - Vector2(EAVE, EAVE)
+	var at := func(u: float, v: float, h: float) -> Vector3:
+		var p := o + (Vector2(u, v) if along_x else Vector2(v, u))
+		return Vector3(p.x, y - 0.15 + h, p.y)
+	var up := func(t: float) -> float: return (rise + 0.15) * t / half
+	var across := Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0)
+	var ends := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+	var cuts := _cuts(long, half if hip else -1.0)
+	for i in cuts.size() - 1:
+		var u0: float = cuts[i]
+		var u1: float = cuts[i + 1]
+		var t0: float = minf(half, minf(u0, long - u0)) if hip else half
+		var t1: float = minf(half, minf(u1, long - u1)) if hip else half
+		var shade := color if i % 2 == 0 else color.darkened(0.16)  # corrugation
+		s.quad(at.call(u0, 0.0, 0.0), at.call(u1, 0.0, 0.0), at.call(u1, t1, up.call(t1)), at.call(u0, t0, up.call(t0)),
+			shade, Vector3.UP - across)
+		s.quad(at.call(u0, half * 2.0, 0.0), at.call(u1, half * 2.0, 0.0), at.call(u1, half * 2.0 - t1, up.call(t1)),
+			at.call(u0, half * 2.0 - t0, up.call(t0)), shade, Vector3.UP + across)
+	for end in [0, 1]:
+		var u := 0.0 if end == 0 else long
+		var out := -ends if end == 0 else ends
+		if hip:
+			var side_cuts := _cuts(half * 2.0, half)
+			for i in side_cuts.size() - 1:
+				var v0: float = side_cuts[i]
+				var v1: float = side_cuts[i + 1]
+				var t0 := minf(v0, half * 2.0 - v0)
+				var t1 := minf(v1, half * 2.0 - v1)
+				var shade := color if i % 2 == 0 else color.darkened(0.16)
+				s.quad(at.call(u, v0, 0.0), at.call(u, v1, 0.0), at.call(absf(u - t1), v1, up.call(t1)),
+					at.call(absf(u - t0), v0, up.call(t0)), shade, Vector3.UP + out)
+		else:  # the triangle of wall under the slopes
+			var w := absf(u - EAVE)
+			s.tri(at.call(w, EAVE, 0.05), at.call(w, half * 2.0 - EAVE, 0.05), at.call(w, half, rise + 0.1), wall, out)
+	# ridge cap
+	var cap := color.lightened(0.25)
+	var from := half if hip else 0.0
+	var a: Vector3 = at.call(from, half - 0.18, rise + 0.2)
+	var c: Vector3 = at.call(long - from, half + 0.18, rise + 0.2)
+	if long - from * 2.0 > 0.1:
+		s.box(Rect2(a.x, a.z, c.x - a.x, c.z - a.z), y + rise - 0.1, y + rise + 0.08, cap)
+	var centre := full.get_center()
+	if kind == "market" or kind == "warehouse":  # raised vent along the ridge
+		var size := Vector2(length * 0.6, width * 0.22)
+		if not along_x:
+			size = Vector2(size.y, size.x)
+		var vent := Rect2(centre - size * 0.5, size)
+		s.box(vent, y + rise - 0.6, y + rise + 0.45, wall.darkened(0.35))
+		s.box(vent.grow(0.35), y + rise + 0.45, y + rise + 0.65, color.lightened(0.15))
+		return rise + 0.7
+	if kind == "church":  # a tower with a cross over the front
+		var side := minf(width * 0.34, 4.0)
+		var foot := Vector2(centre.x, full.end.y - side * 0.5 - 0.1) if not along_x \
+			else Vector2(full.end.x - side * 0.5 - 0.1, centre.y)
+		var tower := Rect2(foot - Vector2(side, side) * 0.5, Vector2(side, side))
+		var high := rise + 2.6
+		s.box(tower, y - 0.2, y + high, wall)
+		s.box(tower.grow(-side * 0.3), y + high - 1.6, y + high - 0.5, wall.darkened(0.6))
+		_pyramid(s, tower.grow(0.3), y + high, y + high + 1.8, color)
+		s.box(Rect2(foot - Vector2(0.11, 0.11), Vector2(0.22, 0.22)), y + high + 1.6, y + high + 3.2, WHITE)
+		s.box(Rect2(foot + Vector2(-0.55, -0.11), Vector2(1.1, 0.22)), y + high + 2.55, y + high + 2.8, WHITE)
+		return high + 3.2
+	return rise + 0.2
+
+
+## Where the corrugation strips of a slope start and end; `half` (>= 0) adds the corners of a hip.
+static func _cuts(length: float, half: float) -> Array:
+	var n := maxi(2, roundi(length / 0.7))
+	var out: Array = []
+	for i in n + 1:
+		out.append(length * i / n)
+	if half >= 0.0:
+		for extra in [half, length - half]:
+			if extra > 0.0 and extra < length:
+				out.append(extra)
+		out.sort()
+	return out
+
+
+static func _pyramid(s: Shape, r: Rect2, y0: float, y1: float, color: Color) -> void:
+	var a := Vector3(r.position.x, y0, r.position.y)
+	var b := Vector3(r.end.x, y0, r.position.y)
+	var c := Vector3(r.end.x, y0, r.end.y)
+	var d := Vector3(r.position.x, y0, r.end.y)
+	var mid := r.get_center()
+	var tip := Vector3(mid.x, y1, mid.y)
+	s.tri(a, b, tip, color, Vector3(0, 1, -1))
+	s.tri(b, c, tip, color.darkened(0.1), Vector3(1, 1, 0))
+	s.tri(c, d, tip, color, Vector3(0, 1, 1))
+	s.tri(d, a, tip, color.darkened(0.1), Vector3(-1, 1, 0))
+
+
+## A flat roof with a rim in the building's colour and things on top. Returns its rise.
+static func _flat(s: Shape, b: Dictionary, r: Rect2i, y: float) -> float:
+	var full: Rect2i = b["full"]
+	var kind: String = b["kind"]
+	var id: String = b["id"]
+	var color := _roof_color(b)
+	var lo := Vector2(r.position)
+	var hi := Vector2(r.end)
+	var edges: Array = []  # which sides of this piece are outer
+	if r.position.x == full.position.x:
+		lo.x -= FLAT_OVER
+		edges.append("w")
+	if r.position.y == full.position.y:
+		lo.y -= FLAT_OVER
+		edges.append("n")
+	if r.end.x == full.end.x:
+		hi.x += FLAT_OVER
+		edges.append("e")
+	if r.end.y == full.end.y:
+		hi.y += FLAT_OVER
+		edges.append("s")
+	var area := Rect2(lo, hi - lo)
+	s.box(area, y - 0.2, y + 0.1, color)
+	var rim := wall_color(b).darkened(0.12)
+	match kind:
+		"mall": rim = BLUE
+		"hospital", "clinic": rim = RED
+		"police": rim = BLUE
+		"gas": rim = RED
+	for e in edges:
+		var strip: Rect2 = {"w": Rect2(lo.x, lo.y, 0.35, area.size.y), "e": Rect2(hi.x - 0.35, lo.y, 0.35, area.size.y),
+			"n": Rect2(lo.x, lo.y, area.size.x, 0.35), "s": Rect2(lo.x, hi.y - 0.35, area.size.x, 0.35)}[e]
+		s.box(strip, y + 0.1, y + 0.55, rim)
+	var inner := Rect2(r).grow(-minf(1.2, mini(r.size.x, r.size.y) * 0.5))
+	var whole := Rect2(full)
+	var centre := whole.get_center()
+	if kind == "hospital" or kind == "clinic":
+		var arm := minf(whole.size.x, whole.size.y) * 0.22
+		for bar in [Rect2(centre - Vector2(arm, arm * 0.35), Vector2(arm * 2.0, arm * 0.7)),
+				Rect2(centre - Vector2(arm * 0.35, arm), Vector2(arm * 0.7, arm * 2.0))]:
+			var part: Rect2 = bar.intersection(area)
+			if part.has_area():
+				s.box(part, y + 0.1, y + 0.16, RED)
+		return 0.6
+	if kind == "gas":
+		s.box(area.grow(-0.9), y + 0.1, y + 0.16, RED)
+		return 0.6
+	if kind == "mall" or kind == "warehouse":  # rows of skylights or ribs, on one grid for every piece
+		var step := 8.0
+		var x := floorf(area.position.x / step) * step
+		while x < area.end.x:
+			var strip := Rect2(x + 2.0, whole.position.y + 3.0, 2.5 if kind == "mall" else 0.4, whole.size.y - 6.0)
+			strip = strip.intersection(inner)
+			if strip.has_area():
+				s.box(strip, y + 0.1, y + 0.3, Color(0.55, 0.75, 0.85) if kind == "mall" else color.darkened(0.25))
+			x += step
+	if not inner.has_area():
+		return 0.6
+	var things := clampi(int(inner.get_area() / 60.0), 1, 5)
+	var rise := 0.8
+	for i in things:
+		var spot := inner.position + Vector2(pick(id, 20 + i, 100), pick(id, 40 + i, 100)) / 100.0 * inner.size
+		if i == 0 and kind in ["apartment", "store", "police"]:  # water tank on legs
+			var tank := Rect2(spot - Vector2(0.7, 0.7), Vector2(1.4, 1.4))
+			if inner.encloses(tank):
+				s.box(tank.grow(-0.45), y + 0.1, y + 0.6, Color(0.25, 0.25, 0.27))
+				_drum(s, spot, y + 0.6, y + 2.0, 0.75, BLUE.lightened(0.15))
+				rise = 2.0
+				continue
+		var unit := Rect2(spot - Vector2(0.6, 0.45), Vector2(1.2, 0.9)).intersection(inner)
+		if unit.has_area():
+			s.box(unit, y + 0.1, y + 0.65, color.darkened(0.3) if i % 2 == 0 else WHITE.darkened(0.1))
+	return rise
+
+
+static func _drum(s: Shape, at: Vector2, y0: float, y1: float, radius: float, color: Color) -> void:
+	var sides := 8
+	for i in sides:
+		var a := Vector2.from_angle(TAU * i / sides) * radius + at
+		var b := Vector2.from_angle(TAU * (i + 1) / sides) * radius + at
+		var out := (a + b) * 0.5 - at
+		s.quad(Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y), color,
+			Vector3(out.x, 0.0, out.y))
+		s.tri(Vector3(a.x, y1, a.y), Vector3(b.x, y1, b.y), Vector3(at.x, y1 + 0.2, at.y), color.lightened(0.12), Vector3.UP)
+
+
+## Signs and awnings. The camera only sees the +x and +z faces, so they go there.
+static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
+	var kind: String = b["kind"]
+	if kind != "store" and not SIGNS.has(kind):
+		return
+	var full := Rect2(b["full"])
+	var side := "s"
+	var at := Vector2(full.get_center().x, full.end.y)
+	for door in b["doors"]:
+		if door["side"] == "s" or door["side"] == "e":
+			side = door["side"]
+			at = Vector2(door["pos"])
+			break
+	var run := full.size.x if side == "s" else full.size.y
+	# centred on the wall, so that it does not stick out past a corner
+	at = Vector2(full.get_center().x, at.y) if side == "s" else Vector2(at.x, full.get_center().y)
+	_sign(s, signs, kind, b["id"], at, side, run, y)
+	if kind == "store" or kind == "market":
+		var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
+		var along := Vector2(1, 0) if side == "s" else Vector2(0, 1)
+		var color: Color = [RED, GREEN, BLUE, RUST, TEAL][pick(b["id"], 5, 5)]
+		var n := maxi(2, roundi((run - 0.6) / 0.8))
+		var step := (run - 0.6) / n
+		for i in n:
+			var a := at + along * (-(run - 0.6) * 0.5 + i * step)
+			var c := a + along * step
+			var shade := color if i % 2 == 0 else WHITE
+			s.quad(Vector3(a.x + out.x * 0.15, y - 0.35, a.y + out.y * 0.15), Vector3(c.x + out.x * 0.15, y - 0.35, c.y + out.y * 0.15),
+				Vector3(c.x + out.x * 1.3, y - 0.8, c.y + out.y * 1.3), Vector3(a.x + out.x * 1.3, y - 0.8, a.y + out.y * 1.3),
+				shade, Vector3(out.x, 2.0, out.y))
+
+
+## A board with a name, standing on the roof edge above `at` on the wall facing `side`.
+static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2, side: String, run: float, y: float) -> void:
+	var text: String = SHOP_SIGNS[pick(id, 6, SHOP_SIGNS.size())]
+	var color: Color = [RED, BLUE, GREEN, MAROON, TEAL][pick(id, 7, 5)]
+	if SIGNS.has(kind):
+		text = SIGNS[kind][0]
+		color = SIGNS[kind][1]
+	var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
+	var grow := 2.6 if kind == "mall" else 1.0
+	var wide := minf(run - 0.6, (1.0 + text.length() * 0.42) * grow)
+	var mid := at + out * (EAVE + 0.05)
+	var half := Vector2(wide * 0.5, 0.09) if side == "s" else Vector2(0.09, wide * 0.5)
+	s.box(Rect2(mid - half, half * 2.0), y - 0.15, y - 0.15 + 1.2 * grow, color)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.outline_size = 0
+	label.pixel_size = minf(0.0105 * grow, (wide - 0.3) / (text.length() * 40.0))
+	label.modulate = Color.WHITE
+	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	label.position = Vector3(mid.x + out.x * 0.11, y - 0.15 + 0.6 * grow, mid.y + out.y * 0.11)
+	if side == "e":
+		label.rotation.y = PI * 0.5
+	signs.append(label)
+
+
+# ---------------------------------------------------------------- yards
+
+## Paths from the front doors and things beside the homes, for one chunk's plan, into `s`. Only where nothing of
+## this chunk stands, and only inside the chunk (`area`).
+static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
+	var taken: Array = []  # Rect2
+	var roads: Array = []
+	for r in plan["roads"]:
+		roads.append(Rect2(r))
+	for r in plan["water"]:
+		taken.append(Rect2(r))
+	for w in plan["walls"]:
+		taken.append(Rect2(Vector2(w[0]), Vector2(w[1] - w[0])).abs().grow(0.3))
+	for b in plan["buildings"]:
+		taken.append(Rect2(b["full"]).grow(0.2))
+	for t in plan["trees"]:
+		taken.append(Rect2(t - Vector2(0.6, 0.6), Vector2(1.2, 1.2)))
+	var buildings: Array = plan["buildings"].filter(func(b): return b["rect"] == b["full"] and not b["doors"].is_empty())
+	for b in buildings:
+		var door: Dictionary = b["doors"][0]
+		var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[door["side"]]
+		var across := Vector2(out.y, out.x).abs()
+		var at := Vector2(door["pos"])
+		var wide := 1.2 if b["kind"] in HOMES else 2.4
+		var color := CONCRETE if pick(b["id"], 8, 3) > 0 else Color(0.45, 0.36, 0.25)
+		for i in 7:  # one metre at a time, as far as a road
+			var tile := Rect2(at + out * i - across * wide * 0.5, Vector2.ZERO).expand(at + out * (i + 1) + across * wide * 0.5)
+			var probe := tile.grow(-0.1)
+			if not area.encloses(tile) or roads.any(func(r): return r.intersects(probe)) \
+					or i > 0 and taken.any(func(r): return r.intersects(probe)):
+				break
+			s.box(tile, 0.0, 0.035, color if i % 2 == 0 else color.darkened(0.08))
+		taken.append(Rect2(at - across * wide, Vector2.ZERO).expand(at + out * 7.0 + across * wide))
+	taken.append_array(roads)
+	for b in buildings:
+		if not b["kind"] in HOMES:
+			continue
+		var full := Rect2(b["full"])
+		var placed := 0
+		for i in 10:
+			if placed >= 4:
+				break
+			var side := pick(b["id"], 100 + i, 4)
+			var t := 0.12 + pick(b["id"], 120 + i, 77) / 100.0
+			var at: Vector2 = [Vector2(full.position.x + full.size.x * t, full.position.y - 1.3),
+				Vector2(full.position.x + full.size.x * t, full.end.y + 1.3),
+				Vector2(full.position.x - 1.3, full.position.y + full.size.y * t),
+				Vector2(full.end.x + 1.3, full.position.y + full.size.y * t)][side]
+			var item := pick(b["id"], 140 + i, 4)
+			var along_x := side < 2
+			var half := Vector2(0.8, 0.8)
+			if item == 1 or item == 3:  # long things lie along the wall
+				half = Vector2(1.5, 0.5) if along_x else Vector2(0.5, 1.5)
+			var room := Rect2(at - half, half * 2.0)
+			if not area.encloses(room) or taken.any(func(r): return r.intersects(room)):
+				continue
+			taken.append(room)
+			placed += 1
+			match item:
+				0: _tank(s, at, b["id"])
+				1: _laundry(s, at, half, b["id"] + str(i))
+				2: _plants(s, at, b["id"] + str(i))
+				3: _bench(s, at, along_x)
+
+
+static func _tank(s: Shape, at: Vector2, id: String) -> void:
+	s.box(Rect2(at - Vector2(0.7, 0.7), Vector2(1.4, 1.4)), 0.0, 0.2, CONCRETE)
+	_drum(s, at, 0.2, 1.5, 0.6, [BLUE.lightened(0.1), GREY.lightened(0.2), GREEN][pick(id, 9, 3)])
+
+
+static func _laundry(s: Shape, at: Vector2, half: Vector2, id: String) -> void:
+	var along := Vector2(1, 0) if half.x > half.y else Vector2(0, 1)
+	for end in [-1.4, 1.4]:
+		s.box(Rect2(at + along * end - Vector2(0.07, 0.07), Vector2(0.14, 0.14)), 0.0, 1.7, WOOD)
+	var line := Rect2(at - along * 1.4, Vector2.ZERO).expand(at + along * 1.4).grow(0.03)
+	s.box(line, 1.62, 1.68, WHITE)
+	for i in 4:
+		var c: Color = [WHITE, RED, BLUE, Color(0.9, 0.8, 0.3), TEAL][pick(id, i, 5)]
+		var from := at + along * (-1.2 + i * 0.65)
+		var cloth := Rect2(from, Vector2.ZERO).expand(from + along * 0.45).grow(0.03)
+		s.box(cloth, 1.0 + pick(id, 10 + i, 3) * 0.1, 1.62, c)
+
+
+static func _plants(s: Shape, at: Vector2, id: String) -> void:
+	for i in 3:
+		var p := at + Vector2(pick(id, i, 11) - 5, pick(id, 5 + i, 11) - 5) * 0.1
+		s.box(Rect2(p - Vector2(0.18, 0.18), Vector2(0.36, 0.36)), 0.0, 0.35, Color(0.65, 0.32, 0.2))
+		var leaf: Color = [Color(0.25, 0.5, 0.2), Color(0.4, 0.58, 0.22), Color(0.75, 0.25, 0.4)][pick(id, 8 + i, 3)]
+		_blob(s, Vector3(p.x, 0.6, p.y), Vector3(0.35, 0.35, 0.35), leaf)
+
+
+static func _bench(s: Shape, at: Vector2, along_x: bool) -> void:
+	var seat := Vector2(1.8, 0.5) if along_x else Vector2(0.5, 1.8)
+	var r := Rect2(at - seat * 0.5, seat)
+	s.box(r, 0.4, 0.52, WOOD.lightened(0.2))
+	var leg := Vector2(0.15, 0.5) if along_x else Vector2(0.5, 0.15)
+	s.box(Rect2(r.position, leg), 0.0, 0.4, WOOD)
+	s.box(Rect2(r.end - leg, leg), 0.0, 0.4, WOOD)
+
+
+# ---------------------------------------------------------------- trees
+
+## A six-pointed lump of leaves.
+static func _blob(s: Shape, c: Vector3, size: Vector3, color: Color) -> void:
+	var ring: Array = []
+	for i in 6:
+		var v := Vector2.from_angle(TAU * i / 6.0)
+		ring.append(c + Vector3(v.x * size.x, 0.0, v.y * size.z))
+	for i in 6:
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % 6]
+		var out := (a + b) * 0.5 - c
+		var shade := color if i % 2 == 0 else color.darkened(0.08)
+		s.tri(a, b, c + Vector3(0, size.y, 0), shade.lightened(0.08), out + Vector3.UP)
+		s.tri(a, b, c - Vector3(0, size.y * 0.7, 0), shade.darkened(0.2), out + Vector3.DOWN)
+
+
+static func _cone(s: Shape, at: Vector3, radius: float, height: float, color: Color) -> void:
+	for i in 6:
+		var a := Vector2.from_angle(TAU * i / 6.0) * radius
+		var b := Vector2.from_angle(TAU * (i + 1) / 6.0) * radius
+		var out := (a + b) * 0.5
+		s.tri(at + Vector3(a.x, 0, a.y), at + Vector3(b.x, 0, b.y), at + Vector3(0, height, 0),
+			color if i % 2 == 0 else color.darkened(0.08), Vector3(out.x, 0.5, out.y))
+
+
+static func tree(s: Shape, p: Vector2) -> void:
+	var key := "%.1f,%.1f" % [p.x, p.y]
+	var base := Vector3(p.x, 0.0, p.y)
+	var size := 0.85 + pick(key, 1, 50) / 100.0
+	var kind: int = [0, 1, 1, 2, 2, 3][pick(key, 2, 6)]
+	var trunk := func(top: Vector3, thick: float) -> void:
+		for i in 5:
+			var a := Vector2.from_angle(TAU * i / 5.0)
+			var b := Vector2.from_angle(TAU * (i + 1) / 5.0)
+			var out := (a + b) * 0.5
+			s.quad(base + Vector3(a.x, 0, a.y) * thick, base + Vector3(b.x, 0, b.y) * thick,
+				top + Vector3(b.x, 0, b.y) * thick * 0.6, top + Vector3(a.x, 0, a.y) * thick * 0.6,
+				WOOD, Vector3(out.x, 0, out.y))
+	match kind:
+		0:  # pine
+			trunk.call(base + Vector3(0, 1.3 * size, 0), 0.2)
+			_cone(s, base + Vector3(0, 1.0 * size, 0), 1.1 * size, 1.7 * size, Color(0.13, 0.34, 0.18))
+			_cone(s, base + Vector3(0, 2.0 * size, 0), 0.8 * size, 1.6 * size, Color(0.16, 0.39, 0.2))
+		1:  # mango: a wide round crown
+			trunk.call(base + Vector3(0, 1.6 * size, 0), 0.25)
+			var leaf := Color(0.2, 0.4, 0.15).lerp(Color(0.34, 0.46, 0.14), pick(key, 3, 100) / 100.0)
+			_blob(s, base + Vector3(0, 2.3 * size, 0), Vector3(1.5, 1.1, 1.5) * size, leaf)
+			_blob(s, base + Vector3(0.7, 2.8, 0.2) * size, Vector3(0.9, 0.8, 0.9) * size, leaf.lightened(0.07))
+		2:  # coconut
+			var lean := Vector2.from_angle(pick(key, 4, 63) * 0.1) * 0.8
+			var top := base + Vector3(lean.x, 4.0 * size, lean.y)
+			trunk.call(top, 0.2)
+			for i in 7:
+				var v := Vector2.from_angle(TAU * i / 7.0 + pick(key, 5, 10) * 0.1)
+				var way := Vector3(v.x, 0, v.y) * size
+				var side := Vector3(-v.y, 0, v.x) * 0.38 * size
+				var knee := top + way * 1.1 + Vector3(0, 0.35, 0)
+				var tip := top + way * 2.1 - Vector3(0, 0.45, 0)
+				var green := Color(0.27, 0.5, 0.17) if i % 2 == 0 else Color(0.34, 0.56, 0.2)
+				s.tri(top, knee + side, knee - side, green, Vector3.UP)
+				s.tri(knee + side, tip, knee - side, green, Vector3.UP)
+			_blob(s, top - Vector3(0, 0.15, 0), Vector3(0.3, 0.3, 0.3), Color(0.45, 0.35, 0.12))
+		3:  # banana clump
+			var leaf := Color(0.4, 0.6, 0.2)
+			for i in 5:
+				var v := Vector2.from_angle(TAU * i / 5.0 + pick(key, 6, 10) * 0.1)
+				var way := Vector3(v.x, 0, v.y) * size
+				var side := Vector3(-v.y, 0, v.x) * 0.3 * size
+				var from := base + Vector3(0, 0.9 * size, 0)
+				var knee := from + way * 0.6 + Vector3(0, 0.8 * size, 0)
+				var tip := from + way * 1.25 + Vector3(0, 0.45 * size, 0)
+				s.quad(from, knee + side, tip, knee - side, leaf if i % 2 == 0 else leaf.darkened(0.12), Vector3.UP)
+			trunk.call(base + Vector3(0, 1.0 * size, 0), 0.18)

@@ -512,7 +512,7 @@ func _update_roofs(delta: float) -> void:
 		var lit: Rect2 = _building if _indoor_view == null else _building.merge(_indoor_view.lit_rect())
 		for roof in get_tree().get_nodes_in_group("roofs"):
 			var r := _footprint(roof)
-			if not gone.has(r) and _covers(r, roof.position.y + 0.1 - floor_y, lit, not roof.visible):
+			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, lit, not roof.visible):
 				gone[r] = true
 	for roof in get_tree().get_nodes_in_group("roofs"):
 		roof.visible = not gone.has(_footprint(roof))
@@ -617,7 +617,7 @@ func _behind_building(pos: Vector3) -> bool:
 		if chunk == null:
 			continue
 		for roof in chunk.get_meta("roofs"):
-			if GEOM.in_view(_footprint(roof), p, roof.position.y + 0.1):
+			if GEOM.in_view(_footprint(roof), p, roof.position.y + roof.get_meta("rise")):
 				return true
 	return false
 

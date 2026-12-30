@@ -181,6 +181,24 @@ func plan(c: Vector2i) -> Dictionary:
 	return out
 
 
+## {roads, soil, water: [Rect2i]} of a chunk without building its plan: the ground of a chunk is painted with its
+## neighbours' edges.
+func ground_rects(c: Vector2i) -> Dictionary:
+	_mutex.lock()
+	var cached: Variant = _plans.get(c)
+	_mutex.unlock()
+	if cached != null:
+		return cached
+	var out := {"roads": [], "soil": [], "water": []}
+	if in_bounds(c):
+		var raw := _read_chunk(c)
+		for key in out:
+			for r in _list(raw.get(key, [])):
+				if _is_numbers(r, 4):
+					out[key].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+	return out
+
+
 ## Starts building a chunk's plan on a worker thread, so reading and parsing it does not stall a frame.
 func request_plan(c: Vector2i) -> void:
 	_mutex.lock()
