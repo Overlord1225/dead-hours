@@ -55,8 +55,33 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	for t in plan["trees"]:
 		_build_tree(chunk, t, solid)
 		Exterior.tree(outdoors, t)
+	_build_wrecks(chunk, Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))), solid)
 	chunk.add_child(outdoors.node("Outdoors"))
 	return chunk
+
+
+## The wrecked cars drawn by Exterior.ruin: one body per chunk, and their cells blocked for pathing.
+func _build_wrecks(chunk: Node3D, wrecks: Array, solid: Array) -> void:
+	if wrecks.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "WreckBody"
+	for w in wrecks:
+		var size: Vector3 = w["size"]
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		col.shape = shape
+		col.position = Vector3(w["at"].x, size.y * 0.5, w["at"].y)
+		col.rotation.y = w["yaw"]
+		body.add_child(col)
+		var along := Vector2.from_angle(-w["yaw"])
+		for i in range(-3, 4):
+			for j in [-0.5, 0.5]:
+				var cell := Vector2i((w["at"] + along * i * 0.55 + along.orthogonal() * j).floor())
+				if not solid.has(cell):
+					solid.append(cell)
+	chunk.add_child(body)
 
 
 func _build_ground(chunk: Node3D, c: Vector2i) -> void:

@@ -9,24 +9,53 @@ shader_type spatial;
 
 varying float height;  // above the floor the wall stands on
 varying vec3 paint;
+varying vec2 world_at;
+varying flat vec2 origin_at;
+
+float rnd(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
 
 void vertex() {
 	height = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 2.8);
 	paint = pow(COLOR.rgb, vec3(2.2));
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	origin_at = MODEL_MATRIX[3].xz * 0.137;
 }
 
 void fragment() {
 	vec3 color = paint;
-	if (height < 0.3) {
-		color *= 0.6;  // plinth
-	}
+	// Years of dirt: splashes from the ground and streaks from above.
+	float run = world_at.x + world_at.y;
+	float streak = rnd(vec2(floor(run * 4.0), 3.0));
+	color *= 1.0 - 0.3 * step(0.72, streak) * smoothstep(2.4 - streak * 1.8, 2.4, height);
+	color = mix(color, vec3(0.07, 0.055, 0.035), (1.0 - smoothstep(0.2, 0.75 + 0.3 * sin(run * 2.3) * sin(run * 0.9), height)) * 0.65);
 	// UV.x: metres from one end of a long face; UV2.x: its length, 0 on faces without windows
 	if (UV2.x >= 2.0) {
 		float slot = UV2.x / max(1.0, floor(UV2.x / 2.6));
 		float d = abs(mod(UV.x, slot) - slot * 0.5);
 		if (d < 0.66 && height > 0.82 && height < 2.02) {
 			bool glass = d < 0.56 && height > 0.92 && height < 1.92 && d > 0.035;
-			color = glass ? vec3(0.03, 0.08, 0.13) + vec3(0.04, 0.09, 0.13) * step(1.45, height + d * 0.5) : vec3(0.75);
+			color = glass ? vec3(0.025, 0.045, 0.055) + vec3(0.02, 0.035, 0.04) * step(1.45, height + d * 0.5) : vec3(0.3, 0.28, 0.24);
+			// Every window has its own fate, the same for everyone: the wall's place and the window's number.
+			float fate = rnd(origin_at + vec2(floor(UV.x / slot) * 7.0, 1.0));
+			float x = mod(UV.x, slot) - slot * 0.5;
+			if (fate < 0.35) {  // boarded: three crooked planks, a little wider than the frame
+				float tilt = x * (fate - 0.17) * 0.8;
+				float board = fract((height - 0.82 + tilt) / 0.4);
+				if (board < 0.7) {
+					color = vec3(0.23, 0.13, 0.055) * (0.75 + 0.5 * rnd(vec2(floor((height - 0.82 + tilt) / 0.4), fate)));
+					if (abs(d - 0.54) < 0.03 && abs(board - 0.35) < 0.08) {
+						color = vec3(0.02);  // nails
+					}
+				}
+			} else if (fate < 0.7 && glass) {  // broken: a black hole with shards left in the frame
+				float a = atan(height - 1.42, x);
+				float edge = 0.28 + 0.2 * rnd(vec2(floor(a * 2.6), fate));
+				if (length(vec2(x, height - 1.42)) < edge + 0.12 * abs(fract(a * 2.6) - 0.5)) {
+					color = vec3(0.004);
+				}
+			}
 		}
 	}
 	ALBEDO = color;

@@ -33,6 +33,8 @@ const THATCH := Color(0.66, 0.54, 0.28)
 const BAMBOO := Color(0.62, 0.47, 0.24)
 const YELLOW := Color(0.9, 0.72, 0.2)
 const ORANGE := Color(0.85, 0.45, 0.14)
+const GRIME := Color(0.36, 0.32, 0.25)
+const BLOOD := Color(0.27, 0.035, 0.025)
 # What sets a building type apart (tools/suburb_templates.py); what is left out follows from the kind. "roof": colours
 # to pick from, "wall", "flat" or pitched, "hip", "steep", "sign": [text, board colour].
 const LOOKS := {
@@ -149,7 +151,8 @@ static func pick(key: String, salt: int, count: int) -> int:
 static func wall_color(b: Dictionary) -> Color:
 	var kind: String = b["kind"]
 	var look: Dictionary = LOOKS.get(b.get("look", ""), {})
-	return look.get("wall", KIND_WALLS.get(kind, WALL_COLORS[pick(b["id"], 1, WALL_COLORS.size())]))
+	var clean: Color = look.get("wall", KIND_WALLS.get(kind, WALL_COLORS[pick(b["id"], 1, WALL_COLORS.size())]))
+	return clean.lerp(GRIME, 0.25 + pick(b["id"], 2, 5) * 0.06)
 
 
 # ---------------------------------------------------------------- roofs
@@ -191,6 +194,10 @@ static func roof(b: Dictionary, r: Rect2i, top: float) -> MeshInstance3D:
 
 
 static func _roof_color(b: Dictionary) -> Color:
+	return _new_roof_color(b).lerp(GRIME, 0.2 + pick(b["id"], 12, 5) * 0.06)
+
+
+static func _new_roof_color(b: Dictionary) -> Color:
 	var id: String = b["id"]
 	var own: Array = LOOKS.get(b.get("look", ""), {}).get("roof", [])
 	if not own.is_empty():
@@ -242,6 +249,11 @@ static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
 		var t0: float = minf(half, minf(u0, long - u0)) if hip else half
 		var t1: float = minf(half, minf(u1, long - u1)) if hip else half
 		var shade := color if i % 2 == 0 else color.darkened(0.16)  # corrugation
+		var wear := pick(id, 200 + i, 14)  # sheets rusted through, replaced or gone
+		if wear < 3:
+			shade = shade.lerp(RUST.darkened(0.25), 0.4 + wear * 0.25)
+		elif wear == 3:
+			shade = color.darkened(0.7)
 		s.quad(at.call(u0, 0.0, 0.0), at.call(u1, 0.0, 0.0), at.call(u1, t1, up.call(t1)), at.call(u0, t0, up.call(t0)),
 			shade, Vector3.UP - across)
 		s.quad(at.call(u0, half * 2.0, 0.0), at.call(u1, half * 2.0, 0.0), at.call(u1, half * 2.0 - t1, up.call(t1)),
@@ -343,6 +355,11 @@ static func _flat(s: Shape, b: Dictionary, r: Rect2i, y: float) -> float:
 		edges.append("s")
 	var area := Rect2(lo, hi - lo)
 	s.box(area, y - 0.2, y + 0.1, color)
+	for i in clampi(int(area.get_area() / 30.0), 1, 8):  # stains and junk
+		var at := area.position + Vector2(pick(id, 210 + i, 97), pick(id, 230 + i, 89)) / 100.0 * area.size
+		var stain := Rect2(at, Vector2(0.6 + pick(id, 250 + i, 20) * 0.1, 0.5 + pick(id, 270 + i, 15) * 0.1)).intersection(area)
+		if stain.has_area():
+			s.box(stain, y + 0.1, y + 0.11 + i * 0.002, color.darkened(0.3) if i % 3 else RUST.darkened(0.3))
 	var rim := wall_color(b).darkened(0.12)
 	match kind:
 		"mall": rim = BLUE
@@ -599,7 +616,7 @@ static func tree(s: Shape, p: Vector2) -> void:
 	var key := "%.1f,%.1f" % [p.x, p.y]
 	var base := Vector3(p.x, 0.0, p.y)
 	var size := 0.85 + pick(key, 1, 50) / 100.0
-	var kind: int = [0, 1, 1, 2, 2, 3][pick(key, 2, 6)]
+	var kind: int = [0, 1, 1, 2, 2, 3, 4, 4][pick(key, 2, 8)]
 	var trunk := func(top: Vector3, thick: float) -> void:
 		for i in 5:
 			var a := Vector2.from_angle(TAU * i / 5.0)
@@ -609,13 +626,23 @@ static func tree(s: Shape, p: Vector2) -> void:
 				top + Vector3(b.x, 0, b.y) * thick * 0.6, top + Vector3(a.x, 0, a.y) * thick * 0.6,
 				WOOD, Vector3(out.x, 0, out.y))
 	match kind:
+		4:  # dead: a bare trunk and branches
+			var crown := base + Vector3(0, 2.2 * size, 0)
+			trunk.call(crown + Vector3(0, 0.8 * size, 0), 0.24)
+			for i in 5:
+				var v := Vector2.from_angle(TAU * i / 5.0 + pick(key, 7, 60) * 0.1)
+				var from := base + Vector3(0, (1.2 + i * 0.32) * size, 0)
+				var tip := from + Vector3(v.x, 0.55 + pick(key, 8 + i, 6) * 0.1, v.y) * size
+				var side := Vector3(-v.y, 0, v.x) * 0.09
+				s.tri(from + side, from - side, tip, WOOD.darkened(0.2), Vector3(v.x, 1, v.y))
+				s.tri(from + Vector3(0, 0.15, 0), from - Vector3(0, 0.05, 0), tip, WOOD.darkened(0.35), Vector3(-v.y, 0, v.x))
 		0:  # pine
 			trunk.call(base + Vector3(0, 1.3 * size, 0), 0.2)
-			_cone(s, base + Vector3(0, 1.0 * size, 0), 1.1 * size, 1.7 * size, Color(0.13, 0.34, 0.18))
-			_cone(s, base + Vector3(0, 2.0 * size, 0), 0.8 * size, 1.6 * size, Color(0.16, 0.39, 0.2))
+			_cone(s, base + Vector3(0, 1.0 * size, 0), 1.1 * size, 1.7 * size, Color(0.15, 0.26, 0.17))
+			_cone(s, base + Vector3(0, 2.0 * size, 0), 0.8 * size, 1.6 * size, Color(0.2, 0.3, 0.18))
 		1:  # mango: a wide round crown
 			trunk.call(base + Vector3(0, 1.6 * size, 0), 0.25)
-			var leaf := Color(0.2, 0.4, 0.15).lerp(Color(0.34, 0.46, 0.14), pick(key, 3, 100) / 100.0)
+			var leaf := Color(0.22, 0.3, 0.14).lerp(Color(0.45, 0.36, 0.15), pick(key, 3, 100) / 100.0)
 			_blob(s, base + Vector3(0, 2.3 * size, 0), Vector3(1.5, 1.1, 1.5) * size, leaf)
 			_blob(s, base + Vector3(0.7, 2.8, 0.2) * size, Vector3(0.9, 0.8, 0.9) * size, leaf.lightened(0.07))
 		2:  # coconut
@@ -628,12 +655,12 @@ static func tree(s: Shape, p: Vector2) -> void:
 				var side := Vector3(-v.y, 0, v.x) * 0.38 * size
 				var knee := top + way * 1.1 + Vector3(0, 0.35, 0)
 				var tip := top + way * 2.1 - Vector3(0, 0.45, 0)
-				var green := Color(0.27, 0.5, 0.17) if i % 2 == 0 else Color(0.34, 0.56, 0.2)
+				var green := Color(0.34, 0.4, 0.17) if i % 2 == 0 else Color(0.55, 0.45, 0.2)
 				s.tri(top, knee + side, knee - side, green, Vector3.UP)
 				s.tri(knee + side, tip, knee - side, green, Vector3.UP)
 			_blob(s, top - Vector3(0, 0.15, 0), Vector3(0.3, 0.3, 0.3), Color(0.45, 0.35, 0.12))
 		3:  # banana clump
-			var leaf := Color(0.4, 0.6, 0.2)
+			var leaf := Color(0.45, 0.47, 0.2)
 			for i in 5:
 				var v := Vector2.from_angle(TAU * i / 5.0 + pick(key, 6, 10) * 0.1)
 				var way := Vector3(v.x, 0, v.y) * size
@@ -643,3 +670,229 @@ static func tree(s: Shape, p: Vector2) -> void:
 				var tip := from + way * 1.25 + Vector3(0, 0.45 * size, 0)
 				s.quad(from, knee + side, tip, knee - side, leaf if i % 2 == 0 else leaf.darkened(0.12), Vector3.UP)
 			trunk.call(base + Vector3(0, 1.0 * size, 0), 0.18)
+
+
+# ---------------------------------------------------------------- ruin
+
+## What the outbreak left in one chunk: wrecked cars at the roadsides, rubbish, blood, rubble and tall weeds. All of it
+## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns the wrecks, which are solid:
+## [{at: Vector2, yaw: float, size: Vector3}].
+static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("ruin/%d,%d" % [area.position.x, area.position.y])
+	var roads: Array = plan["roads"].map(func(r): return Rect2(r))
+	var built: Array = []  # Rect2 nothing stands on
+	for r in plan["water"]:
+		built.append(Rect2(r))
+	for b in plan["buildings"]:
+		built.append(Rect2(b["full"]).grow(0.3))
+	var keep: Array = built.duplicate()  # also what a wreck must leave free
+	for b in plan["buildings"]:
+		for d in b["doors"]:
+			keep.append(Rect2(Vector2(d["pos"]) - Vector2(3, 3), Vector2(6, 6)))
+	for t in plan["trees"]:
+		keep.append(Rect2(t - Vector2(0.6, 0.6), Vector2(1.2, 1.2)))
+	for w in plan["walls"]:
+		keep.append(Rect2(Vector2(w[0]), Vector2(w[1] - w[0])).abs().grow(0.4))
+	for c in plan["containers"]:
+		keep.append(Rect2(c["pos"] - Vector2(1.5, 1.5), Vector2(3, 3)))
+	for v in plan["vehicles"]:
+		keep.append(Rect2(Vector2(v["pos"].x, v["pos"].z) - Vector2(4, 4), Vector2(8, 8)))
+	# A road can be hundreds of small rects: look points up in a grid of 1 m cells instead (1 road, 2 built on).
+	var side := int(area.size.x)
+	var cells := PackedByteArray()
+	cells.resize(side * side)
+	_mark(cells, area, roads, 1)
+	_mark(cells, area, built, 2)
+	var at_cell := func(p: Vector2) -> int:
+		if not area.has_point(p):
+			return 0
+		var c := Vector2i((p - area.position).floor())
+		return cells[c.y * side + c.x]
+	var on_road := func(p: Vector2) -> bool: return at_cell.call(p) & 1 != 0
+	var free := func(p: Vector2) -> bool: return area.has_point(p) and at_cell.call(p) & 2 == 0
+
+	var wrecks: Array = []
+	if not roads.is_empty():
+		var most: int = [0, 0, 1, 1, 1, 2][rng.randi() % 6]
+		for attempt in 12:
+			if wrecks.size() >= most:
+				break
+			var r: Rect2 = roads[rng.randi() % roads.size()]
+			var p := r.position + Vector2(rng.randf(), rng.randf()) * r.size
+			if not area.grow(-4.0).has_point(p) or not on_road.call(p):
+				continue
+			# The road runs the way one can go furthest; the wreck was pushed to its edge.
+			var along := Vector2.RIGHT
+			var best := -1
+			for k in 8:
+				var dir := Vector2.from_angle(PI * k / 8.0)
+				var n := 0
+				for i in range(1, 9):
+					n += int(on_road.call(p + dir * i)) + int(on_road.call(p - dir * i))
+				if n > best:
+					best = n
+					along = dir
+			var across := along.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
+			var edge := p
+			for i in 24:
+				if not on_road.call(edge + across * 0.5):
+					break
+				edge += across * 0.5
+			var at := edge + across * 0.2
+			var yaw := -along.angle() + rng.randf_range(-0.35, 0.35)
+			var room := Rect2(at - Vector2(2.3, 2.3), Vector2(4.6, 4.6))
+			if not area.encloses(room) or keep.any(func(k): return k.intersects(room)) \
+					or wrecks.any(func(w): return w["at"].distance_to(at) < 7.0):
+				continue
+			_wreck(s, at, yaw, rng)
+			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 1.8)})
+	for w in wrecks:
+		_mark(cells, area, [Rect2(w["at"] - Vector2(2, 2), Vector2(4, 4))], 2)
+
+	for i in 260:  # overgrown: clumps of dry grass, thick against walls
+		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
+		if i < 110 and not plan["buildings"].is_empty():
+			var full := Rect2(plan["buildings"][rng.randi() % plan["buildings"].size()]["full"]).grow(0.55)
+			var t := rng.randf()
+			p = [Vector2(lerpf(full.position.x, full.end.x, t), full.position.y),
+				Vector2(lerpf(full.position.x, full.end.x, t), full.end.y),
+				Vector2(full.position.x, lerpf(full.position.y, full.end.y, t)),
+				Vector2(full.end.x, lerpf(full.position.y, full.end.y, t))][rng.randi() % 4]
+		if free.call(p) and not on_road.call(p):
+			_tuft(s, p, rng)
+	for i in 16:  # rubbish: papers, bags, planks, rubble, tyres
+		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
+		if i < 8 and not roads.is_empty():
+			var r: Rect2 = roads[rng.randi() % roads.size()]
+			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
+		if free.call(p):
+			_junk(s, p, rng)
+	for i in 4:  # blood on the ground
+		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
+		if i < 2 and not roads.is_empty():
+			var r: Rect2 = roads[rng.randi() % roads.size()]
+			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size
+		if free.call(p):
+			_blood(s, p, 0.045, rng)
+	for b in plan["buildings"]:
+		for d in b["doors"]:
+			if rng.randf() < 0.45 and area.has_point(Vector2(d["pos"])):
+				var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[d["side"]]
+				_blood(s, Vector2(d["pos"]) + out * rng.randf_range(0.7, 1.8), 0.05, rng)
+				_blood(s, Vector2(d["pos"]) - out * rng.randf_range(0.8, 1.6), 0.072, rng)  # and inside
+	return wrecks
+
+
+static func _mark(cells: PackedByteArray, area: Rect2, rects: Array, bit: int) -> void:
+	var side := int(area.size.x)
+	for r: Rect2 in rects:
+		var part := area.intersection(r)
+		for z in range(floori(part.position.y - area.position.y), ceili(part.end.y - area.position.y)):
+			for x in range(floori(part.position.x - area.position.x), ceili(part.end.x - area.position.x)):
+				cells[z * side + x] |= bit
+
+
+## A box turned by `yaw` about the up axis, its middle at `at` + `off` (in its own axes).
+static func _turned(s: Shape, at: Vector2, yaw: float, off: Vector2, size: Vector2, y0: float, y1: float,
+		color: Color, lean: float = 0.0) -> void:
+	var x := Vector3(cos(yaw), 0, -sin(yaw))
+	var z := Vector3(sin(yaw), 0, cos(yaw))
+	var mid := Vector3(at.x, 0, at.y) + x * off.x + z * off.y
+	var hx := x * size.x * 0.5
+	var hz := z * size.y * 0.5
+	var low: Array = [mid - hx - hz, mid + hx - hz, mid + hx + hz, mid - hx + hz]
+	var high: Array = []
+	for i in 4:
+		var p: Vector3 = low[i]
+		low[i] = p + Vector3(0, y0 + (lean if i == 1 or i == 2 else 0.0), 0)
+		high.append(p + Vector3(0, y1 + (lean if i == 1 or i == 2 else 0.0), 0))
+	s.quad(high[0], high[1], high[2], high[3], color, Vector3.UP)
+	for i in 4:
+		var j := (i + 1) % 4
+		var out: Vector3 = [-z, x, z, -x][i]
+		s.quad(low[i], low[j], high[j], high[i], color.darkened(0.1 if i % 2 == 0 else 0.22), out)
+
+
+static func _wreck(s: Shape, at: Vector2, yaw: float, rng: RandomNumberGenerator) -> void:
+	var paint: Color = [Color(0.5, 0.2, 0.15), Color(0.24, 0.3, 0.38), Color(0.55, 0.54, 0.5), Color(0.16, 0.15, 0.14),
+		RUST, Color(0.6, 0.48, 0.2)][rng.randi() % 6]
+	var burnt := rng.randf() < 0.3
+	if burnt:
+		paint = Color(0.13, 0.11, 0.1)
+		_turned(s, at, yaw, Vector2.ZERO, Vector2(5.0, 3.0), 0.0, 0.03, Color(0.1, 0.09, 0.08))
+	var glass := Color(0.06, 0.07, 0.08)
+	_turned(s, at, yaw, Vector2.ZERO, Vector2(4.0, 1.8), 0.25, 0.85, paint)
+	_turned(s, at, yaw, Vector2(-0.35, 0), Vector2(2.0, 1.65), 0.85, 1.25, glass)
+	_turned(s, at, yaw, Vector2(-0.4, 0), Vector2(1.7, 1.7), 1.25, 1.36, paint.darkened(0.15))
+	for end in [-1.0, 0.9]:  # pillars
+		_turned(s, at, yaw, Vector2(end, 0), Vector2(0.14, 1.7), 0.85, 1.3, paint)
+	_turned(s, at, yaw, Vector2(1.55, 0.1), Vector2(1.0, 1.6), 0.86, 0.92, paint.darkened(0.35), rng.randf_range(0.2, 0.6))  # open bonnet
+	for i in 4:
+		if rng.randf() < 0.8:  # a wheel may be gone
+			_turned(s, at, yaw, Vector2(-1.35 if i < 2 else 1.35, -0.9 if i % 2 == 0 else 0.9), Vector2(0.7, 0.28),
+				0.0, 0.6, Color(0.07, 0.07, 0.07))
+	for i in 3:  # rust
+		_turned(s, at, yaw, Vector2(rng.randf_range(-1.6, 1.6), 0), Vector2(rng.randf_range(0.3, 0.8), 1.84), 0.3,
+			rng.randf_range(0.45, 0.75), RUST.darkened(0.3))
+	# what fell off, and a door hanging open
+	_turned(s, at, yaw + 0.9, Vector2(0.4, 1.6), Vector2(1.0, 0.12), 0.1, 0.9, paint.darkened(0.1))
+	for i in 6:
+		var p := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.8, 3.0)
+		_turned(s, p, rng.randf() * TAU, Vector2.ZERO, Vector2(rng.randf_range(0.15, 0.5), 0.2), 0.0, 0.08, paint.darkened(0.3))
+
+
+static func _tuft(s: Shape, p: Vector2, rng: RandomNumberGenerator) -> void:
+	var color: Color = [Color(0.55, 0.48, 0.24), Color(0.44, 0.42, 0.2), Color(0.3, 0.34, 0.15), Color(0.62, 0.52, 0.3)][rng.randi() % 4]
+	var high := rng.randf_range(0.25, 0.65)
+	var turn := rng.randf() * TAU
+	for i in 5:
+		var v := Vector2.from_angle(turn + TAU * i / 5.0)
+		var base := Vector3(p.x + v.x * 0.14, 0, p.y + v.y * 0.14)
+		var side := Vector3(-v.y, 0, v.x) * 0.07
+		var tip := base + Vector3(v.x * 0.25, high * (0.7 + 0.15 * (i % 3)), v.y * 0.25)
+		s.tri(base - side, base + side, tip, color if i % 2 == 0 else color.darkened(0.15), Vector3(1, 0.6, 1))
+
+
+static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator) -> void:
+	var yaw := rng.randf() * TAU
+	match rng.randi() % 5:
+		0:  # papers
+			for i in 6:
+				var at := p + Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2))
+				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(0.3, 0.22), 0.0, 0.045,
+					Color(0.68, 0.65, 0.55) if i % 3 else Color(0.5, 0.25, 0.2))
+		1:  # rubbish bags
+			for i in 3:
+				var at := p + Vector2.from_angle(yaw + i * 2.1) * 0.35
+				_blob(s, Vector3(at.x, 0.2, at.y), Vector3(0.35, 0.3, 0.35), Color(0.09, 0.09, 0.1) if i else Color(0.16, 0.2, 0.22))
+		2:  # broken planks
+			for i in 4:
+				_turned(s, p, yaw + rng.randf_range(-1.2, 1.2), Vector2(rng.randf_range(-0.3, 0.3), 0), Vector2(1.6, 0.16),
+					0.02 + i * 0.03, 0.08 + i * 0.03, WOOD.lerp(GRIME, rng.randf()))
+		3:  # rubble
+			for i in 9:
+				var at := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.9
+				var big := rng.randf_range(0.12, 0.4)
+				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(big, big * 0.8), 0.0, big * 0.6,
+					CONCRETE.lerp(GRIME, rng.randf()))
+		4:  # a tyre and a fallen drum
+			_drum(s, p, 0.0, 0.25, 0.42, Color(0.08, 0.08, 0.08))
+			_drum(s, p, 0.25, 0.27, 0.2, Color(0.2, 0.18, 0.15))
+			_drum(s, p + Vector2.from_angle(yaw), 0.0, 0.8, 0.32, RUST.darkened(0.15))
+
+
+## A ragged dark stain at height y, sometimes with a smear that leads away.
+static func _blood(s: Shape, p: Vector2, y: float, rng: RandomNumberGenerator) -> void:
+	var centre := Vector3(p.x, y, p.y)
+	var size := rng.randf_range(0.35, 0.85)
+	var ring: Array = []
+	for i in 9:
+		var v := Vector2.from_angle(TAU * i / 9.0) * size * rng.randf_range(0.45, 1.2)
+		ring.append(centre + Vector3(v.x, 0, v.y))
+	for i in 9:
+		s.tri(centre, ring[i], ring[(i + 1) % 9], BLOOD, Vector3.UP)
+	var way := Vector2.from_angle(rng.randf() * TAU)
+	for i in rng.randi() % 7:
+		var at := p + way * (size + i * 0.4) + way.orthogonal() * rng.randf_range(-0.2, 0.2)
+		_turned(s, at, -way.angle(), Vector2.ZERO, Vector2(0.3, 0.2 - i * 0.02), y - 0.01, y + 0.001, BLOOD.darkened(0.2))

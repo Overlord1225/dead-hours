@@ -247,6 +247,9 @@ func _build_environment() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.fog_enabled = true
 	_env.fog_light_color = Color(0.5, 0.55, 0.6)
+	_env.adjustment_enabled = true  # drained colour: the world is dead
+	_env.adjustment_saturation = 0.72
+	_env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
@@ -283,14 +286,14 @@ func _update_lighting() -> void:
 	var dl := GameState.daylight()
 	var gloom: float = {"clear": 1.0, "overcast": 0.8, "rain": 0.65, "storm": 0.45}.get(GameState.weather, 1.0)
 	dl *= gloom
-	_sun.light_energy = lerpf(0.05, 0.95, dl)
+	_sun.light_energy = lerpf(0.05, 0.75, dl)  # weak through the haze, even on a clear day
 	_sun.rotation_degrees = Vector3(lerpf(-20.0, -58.0, dl), 35.0, 0.0)
-	_sun.light_color = Color.WHITE.lerp(Color(1.0, 0.62, 0.4), clampf(1.0 - dl * 1.8, 0.0, 1.0) * 0.8)  # warm at dawn and dusk
-	_env.ambient_light_energy = lerpf(0.2, 0.7, dl)
-	_env.ambient_light_color = Color(0.35, 0.4, 0.6).lerp(Color(0.65, 0.68, 0.75), dl)
-	_env.background_color = Color(0.02, 0.03, 0.06).lerp(Color(0.35, 0.5, 0.65), dl)
-	_env.fog_density = {"clear": 0.003, "overcast": 0.006, "rain": 0.015, "storm": 0.025}.get(GameState.weather, 0.003)
-	_env.fog_light_color = Color(0.1, 0.12, 0.16).lerp(Color(0.6, 0.65, 0.7), dl)
+	_sun.light_color = Color(1.0, 0.95, 0.83).lerp(Color(1.0, 0.55, 0.35), clampf(1.0 - dl * 1.8, 0.0, 1.0) * 0.8)  # warm at dawn and dusk
+	_env.ambient_light_energy = lerpf(0.2, 0.82, dl)
+	_env.ambient_light_color = Color(0.35, 0.4, 0.6).lerp(Color(0.68, 0.68, 0.66), dl)
+	_env.background_color = Color(0.02, 0.03, 0.05).lerp(Color(0.43, 0.43, 0.41), dl)
+	_env.fog_density = {"clear": 0.006, "overcast": 0.009, "rain": 0.017, "storm": 0.027}.get(GameState.weather, 0.006)
+	_env.fog_light_color = Color(0.09, 0.1, 0.13).lerp(Color(0.56, 0.54, 0.47), dl)
 	if _flash > 0.0:
 		var k := _flash / LIGHTNING_FLASH
 		_sun.light_energy += 2.5 * k
