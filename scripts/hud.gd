@@ -52,6 +52,7 @@ var _pause_settings: Control
 
 var _death: Control
 var _respawn_btn: Button
+var _death_chat_btn: Button
 var _death_label: Label
 var _death_title: Label
 var _had_items := true  # what the death screen was opened with
@@ -71,6 +72,7 @@ func setup(p, c: Control) -> void:
 	_build_panel()
 	_build_creation()
 	_build_chat()
+	Net.rules_changed.connect(_on_rules_changed)
 	_build_pause_menu()
 	_death = _build_screen("You died")
 	player.inv.changed.connect(_refresh)
@@ -196,13 +198,15 @@ func toggle_chat(force = null) -> void:
 	if want_open == chat_panel.visible:
 		return
 	if want_open:
-		if _create.visible or _pause_menu.visible or player.dead:
+		if _create.visible or _pause_menu.visible or (player.dead and Net.solo):
 			return
 		if _panel.visible:
 			toggle_panel(false)
 		chat_panel.open()
 	else:
 		chat_panel.shut()
+	if player.dead:
+		_death.visible = not want_open  # the dead run commands from chat, and the screen is in its way
 	controls.enabled = not is_panel_open()
 
 
@@ -358,6 +362,9 @@ func _build_screen(text: String) -> Control:
 	_respawn_btn = _button("Respawn", 0, 76)
 	_respawn_btn.pressed.connect(func(): player.respawn())
 	box.add_child(_respawn_btn)
+	_death_chat_btn = _button("Chat", 0, 76)
+	_death_chat_btn.pressed.connect(func(): toggle_chat(true))
+	box.add_child(_death_chat_btn)
 	var menu := _button("Main menu", 0, 76)
 	menu.pressed.connect(func(): get_tree().current_scene.leave_game())
 	box.add_child(menu)
@@ -508,8 +515,8 @@ func show_death(had_items: bool = true) -> void:
 	_had_items = had_items
 	_death_result = {}
 	_death_title.text = "This world is over" if over else "You died"
-	_respawn_btn.visible = not over  # which leaves "Main menu"
-	_death_label.text = _death_text(had_items)
+	_death_chat_btn.visible = not Net.solo
+	_refresh_death()
 	_death.visible = true
 
 
@@ -525,8 +532,25 @@ func _death_text(had_items: bool) -> String:
 	elif not _death_result.get("left", true):
 		things = "Nothing of yours is left."
 	var cost := _death_cost()
-	return things + "\n" + (cost + "\n" if cost != "" else "") \
-		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
+	var after := "You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point."
+	if not Net.rules["respawn"]:
+		after = "This world has no respawn. You are out until an admin runs /revive <name>."
+		if multiplayer.is_server():
+			after += "\nThe game goes on for the others while you stay here. You are the admin: open Chat to revive yourself."
+	return things + "\n" + (cost + "\n" if cost != "" else "") + after
+
+
+## The respawn button and the text follow the rules, also when they change while the player is dead.
+func _refresh_death() -> void:
+	var over: bool = get_tree().current_scene.world_over
+	_respawn_btn.visible = not over and Net.rules["respawn"]
+	_death_label.text = _death_text(_had_items)
+
+
+func _on_rules_changed() -> void:
+	if player.dead:
+		player.respawning = false  # a refused Respawn press
+		_refresh_death()
 
 
 ## "Lost: 3 Water bottle, Pistol. Broken: Lead pipe. Your weapons and clothes are damaged.", only what applies.
@@ -546,7 +570,7 @@ func _death_cost() -> String:
 func show_death_result(result: Dictionary, kept: bool) -> void:
 	_death_result = result
 	_death_kept = kept
-	_death_label.text = _death_text(_had_items)
+	_refresh_death()
 
 
 func hide_death() -> void:

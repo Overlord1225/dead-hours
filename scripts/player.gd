@@ -521,7 +521,7 @@ func _keyboard_vector() -> Vector2:
 ## Escape pauses (and resumes), Tab opens and closes the bag.
 func _poll_menu_keys() -> void:
 	var esc := Input.is_key_pressed(KEY_ESCAPE)
-	if esc and not _esc_was and not dead:
+	if esc and not _esc_was and (not dead or hud.is_chat_open()):
 		hud.escape()
 	_esc_was = esc
 	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
@@ -1859,7 +1859,11 @@ func load_save(d: Dictionary) -> void:
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()
 	_update_look()
-	if was_dead:
+	if was_dead and _world().starts_dead:  # no respawn: stay down until /revive
+		dead = true
+		health = 0.0
+		hud.show_death()
+	elif was_dead:
 		wake_up()
 		report_state()
 

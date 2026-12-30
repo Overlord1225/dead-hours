@@ -33,6 +33,20 @@ static func allow(times: Array, now_msec: int) -> bool:
 	return true
 
 
+## The player all of `args` name, among uid -> name: an exact uid, else a name ignoring case.
+## Returns {uid, name} or {error}.
+static func find_player(args: Array, known: Dictionary) -> Dictionary:
+	var wanted := " ".join(PackedStringArray(args))
+	if known.has(wanted):
+		return {"uid": wanted, "name": str(known[wanted])}
+	var found: Array = known.keys().filter(func(uid): return str(known[uid]).to_lower() == wanted.to_lower())
+	if found.size() == 1:
+		return {"uid": str(found[0]), "name": str(known[found[0]])}
+	if found.size() > 1:
+		return {"error": "More than one player is called %s. Use an id: %s." % [wanted, ", ".join(PackedStringArray(found))]}
+	return {"error": "No player called %s." % wanted}
+
+
 ## Reads a player off the front of command arguments. `names` is peer id -> name.
 ## "#<number>" (from /players) picks directly; else the longest matching run of words wins, ignoring case.
 static func take_name(args: Array, names: Dictionary) -> Dictionary:

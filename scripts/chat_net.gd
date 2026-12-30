@@ -114,7 +114,7 @@ func run_command(line: String, peer: int, from_console: bool) -> String:
 	return Admin.run(line, {"admin": from_console or is_admin_peer(peer), "handlers": {
 		"players": _cmd_players, "save": _cmd_save, "say": _cmd_say, "time": _cmd_time,
 		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban,
-		"kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
+		"revive": _cmd_revive, "kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
 		"respawn": _cmd_rule.bind("respawn", peer), "difficulty": _cmd_rule.bind("difficulty", peer),
 		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer)}})
 
@@ -177,6 +177,19 @@ func _cmd_stop(_args: Array) -> String:
 	else:
 		world.leave_game.call_deferred()
 	return "Stopping."
+
+
+func _cmd_revive(args: Array) -> String:
+	if Net.solo:
+		return "This setting is for local and server games."
+	if args.is_empty():
+		return _usage("revive")
+	var found := Chat.find_player(args, world.fallen)
+	if found.has("error"):
+		var name := " ".join(PackedStringArray(args))
+		return "No dead player called %s." % name if str(found["error"]).begins_with("No player") else str(found["error"])
+	world.revive(found["uid"])
+	return "Revived %s." % found["name"]
 
 
 ## /respawn, /difficulty, /keepinventory and /pvp. Everyone else is told about a change.

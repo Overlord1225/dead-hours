@@ -9,6 +9,7 @@ var fails := 0
 var booted := false
 var heard: Array = []  # [speaker, text]
 var notices: Array = []
+var rejections: Array = []
 var world
 var chat
 var me
@@ -59,6 +60,7 @@ func _run() -> void:
 	role = args[0]
 	port = int(args[1])
 	net = root.get_node("/root/Net")
+	net.rejected.connect(func(reason): rejections.append(reason))
 	net.player_uid = "rules-test-" + role
 	net.player_name = "Client" + role
 	await process_frame
@@ -80,8 +82,12 @@ func _join() -> bool:
 			change_scene_to_file("res://scenes/world.tscn")
 	if not net.connected.is_connected(on_connected):
 		net.connected.connect(on_connected)
+	rejections.clear()
 	net.join("127.0.0.1", port)
-	var ok := await wait(func():
+	await wait(func():
+		return not rejections.is_empty() or (current_scene != null and current_scene.name == "World" and current_scene._world_ready
+			and get_first_node_in_group("local_player") != null), 40.0)
+	var ok := rejections.is_empty() and await wait(func():
 		return (current_scene != null and current_scene.name == "World" and current_scene._world_ready
 			and get_first_node_in_group("local_player") != null), 40.0)
 	if not ok:
@@ -119,8 +125,28 @@ func _admin() -> void:
 	check("no new loot bag with keep inventory on", _lootbags() == bags, "%d then %d" % [bags, _lootbags()])
 	check("B is back with its things", await wait(func(): return heard_text("kept things"), 40.0), str(heard))
 
+	chat.send("/respawn off")
+	check("respawn is off", await wait(func(): return not net.rules["respawn"]))
+	cue("die_out")
+	check("B dies and is gone", await wait(func(): return other() == null, 30.0))
+	await sleep(8.0)  # B is refused meanwhile
+	check("B stays out, A stays in", other() == null and world.name == "World")
+	chat.send("/revive ClientB")
+	check("B is revived", await wait(func(): return noticed("Revived ClientB.")), str(notices))
+	check("B comes back with its skills", await wait(func(): return heard_text("revived"), 60.0), str(heard))
+	cue("die_stay")
+	check("B dies and stays connected", await wait(func(): return other() != null and other().dead, 20.0))
+	await sleep(1.0)
+	chat.send("/revive ClientB")
+	check("B is brought back without rejoining", await wait(func(): return other() != null and not other().dead, 20.0))
+	await sleep(1.0)
+
 	cue("done")
 	await sleep(1.0)
+
+
+func noticed(text: String) -> bool:
+	return notices.any(func(n): return str(n).contains(text))
 
 
 func _lootbags() -> int:
@@ -193,3 +219,26 @@ func _on_cue(name: String) -> void:
 			await sleep(1.0)
 			if now == left:
 				chat.send("kept things")
+		"die_out":
+			me.invulnerable = false
+			me._die()
+			check("no respawn button", await wait(func(): return not me.hud._respawn_btn.visible and me.hud._death_label.text.contains("/revive")))
+			me.respawn()
+			await sleep(1.5)
+			check("Respawn does nothing", me.dead)
+			world.leave_game()
+			check("out to the menu", await wait(func(): return current_scene != null and current_scene.name != "World"))
+			check("a rejoin is refused", not await _join() and not rejections.is_empty() and str(rejections.back()).contains("/revive"), str(rejections))
+			var back := false
+			for i in 20:
+				await sleep(2.0)
+				if await _join():
+					back = true
+					break
+			check("rejoins once revived, with the same skills", back and not me.dead and me.skills.lvl("combat") >= 3)
+			await sleep(1.0)
+			chat.send("revived")
+		"die_stay":
+			me.invulnerable = false
+			me._die()
+			check("revived where it stands", await wait(func(): return not me.dead and me.health == 100.0, 20.0))

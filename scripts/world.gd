@@ -17,6 +17,7 @@ const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
+const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -78,6 +79,8 @@ var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_st
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
 var _discover_timer := 0.0
 var death_rng := RandomNumberGenerator.new()  # host: only for the death penalty, so that a test can seed it
+var fallen := {}  # host: uid -> name of players who died and have not come back
+var starts_dead := false  # the host player continues a world it died in, which has no respawn
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
@@ -160,7 +163,7 @@ func _ready() -> void:
 	if multiplayer.is_server():
 		_init_host()
 	else:
-		_client_ready.rpc_id(1, Net.player_uid)
+		_client_ready.rpc_id(1, Net.player_uid, Net.player_name)
 
 
 func _init_host() -> void:
@@ -191,6 +194,9 @@ func _init_host() -> void:
 			pending_restore = mine
 			if mine.get("dead", false):
 				at = respawn_point(Net.player_uid)["pos"]
+				starts_dead = not Net.rules["respawn"] and fallen.has(Net.player_uid)
+		if not starts_dead:
+			fallen.erase(Net.player_uid)
 	multiplayer.peer_disconnected.connect(_remove_player)
 	for gid in ground:
 		_make_ground_node(gid)
@@ -694,7 +700,7 @@ func _sender() -> int:
 
 
 @rpc("any_peer", "reliable")
-func _client_ready(uid: String) -> void:
+func _client_ready(uid: String, player_name: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := _sender()
@@ -703,6 +709,11 @@ func _client_ready(uid: String) -> void:
 	if _chat.is_banned(uid):
 		Net.reject_peer(id, "You are banned from this server.")
 		return
+	if fallen.has(uid):
+		if not Net.rules["respawn"]:
+			Net.reject_peer(id, "You died in this world and it has no respawn. Ask an admin to run /revive <name>.")
+			return
+		fallen.erase(uid)  # the character they are sent is dead, so it wakes up on loading
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state)
@@ -2021,7 +2032,7 @@ func report_state(data: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var uid := _uid_of(_sender())  # never an id from the message
-	if uid != "":
+	if uid != "" and not fallen.has(uid):  # a late report must not bring the dead back
 		saved_players[uid] = data
 
 
@@ -2077,7 +2088,7 @@ func _save_data() -> Dictionary:
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
-		"rules": Net.rules.duplicate(),
+		"rules": Net.rules.duplicate(), "fallen": fallen,
 	}
 	if Net.dedicated:
 		out["rules_file"] = rules_file
@@ -2129,6 +2140,7 @@ func _load_save(data: Dictionary) -> void:
 		vehicle_chunks[Vector2i(int(c[0]), int(c[1]))] = true
 	_discovered = {}
 	saved_players = data.get("players", {})
+	fallen = data.get("fallen", {})
 	_next_id = int(data.get("next_id", 1))
 
 
@@ -2241,10 +2253,13 @@ func request_death(pos: Vector3, state: Dictionary) -> void:
 	stored["dead"] = true
 	stored["inv"] = result["bag"].duplicate(true) if kept else {}
 	saved_players[uid] = stored
+	var body := entities.get_node_or_null(str(_sender()))
+	fallen[uid] = ChatRules.clean_name(body.display_name if body else "")
 	if not kept:
 		if not left.is_empty():
 			spawn_loot_bag(pos, uid, left)
 		result["bag"] = {"stacks": [], "equipped": -1, "worn": {}}
+	save_now()
 	_death_result.rpc_id(_sender(), result, kept)
 
 
@@ -2303,10 +2318,33 @@ func request_respawn() -> void:
 	if not multiplayer.is_server() or Net.solo:
 		return
 	var who := _sender()
-	var r := respawn_point(_uid_of(who))
+	var uid := _uid_of(who)
+	if fallen.has(uid):
+		if not Net.rules["respawn"]:
+			return
+		fallen.erase(uid)
+	_wake(who, uid)
+
+
+func _wake(peer: int, uid: String) -> void:
+	var r := respawn_point(uid)
 	if not bool(r["bed"]):
-		_bed_state.rpc_id(who, false)
-	_respawn_at.rpc_id(who, r["pos"], r["bed"])
+		_bed_state.rpc_id(peer, false)
+	_respawn_at.rpc_id(peer, r["pos"], r["bed"])
+
+
+## Host (/revive): a dead player may come back. One who is still connected gets up at once.
+func revive(uid: String) -> void:
+	if not fallen.erase(uid):
+		return
+	save_now()
+	var peer := 1 if uid == Net.player_uid and not Net.dedicated else 0
+	for id in Net.peer_uids:
+		if str(Net.peer_uids[id]) == uid:
+			peer = id
+	var body := entities.get_node_or_null(str(peer))
+	if body and body.dead:
+		_wake(peer, uid)
 
 
 @rpc("authority", "call_local", "reliable")

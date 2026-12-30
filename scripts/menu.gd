@@ -3,6 +3,7 @@ extends Control
 ## The server list queries each server for its name, map, players, version and ping.
 
 const ServerStore := preload("res://scripts/server_store.gd")
+const Rules := preload("res://scripts/server_rules.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
@@ -470,11 +471,14 @@ func _start_local(solo: bool, continue_game: bool) -> void:
 			_status.text = "No saved game found."
 			return
 		Net.pending_load = data
+		if not solo:  # or Continue would let the dead back into a world with no respawn
+			Net.rules = Rules.sanitize(data.get("rules", {}))
 		GameState.map_name = str(data.get("map", "town"))
 	else:
 		var pick: OptionButton = _map_pick[solo]
 		GameState.map_name = str(pick.get_item_metadata(pick.selected))
 	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:
+		Net.leave()  # drops the rules of the save
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
 	get_tree().change_scene_to_file("res://scenes/world.tscn")

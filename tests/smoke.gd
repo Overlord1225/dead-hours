@@ -520,6 +520,40 @@ func _process(_delta: float) -> bool:
 			check("after respawn exactly what the penalty left, and nothing more", not player.dead and _listed(have["stacks"]) == _listed(want["stacks"]),
 				"%s not %s" % [_listed(have["stacks"]), _listed(want["stacks"])])
 			check("the weapon in hand and the worn jacket stay", have["equipped"] == want["equipped"] and have["worn"] == want["worn"], "%s %s not %s %s" % [have["equipped"], have["worn"], want["equipped"], want["worn"]])
+			# No respawn: the host dies, leaves and continues the world, and stays dead until /revive.
+			world.set_rule("respawn", false)
+			player.health = 0.0
+			player._die()
+			wait_until = frames + 30
+			step = 21
+		21:
+			check("no respawn button, a chat button", not player.hud._respawn_btn.visible and player.hud._death_chat_btn.visible and player.hud._death_label.text.contains("revive yourself"), player.hud._death_label.text)
+			player.respawn()
+			player.hud.toggle_chat(true)
+			check("chat opens while dead, in front of the death screen", player.hud.is_chat_open() and not player.hud._death.visible)
+			player.hud.toggle_chat(false)
+			check("and the screen returns", player.hud._death.visible and player.dead)
+			world.leave_game()
+			wait_until = frames + 10
+			step = 22
+		22:
+			var net = root.get_node("/root/Net")
+			net.pending_load = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
+			net.rules["respawn"] = false  # as the menu does from the save
+			net.host()
+			change_scene_to_file("res://scenes/world.tscn")
+			wait_until = frames + 120
+			step = 23
+		23:
+			player = get_first_node_in_group("local_player")
+			check("Continue does not bring the dead host back", world.starts_dead and player.dead and player.health == 0.0 and player.hud._death.visible)
+			var name: String = root.get_node("/root/Net").player_name
+			var said: String = world._chat.run_command("/revive " + name, 1, false)
+			check("/revive wakes the host", said == "Revived %s." % name, said)
+			wait_until = frames + 30
+			step = 24
+		24:
+			check("and they are on their feet", not player.dead and player.health == 100.0 and not player.hud._death.visible and world.fallen.is_empty())
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false

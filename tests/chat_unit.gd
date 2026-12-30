@@ -49,6 +49,13 @@ func _process(_delta: float) -> bool:
 	check("empty name gets a stand-in", Chat.clean_name(" \n ") == "?")
 	check("brackets are reserved for the server", Chat.clean_name("[SERVER]") == "SERVER")
 
+	var dead := {"aa11": "Ana", "bb22": "ana", "cc33": "Juan Cruz"}
+	check("find_player: an exact id", Chat.find_player(["bb22"], dead) == {"uid": "bb22", "name": "ana"})
+	check("find_player: a name with spaces, any case", Chat.find_player(["juan", "CRUZ"], dead) == {"uid": "cc33", "name": "Juan Cruz"})
+	var two := str(Chat.find_player(["Ana"], dead).get("error"))
+	check("find_player: two equal names list their ids", two.contains("aa11") and two.contains("bb22"), two)
+	check("find_player: nobody", Chat.find_player(["Zed"], dead).has("error"))
+
 	_bans()
 
 	print("chat done: ", fails, " failure(s)")
