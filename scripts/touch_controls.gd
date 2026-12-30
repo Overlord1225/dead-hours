@@ -10,6 +10,7 @@ const INTERACT_R := 55.0
 const ATTACK_R := 75.0
 const ATTACK_SLACK := 15.0  # a thumb this far outside the ATTACK circle still counts
 const BTN_R := 48.0
+const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one this soon after are a pinch
 
 var move_vector := Vector2.ZERO
 var aim_vector := Vector2.ZERO  # screen axes, length 0..1, zero while not aiming
@@ -43,6 +44,9 @@ var _aim_id := -1
 var _aim_origin := Vector2.ZERO
 var _aim_pos := Vector2.ZERO
 var _sprint_id := -1
+var _free := {}  # finger id -> position, for fingers on no control: two of them pinch
+var _stick_at := 0  # ms, when the stick finger went down
+var _zoom := 1.0
 var _interact_flag := false
 var use_label := "USE"  # shown on the USE button: the action for what is in reach
 var use_active := false  # something is in reach
@@ -139,6 +143,42 @@ func take_reload() -> bool:
 	return f
 
 
+## How much further out to look, from the pinching since the last call (below 1: closer).
+func take_zoom() -> float:
+	var f := _zoom
+	_zoom = 1.0
+	return f
+
+
+## A finger on no control. Returns true if it is part of a pinch, which then keeps it from the move stick.
+func _pinch_down(id: int, at: Vector2, on_stick_side: bool) -> bool:
+	if _free.size() >= 2:
+		return false
+	# A stick finger that has not moved yet and only just landed was the first finger of a pinch.
+	if _free.is_empty() and _stick_id != -1 and Time.get_ticks_msec() - _stick_at < PINCH_TOGETHER \
+			and _pos.distance_to(_origin) < DRAG_PIXELS:
+		_free[_stick_id] = _pos
+		_stick_id = -1
+		move_vector = Vector2.ZERO
+	if on_stick_side and _stick_id == -1 and _free.is_empty():
+		return false
+	_free[id] = at
+	return true
+
+
+func _pinch_drag(id: int, at: Vector2) -> void:
+	var before := _pinch_span()
+	_free[id] = at
+	var after := _pinch_span()
+	if before > DRAG_PIXELS and after > DRAG_PIXELS:
+		_zoom *= before / after
+
+
+func _pinch_span() -> float:
+	var p: Array = _free.values()
+	return p[0].distance_to(p[1]) if p.size() == 2 else 0.0
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,6 +188,7 @@ func _reset() -> void:
 	_stick_id = -1
 	_aim_id = -1
 	_sprint_id = -1
+	_free.clear()
 	move_vector = Vector2.ZERO
 	aim_vector = Vector2.ZERO
 	sprint_held = false
@@ -156,7 +197,7 @@ func _reset() -> void:
 
 func _input(e: InputEvent) -> void:
 	if not enabled:
-		if _stick_id != -1 or _aim_id != -1 or _sprint_id != -1:
+		if _stick_id != -1 or _aim_id != -1 or _sprint_id != -1 or not _free.is_empty():
 			_reset()
 		return
 	var half := get_viewport_rect().size.x * 0.5
@@ -166,8 +207,9 @@ func _input(e: InputEvent) -> void:
 			for r in blocked:
 				if r.has_point(e.position):
 					return
-			if on_stick_side and _stick_id == -1:
+			if on_stick_side and _stick_id == -1 and not _pinch_down(e.index, e.position, true):
 				_stick_id = e.index
+				_stick_at = Time.get_ticks_msec()
 				_origin = e.position
 				_pos = e.position
 			elif not on_stick_side and e.position.distance_to(_interact_pos()) < INTERACT_R:
@@ -190,7 +232,10 @@ func _input(e: InputEvent) -> void:
 				_aim_id = e.index
 				_aim_origin = e.position
 				_aim_pos = e.position
+			elif not _free.has(e.index) and _stick_id != e.index:
+				_pinch_down(e.index, e.position, on_stick_side)
 		else:
+			_free.erase(e.index)
 			if e.index == _stick_id:
 				_stick_id = -1
 				move_vector = Vector2.ZERO
@@ -202,7 +247,9 @@ func _input(e: InputEvent) -> void:
 				sprint_held = false
 		queue_redraw()
 	elif e is InputEventScreenDrag:
-		if e.index == _stick_id:
+		if _free.has(e.index):
+			_pinch_drag(e.index, e.position)
+		elif e.index == _stick_id:
 			_pos = e.position
 			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
 		elif e.index == _aim_id:

@@ -2637,7 +2637,8 @@ func request_claim_bed(cid: String) -> void:
 		return
 	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0))}
 	_bed_state.rpc_id(who, true)
-	_toast.rpc_id(who, "This bed is now your respawn point")
+	# Solo and a world without respawn have nowhere to wake up: say nothing about it.
+	_toast.rpc_id(who, "This bed is now your respawn point" if not Net.solo and Net.rules["respawn"] else "You rest for a moment")
 
 
 ## Client: does the host hold a bed for me? Shown on the death screen.

@@ -10,6 +10,7 @@ shader_type spatial;
 varying float height;  // above the floor the wall stands on
 varying vec3 paint;
 varying vec2 world_at;
+varying float weather;  // 1 on the faces that look out of the building
 varying flat vec2 origin_at;
 
 float rnd(vec2 p) {
@@ -21,15 +22,16 @@ void vertex() {
 	paint = pow(COLOR.rgb, vec3(2.2));
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	origin_at = MODEL_MATRIX[3].xz * 0.137;
+	weather = UV2.y;
 }
 
 void fragment() {
 	vec3 color = paint;
-	// Years of dirt: splashes from the ground and streaks from above.
+	// Outside only, and light: splashes from the ground and streaks from above. Indoors the paint is clean.
 	float run = world_at.x + world_at.y;
 	float streak = rnd(vec2(floor(run * 4.0), 3.0));
-	color *= 1.0 - 0.3 * step(0.72, streak) * smoothstep(2.4 - streak * 1.8, 2.4, height);
-	color = mix(color, vec3(0.07, 0.055, 0.035), (1.0 - smoothstep(0.2, 0.75 + 0.3 * sin(run * 2.3) * sin(run * 0.9), height)) * 0.65);
+	color *= 1.0 - 0.12 * weather * step(0.8, streak) * smoothstep(2.4 - streak * 1.8, 2.4, height);
+	color = mix(color, vec3(0.07, 0.055, 0.035), (1.0 - smoothstep(0.1, 0.45 + 0.15 * sin(run * 2.3) * sin(run * 0.9), height)) * 0.4 * weather);
 	// UV.x: metres from one end of a long face; UV2.x: its length, 0 on faces without windows
 	if (UV2.x >= 2.0) {
 		float slot = UV2.x / max(1.0, floor(UV2.x / 2.6));
@@ -66,11 +68,12 @@ const PLAIN := Color(0.66, 0.61, 0.54)
 
 static var _mat: ShaderMaterial
 static var _unit: Array  # the mesh arrays of a 1 m cube
-static var _meshes := {}  # [size, colour, windows] -> ArrayMesh
+static var _meshes := {}  # [size, colour, windows, outward] -> ArrayMesh
 
 var size := Vector3(1.0, 2.4, 0.3)
 var color := PLAIN
 var windows := false
+var outward := Vector2.ZERO  # x, z out of the building for a wall on its outside, zero for a wall inside
 var cut := false
 var _mesh: MeshInstance3D
 
@@ -85,8 +88,10 @@ static func material() -> ShaderMaterial:
 
 
 ## A box of `size` with the colour in its vertices and, on its two long faces, where along them a vertex is.
-static func _box(size: Vector3, color: Color, windows: bool) -> ArrayMesh:
-	var key := [size, color, windows]
+## `color` goes on the faces that show outside (`outward` and the two ends, which close the corners); the faces
+## indoors are plain. A wall inside is drawn a hair short of its box, so it never flickers through another wall.
+static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2) -> ArrayMesh:
+	var key := [size, color, windows, outward]
 	if _meshes.has(key):
 		return _meshes[key]
 	if _unit.is_empty():
@@ -99,12 +104,19 @@ static func _box(size: Vector3, color: Color, windows: bool) -> ArrayMesh:
 	var uv2 := PackedVector2Array()
 	var along_x := size.x >= size.z
 	var length := maxf(size.x, size.z)
+	var inner := outward == Vector2.ZERO
+	var out := Vector3(outward.x, 0.0, outward.y)
 	for i in verts.size():
 		verts[i] *= size
+		if inner:
+			verts[i] *= Vector3(1.0 - 0.012 / size.x if along_x else 1.0, 1.0, 1.0 if along_x else 1.0 - 0.012 / size.z)
+			verts[i].y = minf(verts[i].y, size.y * 0.5 - 0.006)
+		var end_face := absf(normals[i].x if along_x else normals[i].z) > 0.5
+		var outside := not inner and (normals[i].dot(out) > 0.5 or end_face)
 		var long_face := absf(normals[i].z if along_x else normals[i].x) > 0.5
-		colors.append(color)
+		colors.append(color if outside else PLAIN)
 		uv.append(Vector2((verts[i].x if along_x else verts[i].z) + length * 0.5, 0.0))
-		uv2.append(Vector2(length if windows and long_face else 0.0, 0.0))
+		uv2.append(Vector2(length if windows and long_face else 0.0, 1.0 if outside else 0.0))
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_TANGENT] = null
 	arrays[Mesh.ARRAY_COLOR] = colors
@@ -133,7 +145,7 @@ func _ready() -> void:
 	add_child(col)
 
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = _box(size, color, windows)
+	_mesh.mesh = _box(size, color, windows, outward)
 	add_child(_mesh)
 	_mesh.material_override = material()
 	set_cut(cut)

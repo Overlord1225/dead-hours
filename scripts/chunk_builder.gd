@@ -212,6 +212,10 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 	var outer := a.x == b.x and (a.x == full.position.x or a.x == full.end.x) \
 		or a.y == b.y and (a.y == full.position.y or a.y == full.end.y)
 	if outer:
+		if a.x == b.x:
+			w.outward = Vector2(-1 if a.x == full.position.x else 1, 0)
+		else:
+			w.outward = Vector2(0, -1 if a.y == full.position.y else 1)
 		w.color = Exterior.wall_color(b_)
 		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
 	var mid := Vector2(a + b) * 0.5

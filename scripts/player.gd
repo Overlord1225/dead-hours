@@ -32,7 +32,10 @@ const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the fl
 const CAM_YAW := PI / 4.0  # 45 degrees
 const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
 const CAM_DISTANCE := 25.0
-const CAM_SIZE := 11.0  # orthographic vertical extent in meters
+const CAM_SIZE := 11.0  # orthographic vertical extent in meters, before the player zooms
+const CAM_SIZE_MIN := 8.0
+const CAM_SIZE_MAX := 16.0
+const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 
 # Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
 const HUNGER_RATE := 0.06
@@ -109,6 +112,7 @@ var _lock_t := 0.0  # s on that target
 var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
 var _view_shift := Vector3.ZERO  # camera, away from the player
 var _view_zoom := 1.0
+var _cam_size := CAM_SIZE  # as zoomed by wheel or pinch
 var reloading := false
 var reload_part := 0.0  # 0 to 1, how far the reload is
 var _reload_gun: Dictionary = {}  # the gun being reloaded
@@ -322,18 +326,19 @@ func _ease_view(delta: float) -> void:
 	if readying and Combat.is_ranged(weapon_stats()["class"]) and crosshair.length() > 0.001:
 		var u := crosshair.normalized()
 		var vp := get_viewport().get_visible_rect().size
-		var edge := Combat.screen_reach(u.dot(cam.basis.x), u.dot(cam.basis.y), Vector2(CAM_SIZE * vp.x / vp.y, CAM_SIZE) * 0.5)
+		var edge := Combat.screen_reach(u.dot(cam.basis.x), u.dot(cam.basis.y), Vector2(_cam_size * vp.x / vp.y, _cam_size) * 0.5)
 		var view := Combat.aim_view(crosshair.length(), edge)
 		shift = u * view.x
 		zoom = view.y
 	var k := 1.0 - exp(-Combat.VIEW_SPEED * delta)
 	_view_shift = _view_shift.lerp(shift, k)
 	_view_zoom = lerpf(_view_zoom, zoom, k)
-	cam.size = CAM_SIZE * _view_zoom
+	cam.size = _cam_size * _view_zoom
 
 
 func _process(_delta: float) -> void:
 	if cam:
+		zoom_view(controls.take_zoom())
 		_ease_view(_delta)
 		_update_camera()
 	var show_body := not dead and (not in_car or seated_open)
@@ -560,6 +565,21 @@ func _poll_menu_keys() -> void:
 	if tab and not _tab_was and not hud.is_pause_open():
 		hud.toggle_panel()
 	_tab_was = tab
+
+
+## Shows `factor` times as much of the world, within the limits.
+func zoom_view(factor: float) -> void:
+	_cam_size = clampf(_cam_size * factor, CAM_SIZE_MIN, CAM_SIZE_MAX)
+
+
+## The wheel zooms, unless a list or panel under the mouse took it.
+func _unhandled_input(e: InputEvent) -> void:
+	if not is_multiplayer_authority() or not e is InputEventMouseButton or not e.pressed or not controls.enabled:
+		return
+	if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+		zoom_view(1.0 / WHEEL_STEP)
+	elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		zoom_view(WHEEL_STEP)
 
 
 ## Follows the real mouse only. Godot also turns the first finger on the screen into a mouse (the menus need
