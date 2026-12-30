@@ -32,7 +32,7 @@ const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the fl
 const CAM_YAW := PI / 4.0  # 45 degrees
 const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
 const CAM_DISTANCE := 25.0
-const CAM_SIZE := 14.0  # orthographic vertical extent in meters
+const CAM_SIZE := 11.0  # orthographic vertical extent in meters
 
 # Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
 const HUNGER_RATE := 0.06
