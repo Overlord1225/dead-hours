@@ -68,6 +68,15 @@ func _run() -> void:
 	net.player_name = "Client" + role
 	net.password_needed.connect(func(wrong): rejections.append("password " + ("wrong" if wrong else "missing")))
 	await process_frame
+	if args.size() > 2:  # the second server, with a whitelist
+		net.join_password = PASSWORD
+		if role == "A":
+			await _whitelist_admin()
+		else:
+			await _whitelist_guest()
+		print("---- client ", role, " done: ", fails, " failure(s) ----")
+		quit(1 if fails > 0 else 0)
+		return
 	if role == "B":
 		await _password_checks()
 	net.join_password = PASSWORD
@@ -80,6 +89,46 @@ func _run() -> void:
 		check("joined", false)
 	print("---- client ", role, " done: ", fails, " failure(s) ----")
 	quit(1 if fails > 0 else 0)
+
+
+func _whitelist_admin() -> void:
+	if not await _join():
+		check("an unlisted admin gets in", false, str(rejections))
+		return
+	var added := false
+	for i in 40:  # until B has tried once
+		chat.send("/whitelist add ClientB")
+		added = await wait(func(): return noticed("Added ClientB to the whitelist."), 1.5)
+		if added:
+			break
+	check("adds a player who was turned away", added, str(notices))
+	check("who then gets in", await wait(func(): return other() != null, 40.0))
+	await sleep(1.0)
+	chat.send("/whitelist remove ClientB")
+	check("removes the player", await wait(func(): return noticed("Removed ClientB.")), str(notices))
+	await sleep(2.0)
+	check("who stays in the game", other() != null)
+	cue("rejoin")
+	check("and leaves", await wait(func(): return other() == null, 30.0))
+	await sleep(8.0)  # B is refused meanwhile
+
+
+func _whitelist_guest() -> void:
+	check("an unlisted player is refused and told how to get in", not await _join() and str(rejections).contains("/whitelist add"), str(rejections))
+	var back := false
+	for i in 20:
+		await sleep(2.0)
+		if await _join():
+			back = true
+			break
+	check("joins once listed", back)
+	if not back:
+		return
+	check("told to rejoin", await wait(func(): return heard_text("cue:rejoin"), 60.0))
+	world.leave_game()
+	await wait(func(): return current_scene != null and current_scene.name != "World")
+	await sleep(2.0)
+	check("refused again once removed", not await _join() and str(rejections).contains("/whitelist add"), str(rejections))
 
 
 func _password_checks() -> void:

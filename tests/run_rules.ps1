@@ -14,7 +14,7 @@ $dataToml = $data.Replace("\", "/")
 Set-Content $cfg "[server]`nname=`"Rules Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"rules-test-A`"`nsave_dir=`"$dataToml`"`npassword=`"open sesame`"`n"
 $fails = 0
 
-function Start-Server {
+function Start-Server($cfg) {
 	$psi = New-Object System.Diagnostics.ProcessStartInfo
 	$psi.FileName = $Godot
 	$psi.Arguments = "--headless --path `"$project`" -- --server --config `"$cfg`""
@@ -46,7 +46,7 @@ function Start-Client($script, $arguments, $name) {
 }
 
 Write-Output "== rules test =="
-$srv = Start-Server
+$srv = Start-Server $cfg
 Check "server booted and is ready" (Wait-Log "Ready\." 60)
 $a = Start-Client "res://tests/rules_client.gd" @("A", "$port") "clientA"
 Start-Sleep -Seconds 3
@@ -66,6 +66,27 @@ Check "the password is not in server.log" (-not (Select-String -Path (Join-Path 
 
 Set-Content (Join-Path $data "console.txt") "/stop"
 Check "server stops on /stop" ($srv.WaitForExit(30000))
+if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+
+# A second server with a whitelist and its own data folder.
+$port = 9153
+$data = Join-Path $work "data2"
+$cfg2 = Join-Path $work "server2.cfg"
+Set-Content $cfg2 "[server]`nname=`"Whitelist Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"rules-test-A`"`nsave_dir=`"$($data.Replace('\', '/'))`"`npassword=`"open sesame`"`nwhitelist=`"on`"`n"
+$srv = Start-Server $cfg2
+Check "whitelist server is ready" (Wait-Log "Ready\." 60)
+$a = Start-Client "res://tests/rules_client.gd" @("A", "$port", "white") "whiteA"
+Start-Sleep -Seconds 3
+$b = Start-Client "res://tests/rules_client.gd" @("B", "$port", "white") "whiteB"
+foreach ($p in @($a, $b)) {
+	if (-not $p.WaitForExit(180000)) { Write-Output "TIMEOUT: killing pid $($p.Id)"; Stop-Process -Id $p.Id -Force; $fails++ }
+}
+foreach ($n in @("whiteA", "whiteB")) {
+	Get-Content "$work\$n.out" | Where-Object { $_ -match "FAIL|done" } | ForEach-Object { Write-Output "[$n] $_" }
+	if ((Get-Content "$work\$n.out" | Select-String "done: 0 failure").Count -eq 0) { $fails++ }
+}
+Set-Content (Join-Path $data "console.txt") "/stop"
+Check "whitelist server stops on /stop" ($srv.WaitForExit(30000))
 if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
 
 if ($fails -eq 0) { Write-Output "RULES TEST PASSED" } else { Write-Output "$fails rules check(s) FAILED" }

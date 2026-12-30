@@ -11,6 +11,7 @@ const COMMANDS := {
 	"kick": {"usage": "/kick <player>", "info": "Remove a player.", "admin": true},
 	"ban": {"usage": "/ban <player>", "info": "Ban a player.", "admin": true},
 	"unban": {"usage": "/unban <player>", "info": "Lift a ban.", "admin": true},
+	"whitelist": {"usage": "/whitelist <add|remove> <player>", "info": "Choose who may join.", "admin": true},
 	"say": {"usage": "/say <text>", "info": "Broadcast a message.", "admin": true},
 	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true},
 	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true},

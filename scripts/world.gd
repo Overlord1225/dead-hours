@@ -710,6 +710,10 @@ func _client_ready(uid: String, player_name: String) -> void:
 	if _chat.is_banned(uid):
 		Net.reject_peer(id, "You are banned from this server.")
 		return
+	if not _chat.may_join(uid):
+		_chat.note_refused(uid, player_name)
+		Net.reject_peer(id, "This server only lets in listed players. Ask an admin to run /whitelist add <name>.")
+		return
 	if fallen.has(uid):
 		if not Net.rules["respawn"]:
 			Net.reject_peer(id, "You died in this world and it has no respawn. Ask an admin to run /revive <name>.")

@@ -12,22 +12,45 @@ const Rules := preload("res://scripts/server_rules.gd")
 const TP_DISTANCE := 1.5
 const COMMAND_MAX := 200
 const SERVER_NAME := "[SERVER]"  # player names cannot contain brackets
+const REFUSED_MAX := 20  # players the whitelist turned away that /whitelist add can still find by name
 
 var world
 var _times := {}  # peer id -> recent send times, for the rate limit
 var _bans  # server only: moderation.gd
+var _listed  # server only: moderation.gd, the whitelist
+var _refused := {}  # server only: uid -> name, oldest first
 
 
 func _ready() -> void:
 	if multiplayer.is_server():
 		_bans = Moderation.new(SaveSystem.dir)
-		if _bans.warning != "":
-			push_warning(_bans.warning)
-			_log(_bans.warning)
+		_listed = Moderation.new(SaveSystem.dir, "whitelist.json", "whitelist")
+		for list in [_bans, _listed]:
+			if list.warning != "":
+				push_warning(list.warning)
+				_log(list.warning)
 
 
 func is_banned(uid: String) -> bool:
-	return _bans != null and _bans.is_banned(uid)
+	return _bans != null and _bans.has(uid)
+
+
+## The whitelist: everyone when it is off, else admins and listed players. The local host never asks.
+func may_join(uid: String) -> bool:
+	return not Net.rules["whitelist"] or (Net.dedicated and Server.is_admin(uid)) or (_listed != null and _listed.has(uid))
+
+
+## Keeps a player the whitelist turned away, so that an admin can add them by name. Both values come from the client.
+func note_refused(uid: String, name: String) -> void:
+	uid = Chat.clean(uid, 64)
+	name = Chat.clean_name(name)
+	_refused.erase(uid)  # so that it moves to the end
+	_refused[uid] = name
+	while _refused.size() > REFUSED_MAX:
+		_refused.erase(_refused.keys()[0])
+	_log("Refused %s (%s): not on the whitelist." % [name, uid])
+	if not Net.dedicated:
+		_system.rpc_id(1, "%s tried to join and is not on the whitelist. Let them in with /whitelist add %s" % [name, name])
 
 
 ## Client entry point: chat text or a /command.
@@ -113,7 +136,7 @@ func is_admin_peer(peer: int) -> bool:
 func run_command(line: String, peer: int, from_console: bool) -> String:
 	return Admin.run(line, {"admin": from_console or is_admin_peer(peer), "handlers": {
 		"players": _cmd_players, "save": _cmd_save, "say": _cmd_say, "time": _cmd_time,
-		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban,
+		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban, "whitelist": _cmd_whitelist,
 		"revive": _cmd_revive, "kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
 		"respawn": _cmd_rule.bind("respawn", peer), "difficulty": _cmd_rule.bind("difficulty", peer),
 		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer)}})
@@ -257,7 +280,7 @@ func _cmd_ban(args: Array, sender: int) -> String:
 	var uid := str(Net.peer_uids.get(who["peer"], ""))
 	if uid.is_empty():
 		return "%s has not finished joining. Try again." % who["name"]
-	_bans.ban(uid, who["name"])
+	_bans.add(uid, who["name"])
 	Net.reject_peer(who["peer"], "You are banned from this server.")
 	return "Banned %s." % who["name"]
 
@@ -266,7 +289,37 @@ func _cmd_unban(args: Array) -> String:
 	if args.is_empty():
 		return _usage("unban")
 	var who := " ".join(PackedStringArray(args))
-	return "Unbanned %s." % who if _bans.unban(who) else "%s is not on the ban list." % who
+	return "Unbanned %s." % who if _bans.remove(who) else "%s is not on the ban list." % who
+
+
+## /whitelist add <player> takes a connected player, one the whitelist turned away, or a device id.
+func _cmd_whitelist(args: Array) -> String:
+	if Net.solo:
+		return "This setting is for local and server games."
+	var action := str(args[0]).to_lower() if not args.is_empty() else ""
+	if args.size() < 2 or not action in ["add", "remove"]:
+		return _usage("whitelist")
+	var rest := args.slice(1)
+	var wanted := " ".join(PackedStringArray(rest))
+	if action == "remove":
+		return "Removed %s. Use /kick if they should leave now." % wanted if _listed.remove(wanted) else "%s is not on the whitelist." % wanted
+	var known := _refused.duplicate()
+	for id in _listeners():
+		var p: Node = world.entities.get_node_or_null(str(id))
+		var uid: String = Net.player_uid if id == 1 else str(Net.peer_uids.get(id, ""))
+		if p and not uid.is_empty():
+			known[uid] = Chat.clean_name(p.display_name)
+	var found := Chat.find_player(rest, known)
+	if found.has("error"):
+		if wanted.length() == 16 and wanted.is_valid_hex_number() and wanted == wanted.to_lower():
+			found = {"uid": wanted, "name": wanted}
+		elif str(found["error"]).begins_with("No player"):
+			return "No player called %s has tried to join. Ask them to try once, then run this again." % wanted
+		else:
+			return found["error"]
+	_listed.add(found["uid"], found["name"])
+	var reply := "Added %s to the whitelist." % found["name"]
+	return reply if Net.rules["whitelist"] else reply + " The whitelist is off, so anyone can join."
 
 
 ## /tp Ana moves the sender to Ana; /tp Ana Ben moves Ana to Ben.
