@@ -2414,6 +2414,8 @@ func _save_data() -> Dictionary:
 		out["rules_file"] = rules_file
 	elif not Net.password.is_empty():  # a local host keeps the game closed on Continue; a server reads its config
 		out["password"] = Net.password
+	if Net.solo:
+		out["solo_respawn"] = Net.rules["respawn"]  # its own key: older solo saves hold respawn on in "rules"
 	return out
 
 
@@ -2667,7 +2669,7 @@ func respawn_point(uid: String) -> Dictionary:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_respawn() -> void:
-	if not multiplayer.is_server() or Net.solo:
+	if not multiplayer.is_server() or (Net.solo and not Net.rules["respawn"]):
 		return
 	var who := _sender()
 	var uid := _uid_of(who)
