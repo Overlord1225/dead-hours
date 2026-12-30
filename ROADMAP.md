@@ -230,6 +230,15 @@ Done when: someone can download the APK from GitHub, install it, join a communit
 
 Phase 0 first. Phases 1 and 2 give the menu and the server. Phase 3 and 4 give the character and combat. Phase 5 is the long one and blocks 6 to 8. Phase 9 can run any time after 2. Phases 10 and 11 reuse everything from 5 to 8 and run last.
 
+## Order after this round (owner, 2026-12-30)
+
+1. All remaining phases.
+2. World pass: map generation, buildings, vehicles and the like.
+3. Assets: graphics, music and the like.
+4. Bug fixes.
+5. Polishing.
+6. Additional features.
+
 ## 9. Needs your approval before I do it
 
 These are outside the brief, or change your machine:
