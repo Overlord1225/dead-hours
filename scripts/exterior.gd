@@ -1,6 +1,6 @@
 extends RefCounted
 ## The outside look of buildings, yards and trees, drawn from code with vertex colours and one shared material.
-## Looks only: no collision. Everything comes from the building id or the position, so every peer draws the same.
+## No collision here: yards() and ruin() return the boxes of what is solid, for chunk_builder.gd. Everything comes from the building id or the position, so every peer draws the same.
 
 const WALL_TOP := 2.4  # m above a floor; a roof node sits 0.1 above it
 const EAVE := 0.5  # m a pitched roof reaches past the walls
@@ -455,7 +455,7 @@ static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
 			var c := a + along * step
 			var shade := color if i % 2 == 0 else WHITE
 			s.quad(Vector3(a.x + out.x * 0.15, y - 0.35, a.y + out.y * 0.15), Vector3(c.x + out.x * 0.15, y - 0.35, c.y + out.y * 0.15),
-				Vector3(c.x + out.x * 1.3, y - 0.8, c.y + out.y * 1.3), Vector3(a.x + out.x * 1.3, y - 0.8, a.y + out.y * 1.3),
+				Vector3(c.x + out.x * 1.3, y - 0.6, c.y + out.y * 1.3), Vector3(a.x + out.x * 1.3, y - 0.6, a.y + out.y * 1.3),
 				shade, Vector3(out.x, 2.0, out.y))
 
 
@@ -493,8 +493,10 @@ static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2,
 # ---------------------------------------------------------------- yards
 
 ## Paths from the front doors and things beside the homes, for one chunk's plan, into `s`. Only where nothing of
-## this chunk stands, and only inside the chunk (`area`).
-static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
+## this chunk stands, and only inside the chunk (`area`). Returns what is solid: [{at: Vector2, yaw, size: Vector3}].
+static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
+	var solids: Array = []
+	var keep := _ways(plan)  # doors, gates and loot: nothing solid there
 	var taken: Array = []  # Rect2
 	var roads: Array = []
 	for r in plan["roads"]:
@@ -515,9 +517,10 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
 			var side: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[door["side"]]
 			var at := Vector2(door["pos"]) + side * 2.6 + Vector2(side.y, side.x) * 1.4
 			var room := Rect2(at - Vector2(0.9, 0.9), Vector2(1.8, 1.8))
-			if area.encloses(room) and not taken.any(func(r): return r.intersects(room)):
+			if area.encloses(room) and not (taken + roads + keep).any(func(r): return r.intersects(room)):
 				taken.append(room)
 				_campfire(s, at, b["id"])
+				solids.append(_solid(at, Vector2(1.4, 1.4), 0.5))
 	buildings = buildings.filter(func(b): return not b.get("look", "") in CAMP_LOOKS)
 	for b in buildings:
 		var door: Dictionary = b["doors"][0]
@@ -555,15 +558,44 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
 			if item == 1 or item == 3:  # long things lie along the wall
 				half = Vector2(1.5, 0.5) if along_x else Vector2(0.5, 1.5)
 			var room := Rect2(at - half, half * 2.0)
-			if not area.encloses(room) or taken.any(func(r): return r.intersects(room)):
+			if not area.encloses(room) or (taken + keep).any(func(r): return r.intersects(room)):
 				continue
 			taken.append(room)
 			placed += 1
 			match item:
-				0: _tank(s, at, b["id"])
-				1: _laundry(s, at, half, b["id"] + str(i))
-				2: _plants(s, at, b["id"] + str(i))
-				3: _bench(s, at, along_x)
+				0:
+					_tank(s, at, b["id"])
+					solids.append(_solid(at, Vector2(1.4, 1.4), 1.7))
+				1:
+					_laundry(s, at, half, b["id"] + str(i))
+					solids.append(_solid(at, Vector2(2.9, 0.2) if along_x else Vector2(0.2, 2.9), 1.0))
+				2:
+					for p in _plants(s, at, b["id"] + str(i)):
+						solids.append(_solid(p, Vector2(0.36, 0.36), 0.6))
+				3:
+					_bench(s, at, along_x)
+					solids.append(_solid(at, Vector2(1.8, 0.5) if along_x else Vector2(0.5, 1.8), 0.55))
+	return solids
+
+
+## A solid box of `size` on the ground, its middle at `at`.
+static func _solid(at: Vector2, size: Vector2, high: float) -> Dictionary:
+	return {"at": at, "yaw": 0.0, "size": Vector3(size.x, high, size.y)}
+
+
+## The ground in front of doors, in gates and at loot and parked vehicles.
+static func _ways(plan: Dictionary) -> Array:
+	var out: Array = []
+	for b in plan["buildings"]:
+		for d in b["doors"]:
+			out.append(Rect2(Vector2(d["pos"]) - Vector2(1.5, 1.5), Vector2(3, 3)))
+	for p in plan["posts"]:
+		out.append(Rect2(Vector2(p) - Vector2(2, 2), Vector2(4, 4)))
+	for c in plan["containers"]:
+		out.append(Rect2(c["pos"] - Vector2(1.2, 1.2), Vector2(2.4, 2.4)))
+	for v in plan["vehicles"]:
+		out.append(Rect2(Vector2(v["pos"].x, v["pos"].z) - Vector2(4, 4), Vector2(8, 8)))
+	return out
 
 
 ## A dead fire: a ring of stones, ash, two charred logs and a pot on some.
@@ -596,12 +628,16 @@ static func _laundry(s: Shape, at: Vector2, half: Vector2, id: String) -> void:
 		s.box(cloth, 1.0 + pick(id, 10 + i, 3) * 0.1, 1.62, c)
 
 
-static func _plants(s: Shape, at: Vector2, id: String) -> void:
+## Returns where the pots stand.
+static func _plants(s: Shape, at: Vector2, id: String) -> Array:
+	var pots: Array = []
 	for i in 3:
 		var p := at + Vector2(pick(id, i, 11) - 5, pick(id, 5 + i, 11) - 5) * 0.1
 		s.box(Rect2(p - Vector2(0.18, 0.18), Vector2(0.36, 0.36)), 0.0, 0.35, Color(0.65, 0.32, 0.2))
 		var leaf: Color = [Color(0.25, 0.5, 0.2), Color(0.4, 0.58, 0.22), Color(0.75, 0.25, 0.4)][pick(id, 8 + i, 3)]
 		_blob(s, Vector3(p.x, 0.6, p.y), Vector3(0.35, 0.35, 0.35), leaf)
+		pots.append(p)
+	return pots
 
 
 static func _bench(s: Shape, at: Vector2, along_x: bool) -> void:
@@ -658,7 +694,7 @@ static func tree(s: Shape, p: Vector2) -> void:
 			trunk.call(crown + Vector3(0, 0.8 * size, 0), 0.24)
 			for i in 5:
 				var v := Vector2.from_angle(TAU * i / 5.0 + pick(key, 7, 60) * 0.1)
-				var from := base + Vector3(0, (1.2 + i * 0.32) * size, 0)
+				var from := base + Vector3(0, (1.9 + i * 0.26) * size, 0)
 				var tip := from + Vector3(v.x, 0.55 + pick(key, 8 + i, 6) * 0.1, v.y) * size
 				var side := Vector3(-v.y, 0, v.x) * 0.09
 				s.tri(from + side, from - side, tip, WOOD.darkened(0.2), Vector3(v.x, 1, v.y))
@@ -702,8 +738,8 @@ static func tree(s: Shape, p: Vector2) -> void:
 # ---------------------------------------------------------------- ruin
 
 ## What the outbreak left in one chunk: wrecked cars at the roadsides, rubbish, blood, rubble and tall weeds. All of it
-## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns the wrecks, which are solid:
-## [{at: Vector2, yaw: float, size: Vector3}].
+## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns what is solid (wrecks, rubbish
+## bags, tyres and drums): [{at: Vector2, yaw: float, size: Vector3}].
 static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("ruin/%d,%d" % [area.position.x, area.position.y])
@@ -773,7 +809,7 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 					or wrecks.any(func(w): return w["at"].distance_to(at) < 7.0):
 				continue
 			_wreck(s, at, yaw, rng)
-			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 1.8)})
+			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 2.1)})
 	for w in wrecks:
 		_mark(cells, area, [Rect2(w["at"] - Vector2(2, 2), Vector2(4, 4))], 2)
 
@@ -788,13 +824,20 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 				Vector2(full.end.x, lerpf(full.position.y, full.end.y, t))][rng.randi() % 4]
 		if free.call(p) and not on_road.call(p):
 			_tuft(s, p, rng)
+	# Bags, tyres and drums are solid: never on a road, a door, a gate or loot.
+	var clear: Array = keep + _ways(plan)
+	var fits := func(room: Rect2) -> bool:
+		return area.encloses(room) and not clear.any(func(r): return r.intersects(room)) \
+				and not roads.any(func(r): return r.intersects(room)) \
+				and not wrecks.any(func(w): return room.grow(2.3).has_point(w["at"]))
+	var solids: Array = []
 	for i in 16:  # rubbish: papers, bags, planks, rubble, tyres
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 8 and not roads.is_empty():
 			var r: Rect2 = roads[rng.randi() % roads.size()]
 			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
 		if free.call(p):
-			_junk(s, p, rng)
+			solids.append_array(_junk(s, p, rng, on_road.call(p), fits))
 	for i in 4:  # blood on the ground
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 2 and not roads.is_empty():
@@ -807,8 +850,8 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 			if rng.randf() < 0.45 and area.has_point(Vector2(d["pos"])):
 				var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[d["side"]]
 				_blood(s, Vector2(d["pos"]) + out * rng.randf_range(0.7, 1.8), 0.05, rng)
-				_blood(s, Vector2(d["pos"]) - out * rng.randf_range(0.8, 1.6), 0.072, rng)  # and inside
-	return wrecks
+				_blood(s, Vector2(d["pos"]) - out * rng.randf_range(0.8, 1.6), 0.032, rng)  # and inside
+	return wrecks + solids
 
 
 static func _mark(cells: PackedByteArray, area: Rect2, rects: Array, bit: int) -> void:
@@ -863,7 +906,7 @@ static func _wreck(s: Shape, at: Vector2, yaw: float, rng: RandomNumberGenerator
 		_turned(s, at, yaw, Vector2(rng.randf_range(-1.6, 1.6), 0), Vector2(rng.randf_range(0.3, 0.8), 1.84), 0.3,
 			rng.randf_range(0.45, 0.75), RUST.darkened(0.3))
 	# what fell off, and a door hanging open
-	_turned(s, at, yaw + 0.9, Vector2(0.4, 1.6), Vector2(1.0, 0.12), 0.1, 0.9, paint.darkened(0.1))
+	_turned(s, at, yaw + 0.9, Vector2(0.4, 1.6), Vector2(1.0, 0.7), 0.0, 0.05, paint.darkened(0.1))
 	for i in 6:
 		var p := at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.8, 3.0)
 		_turned(s, p, rng.randf() * TAU, Vector2.ZERO, Vector2(rng.randf_range(0.15, 0.5), 0.2), 0.0, 0.08, paint.darkened(0.3))
@@ -881,32 +924,46 @@ static func _tuft(s: Shape, p: Vector2, rng: RandomNumberGenerator) -> void:
 		s.tri(base - side, base + side, tip, color if i % 2 == 0 else color.darkened(0.15), Vector3(1, 0.6, 1))
 
 
-static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator) -> void:
+## Returns what of it is solid. `fits` says whether a solid thing may stand on a rect.
+static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator, on_road: bool, fits: Callable) -> Array:
+	var solids: Array = []
 	var yaw := rng.randf() * TAU
-	match rng.randi() % 5:
+	var kind := rng.randi() % 5
+	if on_road and (kind == 1 or kind == 4):  # only flat things lie on a road
+		kind = [0, 2, 3][rng.randi() % 3]
+	match kind:
 		0:  # papers
 			for i in 6:
 				var at := p + Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2))
 				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(0.3, 0.22), 0.0, 0.045,
 					Color(0.68, 0.65, 0.55) if i % 3 else Color(0.5, 0.25, 0.2))
 		1:  # rubbish bags
+			if not fits.call(Rect2(p - Vector2(0.7, 0.7), Vector2(1.4, 1.4))):
+				return solids
+			solids.append(_solid(p, Vector2(1.1, 1.1), 0.6))
 			for i in 3:
 				var at := p + Vector2.from_angle(yaw + i * 2.1) * 0.35
 				_blob(s, Vector3(at.x, 0.2, at.y), Vector3(0.35, 0.3, 0.35), Color(0.09, 0.09, 0.1) if i else Color(0.16, 0.2, 0.22))
 		2:  # broken planks
 			for i in 4:
 				_turned(s, p, yaw + rng.randf_range(-1.2, 1.2), Vector2(rng.randf_range(-0.3, 0.3), 0), Vector2(1.6, 0.16),
-					0.02 + i * 0.03, 0.08 + i * 0.03, WOOD.lerp(GRIME, rng.randf()))
+					0.0, 0.03 + i * 0.005, WOOD.lerp(GRIME, rng.randf()))
 		3:  # rubble
 			for i in 9:
 				var at := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.9
 				var big := rng.randf_range(0.12, 0.4)
-				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(big, big * 0.8), 0.0, big * 0.6,
+				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(big, big * 0.8), 0.0, minf(big * 0.6, 0.06),
 					CONCRETE.lerp(GRIME, rng.randf()))
 		4:  # a tyre and a fallen drum
-			_drum(s, p, 0.0, 0.25, 0.42, Color(0.08, 0.08, 0.08))
-			_drum(s, p, 0.25, 0.27, 0.2, Color(0.2, 0.18, 0.15))
-			_drum(s, p + Vector2.from_angle(yaw), 0.0, 0.8, 0.32, RUST.darkened(0.15))
+			if fits.call(Rect2(p - Vector2(0.42, 0.42), Vector2(0.84, 0.84))):
+				_drum(s, p, 0.0, 0.25, 0.42, Color(0.08, 0.08, 0.08))
+				_drum(s, p, 0.25, 0.27, 0.2, Color(0.2, 0.18, 0.15))
+				solids.append(_solid(p, Vector2(0.8, 0.8), 0.5))
+			var drum := p + Vector2.from_angle(yaw)
+			if fits.call(Rect2(drum - Vector2(0.32, 0.32), Vector2(0.64, 0.64))):
+				_drum(s, drum, 0.0, 0.8, 0.32, RUST.darkened(0.15))
+				solids.append(_solid(drum, Vector2(0.6, 0.6), 0.8))
+	return solids
 
 
 ## A ragged dark stain at height y, sometimes with a smear that leads away.

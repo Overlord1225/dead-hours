@@ -115,8 +115,8 @@ static func _checkpoints(chunk: Node3D, shape: Exterior.Shape, roads: Array, wor
 				merged[-1].y = maxf(merged[-1].y, s.y)
 			else:
 				merged.append(s)
-		var face := line + inward * INSET
-		# A rect `deep` m into the map from the wall's face, over [from, from + long] along the edge.
+		var face := line  # behind the wall, so nobody walks into the blocks
+		# A rect `deep` m into the map from the map's edge, over [from, from + long] along the edge.
 		var strip := func(from: float, long: float, off: float, deep: float) -> Rect2:
 			var near := face + inward * off
 			var low := minf(near, near + inward * deep)

@@ -52,35 +52,43 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	chunk.set_meta("container_ids", cids)
 	# All the trees and yard things of a chunk are one mesh.
 	var outdoors := Exterior.Shape.new()
-	Exterior.yards(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)))
+	var props := Exterior.yards(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)))
 	for t in plan["trees"]:
 		_build_tree(chunk, t, solid)
 		Exterior.tree(outdoors, t)
-	_build_wrecks(chunk, Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))), solid)
+	props.append_array(Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))))
+	_build_props(chunk, props, solid)
 	chunk.add_child(outdoors.node("Outdoors"))
 	MapEdge.build(chunk, world.map, c)
 	return chunk
 
 
-## The wrecked cars drawn by Exterior.ruin: one body per chunk, and their cells blocked for pathing.
-func _build_wrecks(chunk: Node3D, wrecks: Array, solid: Array) -> void:
-	if wrecks.is_empty():
+## The solid things drawn by Exterior (wrecks, yard things, rubbish): one body per chunk, and their cells blocked for
+## pathing.
+func _build_props(chunk: Node3D, props: Array, solid: Array) -> void:
+	if props.is_empty():
 		return
 	var body := StaticBody3D.new()
-	body.name = "WreckBody"
-	for w in wrecks:
-		var size: Vector3 = w["size"]
+	body.name = "PropBody"
+	for p in props:
+		var size: Vector3 = p["size"]
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = size
 		col.shape = shape
-		col.position = Vector3(w["at"].x, size.y * 0.5, w["at"].y)
-		col.rotation.y = w["yaw"]
+		col.position = Vector3(p["at"].x, size.y * 0.5, p["at"].y)
+		col.rotation.y = p["yaw"]
 		body.add_child(col)
-		var along := Vector2.from_angle(-w["yaw"])
-		for i in range(-3, 4):
-			for j in [-0.5, 0.5]:
-				var cell := Vector2i((w["at"] + along * i * 0.55 + along.orthogonal() * j).floor())
+		# Sample the box, a little in from its sides, closer than a cell apart.
+		var along := Vector2.from_angle(-p["yaw"])
+		var half := Vector2(size.x, size.z) * 0.5
+		half -= half.min(Vector2(0.35, 0.35))
+		var steps := Vector2i((half * 2.0 / 0.55 - Vector2(0.01, 0.01)).ceil()).max(Vector2i.ZERO)
+		for i in steps.x + 1:
+			for j in steps.y + 1:
+				var u := lerpf(-half.x, half.x, float(i) / maxi(steps.x, 1))
+				var v := lerpf(-half.y, half.y, float(j) / maxi(steps.y, 1))
+				var cell := Vector2i((p["at"] + along * u + along.orthogonal() * v).floor())
 				if not solid.has(cell):
 					solid.append(cell)
 	chunk.add_child(body)
@@ -197,7 +205,7 @@ func _add_box(parent: Node3D, r: Rect2, y: float, height: float, color: Color) -
 
 
 func _add_floor(parent: Node3D, r: Rect2i, color: Color, y: float = 0.0) -> void:
-	_add_box(parent, Rect2(r), y, 0.06, color)
+	_add_box(parent, Rect2(r), y, 0.02, color)
 
 
 ## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.

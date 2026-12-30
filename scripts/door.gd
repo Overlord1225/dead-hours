@@ -6,6 +6,7 @@ const SIZE := Vector3(2.0, 2.4, 0.2)
 const WALL := preload("res://scripts/wall.gd")
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
+const OPEN_SHARE := 0.32  # of the leaf's width still drawn when open
 const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece of furniture
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
@@ -103,6 +104,9 @@ func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool 
 		return  # not in the tree yet (chunk builder sets the state first): _ready applies it
 	_col.set_deferred("disabled", open)
 	_pivot.rotation.y = -PI * 0.5 if open else 0.0
+	# Open, the leaf is drawn short and thin, so that it does not stick out into the room.
+	_pivot.scale.x = OPEN_SHARE if open else 1.0
+	_pivot.scale.z = 0.5 if open else 1.0
 	_planks.visible = barricade > 0 and not open
 	get_tree().call_group("indoor_view", "dirty")
 

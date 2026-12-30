@@ -12,7 +12,7 @@ const JERK := 0.35  # rad the limbs of a downed body jerk
 const JERK_SHARE := 0.35  # of each half second spent jerking
 const ARM_LENGTH := 0.62
 const ARM_HALF := 0.075  # half the thickness of an arm
-const ZOMBIE_ARM_X := 0.275  # with ARM_HALF, no wider than the zombie's collision capsule
+const ARM_X := 0.275  # with ARM_HALF, no wider than the collision capsule
 const ARM_EASE := 4.0  # rad/s the arms come back up
 
 static var _mats := {}
@@ -89,8 +89,8 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 	_head.material_override = _mat(skin)
 	add_child(_head)
 
-	_arm_l = _limb(Vector3(-0.34, 1.47, 0), Vector3(0.15, 0.62, 0.15))
-	_arm_r = _limb(Vector3(0.34, 1.47, 0), Vector3(0.15, 0.62, 0.15))
+	_arm_l = _limb(Vector3(-ARM_X, 1.47, 0), Vector3(0.15, 0.62, 0.15))
+	_arm_r = _limb(Vector3(ARM_X, 1.47, 0), Vector3(0.15, 0.62, 0.15))
 	_leg_l = _limb(Vector3(-0.13, 0.8, 0), Vector3(0.19, 0.8, 0.19))
 	_leg_r = _limb(Vector3(0.13, 0.8, 0), Vector3(0.19, 0.8, 0.19))
 	for pivot in [_arm_l, _arm_r]:
@@ -99,8 +99,6 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 		_leg_meshes.append(pivot.get_child(0))
 	set_outfit(top, legs)
 	if zombie:
-		_arm_l.position.x = -ZOMBIE_ARM_X
-		_arm_r.position.x = ZOMBIE_ARM_X
 		_arm_l.rotation.x = -1.4
 		_arm_r.rotation.x = -1.4
 		_torso.rotation.x = 0.12
@@ -113,8 +111,6 @@ func apply_look(gender: String, hair_style: String, hair_color: Color, skin: Col
 		return
 	var female := gender == "female"
 	_torso.scale = Vector3(0.86, 1.0, 0.92) if female else Vector3.ONE
-	_arm_l.position.x = -0.31 if female else -0.34
-	_arm_r.position.x = 0.31 if female else 0.34
 	_leg_l.position.x = -0.12 if female else -0.13
 	_leg_r.position.x = 0.12 if female else 0.13
 	for pivot in [_leg_l, _leg_r]:
@@ -257,7 +253,7 @@ func _process(delta: float) -> void:
 	var moving := _speed > 0.4
 	if moving:
 		_phase += _speed * delta * 2.4
-	var swing := sin(_phase) * 0.75 * clampf(_speed / 3.0, 0.0, 1.0)
+	var swing := sin(_phase) * 0.35 * clampf(_speed / 3.0, 0.0, 1.0)
 	_leg_l.rotation.x = swing
 	_leg_r.rotation.x = -swing
 	if _zombie:
