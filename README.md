@@ -17,6 +17,8 @@ Villa Sampaguita (`maps/suburb/`, made by `tools/osm_convert.py`): Map data © O
 
 Press Chat (or Enter) to talk to everyone on the server; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
 
+Hosts and server owners choose respawn, difficulty, keep inventory, PvP, a password and a whitelist. Dying in a local or server game costs items and durability but not your character or skills, while a solo world ends with its character.
+
 ## Running
 
 Open the folder in Godot 4.8 and press Play. Headless tests live in `tests/` (`tests/run_all.ps1`).

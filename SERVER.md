@@ -41,6 +41,12 @@ port=8910
 max_players=8
 admins=""
 save_dir="server_data"
+respawn="on"
+difficulty="normal"
+keep_inventory="off"
+pvp="off"
+password=""
+whitelist="off"
 ```
 
 | Key | Meaning |
@@ -51,9 +57,21 @@ save_dir="server_data"
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |
-| `save_dir` | Where the world save and `server.log` go. |
+| `save_dir` | Where the world save, `server.log`, `bans.json` and `whitelist.json` go. |
+| `respawn` | `on` (default): dead players come back. `off`: a dead player is out until an admin runs `/revive`. |
+| `difficulty` | `easy`, `normal` (default) or `hard`: how many zombies there are and how hard they bite. |
+| `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
+| `pvp` | `off` (default) or `on`: whether players can hurt each other. |
+| `password` | Players must type this to join. Empty (default) means no password. 32 characters at most. |
+| `whitelist` | `off` (default) or `on`: only listed players and admins can join. |
 
-A wrong value never stops the server: it prints a warning and uses the default for that key.
+A wrong value does not stop the server: it prints a warning and uses the default for that key. A wrong `whitelist` value turns the whitelist on, so a typo cannot open the server. The one exception: if the file cannot be read and it sets a password or whitelist, or one of them is outside the `[server]` section, the server does not start.
+
+**Changes made in game.** `respawn`, `difficulty`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
+
+**Whitelist.** The list is `whitelist.json` in `save_dir`, so it belongs to the server, not to one world. To let someone in, ask them to try to join once, then run `/whitelist add <name>`. A device id works too.
+
+**What a death costs.** The character and its skills survive; the items pay. Up to 5 kinds of item in the bag each lose 1 to 3 pieces. Every weapon and piece of clothing left then loses 30% of its full durability, and breaks if it has no more than that; rounds loaded in a gun that breaks are kept. With `keep_inventory="off"` the rest drops in a loot bag where the player died. A player whose bag is empty wakes up with a bandage, a water bottle and crackers.
 
 **Admin ids.** Every device has an id. For now it is printed in the server console as soon as a player joins (`/players` lists the ids of connected players). Copy it into `admins=`. The console you started the server from is always admin.
 
@@ -109,6 +127,12 @@ Type them in the server console, one per line. When the server runs as a service
 | `/kick <player>` | Remove a player. They can join again. |
 | `/ban <player>` | Remove a connected player and keep them out. The list is `bans.json` in `save_dir`. |
 | `/unban <player or id>` | Lift a ban, by name or device id. |
+| `/whitelist <add\|remove> <player or id>` | Change who may join. `add` takes a connected player, one who was just turned away, or a device id. `remove` does not kick. |
+| `/revive <player or id>` | Bring back a player who died while respawn is off. |
+| `/respawn <on\|off>` | Let dead players come back, or not. |
+| `/difficulty <easy\|normal\|hard>` | Set how hard the zombies are. |
+| `/keepinventory <on\|off>` | Keep things on death, or drop them. |
+| `/pvp <on\|off>` | Let players hurt each other, or not. |
 | `/say <text>` | Message every player, at any distance. |
 | `/time <hour>` | Set the time of day, 0 to under 24. |
 | `/weather <clear\|overcast\|rain\|storm>` | Set the weather. |
@@ -120,7 +144,7 @@ Nobody can kick or ban themselves or the host. Names with spaces work as typed; 
 
 **Chat.** Every player on the server sees every message (120 characters, 5 messages per 10 seconds). Chat is written to `server.log`, so tell your players.
 
-**Limits of the protection.** Each game reports its own device id and the server trusts it. Someone who learns an admin's id can act as that admin, so keep ids private. A banned player can get a new id by clearing the app's data. There are no passwords and no IP bans.
+**Limits of the protection.** Each game reports its own device id and the server trusts it. Someone who learns an admin's id can act as that admin, so keep ids private. A banned player can get a new id by clearing the app's data. There are no IP bans. A password keeps strangers out, but game traffic is not encrypted, and chat goes to `server.log`, so share the password outside the game.
 
 Ctrl+C or a termination signal also saves before the server exits.
 
@@ -130,7 +154,7 @@ Ctrl+C or a termination signal also saves before the server exits.
 - **Backup:** copy the `save_dir` folder (stop the server first, or copy `world_*.json` while it is idle).
 - **Reset the world:** stop the server and delete `world_*.json`.
 - **Update:** stop the server, replace the game files with the new version, start it. Tell your players to update too, because mismatched versions cannot join. A save made by an older version loads in a newer one when the format is compatible; keep a backup before you update.
-- A dedicated server never ends the world when everyone dies: players who died start a new character when they rejoin.
+- A dedicated server never ends the world when everyone dies. Players who died keep their character and skills when they rejoin. With respawn off they stay out until an admin revives them.
 
 ## 8. Get listed in the community list
 

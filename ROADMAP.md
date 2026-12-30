@@ -51,7 +51,7 @@ Tell me if you want any of these changed.
 - Food is renewable: farming, fishing-free foraging in the Forest map, rain barrels, wells.
 - Fuel is scarce and finite. You can refuel at a pump until it is dry, and nothing refills it (Phase 7).
 
-**Death.** When a character dies, a loot bag appears at the death spot. Only that player can open it for 3 in-game days, then it can be opened by anyone and later despawns. The new character respawns at a random starting point on the map, or at the bed they last claimed (like in Minecraft, using a bed sets the spawn). A bed is destroyed if it is broken or built over, and the player then falls back to the random start.
+**Death.** In a solo game, death ends the world and deletes its save. In local and server games the same character comes back with its skills, and its items take the penalty: some are lost and weapons and clothes are damaged. With keep inventory off the rest drops in a loot bag at the death spot, which only that player can open for 3 in-game days; then anyone can, and later it despawns. With respawn on, the player wakes at a random starting point, or at the bed they last claimed (using a bed sets the spawn; a bed that is broken or built over no longer counts). With respawn off, the player is out until an admin revives them.
 
 **Servers.** The game runs as a dedicated server with the same project, started with the `--headless` flag. Players join by address and port. See section 5.
 
