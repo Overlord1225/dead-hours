@@ -209,7 +209,7 @@ Done when: two phones chat from anywhere on the map, and an admin can run every 
 
 Done when: the map checker passes and a playtest covers the whole map.
 
-Status (0.12.0): grown to 10 km and passing the checker; the playtest is still to be done.
+Status (0.13.0): bigger houses with furniture and 6 m between buildings; darkened outside indoors and a loading screen. The playtest is still to be done.
 
 ### Phase 11: Forest map
 

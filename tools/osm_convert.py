@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 5  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 6  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -465,14 +465,14 @@ HALL_OVER = 400  # m2
 HALL_MAX = (64, 48)
 HALL_STEP = 8  # hall sides go in these steps: every size is a template that the game reads at load
 TWO_STOREY_SHARE = 30  # percent of houses
-MOVE = 3  # meters a building may move from its footprint
+MOVE = 6  # meters a building may move from its footprint
 OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1) for dz in range(-MOVE, MOVE + 1)),
                  key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the road
 FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 TRIES = 8  # templates tried for one footprint, the nearest first
-SPACING = 3  # meters between two buildings
+SPACING = 6  # meters between two buildings
 GROW = 0  # houses are scored against a footprint this much larger on each side
 NEAR = 2  # meters of misfit over the best within which the choice is left to the footprint's id
 
@@ -837,7 +837,7 @@ def place(footprints, terrain, size=6016):
 
 POCKET = 16  # cells: a smaller closed space is left alone
 PASSES = 6
-YARD_DEPTHS = (6, 5, 4, 3)  # meters from a house to its front fence, the deepest first
+YARD_DEPTHS = (8, 7, 6, 5, 4)  # meters from a house to its front fence, the deepest first
 YARD_SIDE = 2  # meters round the three fences that hold nothing else
 YARD_ROAD = 1  # the front fence may stand this near a road
 YARD_REACH = 8  # meters: the yards this near a building that a fence shut in are taken away
