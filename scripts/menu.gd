@@ -77,7 +77,7 @@ func _ready() -> void:
 	for k in _screens:
 		add_child(_screens[k])
 
-	_status_card = UI.card(UI.GLASS, 12)
+	_status_card = UI.card(UI.GLASS, 14)
 	_status_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
 	_status_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_status_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -169,7 +169,7 @@ func _go_button(parent: Control, text: String) -> Button:
 
 
 func _menu_item(text: String, icon_name: String, w: float, kind: String, action: Callable) -> Button:
-	var b := UI.button(text, w, 84, kind, icon_name, 36)
+	var b := UI.button(text, w, 76 if OS.has_feature("pc") else 84, kind, icon_name, 36)  # PC has a row more: Quit
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(action)
 	return b
@@ -184,36 +184,44 @@ func _fill_main() -> void:
 	logo.texture = load("res://assets/ui/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.position = Vector2(64, 32)
-	logo.size = Vector2(316, 300)
+	logo.position = Vector2(101, 38)
+	logo.size = Vector2(316, 290)
+	# the logo on its own black sign, on two poles that run off the screen
+	root.add_child(UI.post(Rect2(118, 20, 34, 2000)))
+	root.add_child(UI.post(Rect2(606, 330, 34, 2000)))
+	var sign_panel := Panel.new()
+	sign_panel.add_theme_stylebox_override("panel", UI.plate("black", UI.BONE, 0))
+	sign_panel.position = Vector2(64, 24)
+	sign_panel.size = Vector2(390, 318)
+	root.add_child(sign_panel)
 	root.add_child(logo)
 
-	var col := UI.vbox(4)
-	col.position = Vector2(64, 352)
+	var col := UI.vbox(12)
+	col.position = Vector2(64, 356)
 	root.add_child(col)
 	var newest := _newest_save()
 	var first: Button
 	if newest.is_empty():
-		first = _menu_item("New game", "play", 460, "Primary", _show.bind("maps"))
+		first = _menu_item("New game", "", 684, "Primary", _show.bind("maps"))
 	else:
 		var day := int(newest["data"].get("day", 1))
-		first = _menu_item("Continue  -  day %d" % day, "play", 460, "Primary", _continue)
+		first = _menu_item("Continue  -  day %d" % day, "", 684, "Primary", _continue)
 	first.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(first)
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
 	col.add_child(grid)
 	if not newest.is_empty():
-		grid.add_child(_menu_item("New game", "", 340, "Glass", _show.bind("maps")))
-	grid.add_child(_menu_item("Multiplayer", "", 340, "Glass", _show.bind("servers")))
-	grid.add_child(_menu_item("Character", "", 340, "Glass", _show.bind("character")))
-	grid.add_child(_menu_item("Settings", "", 340, "Glass", _show.bind("settings")))
+		grid.add_child(_menu_item("New game", "", 336, "", _show.bind("maps")))
+	grid.add_child(_menu_item("Multiplayer", "", 336, "", _show.bind("servers")))
+	grid.add_child(_menu_item("Character", "", 336, "", _show.bind("character")))
+	grid.add_child(_menu_item("Settings", "", 336, "", _show.bind("settings")))
 	if OS.has_feature("pc"):
-		grid.add_child(_menu_item("Quit", "", 340, "Glass", func(): get_tree().quit()))
+		grid.add_child(_menu_item("Quit", "", 336, "", func(): get_tree().quit()))
 
-	var version := UI.label(Net.GAME_VERSION, 24, UI.DIM)
+	var version := UI.label(Net.GAME_VERSION, 24, UI.TEXT)
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
 	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	version.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -292,8 +300,8 @@ func _build_maps() -> Control:
 	_solo_difficulty = _difficulty_pick()
 	col.add_child(_solo_difficulty)
 	_go_button(s, "Start").pressed.connect(_start_solo.bind(false))
-	_credit = UI.card(UI.GLASS, 8)
-	_credit.add_child(UI.label(UI.CREDIT, 24, UI.BONE))
+	_credit = UI.card(UI.PAN, 14, "white")
+	_credit.add_child(UI.label(UI.CREDIT, 24, UI.INK))
 	_credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
 	_credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	s.add_child(_credit)

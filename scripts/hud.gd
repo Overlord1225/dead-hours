@@ -79,8 +79,9 @@ var _death_kept := false
 var _create: Control
 var _create_editor
 
-var _other_weapon := {}  # the weapon last in hand before this one, for the first quick slot
-var _quick_keys := [false, false]
+var _other_weapon := {}  # the weapon last in hand before this one, for a tap on WEAPON
+var _held := {}
+var _quick_keys := [false, false, false]
 
 
 func setup(p, c: Control) -> void:
@@ -119,20 +120,20 @@ func _bar(parent: Control, h: float, color: Color) -> ProgressBar:
 	bar.show_percentage = false
 	bar.max_value = 100.0
 	bar.step = 0.0
-	bar.add_theme_stylebox_override("fill", UI.box(color, 3))
+	bar.add_theme_stylebox_override("fill", UI.box(color))
 	parent.add_child(bar)
 	return bar
 
 
 ## A pill holding an optional icon and a line of text. Returns [card, icon, label].
 func _pill(size := 28) -> Array:
-	var card := UI.card(UI.GLASS, 10)
+	var card := UI.card(UI.GLASS, 10, "white")
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := UI.hbox(10)
 	card.add_child(row)
-	var pic := UI.icon_rect(null, UI.BONE)
+	var pic := UI.icon_rect(null, UI.INK)
 	row.add_child(pic)
-	var l := UI.label("", size)
+	var l := UI.label("", size, UI.INK)
 	row.add_child(l)
 	return [card, pic, l]
 
@@ -150,7 +151,7 @@ func _build_stats() -> void:
 	box.size = Vector2(330, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(box)
-	_health = _bar(box, 20, UI.HEALTH)
+	_health = _bar(box, 24, UI.HEALTH)
 	_stamina = _bar(box, 12, UI.BONE)
 	_status = HFlowContainer.new()
 	_status.add_theme_constant_override("h_separation", 8)
@@ -209,7 +210,7 @@ func _build_overlays() -> void:
 
 
 func _corner_button(icon_name: String, at: Rect2, from_right: bool, action: Callable) -> Button:
-	var b := _button("", at.size.x, at.size.y, "Glass", icon_name)
+	var b := _button("", at.size.x, at.size.y, "", icon_name)
 	b.anchor_left = 1.0 if from_right else 0.0
 	b.anchor_right = b.anchor_left
 	b.offset_left = at.position.x
@@ -285,18 +286,21 @@ func _build_panel() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.visible = false
 	_root.add_child(_panel)
-	_panel.add_child(UI.shade(UI.SCREEN))
+	_panel.add_child(UI.steel())
 	var rail_bg := ColorRect.new()
-	rail_bg.color = UI.INK
+	rail_bg.color = Color(UI.INK, 0.62)
 	rail_bg.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	rail_bg.offset_right = 136
 	_panel.add_child(rail_bg)
-	var rail := UI.vbox(0)
+	var rail := UI.vbox(8)
 	rail.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	rail.offset_right = 136
+	rail.offset_left = 8
+	rail.offset_top = 8
+	rail.offset_bottom = -12
+	rail.offset_right = 128
 	_panel.add_child(rail)
 	for i in TABS.size():
-		var b := _button(TABS[i][0], 136, 132, "Flat", TABS[i][1], 25)
+		var b := _button(TABS[i][0], 120, 112, "Flat", TABS[i][1], 25)
 		b.toggle_mode = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -306,7 +310,8 @@ func _build_panel() -> void:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rail.add_child(gap)
-	var close := _button("", 136, 132, "Flat", "x")
+	var close := _button("", 96, 96, "", "x")
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close.pressed.connect(func(): toggle_panel(false))
 	rail.add_child(close)
 
@@ -327,7 +332,7 @@ func _build_panel() -> void:
 	left.add_child(pair)
 	_inv_box = _column(pair, "")
 	_cont_box = _column(pair, "")
-	_action = UI.card(UI.PAN, 20)
+	_action = UI.card(UI.PAN, 20, "white")
 	_action.custom_minimum_size = Vector2(0, 148)
 	left.add_child(_action)
 
@@ -374,7 +379,14 @@ func _build_pause_menu() -> void:
 	var made := _overlay(UI.SHADE, 460)
 	_pause_menu = made[0]
 	var box: VBoxContainer = made[1]
-	_title(box, "Paused", 52)
+	var sign_card := UI.card(UI.PAN, 20, "yellow")
+	sign_card.custom_minimum_size = Vector2(0, 150)
+	var paused := UI.label("Paused", 80, UI.INK, true)
+	paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	paused.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sign_card.add_child(paused)
+	box.add_child(sign_card)
+	box.add_child(UI.tape(22))
 	var resume := _button("Resume", 0, 84, "Primary", "play", 36)
 	resume.pressed.connect(func(): toggle_pause(false))
 	box.add_child(resume)
@@ -396,7 +408,7 @@ func _build_pause_menu() -> void:
 	_pause_settings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_settings.visible = false
 	_pause_menu.add_child(_pause_settings)
-	_pause_settings.add_child(UI.shade(UI.SCREEN))
+	_pause_settings.add_child(UI.steel())
 	_pause_settings.add_child(UI.title_bar("Settings", func(): _pause_settings.visible = false))
 	var panel := SettingsPanelScript.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -437,7 +449,7 @@ func _build_creation() -> void:
 	_create.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_create.visible = false
 	_root.add_child(_create)
-	_create.add_child(UI.shade(UI.SCREEN))
+	_create.add_child(UI.steel())
 	var title := UI.label("New survivor", 44, UI.TEXT, true)
 	var start := _button("Start surviving", 0, 92, "Primary", "", 36)
 	var who := UI.label(Net.player_name, 36, UI.BONE, true)
@@ -688,8 +700,8 @@ func _cell(id: String, count: int, dur: int, selected: bool, tap: Callable, mark
 	var b := UI.slot(id, count, _wear_share(id, dur), selected)
 	b.pressed.connect(tap)
 	if mark != "":
-		var l := UI.label(mark, 18, UI.HOT, true)
-		l.position = Vector2(8, 2)
+		var l := UI.label(mark, 18, UI.RED if selected else UI.HOT, true)
+		l.position = Vector2(10, 6)
 		b.add_child(l)
 	return b
 
@@ -827,17 +839,17 @@ func _refresh_action(held: Dictionary) -> void:
 	var row := UI.hbox(14)
 	_action.add_child(row)
 	if s.is_empty():
-		var hint := UI.label("Tap an item.", 28, UI.DIM)
+		var hint := UI.label("Tap an item.", 28, UI.INK)
 		row.add_child(hint)
 		return
 	var id := str(s["id"])
 	var t := str(ItemDB.info(id).get("type", ""))
-	row.add_child(UI.icon_rect(UI.item_icon(id, 100)))
+	row.add_child(UI.icon_rect(UI.item_icon(id, 100), UI.INK))
 	var words := UI.vbox(2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 34, UI.TEXT, true))
-	words.add_child(UI.wrapped(_facts(s), 24))
+	words.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 34, UI.INK, true))
+	words.add_child(UI.wrapped(_facts(s), 24, UI.INK))
 	row.add_child(words)
 	var acts: Array = []  # [text, call]
 	if from_cont >= 0:
@@ -852,6 +864,17 @@ func _refresh_action(held: Dictionary) -> void:
 		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
 			acts.append(["Store", _store.bind(s)])
 		acts.append(["Drop", player.drop_stack.bind(s)])
+	if from_cont < 0 and t in ["food", "drink", "medical", "kit", "seed"]:
+		var word := UI.label("Slot", 30, UI.INK)
+		word.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(word)
+		for i in 3:
+			var pick := _button(str(i + 1), 72, 92, "Glass")
+			pick.toggle_mode = true
+			pick.button_pressed = Settings.quick_items[i] == id
+			pick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pick.pressed.connect(_set_quick.bind(i, id))
+			row.add_child(pick)
 	for i in acts.size():
 		var b := _button(acts[i][0], 150, 92, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -947,8 +970,8 @@ func _refresh_skills() -> void:
 			step.max_value = 1.0
 			step.step = 0.0
 			step.value = 1.0 if i < lv else (pr["cur"] / pr["need"] if i == lv and pr["need"] > 0.0 else 0.0)
-			step.add_theme_stylebox_override("background", UI.box(UI.SLOT, 3))
-			step.add_theme_stylebox_override("fill", UI.box(UI.BONE if i < lv else UI.DIM, 3))
+			step.add_theme_stylebox_override("background", UI.bar_back())
+			step.add_theme_stylebox_override("fill", UI.box(UI.YELLOW if i < lv else UI.DIM))
 			steps.add_child(step)
 		row.add_child(steps)
 		row.add_child(UI.wrapped(SkillsData.HINTS[sk], 22))
@@ -1052,7 +1075,7 @@ func _refresh_recipe() -> void:
 		act = player.repair_stack.bind(s)
 		can = player.inv.count_of("repair_kit") > 0
 	var head := UI.hbox(20)
-	head.add_child(UI.icon_rect(UI.item_icon(id, 110)))
+	head.add_child(UI.icon_rect(UI.item_icon(id, 110), UI.item_tint(id)))
 	var words := UI.vbox(0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(UI.wrapped(ItemDB.item_name(id), 40, UI.TEXT))
@@ -1134,8 +1157,13 @@ func _refresh_status(effects: Array) -> void:
 	_status_ids = key
 	_clear(_status)
 	for e in effects:
-		var chip := _button(str(e["name"]), 0, 56, "Glass", CHIP_ICONS.get(e["id"], "hp"), 26)
-		chip.add_theme_color_override("icon_normal_color", (e["color"] as Color).lightened(0.3))
+		var chip := _button(str(e["name"]), 0, 56, "Primary", CHIP_ICONS.get(e["id"], "hp"), 26)
+		if e["id"] == "bleeding":  # the one that kills soonest gets the red sign
+			var red := UI.plate("red", UI.BONE)
+			for state in ["normal", "hover", "pressed", "hover_pressed"]:
+				chip.add_theme_stylebox_override(state, red)
+			for c in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+				chip.add_theme_color_override(c, UI.BONE)
 		chip.add_theme_constant_override("icon_max_width", 34)
 		chip.pressed.connect(_open_health)
 		_status.add_child(chip)
@@ -1145,54 +1173,95 @@ func _weapons() -> Array:
 	return player.inv.stacks.filter(func(s): return ItemDB.info(str(s["id"])).get("type", "") in ["melee", "firearm"])
 
 
-## The first slot swaps to the other weapon, the second bandages.
+## The first carried stack of what the player put in a quick slot.
 func _quick_stack(i: int) -> Dictionary:
-	if i == 0:
-		var spare := _weapons().filter(func(s): return not player.inv.is_equipped(s))
-		for s in spare:
-			if is_same(s, _other_weapon):
-				return s
-		return spare[0] if not spare.is_empty() else {}
-	for id in ["bandage", "first_aid_kit"]:
-		for s in player.inv.stacks:
-			if s["id"] == id:
-				return s
+	for s in player.inv.stacks:
+		if s["id"] == Settings.quick_items[i]:
+			return s
 	return {}
 
 
 func use_quick(i: int) -> void:
+	var id: String = str(Settings.quick_items[i]) if Settings.quick_items[i] != null else ""
 	var s := _quick_stack(i)
-	if s.is_empty():
-		toast("No other weapon" if i == 0 else "No bandage")
-	elif i == 0:
-		_other_weapon = player.inv.equipped
-		player.equip_stack(s)
+	if id == "":
+		toast("Pick an item in the bag, then tap its slot number")
+	elif s.is_empty():
+		toast("No %s left" % ItemDB.item_name(id))
 	else:
 		player.use_stack(s)
 
 
+## Puts an item in a quick slot, or takes it out of the one it is in.
+func _set_quick(i: int, id: String) -> void:
+	var was: bool = Settings.quick_items[i] == id
+	for j in 3:
+		if Settings.quick_items[j] == id:
+			Settings.quick_items[j] = ""
+	if not was:
+		Settings.quick_items[i] = id
+	Settings.save_settings()
+	_refresh()
+
+
+## Swaps to the weapon last in hand, or the first other one.
+func swap_weapon() -> void:
+	var spare := _weapons().filter(func(s): return not player.inv.is_equipped(s))
+	for s in spare:
+		if is_same(s, _other_weapon):
+			player.equip_stack(s)
+			return
+	if spare.is_empty():
+		toast("No other weapon")
+	else:
+		player.equip_stack(spare[0])
+
+
+func _rounds(s: Dictionary) -> String:
+	var info: Dictionary = ItemDB.info(str(s["id"]))
+	if info.get("type", "") != "firearm":
+		return ""
+	return "%d / %d" % [ItemDB.loaded(int(s["dur"])), player.inv.count_of(str(info["ammo"]))]
+
+
 func _tick_controls() -> void:
 	var quick: Array = []
-	for i in 2:
-		var s := _quick_stack(i)
-		quick.append({} if s.is_empty() else {"id": s["id"], "count": int(s["count"]), "share": _wear_share(str(s["id"]), int(s["dur"]))})
+	for i in 3:
+		var id: String = str(Settings.quick_items[i]) if Settings.quick_items[i] != null else ""
+		quick.append({} if id == "" else {"id": id, "count": player.inv.count_of(id)})
 	controls.quick = quick
 	var eq: Dictionary = player.inv.equipped
-	var info: Dictionary = {} if eq.is_empty() else ItemDB.info(str(eq["id"]))
+	if eq.is_empty() != _held.is_empty() or (not eq.is_empty() and not is_same(eq, _held)):
+		if not _held.is_empty():
+			_other_weapon = _held
+		_held = eq
 	controls.weapon_id = "" if eq.is_empty() else str(eq["id"])
-	controls.ammo_text = "%d / %d" % [ItemDB.loaded(int(eq["dur"])), player.inv.count_of(str(info["ammo"]))] if info.get("type", "") == "firearm" else ""
+	controls.ammo_text = "" if eq.is_empty() else _rounds(eq)
+	var carried := _weapons()
+	var wheel: Array = [{"id": "", "text": "", "held": eq.is_empty()}]
+	for s in carried.slice(0, 7):
+		wheel.append({"id": str(s["id"]), "text": _rounds(s), "held": player.inv.is_equipped(s)})
+	controls.weapons = wheel
 	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
 
 	var playing: bool = not is_panel_open() and not player.dead
 	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
 	var tapped: int = controls.take_quick()
-	for i in 2:
+	for i in 3:
 		var down := Input.is_physical_key_pressed(KEY_1 + i) and not typing
 		if down and not _quick_keys[i]:
 			tapped = i
 		_quick_keys[i] = down
-	if playing and tapped >= 0 and player.driving == null and player.riding == null:
-		use_quick(tapped)
+	var weapon: int = controls.take_weapon()
+	if playing and player.driving == null and player.riding == null:
+		if tapped >= 0:
+			use_quick(tapped)
+		if weapon == -1:
+			swap_weapon()
+		elif weapon == 0 and not player.inv.equipped.is_empty():
+			player.equip_stack(player.inv.equipped)  # puts it away
+		elif weapon > 0 and weapon - 1 < carried.size() and not player.inv.is_equipped(carried[weapon - 1]):
+			player.equip_stack(carried[weapon - 1])
 
 	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
 	if _chat_btn.visible:

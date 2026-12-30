@@ -16,7 +16,7 @@ var _root: Control
 var _strip: TextureRect
 var _above: TextureRect
 var _clock: Control
-var _bar: ProgressBar
+var _bar: UI.Tape
 
 
 ## The loading screen already up, or a new one under `parent`.
@@ -43,37 +43,39 @@ func _ready() -> void:
 	_above = _picture("map-" + map_name)
 	_above.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 
-	var foot := UI.shade()  # a plain band behind the name, so that it can be read
-	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	foot.offset_top = -200
-	_root.add_child(foot)
+	# the place's name on a green road sign, and hazard tape that paints itself as the world is built
+	for x in [120, 620]:
+		var pole := UI.post(Rect2(x, 0, 30, 200))
+		pole.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		pole.offset_top = -200
+		pole.offset_bottom = 0
+		_root.add_child(pole)
+	var sign_card := UI.card(UI.PAN, 30, "green")
+	sign_card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	sign_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	sign_card.offset_left = 64
+	sign_card.offset_right = 714
+	sign_card.offset_bottom = -108
+	sign_card.custom_minimum_size = Vector2(650, 136)
+	_root.add_child(sign_card)
 	var row := UI.hbox(28)
-	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	row.offset_left = 64
-	row.offset_right = -64
-	row.offset_top = -170
-	row.offset_bottom = -40
-	_root.add_child(row)
+	sign_card.add_child(row)
 	_clock = Control.new()
-	_clock.custom_minimum_size = Vector2(120, 120)
+	_clock.custom_minimum_size = Vector2(88, 88)
 	_clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_clock.draw.connect(_draw_clock)
 	row.add_child(_clock)
-	var col := UI.vbox(10)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(col)
-	col.add_child(UI.label(str(UI.MAPS.get(map_name, [map_name.capitalize()])[0]), 64, UI.BONE, true))
-	_bar = ProgressBar.new()
-	_bar.custom_minimum_size = Vector2(0, 10)
-	_bar.max_value = 1.0
-	_bar.step = 0.0
-	_bar.show_percentage = false
-	col.add_child(_bar)
+	row.add_child(UI.label(str(UI.MAPS.get(map_name, [map_name.capitalize()])[0]), 62, UI.BONE, true))
+	_bar = UI.tape(56)
+	_bar.share = 0.0
+	_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_bar.offset_top = -88
+	_bar.offset_bottom = -32
+	_root.add_child(_bar)
 
 	if map_name == UI.CREDIT_MAP:
-		var credit := UI.card(UI.GLASS, 8)
-		credit.add_child(UI.label(UI.CREDIT, 24, UI.BONE))
+		var credit := UI.card(UI.PAN, 14, "white")
+		credit.add_child(UI.label(UI.CREDIT, 24, UI.INK))
 		credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
 		credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_root.add_child(credit)
@@ -105,12 +107,10 @@ func _animate() -> void:
 
 
 func _draw_clock() -> void:
-	var c := Vector2(60, 60)
-	_clock.draw_circle(c, 53, UI.INK)
-	# the rim, with a piece fallen out of it
-	_clock.draw_arc(c, 53, deg_to_rad(20), deg_to_rad(340), 64, UI.RED, 11.0, true)
-	_clock.draw_line(c, c + Vector2(28, 0), UI.BONE, 8.0, true)
-	_clock.draw_line(c, c + Vector2.UP.rotated(TAU * _share) * 40.0, UI.BONE, 6.0, true)
+	var c := Vector2(44, 44)
+	_clock.draw_arc(c, 38, 0.0, TAU, 64, UI.BONE, 9.0, true)
+	_clock.draw_line(c, c + Vector2(22, 0), UI.BONE, 8.0)
+	_clock.draw_line(c, c + Vector2.UP.rotated(TAU * _share) * 28.0, UI.BONE, 6.0)
 
 
 func _process(delta: float) -> void:
@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 
 func set_progress(share: float) -> void:
 	_share = share
-	_bar.value = share
+	_bar.share = share
 
 
 ## True once the street has been glided over long enough. Without a display there is nothing to see.

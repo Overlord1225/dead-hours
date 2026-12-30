@@ -3,7 +3,7 @@ extends Control
 
 const UI := preload("res://scripts/ui.gd")
 const Touch := preload("res://scripts/touch_controls.gd")
-const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak"}
+const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak", "weapon": "pistol"}
 ## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
 const BAG_AT := Rect2(-128, 182, 96, 96)  # x from the right edge
@@ -40,15 +40,16 @@ func _taken() -> Array:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), UI.SCREEN)
+	draw_style_box(UI.plate("steel", Color.TRANSPARENT, 0, false), Rect2(Vector2.ZERO, size))
 	for r in _taken():
-		draw_style_box(UI.box(UI.SLOT), r)
+		draw_style_box(UI.box(Color(UI.INK, 0.6), 0, 0, 3, Color(UI.BONE, 0.3)), r)
 	for button in Touch.BUTTONS:
 		var b: Dictionary = Touch.button_at(button, size)
-		draw_circle(b["pos"], b["r"], UI.RED if button == "attack" else UI.SURFACE)
-		draw_arc(b["pos"], b["r"] - 1.5, 0.0, TAU, 64, UI.BONE, 3.0, true)
-		var side: float = b["r"]
-		draw_texture_rect(UI.icon(ICONS[button], 96), Rect2(b["pos"] - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, UI.BONE)
+		var paint: String = {"attack": "red", "use": "yellow"}.get(button, "white")
+		var shape: String = {"attack": "octagon", "use": "diamond"}.get(button, "")
+		var side: float = b["r"] * (2.0 if button == "attack" else (2.25 if button == "use" else 1.85))
+		draw_style_box(UI.plate(paint, UI.BONE if button == "attack" else UI.INK, 0, true, shape), Rect2(b["pos"] - Vector2.ONE * side * 0.5, Vector2.ONE * side))
+		draw_texture_rect(UI.icon(ICONS[button], 96), Rect2(b["pos"] - Vector2.ONE * b["r"] * 0.5, Vector2.ONE * b["r"]), false, UI.BONE if button == "attack" else UI.INK)
 
 
 func _gui_input(e: InputEvent) -> void:

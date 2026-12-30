@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dp3ldq2gjh8uo"
-path="res://.godot/imported/BarlowSemiCondensed-Bold.ttf-f62810d5b7c1d07da9ab05b9e5a4aa4d.fontdata"
+uid="uid://nuk5mlw7iiui"
+path="res://.godot/imported/BigShouldersStencil.ttf-ea0bba35eba9c48c68b0c86777441e01.fontdata"
 
 [deps]
 
-source_file="res://assets/ui/BarlowSemiCondensed-Bold.ttf"
-dest_files=["res://.godot/imported/BarlowSemiCondensed-Bold.ttf-f62810d5b7c1d07da9ab05b9e5a4aa4d.fontdata"]
+source_file="res://assets/ui/BigShouldersStencil.ttf"
+dest_files=["res://.godot/imported/BigShouldersStencil.ttf-ea0bba35eba9c48c68b0c86777441e01.fontdata"]
 
 [params]
 

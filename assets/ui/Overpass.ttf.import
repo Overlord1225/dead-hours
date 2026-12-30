@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bi3puu6ma3h25"
-path="res://.godot/imported/BarlowSemiCondensed-SemiBold.ttf-8be275a8bcb019060f68ced01fcabbc9.fontdata"
+uid="uid://c7fs7iy7jrgvn"
+path="res://.godot/imported/Overpass.ttf-e412df0c602311ba937e7f2cbcee4885.fontdata"
 
 [deps]
 
-source_file="res://assets/ui/BarlowSemiCondensed-SemiBold.ttf"
-dest_files=["res://.godot/imported/BarlowSemiCondensed-SemiBold.ttf-8be275a8bcb019060f68ced01fcabbc9.fontdata"]
+source_file="res://assets/ui/Overpass.ttf"
+dest_files=["res://.godot/imported/Overpass.ttf-e412df0c602311ba937e7f2cbcee4885.fontdata"]
 
 [params]
 

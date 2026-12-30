@@ -6,7 +6,7 @@ const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
-const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, 1 and 2 quick slots, wheel zoom, Enter chat, Esc pause, H horn, L lights"
+const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, 1 2 3 quick slots, Q swap weapon (hold for all), wheel zoom, Enter chat, Esc pause, H horn, L lights"
 
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
@@ -18,7 +18,7 @@ func _ready() -> void:
 	var rail := UI.vbox(6)
 	add_child(rail)
 	for i in PAGES.size():
-		var b := UI.button(PAGES[i][0], 340, 84, "Flat", PAGES[i][1], 36)
+		var b := UI.button(PAGES[i][0], 340, 84, "", PAGES[i][1], 36)
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(show_page.bind(i))
