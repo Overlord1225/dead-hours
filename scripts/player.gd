@@ -1230,7 +1230,7 @@ func _die() -> void:
 	_stop_dispose()
 	_stand_down()
 	health = 0.0
-	if Net.solo and not Net.rules["respawn"]:  # the world ends with its character: nothing to drop, report or respawn
+	if Net.solo:  # a solo world ends with its character: nothing to drop, report or respawn
 		_world().end_world()
 		hud.show_death()
 		return

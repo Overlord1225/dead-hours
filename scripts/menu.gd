@@ -40,7 +40,6 @@ var _host_rules := {}  # rule -> its control on the Game settings screen
 var _host_password: LineEdit
 var _host_continue := false
 var _solo_difficulty: OptionButton
-var _solo_respawn: CheckButton
 
 
 func _ready() -> void:
@@ -234,11 +233,6 @@ func _build_mode(title: String, note: String, solo: bool) -> Control:
 	if solo:
 		_solo_difficulty = _difficulty_pick("Difficulty: ")
 		box.add_child(_solo_difficulty)
-		_solo_respawn = CheckButton.new()
-		_solo_respawn.text = "Respawn"
-		_solo_respawn.custom_minimum_size = Vector2(0, 64)
-		_solo_respawn.add_theme_font_size_override("font_size", 28)
-		_setting(box, _solo_respawn, "Off: the world ends when you die. A saved world that has it on keeps it.")
 	var new_game := _button("New game")
 	new_game.pressed.connect(_start_solo.bind(false) if solo else _open_host.bind(false))
 	box.add_child(new_game)
@@ -658,19 +652,16 @@ func _start_host() -> void:
 	_start_local(false, data, Rules.sanitize(rules), _host_password.text.strip_edges())
 
 
-## Solo takes the difficulty (from the picker for a new game, from the save for Continue) and respawn: the switch, or
-## a save made with it on. The "respawn" in an older solo save's rules says nothing: it was on and ignored.
+## Solo takes only the difficulty: from the picker for a new game, from the save for Continue.
 func _start_solo(continue_game: bool) -> void:
 	var data := {}
 	var difficulty: String = DIFFICULTIES[_solo_difficulty.selected]
-	var respawn := _solo_respawn.button_pressed
 	if continue_game:
 		data = _saved_game(true)
 		if data.is_empty():
 			return
 		difficulty = Rules.sanitize(data.get("rules", {}))["difficulty"]
-		respawn = respawn or bool(data.get("solo_respawn", false))
-	_start_local(true, data, Rules.sanitize({"difficulty": difficulty, "respawn": respawn}), "")
+	_start_local(true, data, Rules.sanitize({"difficulty": difficulty}), "")
 
 
 ## data is the save to continue, or {} for a new game on the picked map.
