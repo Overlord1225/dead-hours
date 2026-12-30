@@ -70,6 +70,24 @@ func _process(_delta: float) -> bool:
 		func(c: Vector2i) -> bool: return c.y > 704).is_empty())
 	check("no players, no spawns", Zones.plan(town, [], [], 50, false, rng, 5, free_all).is_empty())
 
+	# Difficulty: the cap and how full a zone gets.
+	var gs = root.get_node("/root/GameState")
+	var caps := func(day: int, time: float) -> Array:
+		gs.day = day
+		gs.time = time
+		return [0.6, 1.0, 1.5].map(func(m): return gs.zombie_cap(m))
+	check("cap on day 1 at noon", caps.call(1, 12.0) == [2, 3, 5], str(caps.call(1, 12.0)))
+	check("cap on day 1 at night", caps.call(1, 22.0) == [2, 4, 6], str(caps.call(1, 22.0)))
+	check("cap on day 60 keeps the limit", caps.call(60, 12.0) == [24, 40, 40], str(caps.call(60, 12.0)))
+	var filled := func(mult: float) -> int:
+		var r := RandomNumberGenerator.new()
+		r.seed = 5
+		var out: Array = []
+		for _i in 400:
+			out.append_array(Zones.plan(town, players, out, 200, false, r, 2, free_all, mult))
+		return out.size()
+	check("a denser difficulty fills a zone further", filled.call(1.5) > filled.call(1.0), "%d and %d" % [filled.call(1.5), filled.call(1.0)])
+
 	# Sleeping zombies.
 	var home: Array = [Vector3.ZERO]
 	check("near zombie awake", not Zones.asleep(home, Vector3(10, 0, 0)))

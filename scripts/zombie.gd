@@ -13,6 +13,7 @@ const SIGHT_CONE := 1.2  # radians, half-angle
 const NEAR_SENSE := 3.5
 const REACH := 1.0
 const BITE := 10.0
+const Rules := preload("res://scripts/server_rules.gd")
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
 const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
 const CHASE_MEMORY := 5.0  # s a player lost to the stairs is still followed
@@ -195,7 +196,8 @@ func _physics_process(delta: float) -> void:
 		_bite_cd -= delta
 		if best < REACH and _bite_cd <= 0.0:
 			_bite_cd = 1.0
-			target.take_damage.rpc_id(target.name.to_int(), BITE, true)
+			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
+			target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
 
 	velocity = dir * SPEED
 	move_and_slide()

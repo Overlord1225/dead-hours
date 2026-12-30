@@ -15,6 +15,10 @@ const COMMANDS := {
 	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true},
 	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true},
 	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true},
+	"respawn": {"usage": "/respawn <on|off>", "info": "Let dead players come back.", "admin": true},
+	"difficulty": {"usage": "/difficulty <easy|normal|hard>", "info": "Set how hard the zombies are.", "admin": true},
+	"keepinventory": {"usage": "/keepinventory <on|off>", "info": "Keep things on death.", "admin": true},
+	"pvp": {"usage": "/pvp <on|off>", "info": "Let players hurt each other.", "admin": true},
 }
 
 

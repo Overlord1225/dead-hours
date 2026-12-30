@@ -15,6 +15,7 @@ const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
+const Rules := preload("res://scripts/server_rules.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -76,6 +77,7 @@ var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_st
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
 var _discover_timer := 0.0
 var saved_players := {}  # uid -> JSON-safe character data (host only)
+var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
 var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
 var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar: [AStarGrid2D per floor]}, centered on that player
@@ -170,6 +172,13 @@ func _init_host() -> void:
 		GameState.start_new(randi() % 900000 + 100000)
 	else:
 		_load_save(data)
+	if Net.dedicated:  # a local host does not merge: the host screen already decided
+		rules_file = Net.rules.duplicate()
+		if not data.is_empty():
+			Net.rules = Rules.merge(rules_file, data.get("rules", {}), data.get("rules_file", {}))
+		for key in Net.rules:
+			if Net.rules[key] != rules_file[key]:
+				Server.log_line("%s (changed in game; the settings file says otherwise)" % Rules.text(key, Net.rules))
 	_world_ready = true
 	if not Net.dedicated:
 		var mine: Dictionary = saved_players.get(Net.player_uid, {})
@@ -694,6 +703,7 @@ func _client_ready(uid: String) -> void:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
 	_bed_state.rpc_id(id, beds.has(uid))
+	_sync_rules.rpc_id(id, Net.rules)
 	if not saved.is_empty() and not saved.get("dead", false):
 		_restore_player.rpc_id(id, saved)
 	for e in entities.get_children():
@@ -703,6 +713,25 @@ func _client_ready(uid: String) -> void:
 	for peer in _ready_peers:  # after the entities above: clients send to each other too, and need the same order
 		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
 	_spawn_player(id)
+
+
+## Host: changes one rule, tells everyone and saves.
+func set_rule(key: String, value: Variant) -> void:
+	if not multiplayer.is_server():
+		return
+	var next: Dictionary = Net.rules.duplicate()
+	next[key] = value
+	Net.rules = Rules.sanitize(next)
+	for peer in _ready_peers:
+		_sync_rules.rpc_id(peer, Net.rules)
+	Net.rules_changed.emit()
+	save_now()
+
+
+@rpc("authority", "reliable")
+func _sync_rules(rules: Dictionary) -> void:
+	Net.rules = Rules.sanitize(rules)
+	Net.rules_changed.emit()
 
 
 ## Clients: which other clients have the world, so our own synchronizers may send to them.
@@ -2030,12 +2059,16 @@ func _save_data() -> Dictionary:
 			continue
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	var placed: Array = vehicle_chunks.keys().map(func(c: Vector2i): return [c.x, c.y])
-	return {
+	var out := {
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
 		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
+		"rules": Net.rules.duplicate(),
 	}
+	if Net.dedicated:
+		out["rules_file"] = rules_file
+	return out
 
 
 func _load_save(data: Dictionary) -> void:
@@ -2254,7 +2287,8 @@ func _physics_process(delta: float) -> void:
 	if players.is_empty():
 		return
 	var zeds := get_tree().get_nodes_in_group("zombies")
-	var cap := GameState.zombie_cap()
+	var mult := float(Rules.DIFFICULTY[Net.rules["difficulty"]]["zombies"])
+	var cap := GameState.zombie_cap(mult)
 	var positions: Array = []
 	for z in zeds:
 		positions.append(z.position)
@@ -2265,7 +2299,7 @@ func _physics_process(delta: float) -> void:
 			zeds[far].queue_free()
 			positions.remove_at(far)
 	var spots: Array = ZONES.plan(map, players, positions, cap, GameState.is_night(), _rng, 2,
-		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell))
+		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell), mult)
 	for pos in spots:
 		var z := ZOMBIE_SCENE.instantiate()
 		_zombie_counter += 1

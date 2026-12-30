@@ -163,6 +163,13 @@ func _admin() -> void:
 	cue("env")
 	check("time and weather reach the other client", await wait(func(): return heard_text("env ok")), str(heard.back()))
 
+	chat.send("/difficulty silly")
+	check("bad difficulty shows usage", await wait(func(): return noticed("Usage: /difficulty")), str(notices))
+	chat.send("/difficulty hard")
+	check("difficulty is set", await wait(func(): return noticed("Difficulty is hard.")), str(notices))
+	cue("rules")
+	check("the rule reaches the other client", await wait(func(): return heard_text("rules ok")), str(heard.back()))
+
 	await _admin_players()
 	cue("done")
 	await sleep(1.0)
@@ -256,6 +263,7 @@ func _removed() -> void:
 		check("told about the kick", reason.contains("kicked"), reason)
 		await sleep(2.0)
 		check("rejoined after kick", await _join())
+		check("a player who joins gets the rules", net.rules["difficulty"] == "hard", str(net.rules))
 
 
 func _on_cue(name: String) -> void:
@@ -286,8 +294,10 @@ func _on_cue(name: String) -> void:
 			me.position = home
 		"perm":
 			chat.send("/time 3")
+			chat.send("/pvp on")
 			var refused := await wait(func(): return noticed("permission"))
 			check("told there is no permission", refused)
+			check("told there is no permission for rules", await wait(func(): return noticed("permission to use /pvp")) and not net.rules["pvp"], str(notices))
 			if refused:
 				chat.send("permok")
 		"spam":
@@ -295,6 +305,11 @@ func _on_cue(name: String) -> void:
 				chat.send("s%d" % i)
 		"long":
 			chat.send("x".repeat(500))
+		"rules":
+			var got := await wait(func(): return net.rules["difficulty"] == "hard" and noticed("Difficulty is hard."))
+			check("told about the new difficulty", got, str(net.rules) + str(notices))
+			if got:
+				chat.send("rules ok")
 		"env":
 			var state = root.get_node("/root/GameState")
 			var ok: bool = absf(state.time - 22.0) < 0.5 and state.weather == "storm"

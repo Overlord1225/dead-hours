@@ -485,6 +485,11 @@ func _process(_delta: float) -> bool:
 		18:
 			check("respawn brings the character back", not player.dead and not player.created and not player.respawning)
 			check("the death screen is gone", not player.hud._death.visible)
+			var said: String = world._chat.run_command("/difficulty hard", 1, false)
+			var rules: Dictionary = root.get_node("/root/Net").rules
+			check("the host changes the difficulty", said == "Difficulty is hard." and rules["difficulty"] == "hard", said)
+			var saved: Dictionary = SaveSystemHelper.read("user://saves/world_%d.json" % gs.world_seed)
+			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hard" and not saved.has("rules_file"), str(saved.get("rules")))
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false

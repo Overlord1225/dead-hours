@@ -92,11 +92,12 @@ static func next_weather(current: String, r: float) -> String:
 	return WEATHERS[0]
 
 
-func zombie_cap() -> int:
+## The most zombies at once. `mult` is the difficulty's; ZOMBIE_MAX holds on every difficulty, for phones.
+func zombie_cap(mult: float = 1.0) -> int:
 	var cap := ZOMBIE_BASE + (day - 1) * ZOMBIE_PER_DAY
 	if is_night():
 		cap = int(cap * 1.5)
-	return mini(cap, ZOMBIE_MAX)
+	return mini(roundi(mini(cap, ZOMBIE_MAX) * mult), ZOMBIE_MAX)
 
 
 func clock_text() -> String:

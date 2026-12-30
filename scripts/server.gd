@@ -8,6 +8,7 @@ const ServerConfig := preload("res://scripts/server_config.gd")
 const ServerQuery := preload("res://scripts/server_query.gd")
 const QueryResponder := preload("res://scripts/query_responder.gd")
 const Admin := preload("res://scripts/admin.gd")
+const Rules := preload("res://scripts/server_rules.gd")
 
 var active := false
 var config: Dictionary = {}
@@ -62,6 +63,7 @@ func _start(args: PackedStringArray) -> void:
 	SaveSystem.dir = dir
 	Net.dedicated = true
 	Net.host_name = str(config["name"])
+	Net.rules = Rules.sanitize(config)
 	Net.pending_load = SaveSystem.latest()
 	var err := Net.host(int(config["port"]), int(config["max_players"]))
 	if err != OK:

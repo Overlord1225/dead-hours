@@ -104,6 +104,8 @@ func _process(_delta: float) -> bool:
 	check("admin handler runs", Admin.run("/players", admin) == "ok players")
 	check("unfinished command says so", Admin.run("/kick bob", admin).contains("not available yet"))
 	check("unknown command reported", Admin.run("/nope", admin).contains("Unknown"))
+	for line in ["/respawn off", "/difficulty hard", "/keepinventory on", "/pvp on"]:
+		check("non-admin refused " + line, Admin.run(line, user).contains("permission"))
 	check("permission checked before availability", Admin.run("/kick bob", user).contains("permission"))
 
 	# Query packets.

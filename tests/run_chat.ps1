@@ -66,5 +66,11 @@ if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
 $log = Get-Content (Join-Path $data "server.log") -Raw
 Check "log: chat is recorded" ($log -match "ClientA \(\d+\): near")
 
+Write-Output "== restart: rules changed in game stay =="
+$srv = Start-Server
+Check "server keeps the difficulty set in game" (Wait-Log "Difficulty is hard\. \(changed in game" 60)
+Set-Content (Join-Path $data "console.txt") "/stop"
+if (-not $srv.WaitForExit(30000)) { Stop-Process -Id $srv.Id -Force }
+
 if ($fails -eq 0) { Write-Output "CHAT TEST PASSED" } else { Write-Output "$fails chat check(s) FAILED" }
 exit $fails

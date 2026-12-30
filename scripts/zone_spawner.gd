@@ -20,7 +20,7 @@ static func local_target(zone: Dictionary, night: bool) -> float:
 ## Up to max_new spawn positions (Vector3, y = 0).
 ## players, zombies: Array of Vector3. is_free(cell: Vector2i) -> bool says the cell is loaded and walkable.
 static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng: RandomNumberGenerator,
-		max_new: int, is_free: Callable) -> Array:
+		max_new: int, is_free: Callable, density_mult: float = 1.0) -> Array:
 	var out: Array = []
 	if players.is_empty():
 		return out
@@ -46,7 +46,7 @@ static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng
 		for z in out:
 			if z.distance_to(pos) < COUNT_RADIUS:
 				local += 1
-		if float(local) >= local_target(zone, night):
+		if float(local) >= local_target(zone, night) * density_mult:
 			continue
 		out.append(pos)
 		count += 1

@@ -5,13 +5,16 @@ signal games_changed
 signal connected
 signal connection_failed
 signal rejected(reason: String)
+signal rules_changed
+
+const Rules := preload("res://scripts/server_rules.gd")
 
 const GAME_PORT := 8910
 const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
 const GAME_VERSION := "0.9.0"
-const PROTOCOL := 9  # raise when the network messages change in a way old clients cannot understand
+const PROTOCOL := 10  # raise when the network messages change in a way old clients cannot understand
 
 var games := {}  # ip -> {name, port, seen (msec)}
 
@@ -33,6 +36,8 @@ var dedicated := false  # true when running as a headless dedicated server (no l
 var peer_uids := {}  # server side: peer id -> that player's device uid, set when its world loads
 var ready_peers := {}  # peer id -> true once the host has sent that client its world; the host shares it with the clients
 var _host_port := GAME_PORT
+var rules: Dictionary = Rules.DEFAULTS.duplicate()  # the live rules (see server_rules.gd), the same on every peer
+var solo := false  # hosting a solo game
 
 
 func _ready() -> void:
@@ -71,17 +76,18 @@ func save_identity() -> void:
 	host_name = player_name
 
 
-func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS, solo: bool = false) -> Error:
+func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS, solo_game: bool = false) -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	if solo:
+	if solo_game:
 		peer.set_bind_ip("127.0.0.1")  # only this device can connect
 	var err := peer.create_server(port, max_players)
 	if err != OK:
 		return err
 	_host_port = port
 	multiplayer.multiplayer_peer = peer
+	solo = solo_game
 	stop_listening()
-	if solo:
+	if solo_game:
 		return OK
 	_broadcaster = PacketPeerUDP.new()
 	_broadcaster.set_broadcast_enabled(true)
@@ -104,6 +110,8 @@ func leave() -> void:
 	_verified.clear()
 	peer_uids.clear()
 	ready_peers.clear()
+	rules = Rules.DEFAULTS.duplicate()
+	solo = false
 	multiplayer.multiplayer_peer = null
 	if _broadcaster:
 		_broadcaster.close()
