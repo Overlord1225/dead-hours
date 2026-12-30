@@ -68,6 +68,18 @@ func _wide(name: String, wide: int, chunks: Dictionary, large: Array = []) -> Ar
 	return _both(name, BASE)
 
 
+## The least share of a room's free floor that must be reached: two cupboards shut off 30% of the hut.
+func _share() -> void:
+	var cupboards: Array = [{"pos": [5.5, 1.0], "kind": "cupboard"}, {"pos": [5.5, 2.2], "kind": "cupboard"},
+		{"pos": [5.5, 3.4], "kind": "cupboard"}, {"pos": [5.5, 4.6], "kind": "cupboard"}, {"pos": [5.5, 5.5], "kind": "cupboard"}]
+	_problems("share", {}, [[2, 2]], {"hut": {"kind": "house", "size": [8, 6], "door_x": 3, "partition": null,
+		"rooms": [{"rect": [0, 0, 8, 6], "type": "living"}], "containers": cupboards}})
+	var at_half := MapChecker.check(MapData.load_map("share", BASE), 32, 0.5).filter(func(l): return l.contains("walked into"))
+	var at_most := MapChecker.check(MapData.load_map("share", BASE), 32, 0.9).filter(func(l): return l.contains("walked into"))
+	check("a room 70% reachable passes at 0.5", at_half.is_empty(), str(at_half))
+	check("and is reported at 0.9", at_most.size() == 1 and at_most[0].contains("cannot be walked into"), str(at_most))
+
+
 func _sections() -> void:
 	# A wall on the border of chunks 0 and 1 with its only gap further east: the way from the spawn point to the
 	# vehicle behind it leaves the first section and comes back.
@@ -157,6 +169,7 @@ func _process(_delta: float) -> bool:
 	p = _problems("ring", {"trees": [[24.5, 25.5], [26.5, 25.5], [25.5, 24.5], [25.5, 26.5]]}, [[2, 2], [25, 25]])
 	check("spawn point walled in by trees found", _has(p, "cannot reach the first spawn point"), str(p))
 
+	_share()
 	_sections()
 
 	var bad := MapChecker.check(MapData.load_map("nope"))

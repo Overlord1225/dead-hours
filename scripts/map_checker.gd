@@ -48,8 +48,9 @@ enum { P_SPAWN, P_DOOR, P_CONTAINER, P_ROOM, P_ROOM_DOOR, P_VEHICLE, P_ZONE, P_L
 const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
-## `section` is the side of a section in chunks; the report does not depend on it.
-static func check(map, section: int = 32) -> Array[String]:
+## `section` is the side of a section in chunks; the report does not depend on it. `room_share` is the least share of
+## a room's free floor that must be reached.
+static func check(map, section: int = 32, room_share: float = 0.5) -> Array[String]:
 	var out: Array[String] = []
 	if map.is_lazy() and map.files_hash() != map.data_hash:
 		out.append("map.json: hash does not match the files")
@@ -154,7 +155,7 @@ static func check(map, section: int = 32) -> Array[String]:
 			if j > i and zone_rects[a].intersects(zone_rects[b]):
 				rule.add(Vector4i(R_ZONE, i, 0, j), "zones '%s' and '%s' overlap" % [zones[i]["id"], zones[j]["id"]])
 
-	_check_walk(rule, map)
+	_check_walk(rule, map, room_share)
 
 	# The sections, each with the indices of what reaches its cells or the ring of one cell round them.
 	var side := maxi(section, 1) * MAP.CHUNK
@@ -271,12 +272,12 @@ static func check(map, section: int = 32) -> Array[String]:
 
 
 ## The room rule, once per template: every building of one is laid out the same.
-static func _check_walk(rule: _Report, map) -> void:
+static func _check_walk(rule: _Report, map, room_share: float) -> void:
 	var ids: Array = map.templates.keys()
 	ids.sort()
 	var found: Array = []
 	found.resize(ids.size())
-	_parallel(func(i: int): found[i] = _closed_rooms(map, str(ids[i]), map.templates[ids[i]]), ids.size())
+	_parallel(func(i: int): found[i] = _closed_rooms(map, str(ids[i]), map.templates[ids[i]], room_share), ids.size())
 	for i in ids.size():
 		for n in found[i].size():
 			rule.add(Vector4i(R_WALK, i, n, 0), found[i][n])
@@ -285,7 +286,7 @@ static func _check_walk(rule: _Report, map) -> void:
 ## The rooms of template `id` that a player cannot walk into. Points every 1 / FINE m from 1 m outside the walls
 ## are blocked within BODY of a wall or piece of furniture; the ground floor is flooded from outside, an upper
 ## floor from the tops of the flights that were reached below.
-static func _closed_rooms(map, id: String, tpl: Dictionary) -> Array:
+static func _closed_rooms(map, id: String, tpl: Dictionary, room_share: float) -> Array:
 	var b: Dictionary = map._make_building(tpl, 0, 0, "b", "d")
 	var containers: Array = map._make_containers(tpl, 0, 0, "", 0)
 	var size: Vector2i = b["rect"].size
@@ -330,7 +331,7 @@ static func _closed_rooms(map, id: String, tpl: Dictionary) -> Array:
 					var at := grid[z * n.x + x]
 					free += int(at != 0)
 					reached += int(at == 2)
-			if reached == 0 or reached * 2 < free:
+			if reached == 0 or reached < free * room_share:
 				out.append("%s of template %s at %s on floor %d cannot be walked into: %d%% of it can be reached past the walls and furniture"
 					% [room["type"], id, str(r.position), f, roundi(100.0 * reached / maxi(free, 1))])
 		below = grid
