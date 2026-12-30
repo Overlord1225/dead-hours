@@ -296,8 +296,26 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 		info["open"].append(r)
 		var holes: Array = b["stairs"].filter(func(s): return s["floor"] == f - 1).map(func(s): return s["rect"])
 		for part in GEOM.slab_rects(r, holes):
-			# Out to the outer face of the walls, else a groove shows round the storey. Holes never reach an edge.
+			# Out to the outer face of the walls, else a groove shows round the storey.
 			_add_box(node, _overhang(part, b["full"], world.WALL_T * 0.5), y - SLAB_T, SLAB_T, SLAB_COLOR)
+		# The same strip under the wall beside a flight that lies on an outer wall.
+		var full: Rect2i = b["full"]
+		var t: float = world.WALL_T * 0.5
+		for hole: Rect2i in holes:
+			var a := Rect2(hole.intersection(r))
+			if not a.has_area():
+				continue
+			var strips: Array = []
+			if a.position.x == full.position.x:
+				strips.append(Rect2(a.position.x - t, a.position.y, t, a.size.y))
+			if a.end.x == full.end.x:
+				strips.append(Rect2(a.end.x, a.position.y, t, a.size.y))
+			if a.position.y == full.position.y:
+				strips.append(Rect2(a.position.x, a.position.y - t, a.size.x, t))
+			if a.end.y == full.end.y:
+				strips.append(Rect2(a.position.x, a.end.y, a.size.x, t))
+			for strip in strips:
+				_add_box(node, strip, y - SLAB_T, SLAB_T, SLAB_COLOR)
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
 				_add_floor(node, part, world.ROOM_COLORS.get(room["type"], SLAB_COLOR), y)

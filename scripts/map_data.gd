@@ -20,8 +20,8 @@ extends RefCounted
 ##                  optional floors: [{rooms, walls, containers, room_doors}] storeys 1 and 2 (at most 2), same shapes as
 ##                  the ground keys; their outer walls are automatic. partition is ground only.
 ##                  optional stairs: [{at: [x, z], dir: "n"|"s"|"e"|"w", floor: 0|1}] a flight from floor to floor + 1,
-##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. At least 2 m from the outer
-##                  walls, across and along; flights never share cells; every upper floor needs one up to it.
+##                  3 m across and 5 m along dir (which points uphill), min corner at `at`. A long side lies on an outer
+##                  wall or is at least 2 m from it, the two ends are at least 2 m from the outer walls; flights never share cells; every upper floor needs one up to it.
 ##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart, and no
 ##                  wall may end 1 m short of another wall on its own line: openings are 2 m.
 ##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
@@ -1105,7 +1105,7 @@ func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> v
 			continue
 		reached[int(st["floor"]) + 1] = true
 		var r := _stair_rect(st, 0, 0)
-		if not Rect2i(0, 0, w, d).grow(-STAIR_MARGIN).encloses(r):
+		if not _stair_clear(r, str(st["dir"]) in ["n", "s"], w, d):
 			_fail("template %s: stairs %s are too close to an outer wall" % [id, str(st)])
 		if flights.any(func(other): return r.intersects(other)):
 			_fail("template %s: stairs %s share cells with other stairs" % [id, str(st)])
@@ -1113,6 +1113,13 @@ func _check_stairs(id: String, stairs: Variant, upper: int, w: int, d: int) -> v
 	for f in range(1, upper + 1):
 		if not reached.has(f):
 			_fail("template %s: floor %d has no stairs up to it" % [id, f])
+
+
+## A long side of a flight lies on an outer wall or keeps STAIR_MARGIN from it; its two ends keep the margin.
+static func _stair_clear(r: Rect2i, along_z: bool, w: int, d: int) -> bool:
+	var sides := [r.position.x, w - r.end.x] if along_z else [r.position.y, d - r.end.y]
+	var ends := [r.position.y, d - r.end.y] if along_z else [r.position.x, w - r.end.x]
+	return sides.all(func(g): return g == 0 or g >= STAIR_MARGIN) and ends.all(func(g): return g >= STAIR_MARGIN)
 
 
 ## Walls 0.3 m thick 1 m apart leave 0.7 m, the width of the player, who jams there. That is two walls on

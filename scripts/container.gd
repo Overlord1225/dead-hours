@@ -13,11 +13,18 @@ const SIZES := {
 	"stove": Vector3(0.9, 0.95, 0.7),
 	"sink": Vector3(0.9, 0.95, 0.5),
 	"pump": Vector3(0.7, 1.5, 0.6),
+	"table": Vector3(1.4, 0.75, 0.8),
+	"sofa": Vector3(1.8, 0.8, 0.8),
+	"chair": Vector3(0.5, 0.9, 0.5),
+	"toilet": Vector3(0.5, 0.8, 0.7),
+	"tv": Vector3(1.2, 1.0, 0.4),
 }
 const COLORS := {
 	"fridge": "#d8dde0", "cupboard": "#8a6a45", "wardrobe": "#6e5236", "cabinet": "#c9d3d6",
 	"toolbox": "#b03a2e", "shelf": "#7a5c3a", "bed": "#4b6a9b", "stove": "#2b2b30", "sink": "#a9b7bd", "pump": "#c0392b",
+	"table": "#9c7b52", "sofa": "#5b7f6a", "chair": "#a58a66", "toilet": "#eef1f2", "tv": "#15161a",
 }
+const FURNITURE := ["table", "sofa", "chair", "toilet", "tv"]  # only there to look like a home
 
 var id := ""
 var kind := "cupboard"
@@ -25,7 +32,8 @@ var table := "living"
 
 
 func _ready() -> void:
-	add_to_group("interactables")
+	if not kind in FURNITURE:
+		add_to_group("interactables")
 	var size: Vector3 = SIZES.get(kind, Vector3(1, 1, 1))
 
 	var col := CollisionShape3D.new()
