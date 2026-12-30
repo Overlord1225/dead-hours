@@ -22,6 +22,23 @@ var fallen: Node3D
 const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
 
+## Both sides print the seeded state of 20 doors; here they are worked out from the seed the host sent.
+func _check_locks() -> void:
+	var BreakIn = load("res://scripts/break_in.gd")
+	var was: int = BreakIn.forced
+	BreakIn.forced = -1
+	var seen := ""
+	var want := ""
+	for i in 20:
+		var id := "d_%d_0_0" % i
+		var info: Dictionary = world.door_info(id)
+		seen += str(BreakIn.BOARDED if info["barricade"] > 0 else (BreakIn.LOCKED if info["locked"] else BreakIn.OPEN))
+		want += str(BreakIn.initial(gs.world_seed, id))
+	BreakIn.forced = was
+	print("LOCKS ", seen)
+	check("locks come from the received seed", seen == want)
+
+
 func now() -> int:
 	return Time.get_ticks_msec()
 
@@ -61,6 +78,7 @@ func pause(ms: int) -> bool:
 
 
 func _boot() -> void:
+	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
 	gs = root.get_node("/root/GameState")
 	net = root.get_node("/root/Net")
 	net.player_uid = "mp-test-client"
@@ -88,6 +106,7 @@ func _process(_delta: float) -> bool:
 				if player:
 					check("client is not the server", not world.multiplayer.is_server())
 					check("world seed received", gs.world_seed > 0)
+					_check_locks()
 					check("a late joiner gets the bodies", world.corpses.values().any(func(b): return b["name"] == "EarlyBody")
 						and get_nodes_in_group("corpses").size() > 0)
 					player.create_character({"profession": "security_guard", "gender": "female", "hair_style": "long", "skin": "#5a3520"})

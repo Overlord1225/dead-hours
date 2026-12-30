@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## HUD exist only on the owning peer. World units are meters; the body origin is at the feet.
 
 const CORPSE := preload("res://scripts/corpse.gd")
+const BreakIn := preload("res://scripts/break_in.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
 const SkillsScript := preload("res://scripts/skills.gd")
 const CharData := preload("res://scripts/character_data.gd")
@@ -133,6 +134,9 @@ var _task_car: Node3D  # vehicle being repaired or righted
 var _task_kind := ""
 var _task_t := 0.0
 var _task_total := 0.0
+var _break_door: Node3D  # door being broken in
+var _break_how := ""  # "pry", "planks" or "bash"
+var _break_t := 0.0  # s of work done, or until the next hit
 
 var _near: Node3D
 var _e_was := false
@@ -363,6 +367,7 @@ func _physics_process(delta: float) -> void:
 		hud.toggle_panel()
 	_i_was = i_down
 
+	_tick_break(delta, input)
 	if driving:
 		sprinting = false
 		crouching = false
@@ -1174,6 +1179,7 @@ func _die() -> void:
 	if driving or riding:
 		exit_vehicle()
 	dead = true
+	_stop_break()
 	_stand_down()
 	health = 0.0
 	if Net.solo:  # a solo world ends with its character: nothing to drop, report or respawn
@@ -1520,16 +1526,87 @@ func _use_weapon(dir: Vector3) -> void:
 		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
 	w.noise.rpc_id(1, position, noise_r)
 
-	if not winfo.is_empty() and winfo.has("durability"):
-		weapon["dur"] = int(weapon["dur"]) - 1
-		if ItemDB.dur_now(int(weapon["dur"])) <= 0:
-			toast("Your %s broke" % winfo["name"])
-			inv.remove_ref(weapon, 1)
-			var left: int = ItemDB.loaded(int(weapon["dur"]))
-			if left > 0:  # the rounds in it are not lost
-				var kept: int = inv.add(st["ammo"], left)
-				if kept < left:
-					w.request_drop.rpc_id(1, st["ammo"], left - kept, 0, position)
+	_wear_weapon(weapon, winfo)
+
+
+## One use off the weapon in hand; true if that broke it.
+func _wear_weapon(weapon: Dictionary, winfo: Dictionary) -> bool:
+	if winfo.is_empty() or not winfo.has("durability"):
+		return false
+	weapon["dur"] = int(weapon["dur"]) - 1
+	if ItemDB.dur_now(int(weapon["dur"])) > 0:
+		return false
+	toast("Your %s broke" % winfo["name"])
+	inv.remove_ref(weapon, 1)
+	var left: int = ItemDB.loaded(int(weapon["dur"]))
+	if left > 0:  # the rounds in it are not lost
+		var ammo: String = Combat.stats(winfo)["ammo"]
+		var kept: int = inv.add(ammo, left)
+		if kept < left:
+			_world().request_drop.rpc_id(1, ammo, left - kept, 0, position)
+	return true
+
+
+func has_melee() -> bool:
+	return ItemDB.info(str(inv.equipped.get("id", ""))).get("type", "") == "melee"
+
+
+## Starts breaking in: "pry" and "planks" take a while standing still, "bash" hits until the door gives.
+func start_break(door: Node3D, how: String) -> void:
+	if _break_door != null or _task_car != null:
+		return
+	_break_door = door
+	_break_how = how
+	_break_t = 0.0
+	toast({"pry": "Prying... stand still", "planks": "Pulling the planks off... stand still",
+		"bash": "Bashing the door... stand still, it is very loud"}[how])
+
+
+func _stop_break(said: String = "") -> void:
+	if _break_door == null:
+		return
+	_break_door = null
+	if hud:
+		hud.set_vehicle_text("")
+	if said != "":
+		toast(said)
+
+
+func _tick_break(delta: float, input: Vector2) -> void:
+	if _break_door == null:
+		return
+	if not is_instance_valid(_break_door) or input.length() > 0.3 or driving or riding \
+			or position.distance_to(_break_door.global_position) > BreakIn.REACH:
+		_stop_break("You stopped")
+		return
+	var w := _world()
+	var info: Dictionary = w.door_info(_break_door.id)
+	var boarded: bool = info["barricade"] > 0
+	if info["open"] or not {"pry": info["locked"], "planks": boarded, "bash": info["locked"] or boarded}[_break_how]:
+		_stop_break()  # it gave, or someone else got there first
+		return
+	if _break_how == "bash":
+		_break_t -= delta
+		if _break_t > 0.0:
+			return
+		if not has_melee() or exhausted:
+			_stop_break("You stopped")
+			return
+		_break_t = BreakIn.BASH_PERIOD
+		var weapon: Dictionary = inv.equipped
+		_spend_stamina(BreakIn.BASH_STAMINA)
+		_show_move(0)
+		w.play_fx.rpc("swing", position)
+		w.request_break.rpc_id(1, _break_door.id, "bash")
+		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
+			_stop_break()
+		return
+	_break_t += delta
+	var total: float = BreakIn.SECONDS[_break_how]
+	hud.set_vehicle_text("%s %d%%" % ["Prying" if _break_how == "pry" else "Pulling planks", int(minf(_break_t / total, 1.0) * 100.0)])
+	if _break_t >= total:
+		w.request_break.rpc_id(1, _break_door.id, _break_how)
+		_stop_break()
 
 
 ## Distance from `from` to the first wall or shut door on the way to `to`, INF if there is none. Furniture,
@@ -1737,7 +1814,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0 and GEOM.same_level(d.global_position.y, global_position.y):
+				if dist < best and d.barricade == 0 and not d.locked and GEOM.same_level(d.global_position.y, global_position.y):
 					best = dist
 					door = d
 			if door == null:

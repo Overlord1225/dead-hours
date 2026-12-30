@@ -2,6 +2,7 @@ extends RefCounted
 ## Builds the nodes of one map chunk from its plan (see map_data.gd). Created by world.gd, which owns
 ## the shared materials, scripts and door state.
 
+const BreakIn := preload("res://scripts/break_in.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const GROUND_COLORS := [Color(0.16, 0.2, 0.15), Color(0.14, 0.18, 0.13)]
@@ -239,7 +240,8 @@ func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bo
 	if turned:
 		d.rotation.y = PI * 0.5
 	parent.add_child(d)
-	d.apply_state(world.door_state.get(id, false), world.door_barricade.get(id, 0), true)
+	var info := BreakIn.door(world.door_state, world.door_barricade, GameState.world_seed, id)
+	d.apply_state(info["open"], info["barricade"], true, info["locked"])
 
 
 func _upper_of(upper: Dictionary, f: int) -> Dictionary:

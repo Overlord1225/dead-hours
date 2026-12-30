@@ -7,6 +7,7 @@ const SIZE := Vector3(2.0, 2.4, 0.2)
 var id := ""
 var open := false
 var barricade := 0
+var locked := false
 
 var _col: CollisionShape3D
 var _pivot: Node3D
@@ -52,11 +53,12 @@ func _ready() -> void:
 	apply_state(open, barricade, true)
 
 
-func apply_state(is_open: bool, bar: int, silent: bool = false) -> void:
+func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool = false) -> void:
 	if not silent and is_open != open:
 		Sfx.play("door", global_position)
 	open = is_open
 	barricade = bar
+	locked = is_locked
 	if _col == null:
 		return  # not in the tree yet (chunk builder sets the state first): _ready applies it
 	_col.set_deferred("disabled", open)
@@ -67,18 +69,44 @@ func apply_state(is_open: bool, bar: int, silent: bool = false) -> void:
 func prompt() -> String:
 	if barricade > 0:
 		return "Barricaded"
+	if locked and not open:
+		return "Locked"
 	return "Close door" if open else "Open door"
 
 
 ## Short action word for the USE button (at most 8 characters).
-func verb(_player: Node) -> String:
-	if barricade > 0:
-		return "LOCKED"
+func verb(player: Node) -> String:
+	match _how(player):
+		"planks":
+			return "PLANKS"
+		"pry":
+			return "PRY"
+		"bash":
+			return "BASH"
+		"":
+			return "LOCKED"
 	return "CLOSE" if open else "OPEN"
 
 
 func interact(player: Node) -> void:
+	var how := _how(player)
+	match how:
+		"open":
+			get_tree().current_scene.request_door.rpc_id(1, id)
+		"":
+			player.toast("Boarded up. Use a hammer or a crowbar, or bash it with a weapon." if barricade > 0
+				else "Locked. Use a crowbar, or bash it with a weapon.")
+		_:
+			player.start_break(self, how)
+
+
+## What USE does for `player`: "open" (or close), "planks", "pry", "bash", or "" when nothing they hold helps.
+func _how(player: Node) -> String:
 	if barricade > 0:
-		player.toast("The door is barricaded")
-		return
-	get_tree().current_scene.request_door.rpc_id(1, id)
+		if player.inv.count_of("hammer") > 0 or player.inv.count_of("crowbar") > 0:
+			return "planks"
+	elif not locked or open or get_tree().current_scene.is_indoors(player.position):
+		return "open"  # a lock opens by hand from inside
+	elif player.inv.count_of("crowbar") > 0:
+		return "pry"
+	return "bash" if player.has_melee() else ""

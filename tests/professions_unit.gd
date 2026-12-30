@@ -185,6 +185,7 @@ func ratio(name: String, got: float, base: float, want: float) -> void:
 
 func _run() -> void:
 	await process_frame
+	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
 	root.get_node("/root/SaveSystem").dir = "user://professions_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	var net = root.get_node("/root/Net")

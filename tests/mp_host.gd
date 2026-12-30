@@ -59,6 +59,7 @@ func check(name: String, cond: bool, detail: String = "") -> void:
 
 
 func _boot() -> void:
+	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
 	gs = root.get_node("/root/GameState")
 	net = root.get_node("/root/Net")
 	net.player_uid = "mp-test-host"
@@ -87,6 +88,7 @@ func _process(_delta: float) -> bool:
 				player.create_character({"profession": "carpenter"})
 				player.invulnerable = true
 				check("host character created", player.created)
+				print("LOCKS ", _locks())
 				world.add_corpse("EarlyBody", player.position + Vector3(25, 0, 0), 0.0)  # there before the client joins
 				step = 1
 				sf = now()
@@ -133,6 +135,18 @@ func _add_zombie(at: Vector3) -> void:
 	z.position = at
 	world.entities.add_child(z, true)
 	world._announce_entity(z, "zombie")
+
+
+## The seeded state of 20 fixed doors, as this side sees them.
+func _locks() -> String:
+	var BreakIn = load("res://scripts/break_in.gd")
+	var was: int = BreakIn.forced
+	BreakIn.forced = -1
+	var out := ""
+	for i in 20:
+		out += str(BreakIn.initial(gs.world_seed, "d_%d_0_0" % i))
+	BreakIn.forced = was
+	return out
 
 
 func _client_players() -> Array:

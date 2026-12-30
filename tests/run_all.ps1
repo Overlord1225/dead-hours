@@ -78,6 +78,14 @@ if (-not $pfi.WaitForExit(90000)) { Stop-Process -Id $pfi.Id -Force; Write-Outpu
 Get-Content $fi | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $fi | Select-String "fight unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== break in test =="
+$bi = Join-Path $env:TEMP "dh_breakin.txt"
+$pbi = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $bi -RedirectStandardError "$bi.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/break_in_unit.gd"
+if (-not $pbi.WaitForExit(120000)) { Stop-Process -Id $pbi.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $bi | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $bi | Select-String "break in done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== professions test =="
 $pn = Join-Path $env:TEMP "dh_professions.txt"
 $ppr = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $pn -RedirectStandardError "$pn.err" `

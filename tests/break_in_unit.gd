@@ -1,0 +1,241 @@
+extends SceneTree
+## Headless breaking in test: locked and boarded doors, prying, pulling planks, bashing, and saving.
+## Run: godot --headless --fixed-fps 60 --path <project> --script res://tests/break_in_unit.gd
+
+const BreakIn := preload("res://scripts/break_in.gd")
+const MapData := preload("res://scripts/map_data.gd")
+
+var fails := 0
+var world
+var p
+var door
+var outside := Vector3.ZERO
+var inside := Vector3.ZERO
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _initialize() -> void:
+	_run()
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+## The door as the seed gives it when every outer door starts in `state`, with the bag holding `items`.
+func reset(state: int, items: Array = []) -> void:
+	BreakIn.forced = state
+	world.door_state.erase(door.id)
+	world.door_barricade.erase(door.id)
+	world.door_hp.erase(door.id)
+	var info: Dictionary = world.door_info(door.id)
+	door.apply_state(info["open"], info["barricade"], true, info["locked"])
+	p._stop_break()
+	p.inv.clear()
+	p.inv.equipped = {}
+	for id in items:
+		p.inv.add(id, 1)
+	p.position = outside
+	p.stamina = 100.0
+	p.exhausted = false
+
+
+func _check_pure() -> void:
+	check("the building of a door", BreakIn.building_of("d_L5_1") == "d_L5" and BreakIn.building_of("d_L5") == "d_L5"
+		and BreakIn.building_of("d_3_4_0_1") == "d_3_4_0" and BreakIn.building_of("d_-3_-4_0") == "d_-3_-4_0")
+	var same := true
+	var shared := true
+	var locked := 0
+	var boarded := 0
+	for i in 3000:
+		var id := "d_%d_%d_0" % [i % 60 - 30, i / 60]
+		var s := BreakIn.initial(1234, id)
+		same = same and s == BreakIn.initial(1234, id)
+		shared = shared and s == BreakIn.initial(1234, id + "_1")
+		locked += int(s == BreakIn.LOCKED)
+		boarded += int(s == BreakIn.BOARDED)
+	check("same seed and id give the same state", same)
+	check("all outer doors of a building share it", shared)
+	check("about 1 in 3 buildings are locked", locked > 840 and locked < 1140, str(locked))
+	check("about 1 in 10 are boarded", boarded > 210 and boarded < 390, str(boarded))
+	BreakIn.forced = BreakIn.LOCKED
+	check("a room door is never locked", BreakIn.initial(1234, "d_1_2_0_r0_0") == BreakIn.OPEN)
+	BreakIn.forced = -1
+
+
+func _check_spawns() -> void:
+	for name in ["town", "city", "suburb"]:
+		var m = MapData.load_map(name)
+		var bad := ""
+		for sp in m.spawn_points:
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					var c: Vector2i = MapData.chunk_of(sp) + Vector2i(dx, dz)
+					if not m.in_bounds(c):
+						continue
+					for b in m.plan(c)["buildings"]:
+						if Rect2(b["full"]).has_point(Vector2(sp.x, sp.z)):
+							bad += str(sp) + " "
+		check("%s: no spawn point is inside a building" % name, not m.spawn_points.is_empty() and bad == "", bad)
+
+
+func _run() -> void:
+	await process_frame
+	root.get_node("/root/SaveSystem").dir = "user://break_in_test_saves"  # never touch real saves
+	root.get_node("/root/GameState").map_name = "lab"
+	_check_pure()
+	_check_spawns()
+	BreakIn.forced = BreakIn.LOCKED
+	var net = root.get_node("/root/Net")
+	net.pending_load = {}
+	net.host(18992, 1, true)
+	change_scene_to_file("res://scenes/world.tscn")
+	for i in 1200:
+		await process_frame
+		p = get_first_node_in_group("local_player")
+		if p != null and current_scene._world_ready:
+			break
+	check("lab world loads", p != null)
+	if p == null:
+		_end()
+		return
+	world = current_scene
+	p.create_character({"profession": "carpenter"})
+	p.invulnerable = true
+	world._spawn_timer = 1.0e9
+	await frames(120)
+	for z in get_nodes_in_group("zombies"):
+		z.free()
+
+	# A ground floor outer door, and a spot on each side of it.
+	for d in get_nodes_in_group("doors"):
+		if d.id.contains("_r") or d.global_position.y > 0.5:
+			continue
+		var n: Vector3 = d.global_transform.basis.z
+		var a: Vector3 = d.global_position + n * 1.5
+		var b: Vector3 = d.global_position - n * 1.5
+		if world.is_indoors(a) != world.is_indoors(b):
+			door = d
+			inside = a if world.is_indoors(a) else b
+			outside = b if world.is_indoors(a) else a
+			break
+	check("there is an outer door", door != null)
+	if door == null:
+		_end()
+		return
+
+	await _check_locked()
+	await _check_boarded()
+	await _check_stopping()
+	await _check_save()
+	_end()
+
+
+func _check_locked() -> void:
+	reset(BreakIn.LOCKED)
+	await frames(3)
+	check("a locked door says so", door.locked and door.prompt() == "Locked" and door.verb(p) == "LOCKED")
+	world.request_door(door.id)
+	check("it does not open from outside", not door.open)
+	door.interact(p)
+	await frames(30)
+	check("without a tool it stays shut", not door.open and p._break_door == null)
+	p.position = inside
+	check("from inside it says open", door.verb(p) == "OPEN")
+	world.request_door(door.id)
+	check("from inside it opens by hand", door.open and not door.locked)
+
+	reset(BreakIn.LOCKED, ["crowbar"])
+	check("a crowbar pries", door.verb(p) == "PRY")
+	door.interact(p)
+	await frames(270)
+	check("a crowbar opens it within 4.5 s", door.open and not door.locked)
+
+	reset(BreakIn.LOCKED, ["bat"])
+	p.inv.equipped = p.inv.stacks[0]
+	var z = load("res://scripts/zombie.gd").new()
+	z.name = "Listener"
+	z.position = door.global_position + (outside - door.global_position).normalized() * 25.0
+	world.entities.add_child(z)
+	z.set_physics_process(false)
+	z.add_to_group("zombies")
+	var db = root.get_node("/root/ItemDB")
+	var dur: int = db.dur_now(int(p.inv.equipped["dur"]))
+	check("a melee weapon bashes", door.verb(p) == "BASH")
+	door.interact(p)
+	for i in 1800:
+		await physics_frame
+		if door.open:
+			break
+	var lost: int = dur - db.dur_now(int(p.inv.equipped["dur"]))
+	check("a bat gets through in 16 hits", door.open and lost == 16, "open=%s lost=%d" % [door.open, lost])
+	check("a zombie 25 m away hears it", z._investigate_t > 0.0)
+	z.free()
+
+	reset(BreakIn.LOCKED, ["barricade_kit", "hammer"])
+	p.use_stack(p.inv.stacks.filter(func(s): return s["id"] == "barricade_kit")[0])
+	world.request_barricade(door.id, 40)
+	check("a locked door takes no barricade and the kit is kept",
+		door.barricade == 0 and door.locked and p.inv.count_of("barricade_kit") == 1)
+
+
+func _check_boarded() -> void:
+	reset(BreakIn.BOARDED)
+	check("a boarded door without a tool", door.barricade == BreakIn.BOARD_HP and door.verb(p) == "LOCKED")
+	reset(BreakIn.BOARDED, ["hammer"])
+	check("a hammer pulls planks", door.verb(p) == "PLANKS")
+	door.interact(p)
+	await frames(330)
+	check("the boards come off and give 2 planks", door.barricade == 0 and not door.open and p.inv.count_of("plank") == 2,
+		"bar=%d planks=%d" % [door.barricade, p.inv.count_of("plank")])
+	world.request_break(door.id, "planks")
+	check("a second pull gives nothing", p.inv.count_of("plank") == 2)
+	door.interact(p)
+	await frames(3)
+	check("then the door opens by hand", door.open)
+
+
+func _check_stopping() -> void:
+	reset(BreakIn.LOCKED, ["crowbar"])
+	door.interact(p)
+	await frames(120)
+	p.controls.move_vector = Vector2(0, -1)
+	await frames(3)
+	p.controls.move_vector = Vector2.ZERO
+	p.position = outside
+	await frames(200)
+	check("moving stops a pry and the door stays locked", p._break_door == null and not door.open and door.locked)
+	p.position = door.global_position + (outside - door.global_position).normalized() * 10.0
+	world.request_break(door.id, "pry")
+	check("nothing happens from 10 m", not door.open and door.locked)
+
+
+func _check_save() -> void:
+	reset(BreakIn.LOCKED, ["crowbar"])
+	var other := "d_9_9_0"
+	door.interact(p)
+	await frames(270)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))
+	world._load_save(saved)
+	check("a pried door is still open after a load", world.door_info(door.id)["open"] and not world.door_info(door.id)["locked"])
+	check("an untouched one is still locked", world.door_info(other)["locked"])
+	saved["doors"] = {other: false}
+	saved["barricades"] = {}
+	BreakIn.forced = BreakIn.BOARDED
+	world._load_save(saved)
+	check("a door used in an old save is neither locked nor boarded",
+		not world.door_info(other)["locked"] and world.door_info(other)["barricade"] == 0)
+	BreakIn.forced = -1
+
+
+func _end() -> void:
+	print("---- break in done: ", fails, " failure(s) ----")
+	quit(1 if fails > 0 else 0)

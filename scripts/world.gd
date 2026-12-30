@@ -20,6 +20,7 @@ const Combat := preload("res://scripts/combat.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
+const BreakIn := preload("res://scripts/break_in.gd")
 const CORPSE := preload("res://scripts/corpse.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -888,14 +889,49 @@ func _find_door(id: String) -> Node:
 	return null
 
 
+## {open, barricade, locked}
+func door_info(id: String) -> Dictionary:
+	return BreakIn.door(door_state, door_barricade, GameState.world_seed, id)
+
+
+## Host. A player pried, pulled planks off or struck a door ("pry", "planks", "bash").
+@rpc("any_peer", "call_local", "reliable")
+func request_break(id: String, how: String) -> void:
+	if not multiplayer.is_server() or not BreakIn.NOISE.has(how):
+		return
+	var p := entities.get_node_or_null(str(_sender()))
+	var d := _find_door(id)
+	if p == null or d == null or p.dead or not GEOM.same_level(p.position.y, d.global_position.y) \
+			or p.position.distance_to(d.global_position) > BreakIn.REACH + 1.0:
+		return
+	var info := door_info(id)
+	var boarded: bool = info["barricade"] > 0
+	var fits: bool = {"pry": info["locked"] and not boarded, "planks": boarded, "bash": info["locked"] or boarded}[how]
+	if info["open"] or not fits:
+		return
+	noise(d.global_position, BreakIn.NOISE[how])
+	match how:
+		"pry":
+			_apply_door.rpc(id, true, 0)
+		"planks":
+			_apply_door.rpc(id, false, 0)
+			_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS, 0)
+		"bash":
+			bash("d:" + id, 1)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_door(id: String) -> void:
 	if not multiplayer.is_server():
 		return
-	if door_barricade.get(id, 0) > 0:
+	var info := door_info(id)
+	if info["barricade"] > 0:
 		return
-	var open_now: bool = not door_state.get(id, false)
-	_apply_door.rpc(id, open_now, 0)
+	if info["locked"]:  # opens by hand from inside only
+		var p := entities.get_node_or_null(str(_sender()))
+		if p == null or not is_indoors(p.position):
+			return
+	_apply_door.rpc(id, not info["open"], 0)
 	var d := _find_door(id)
 	if d:
 		noise(d.global_position, 6.0)
@@ -912,7 +948,7 @@ func _apply_door(id: String, open_now: bool, barricade: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_barricade(id: String, hp: int) -> void:
-	if multiplayer.is_server():
+	if multiplayer.is_server() and not door_info(id)["locked"]:  # boarding and unboarding would open the lock
 		_apply_door.rpc(id, false, _built_hp(clampi(hp, 1, 80)))
 
 
@@ -928,15 +964,16 @@ func bash(target: String, dmg: int) -> void:
 		return
 	if target.begins_with("d:"):
 		var id := target.substr(2)
-		if door_state.get(id, false):
+		var info := door_info(id)
+		if info["open"]:
 			return
-		var bar: int = door_barricade.get(id, 0)
+		var bar: int = info["barricade"]
 		if bar > 0:
 			_apply_door.rpc(id, false, maxi(bar - dmg, 0))
 		else:
-			var hp: int = door_hp.get(id, DOOR_HP) - dmg
+			var hp: int = door_hp.get(id, BreakIn.LOCKED_HP if info["locked"] else DOOR_HP) - dmg
 			if hp <= 0:
-				door_hp[id] = DOOR_HP
+				door_hp.erase(id)
 				_apply_door.rpc(id, true, 0)
 			else:
 				door_hp[id] = hp

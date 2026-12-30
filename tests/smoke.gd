@@ -33,6 +33,7 @@ var booted := false
 
 
 func _boot() -> void:
+	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
 	gs = root.get_node("/root/GameState")
 	idb = root.get_node("/root/ItemDB")
 	var net = root.get_node("/root/Net")

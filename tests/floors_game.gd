@@ -65,6 +65,7 @@ func _storey(rect_point: Vector2, f: int) -> Node3D:
 
 func _run() -> void:
 	await process_frame
+	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
 	var saves = root.get_node("/root/SaveSystem")
 	saves.dir = SAVE_DIR
 	var gs = root.get_node("/root/GameState")
