@@ -135,7 +135,7 @@ Type them in the server console, one per line. When the server runs as a service
 | `/pvp <on\|off>` | Let players hurt each other, or not. |
 | `/say <text>` | Message every player, at any distance. |
 | `/time <hour>` | Set the time of day, 0 to under 24. |
-| `/weather <clear\|overcast\|rain\|storm>` | Set the weather. |
+| `/weather <clear\|overcast\|rain\|storm>` | Set the weather. Rain and storm last 20 minutes. |
 | `/tp <player> [player]` | Move yourself to a player, or the first player to the second. From the console, name both. |
 | `/save` | Save the world now. |
 | `/stop` | Save the world and shut down. |
@@ -154,6 +154,7 @@ Ctrl+C or a termination signal also saves before the server exits.
 - **Backup:** copy the `save_dir` folder (stop the server first, or copy `world_*.json` while it is idle).
 - **Reset the world:** stop the server and delete `world_*.json`.
 - **Update:** stop the server, replace the game files with the new version, start it. Tell your players to update too, because mismatched versions cannot join. A save made by an older version loads in a newer one when the format is compatible; keep a backup before you update.
+- **0.10.1:** 0.10.0 games cannot join a 0.10.1 server. Saves from 0.10.0 load; buildings nobody has used there may now be locked or boarded.
 - A dedicated server never ends the world when everyone dies. Players who died keep their character and skills when they rejoin. With respawn off they stay out until an admin revives them.
 
 ## 8. Get listed in the community list

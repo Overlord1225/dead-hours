@@ -41,6 +41,8 @@ Tell me if you want any of these changed.
 | Park ranger | Survival | Survival |
 | Carpenter | Carpentry | Crafting |
 
+Breaking in (0.10.1): some buildings are locked or boarded. A crowbar, a hammer or a melee weapon gets a player in.
+
 **Traits are removed.** The point-buy system goes away completely.
 
 **Summer weather.** Always warm to hot. States: clear, overcast, rain shower, thunderstorm. Heat raises thirst, and rain slowly fills barrels. The cold and wet-clothing systems are removed because they do not fit a summer setting. Clothes keep their protection value against bites.
@@ -184,7 +186,8 @@ Done when: a driver and a passenger can travel across the City map on a server.
 ### Phase 8: Survival, weather, persistence and death
 
 - Status effects: bleeding, infected, sick (food poisoning, dirty water), overencumbered. Each has an icon, a cause and a cure. Health, stamina, hunger and thirst bars.
-- Day and night cycle with a clock, lighting that fits a tropical setting.
+- Day and night cycle with a clock, lighting that fits a tropical setting. A day is 60 real minutes, 15 of them night.
+- Zombie bodies rot, sicken those who stay by them, and can be burned or buried.
 - Summer weather states and their effects (section 2).
 - World persistence on the server: containers, built objects, vehicles, characters, time, weather, loot timers. Autosave and a save on stop.
 - Death and respawn: the loot bag, random start point or bed, and the respawn screen.

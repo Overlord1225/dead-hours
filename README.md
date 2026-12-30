@@ -13,6 +13,25 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 
 Villa Sampaguita (`maps/suburb/`, made by `tools/osm_convert.py`): Map data © OpenStreetMap contributors, under the [Open Database License](maps/suburb/LICENSE.txt).
 
+## Surviving
+
+A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). Rain and storms last 20 minutes.
+
+Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside.
+
+Killed zombies leave bodies that rot and are gone after 3 game days. Staying by them makes you sick. Burn them with matches, which draws zombies, or bury them with a shovel, outdoors and quietly.
+
+Starting items: everyone gets a bandage, a water bottle and crackers, plus:
+
+| Profession | Items |
+|---|---|
+| Unemployed | canned beans, water bottle, 2 bandages |
+| Security guard | pistol with 9 rounds, boots, bandage |
+| Athlete | baseball bat, 2 water bottles |
+| Burglar | crowbar, 2 cloth, beanie |
+| Park ranger | 2 canned beans, knife, 2 bandages, boots |
+| Carpenter | hammer, 20 nails, 2 planks |
+
 ## Playing together
 
 Press Chat (or Enter) to talk to everyone on the server; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
