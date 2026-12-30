@@ -6,6 +6,8 @@ Phases 0-10 done. Phase 11 (Banaue), Phase 12 (polish and release) and the City 
 Testing was cut short: the updated tests are committed, but `tests/run_all.ps1` was not run to the end and the play-through did not finish.
 
 ## Order
+First: the batches in `2026-12-31-playtest-0.16-plan.md` (owner playtest of 0.16.0, which covers step 1 below).
+
 1. Owner tests 0.16.0 on the phone and reports.
 2. Run the whole suite (`tests/run_all.ps1`, grep stderr for SCRIPT ERROR) and a play-through with collision on; fix what these and the owner find. Test fully with agents.
 3. 3D pan-and-zoom viewer of Villa Sampaguita (owner asked for it; the 2D big map in game is not it).
