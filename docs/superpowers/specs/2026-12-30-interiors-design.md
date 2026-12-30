@@ -7,7 +7,7 @@ Proposed 2026-12-30, design only. 1 cell = 1 m. Files meant: `tools/suburb_templ
 Measured on the 23 home plans with their mirrored twins (778 placed pieces):
 
 1. **The placer moves the furniture.** 483 pieces (62%) do not stand on the cell the plan marks, 226 are 2 or more cells away, and 50 are dropped. The plans mark cells the engine cannot use, and `place()` then takes any other spot, on any wall.
-2. **Wall furniture floats.** 96 pieces that belong against a wall stand free. A mark in front of an opening has no wall, so it is treated as a free piece. Examples: the stove and sink in `single_econ`, the wardrobe in the sala of `single_econ3` (visible in `suburb_inside2.png`).
+2. **Wall furniture floats.** 74 pieces (not counting boxes) that belong against a wall stand free. A mark in front of an opening has no wall, so it is treated as a free piece. Examples: the stove and sink in `single_econ`, the wardrobe in the sala of `single_econ3` (visible in `suburb_inside2.png`).
 3. **Pieces are in the wrong room.** `bungalow2` has a sofa and TV in the bathroom, `openmarket` a bed in the bathroom and a sink in a bedroom, `boarding_house` a fridge in the bathroom, `boarding_house2` a toilet in a bedroom. Some marks are in the wrong column; others come from the default for a missing essential.
 4. **No piece can stand in a corner.** The nearest it gets is centred 1.5 m from the corner, which leaves a useless gap beside every bed and fridge.
 5. **Openings are centred in the shared wall**, so they leave a stub on both sides. 38 of the 162 inner wall pieces are 1 m long and 50 are 2 m.
