@@ -572,7 +572,7 @@ func _check_drops() -> void:
 	var bag: int = world._next_id
 	var cell := Vector2i(12, 14)
 	var was_solid: bool = world.is_solid_cell(cell)
-	world.request_death.rpc_id(1, Vector3(12.5, 2.8, 14.5), [{"id": "crackers", "count": 1, "dur": 0}])
+	world.request_death.rpc_id(1, Vector3(12.5, 2.8, 14.5), {"inv": {"stacks": [{"id": "crackers", "count": 1, "dur": 0}]}})
 	check("a death bag made upstairs is upstairs", world._built_nodes.has(bag) and absf(world._built_nodes[bag].position.y - 2.8) < 0.01)
 	check("a bag upstairs does not block the ground under it", world.is_solid_cell(cell) == was_solid)
 	player.position = Vector3(11, 0, 16)

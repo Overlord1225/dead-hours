@@ -206,6 +206,10 @@ $chatOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_chat.ps1"
 $chatOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($chatOut | Select-String "CHAT TEST PASSED").Count -eq 0) { $failed++ }
 
+$rulesOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_rules.ps1") -Godot $Godot
+$rulesOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
+if (($rulesOut | Select-String "RULES TEST PASSED").Count -eq 0) { $failed++ }
+
 $cityOut = & powershell -NoProfile -File (Join-Path $PSScriptRoot "run_city_drive.ps1") -Godot $Godot
 $cityOut | Where-Object { $_ -match "FAIL|PASSED|TIMEOUT|==" }
 if (($cityOut | Select-String "CITY DRIVE TEST PASSED").Count -eq 0) { $failed++ }

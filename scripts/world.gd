@@ -181,17 +181,20 @@ func _init_host() -> void:
 			if Net.rules[key] != rules_file[key]:
 				Server.log_line("%s (changed in game; the settings file says otherwise)" % Rules.text(key, Net.rules))
 	_world_ready = true
+	var at := spawn_pos()  # of the host's own player
 	if not Net.dedicated:
 		var mine: Dictionary = saved_players.get(Net.player_uid, {})
-		if not mine.is_empty() and not mine.get("dead", false):
+		if not mine.is_empty():
 			pending_restore = mine
+			if mine.get("dead", false):
+				at = respawn_point(Net.player_uid)["pos"]
 	multiplayer.peer_disconnected.connect(_remove_player)
 	for gid in ground:
 		_make_ground_node(gid)
 	for bid in built:
 		_make_built_node(bid)
 	if not Net.dedicated:
-		_spawn_player(1)
+		_spawn_player(1, at)
 	_discover_tick()
 	_stream_vehicles()
 
@@ -703,9 +706,12 @@ func _client_ready(uid: String) -> void:
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
+	var at := spawn_pos()
+	if saved.get("dead", false):  # left while dead: wake up as after the Respawn button
+		at = respawn_point(uid)["pos"]
 	_bed_state.rpc_id(id, beds.has(uid))
 	_sync_rules.rpc_id(id, Net.rules)
-	if not saved.is_empty() and not saved.get("dead", false):
+	if not saved.is_empty():
 		_restore_player.rpc_id(id, saved)
 	for e in entities.get_children():
 		_spawn_entity.rpc_id(id, str(e.get_meta("kind", "zombie")), str(e.name), e.position)
@@ -713,7 +719,7 @@ func _client_ready(uid: String) -> void:
 	Net.update_syncs()
 	for peer in _ready_peers:  # after the entities above: clients send to each other too, and need the same order
 		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
-	_spawn_player(id)
+	_spawn_player(id, at)
 
 
 ## Host: changes one rule, tells everyone and saves.
@@ -772,10 +778,10 @@ func take_pending_restore() -> Dictionary:
 	return d
 
 
-func _spawn_player(id: int) -> void:
+func _spawn_player(id: int, pos: Vector3) -> void:
 	var p := PLAYER_SCENE.instantiate()
 	p.name = str(id)
-	p.position = spawn_pos()
+	p.position = pos
 	p.set_meta("kind", "player")
 	entities.add_child(p, true)
 	_announce_entity(p, "player")
@@ -2008,8 +2014,11 @@ func _apply_fuel(vid: String, fuel: float) -> void:
 # ---------------------------------------------------------------- player state, saving
 
 @rpc("any_peer", "call_local", "reliable")
-func report_state(uid: String, data: Dictionary) -> void:
-	if multiplayer.is_server():
+func report_state(data: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var uid := _uid_of(_sender())  # never an id from the message
+	if uid != "":
 		saved_players[uid] = data
 
 
@@ -2207,17 +2216,28 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- death, respawn, beds
 
 ## A player died: their whole bag becomes a loot bag where they fell. Only they can open it for 3 game days.
-## The client already emptied its bag. The stacks are cleaned here, and a bag with nothing in it is not made.
+## `state` is the character as it was (player.to_save()), before the client emptied its bag. It is kept as dead
+## with an empty bag, so that leaving now changes nothing. The stacks are cleaned here, and a bag with nothing
+## in it is not made.
 @rpc("any_peer", "call_local", "reliable")
-func request_death(pos: Vector3, items: Array) -> void:
+func request_death(pos: Vector3, state: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
+	var uid := _uid_of(_sender())
+	if uid == "":
+		return
+	var inv: Variant = state.get("inv")
+	var items: Variant = inv.get("stacks") if inv is Dictionary else null
 	var clean: Array = []
-	for s in items.slice(0, MAX_DEATH_STACKS):
+	for s in (items.slice(0, MAX_DEATH_STACKS) if items is Array else []):
 		if s is Dictionary and not ItemDB.info(str(s.get("id", ""))).is_empty() and int(s.get("count", 0)) > 0:
 			clean.append({"id": str(s["id"]), "count": int(s["count"]), "dur": int(s.get("dur", 0)), "t": float(s.get("t", 0.0))})
 	if not clean.is_empty():
-		spawn_loot_bag(pos, _uid_of(_sender()), clean)
+		spawn_loot_bag(pos, uid, clean)
+	var stored := state.duplicate(true)
+	stored["dead"] = true
+	stored["inv"] = {}
+	saved_players[uid] = stored
 
 
 ## Sleeping in a bed makes it the player's respawn point (one bed per player).

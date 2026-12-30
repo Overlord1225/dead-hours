@@ -1,0 +1,154 @@
+extends SceneTree
+## Headless client for the death rules test (tests/run_rules.ps1).
+## Args after "--": <role A|B> <port>. A is the admin and drives every step with /say cues. B acts on them.
+
+var role := "A"
+var port := 9143
+var net
+var fails := 0
+var booted := false
+var heard: Array = []  # [speaker, text]
+var notices: Array = []
+var world
+var chat
+var me
+
+
+func check(name: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		print("PASS  ", name)
+	else:
+		fails += 1
+		print("FAIL  ", name, "  ", detail)
+
+
+func _process(_delta: float) -> bool:
+	if not booted:
+		booted = true
+		_run()
+	return false
+
+
+func sleep(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+## Waits until cond() is true; false after the timeout.
+func wait(cond: Callable, seconds: float = 8.0) -> bool:
+	var limit := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < limit:
+		if cond.call():
+			return true
+		await process_frame
+	return bool(cond.call())
+
+
+func heard_text(text: String) -> bool:
+	return heard.any(func(m): return m[1] == text)
+
+
+func other() -> Node:
+	for p in get_nodes_in_group("players"):
+		if p != me:
+			return p
+	return null
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	role = args[0]
+	port = int(args[1])
+	net = root.get_node("/root/Net")
+	net.player_uid = "rules-test-" + role
+	net.player_name = "Client" + role
+	await process_frame
+	if await _join():
+		if role == "A":
+			await _admin()
+		else:
+			await _follower()
+	else:
+		check("joined", false)
+	print("---- client ", role, " done: ", fails, " failure(s) ----")
+	quit(1 if fails > 0 else 0)
+
+
+## Joins and waits for the world. A character screen is confirmed only when it shows.
+func _join() -> bool:
+	var on_connected := func():
+		if current_scene == null or current_scene.scene_file_path != "res://scenes/menu.tscn":  # else the menu does it
+			change_scene_to_file("res://scenes/world.tscn")
+	if not net.connected.is_connected(on_connected):
+		net.connected.connect(on_connected)
+	net.join("127.0.0.1", port)
+	var ok := await wait(func():
+		return (current_scene != null and current_scene.name == "World" and current_scene._world_ready
+			and get_first_node_in_group("local_player") != null), 40.0)
+	if not ok:
+		return false
+	world = current_scene
+	me = get_first_node_in_group("local_player")
+	if not me.created:
+		me.create_character({"profession": "security_guard"})
+	me.invulnerable = true
+	chat = world.get_node("Chat")
+	chat.message.connect(func(speaker, _peer, text): heard.append([speaker, text]))
+	chat.notice.connect(func(text): notices.append(text))
+	return true
+
+
+func cue(name: String) -> void:
+	chat.send("/say cue:" + name)
+
+
+func _admin() -> void:
+	check("sees the other client", await wait(func(): return other() != null, 60.0))
+	await sleep(1.0)
+
+	cue("die_and_leave")
+	check("B dies and leaves", await wait(func(): return other() == null, 30.0))
+	check("B left a loot bag", world.built.values().any(func(b): return b["type"] == "lootbag"))
+	check("B is back and alive", await wait(func(): return other() != null and not other().dead, 40.0))
+	check("B says it kept its character", await wait(func(): return heard_text("kept"), 20.0), str(heard))
+
+	cue("done")
+	await sleep(1.0)
+
+
+func _follower() -> void:
+	var next := 0
+	var idle := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - idle < 90000:
+		await process_frame
+		if next >= heard.size():
+			continue
+		var m: Array = heard[next]
+		next += 1
+		if m[0] != "[SERVER]" or not str(m[1]).begins_with("cue:"):
+			continue
+		idle = Time.get_ticks_msec()
+		var name := str(m[1]).substr(4)
+		if name == "done":
+			return
+		await _on_cue(name)
+
+
+func _on_cue(name: String) -> void:
+	match name:
+		"die_and_leave":
+			me.skills.grant_level("combat", 3)
+			me.invulnerable = false
+			me._die()
+			await sleep(1.5)
+			world.leave_game()
+			check("back at the menu", await wait(func(): return current_scene != null and current_scene.name != "World"))
+			await sleep(2.0)
+			check("rejoined", await _join())
+			var bag: Array = me.inv.stacks.map(func(s): return "%s x%d" % [s["id"], s["count"]])
+			var kept: bool = not me.dead and me.created and me.skills.lvl("combat") == 3 and me.health == 100.0
+			check("alive with the same skills", kept, "dead %s combat %d" % [me.dead, me.skills.lvl("combat")])
+			check("no character screen", not me.hud._create.visible)
+			check("the three basic items and no more", bag == ["bandage x1", "water_bottle x1", "crackers x1"], str(bag))
+			await sleep(1.0)
+			if kept:
+				chat.send("kept")

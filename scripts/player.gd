@@ -1155,19 +1155,15 @@ func _die() -> void:
 		_world().end_world()
 		hud.show_death()
 		return
-	var items: Array = []
-	for s in inv.stacks:
-		items.append({"id": s["id"], "count": s["count"], "dur": s["dur"], "t": s.get("t", 0.0)})
-	if not items.is_empty():
-		_world().request_death.rpc_id(1, position, items)
+	var had_items: bool = not inv.stacks.is_empty()
+	_world().request_death.rpc_id(1, position, to_save())  # before the bag is emptied
 	inv.clear()
 	wounds.clear()
 	bleeding = false
 	infected = false
 	sick = 0.0
 	_resting = 0.0
-	report_state()
-	hud.show_death(not items.is_empty())
+	hud.show_death(had_items)
 
 
 ## The respawn button: ask the host where this character wakes up (their bed or a random start).
@@ -1180,22 +1176,36 @@ func respawn() -> void:
 
 func finish_respawn(pos: Vector3, at_bed: bool) -> void:
 	respawning = false
+	position = pos
+	wake_up()
+	report_state()
+	hud.hide_death()
+	toast("You wake up beside your bed" if at_bed else "You wake up somewhere new")
+
+
+## On your feet again as the same survivor: skills, look and profession stay, the body is healthy. An empty bag
+## gets the three basic items, never the profession's.
+func wake_up() -> void:
 	_stand_down()
 	health = 100.0
 	hunger = 100.0
 	thirst = 100.0
 	fatigue = 100.0
+	stamina = 100.0
+	exhausted = false
 	bleeding = false
 	infected = false
 	sick = 0.0
 	wounds.clear()
+	_resting = 0.0
 	dead = false
-	created = false
-	position = pos
-	inv.clear()
-	hud.hide_death()
-	hud.show_creation()
-	toast("You wake up beside your bed" if at_bed else "You wake up somewhere new")
+	created = true
+	_apply_modifiers()  # before the items: the profession sets how much the bag holds
+	if inv.stacks.is_empty():
+		inv.add("bandage", 1)
+		inv.add("water_bottle", 1)
+		inv.add("crackers", 1)
+	_update_look()
 
 
 ## Called by the HUD when the player confirms their character. `choice` is a character_data dictionary
@@ -1819,8 +1829,10 @@ func to_save() -> Dictionary:
 
 
 func load_save(d: Dictionary) -> void:
-	var p: Array = d.get("pos", [0, 0, 0])
-	position = Vector3(float(p[0]), clampf(float(p[1]), 0.0, 2.0 * GEOM.STOREY), float(p[2]))
+	var was_dead := bool(d.get("dead", false))  # then they stay at the spawn point the host chose
+	if not was_dead:
+		var p: Array = d.get("pos", [0, 0, 0])
+		position = Vector3(float(p[0]), clampf(float(p[1]), 0.0, 2.0 * GEOM.STOREY), float(p[2]))
 	health = float(d.get("health", 100.0))
 	hunger = float(d.get("hunger", 100.0))
 	thirst = float(d.get("thirst", 100.0))
@@ -1838,8 +1850,12 @@ func load_save(d: Dictionary) -> void:
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()
 	_update_look()
+	if was_dead:
+		wake_up()
+		report_state()
 
 
+## Never while dead: the host keeps what request_death stored.
 func report_state() -> void:
-	if is_multiplayer_authority():
-		_world().report_state.rpc_id(1, Net.player_uid, to_save())
+	if is_multiplayer_authority() and not dead:
+		_world().report_state.rpc_id(1, to_save())

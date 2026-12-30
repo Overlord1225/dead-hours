@@ -265,7 +265,7 @@ func _build_character() -> Control:
 		Net.character = editor.get_data()
 		Net.save_identity())
 	box.add_child(editor)
-	var note := _label("This is your character on every server. You confirm it again when you join, and after you die.", 20)
+	var note := _label("This is your character on every server. You confirm it when you first join.", 20)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.modulate = Color(1, 1, 1, 0.6)
 	box.add_child(note)

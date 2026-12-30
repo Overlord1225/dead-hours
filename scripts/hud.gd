@@ -352,7 +352,7 @@ func _build_screen(text: String) -> Control:
 	_death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_death_label)
-	_respawn_btn = _button("Respawn as a new survivor", 0, 76)
+	_respawn_btn = _button("Respawn", 0, 76)
 	_respawn_btn.pressed.connect(func(): player.respawn())
 	box.add_child(_respawn_btn)
 	var menu := _button("Main menu", 0, 76)

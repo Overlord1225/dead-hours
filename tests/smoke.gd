@@ -445,6 +445,9 @@ func _process(_delta: float) -> bool:
 			player.invulnerable = false
 			player.inv.clear()
 			player.inv.add("bandage", 2)
+			player.skills.grant_level("combat", 3)
+			player._apply_modifiers()
+			set_meta("survivor", _survivor())
 			set_meta("bags", _count_lootbags())
 			set_meta("death_pos", player.position)
 			player.health = 0.0
@@ -483,7 +486,11 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 30
 			step = 18
 		18:
-			check("respawn brings the character back", not player.dead and not player.created and not player.respawning)
+			check("respawn brings the character back", not player.dead and player.created and not player.respawning and player.health == 100.0)
+			check("the same level, profession, look, carry limit and xp rate", _survivor() == get_meta("survivor"), "%s then %s" % [get_meta("survivor"), _survivor()])
+			check("no character screen", not player.hud._create.visible)
+			var bag: Array = player.inv.stacks.map(func(s): return "%s x%d" % [s["id"], s["count"]])
+			check("an empty bag gets the three basic items only", bag == ["bandage x1", "water_bottle x1", "crackers x1"], str(bag))
 			check("the death screen is gone", not player.hud._death.visible)
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
@@ -493,6 +500,12 @@ func _process(_delta: float) -> bool:
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false
+
+
+## What of a character must outlive it.
+func _survivor() -> Dictionary:
+	return {"combat": player.skills.lvl("combat"), "profession": player.profession, "look": player.look_base.duplicate(),
+		"carry": player.inv.max_weight, "xp": player.skills.xp_mult}
 
 
 func _count_lootbags() -> int:
