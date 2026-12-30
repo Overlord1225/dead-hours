@@ -447,7 +447,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 		out.append({
 			"id": prefix + str(first + out.size()),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
-			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "floor": 0})
+			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "slide": float(ct.get("slide", 0.0)), "floor": 0})
 	for pp in _list(tpl.get("pumps", [])):
 		if not _is_numbers(pp, 2):
 			continue  # reported by _check_template
@@ -463,12 +463,12 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 			out.append({
 				"id": prefix + str(first + out.size()),
 				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
-				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "floor": f + 1})
+				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "slide": float(ct.get("slide", 0.0)), "floor": f + 1})
 	return out
 
 
 static func _is_container(ct: Variant) -> bool:
-	return ct is Dictionary and _is_numbers(ct.get("pos"), 2) and ct.get("kind") is String and ct.get("table", "") is String
+	return ct is Dictionary and _is_numbers(ct.get("pos"), 2) and ct.get("kind") is String and ct.get("table", "") is String and _is_number(ct.get("slide", 0))
 
 
 ## Adds to plan `out` what chunk `c` holds of a large building: its share of the walls, floor, doors and containers.

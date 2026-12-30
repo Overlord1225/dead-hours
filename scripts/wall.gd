@@ -60,6 +60,7 @@ void fragment() {
 			}
 		}
 	}
+	color *= 1.0 - 0.4 * (1.0 - weather) * step(height, 0.1);  // skirting, on inside faces
 	ALBEDO = color;
 	ROUGHNESS = 0.95;
 }

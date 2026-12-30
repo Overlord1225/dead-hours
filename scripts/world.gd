@@ -563,10 +563,11 @@ func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
 
 
 ## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on its +x and
-## +z sides and any inner wall covering the player, on their floor. In other opened buildings it is every ground
-## floor wall. Only changes are applied.
+## +z sides, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
+## other opened buildings it is every ground floor wall. Only changes are applied.
 func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
+	var room := _room_at(at, here) if _building.has_area() else Rect2()
 	for rect: Rect2 in gone:
 		var lo := Vector2i(((rect.position - Vector2.ONE) / MAP.CHUNK).floor())
 		var hi := Vector2i(((rect.end + Vector2.ONE) / MAP.CHUNK).floor())
@@ -586,7 +587,7 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 					if e["floor"] != here:
 						continue
 					var mid: Vector2 = Rect2(e["rect"]).get_center()
-					if absf(mid.x - rect.end.x) < 0.1 or absf(mid.y - rect.end.y) < 0.1 \
+					if absf(mid.x - rect.end.x) < 0.1 or absf(mid.y - rect.end.y) < 0.1 or _near_side(e["rect"], room) \
 							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER):
 						wanted[id] = e["node"]
 	for id in _cut.keys():
@@ -598,6 +599,27 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 		if not _cut.has(id):
 			wanted[id].set_cut(true)
 			_cut[id] = wanted[id]
+
+
+## The room around `at` on floor `here`, empty if there is none. Of a large building, the part in that chunk.
+func _room_at(at: Vector2, here: int) -> Rect2:
+	for b in map.plan(MAP.chunk_of(Vector3(at.x, 0.0, at.y)))["buildings"]:
+		var rooms: Array = b["rooms"] if here == 0 else []
+		for u in b["upper"]:
+			if u["floor"] == here:
+				rooms = u["rooms"]
+		for room in rooms:
+			if Rect2(room["rect"]).has_point(at):
+				return Rect2(room["rect"])
+	return Rect2()
+
+
+## True if the wall or door box `r` runs along the +x or +z side of `room`, between it and the camera.
+func _near_side(r: Rect2, room: Rect2) -> bool:
+	var mid := r.get_center()
+	if r.size.x < r.size.y:
+		return absf(mid.x - room.end.x) < 0.1 and minf(r.end.y, room.end.y) - maxf(r.position.y, room.position.y) > 0.5
+	return absf(mid.y - room.end.y) < 0.1 and minf(r.end.x, room.end.x) - maxf(r.position.x, room.position.x) > 0.5
 
 
 ## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:

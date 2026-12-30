@@ -4,15 +4,16 @@ extends StaticBody3D
 
 # Width (x), height and depth (z) of each kind, its back at -z.
 const SIZES := {
+	"dining": Vector3(1.6, 0.8, 1.4),
 	"fridge": Vector3(0.9, 1.8, 0.8),
-	"cupboard": Vector3(1.0, 1.0, 0.6),
+	"cupboard": Vector3(1.0, 1.0, 0.65),
 	"wardrobe": Vector3(1.0, 1.9, 0.7),
 	"cabinet": Vector3(0.8, 1.2, 0.5),
 	"toolbox": Vector3(0.9, 0.7, 0.5),
 	"shelf": Vector3(1.2, 1.6, 0.5),
 	"bed": Vector3(1.2, 0.6, 2.0),
-	"stove": Vector3(0.9, 0.95, 0.7),
-	"sink": Vector3(0.9, 0.95, 0.5),
+	"stove": Vector3(0.9, 0.95, 0.65),
+	"sink": Vector3(0.9, 0.95, 0.65),
 	"pump": Vector3(0.7, 1.5, 0.6),
 	"table": Vector3(1.4, 0.75, 0.8),
 	"sofa": Vector3(1.8, 0.8, 0.8),
@@ -24,21 +25,25 @@ const SIZES := {
 	"bench": Vector3(1.8, 0.8, 0.5),
 	"box": Vector3(0.8, 0.7, 0.6),
 }
-const FURNITURE := ["table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box"]  # only there to look at
+const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box"]  # only there to look at
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
 const STEEL := Color("#aab4b9")
 const BLACK := Color("#18191d")
+const KITCHEN := Color("#b0814e")  # the body of every piece of a kitchen run
+const COVERS := [Color("#3d68b0"), Color("#a8483f"), Color("#4f7d55")]  # bed
+const SOFAS := [Color("#4f8a68"), Color("#9a5a44"), Color("#56689a")]
+const RUGS := [Color("#8c3f36"), Color("#3f5c6e"), Color("#6e6a3a")]
 const YAW := {"n": 0.0, "w": PI * 0.5, "s": PI, "e": -PI * 0.5}  # turns the back to that side
 const REACH := 1.3  # from the middle of its cell to the face of a wall one cell away (see tools/suburb_templates.py)
 const Exterior := preload("res://scripts/exterior.gd")
 
-static var _meshes := {}  # kind -> Mesh, all with the shared vertex colour material
+static var _meshes := {}  # [kind, variant] -> Mesh, all with the shared vertex colour material
 
 
 ## {pos, yaw, size} of a container entry of the map: where it really stands, turned how, and the ground it covers.
-## One with a "back" stands against the wall on that side, a cell away from its own cell.
+## One with a "back" stands against the wall on that side, a cell away from its own cell, moved "slide" metres along it.
 static func pose(ct: Dictionary) -> Dictionary:
 	var size: Vector3 = SIZES.get(ct["kind"], Vector3.ONE)
 	var pos: Vector2 = ct["pos"]
@@ -51,6 +56,7 @@ static func pose(ct: Dictionary) -> Dictionary:
 			yaw += PI * 0.5
 	if back != "":
 		pos += Vector2(0, -1).rotated(-yaw).round() * (REACH - size.z * 0.5)
+		pos[0 if back in ["n", "s"] else 1] += float(ct.get("slide", 0.0))
 	var half := Vector2(size.x, size.z)
 	if absf(sin(yaw)) > 0.5:
 		half = Vector2(size.z, size.x)
@@ -58,31 +64,32 @@ static func pose(ct: Dictionary) -> Dictionary:
 
 
 ## Boxes [x, z, width, depth, bottom, top, color] of a kind, x and z from its middle, the back at -z.
-static func _parts(kind: String) -> Array:
+static func _parts(kind: String, variant := 0) -> Array:
 	match kind:
 		"fridge":
 			return [[0, 0, 0.9, 0.75, 0.0, 1.8, PALE], [0, 0.39, 0.86, 0.02, 1.15, 1.18, BLACK],
 				[0.3, 0.41, 0.06, 0.06, 1.3, 1.65, STEEL], [0.3, 0.41, 0.06, 0.06, 0.6, 1.0, STEEL]]
 		"bed":
 			return [[0, 0, 1.2, 2.0, 0.0, 0.3, DARK], [0, 0.05, 1.1, 1.85, 0.3, 0.45, PALE],
-				[0, 0.3, 1.14, 1.35, 0.45, 0.52, Color("#3d68b0")], [0, -0.65, 0.8, 0.4, 0.45, 0.6, Color.WHITE],
+				[0, 0.3, 1.14, 1.35, 0.45, 0.52, COVERS[variant]], [0, -0.65, 0.8, 0.4, 0.45, 0.6, Color.WHITE],
 				[0, -0.96, 1.2, 0.08, 0.3, 0.95, DARK]]
 		"sofa":
-			var green := Color("#4f8a68")
+			var green: Color = SOFAS[variant]
 			return [[0, 0.05, 1.8, 0.7, 0.0, 0.42, green], [0, -0.3, 1.8, 0.2, 0.42, 0.9, green.darkened(0.2)],
 				[-0.8, 0.05, 0.2, 0.7, 0.42, 0.65, green.darkened(0.1)], [0.8, 0.05, 0.2, 0.7, 0.42, 0.65, green.darkened(0.1)]]
 		"toilet":
 			return [[0, -0.24, 0.5, 0.22, 0.35, 0.85, PALE], [0, 0.08, 0.3, 0.3, 0.0, 0.3, PALE],
 				[0, 0.1, 0.44, 0.46, 0.3, 0.45, Color.WHITE], [0, 0.12, 0.26, 0.28, 0.45, 0.46, Color("#6fb6d6")]]
 		"sink":
-			return [[0, 0, 0.9, 0.5, 0.0, 0.85, STEEL.darkened(0.25)], [0, 0, 0.94, 0.54, 0.85, 0.93, PALE],
-				[0, 0.04, 0.5, 0.3, 0.93, 0.94, Color("#6fb6d6")], [0, -0.18, 0.06, 0.06, 0.93, 1.2, STEEL]]
+			return [[0, 0, 0.96, 0.62, 0.0, 0.85, KITCHEN], [0, 0, 1.0, 0.65, 0.85, 0.92, PALE],
+				[0, 0.04, 0.6, 0.4, 0.92, 0.93, STEEL], [0, 0.04, 0.5, 0.3, 0.93, 0.94, Color("#6fb6d6")],
+				[0, -0.22, 0.06, 0.06, 0.93, 1.2, STEEL], [0, -0.14, 0.05, 0.16, 1.16, 1.2, STEEL]]
 		"stove":
-			var out := [[0, 0, 0.9, 0.7, 0.0, 0.9, Color("#c9ced2")], [0, 0.36, 0.7, 0.02, 0.2, 0.65, BLACK],
-				[0, -0.3, 0.9, 0.1, 0.9, 1.1, STEEL]]
+			var out := [[0, 0, 0.96, 0.62, 0.0, 0.85, KITCHEN], [0, 0, 1.0, 0.65, 0.85, 0.92, PALE],
+				[0, 0.32, 0.6, 0.02, 0.2, 0.65, BLACK], [0, -0.28, 1.0, 0.08, 0.92, 1.1, STEEL]]
 			for x in [-0.22, 0.22]:
 				for z in [-0.08, 0.2]:
-					out.append([x, z, 0.26, 0.22, 0.9, 0.95, BLACK])
+					out.append([x, z, 0.26, 0.2, 0.92, 0.96, BLACK])
 			return out
 		"shelf":
 			var out := [[-0.57, 0, 0.06, 0.5, 0.0, 1.6, DARK], [0.57, 0, 0.06, 0.5, 0.0, 1.6, DARK],
@@ -99,9 +106,36 @@ static func _parts(kind: String) -> Array:
 				[-0.1, 0.38, 0.05, 0.05, 0.9, 1.1, STEEL], [0.1, 0.38, 0.05, 0.05, 0.9, 1.1, STEEL],
 				[0, 0, 1.06, 0.76, 1.9, 1.96, DARK]]
 		"cupboard":
-			return [[0, 0, 1.0, 0.6, 0.0, 0.95, Color("#b0814e")], [0, 0, 1.06, 0.66, 0.95, 1.02, DARK],
-				[0, 0.31, 0.03, 0.02, 0.1, 0.85, DARK], [-0.1, 0.33, 0.06, 0.05, 0.55, 0.65, PALE],
-				[0.1, 0.33, 0.06, 0.05, 0.55, 0.65, PALE]]
+			return [[0, 0, 0.96, 0.62, 0.0, 0.85, KITCHEN], [0, 0, 1.0, 0.65, 0.85, 0.92, PALE],
+				[0, 0.32, 0.03, 0.02, 0.08, 0.78, DARK], [-0.1, 0.33, 0.06, 0.04, 0.5, 0.6, PALE],
+				[0.1, 0.33, 0.06, 0.04, 0.5, 0.6, PALE]]
+		"wall_cupboard":  # not a container: above the worktop of a kitchen cupboard
+			return [[0, -0.16, 0.96, 0.32, 1.4, 1.95, KITCHEN], [0, 0.01, 0.03, 0.02, 1.45, 1.9, DARK],
+				[-0.1, 0.02, 0.04, 0.03, 1.5, 1.62, PALE], [0.1, 0.02, 0.04, 0.03, 1.5, 1.62, PALE]]
+		"pail":  # not a container: the timba and its tabo beside a toilet
+			var blue := Color("#2f6fa8")
+			return [[0, 0, 0.3, 0.3, 0.0, 0.32, blue], [0, 0, 0.24, 0.24, 0.32, 0.325, Color("#6fb6d6")],
+				[0.06, 0.04, 0.13, 0.13, 0.33, 0.4, Color("#c0392b")], [0.17, 0.04, 0.1, 0.04, 0.37, 0.4, Color("#c0392b")]]
+		"fan":  # not a container: an electric fan
+			return [[0, 0, 0.34, 0.34, 0.0, 0.05, PALE], [0, 0, 0.05, 0.05, 0.05, 0.85, STEEL],
+				[0, 0, 0.4, 0.1, 0.8, 1.2, STEEL.darkened(0.3)], [0, 0.055, 0.3, 0.02, 0.85, 1.15, PALE],
+				[0, 0.07, 0.08, 0.02, 0.96, 1.04, Color("#2f6fa8")]]
+		"altar":  # not a container: a shelf on the wall above a sofa
+			var red := Color("#a3332a")
+			return [[0, -0.31, 0.8, 0.18, 1.3, 1.35, DARK], [0, -0.34, 0.16, 0.1, 1.35, 1.65, PALE],
+				[0, -0.34, 0.08, 0.08, 1.65, 1.74, Color("#c9a27a")], [-0.27, -0.31, 0.08, 0.08, 1.35, 1.48, red],
+				[0.27, -0.31, 0.08, 0.08, 1.35, 1.48, red]]
+		"dining":  # a table with its four chairs tucked in
+			var out := [[0, 0, 1.1, 0.8, 0.7, 0.78, WOOD.lightened(0.15)]]
+			for x in [-0.45, 0.45]:
+				for z in [-0.3, 0.3]:
+					out.append([x, z, 0.08, 0.08, 0.0, 0.7, DARK])
+			for side in [-1.0, 1.0]:
+				out.append_array([[0, side * 0.46, 0.42, 0.42, 0.42, 0.48, WOOD.lightened(0.3)],
+					[0, side * 0.66, 0.42, 0.06, 0.0, 0.92, WOOD],
+					[side * 0.56, 0, 0.42, 0.42, 0.42, 0.48, WOOD.lightened(0.3)],
+					[side * 0.76, 0, 0.06, 0.42, 0.0, 0.92, WOOD]])
+			return out
 		"cabinet":
 			return [[0, 0, 0.8, 0.5, 0.0, 1.2, PALE.darkened(0.1)], [0, 0.26, 0.74, 0.02, 0.58, 0.61, BLACK],
 				[0, 0.27, 0.2, 0.03, 0.75, 0.8, STEEL.darkened(0.4)], [0, 0.26, 0.25, 0.02, 0.95, 1.02, Color("#c0392b")],
@@ -137,7 +171,7 @@ static func _parts(kind: String) -> Array:
 			return [[-0.14, 0, 0.5, 0.56, 0.0, 0.4, card], [0.25, 0.05, 0.3, 0.42, 0.0, 0.3, card.darkened(0.2)],
 				[-0.1, -0.02, 0.4, 0.4, 0.4, 0.7, card.lightened(0.1)], [-0.14, 0, 0.08, 0.57, 0.4, 0.41, DARK]]
 		"rug":  # not a container: the flat cloth under a piece that has "rug"
-			return [[0, 0, 1.8, 1.4, 0.0, 0.02, Color("#8c3f36")], [0, 0, 1.5, 1.1, 0.02, 0.025, Color("#c2a36b")]]
+			return [[0, 0, 1.8, 1.4, 0.0, 0.02, RUGS[variant]], [0, 0, 1.5, 1.1, 0.02, 0.025, Color("#c2a36b")]]
 		"pump":
 			return [[0, 0, 0.7, 0.6, 0.0, 1.4, Color("#c0392b")], [0, 0.31, 0.45, 0.02, 0.85, 1.2, PALE],
 				[0, 0, 0.8, 0.7, 1.4, 1.55, PALE]]
@@ -145,21 +179,51 @@ static func _parts(kind: String) -> Array:
 	return [[0, 0, size.x, size.z, 0.0, size.y, Color("#999999")]]
 
 
-static func mesh_of(kind: String) -> Mesh:
-	if not _meshes.has(kind):
+static func mesh_of(kind: String, variant := 0) -> Mesh:
+	var key := [kind, variant]
+	if not _meshes.has(key):
 		var s := Exterior.Shape.new()
-		for p in _parts(kind):
+		for p in _parts(kind, variant):
 			s.box(Rect2(p[0] - p[2] * 0.5, p[1] - p[3] * 0.5, p[2], p[3]), p[4], p[5], p[6])
 		var made := s.node(kind)
-		_meshes[kind] = made.mesh
+		_meshes[key] = made.mesh
 		made.free()
-	return _meshes[kind]
+	return _meshes[key]
+
+
+## A drawn-only mesh at `at` from the middle of the piece: no collision.
+func _extra(part: String, at := Vector3.ZERO, variant := 0) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	out.mesh = mesh_of(part, variant)
+	out.material_override = Exterior.Shape._shared()
+	out.position = at
+	add_child(out)
+	return out
+
+
+## The small things that come with a piece. Those on a wall only on a north or west outer wall, so that none hangs over
+## a wall cut down.
+func _decorate(size: Vector3, variant: int) -> void:
+	match kind:
+		"toilet":
+			_extra("pail", Vector3(out * 0.42, 0.0, 0.2))
+		"bed":
+			if variant != 0:
+				_extra("fan", Vector3(out * 0.4, 0.0, size.z * 0.5 + 0.2))
+		"cupboard":
+			if on_outer_wall and table == "kitchen":
+				_extra("wall_cupboard")
+		"sofa":
+			if on_outer_wall and variant != 2:
+				_extra("altar")
 
 
 var id := ""
 var kind := "cupboard"
 var table := "living"
 var rug := false
+var out := 1.0  # local x: the side away from the corner the piece stands in
+var on_outer_wall := false  # its back is to a north or west outer wall
 
 
 func _ready() -> void:
@@ -174,17 +238,15 @@ func _ready() -> void:
 	col.position.y = size.y * 0.5
 	add_child(col)
 
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = mesh_of(kind)
-	mesh.material_override = Exterior.Shape._shared()
-	add_child(mesh)
+	var variant := absi(id.hash()) % 3  # the same for every player
+	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa"] else 0)
 
-	if rug:  # drawn only, reaching out in front of the piece; no collision
-		var cloth := MeshInstance3D.new()
-		cloth.mesh = mesh_of("rug")
-		cloth.material_override = Exterior.Shape._shared()
-		cloth.position.z = 0.0 if kind == "table" else size.z * 0.5
-		add_child(cloth)
+	if rug:  # reaching out in front of the piece
+		var dining := kind == "dining"
+		var cloth := _extra("rug", Vector3(0.0, 0.0, 0.0 if dining or kind == "table" else size.z * 0.5), (variant + 1) % 3)
+		if dining:
+			cloth.scale = Vector3(1.15, 1.0, 1.25)
+	_decorate(size, variant)
 
 
 func _known_empty() -> bool:

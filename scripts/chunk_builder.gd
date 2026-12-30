@@ -14,6 +14,59 @@ const FENCE_H := 1.2  # free standing walls: mesh and collision
 const FENCE_COLOR := Color(0.45, 0.47, 0.42)
 const POST := Vector3(0.4, 1.6, 0.4)  # at each end of a gate; only drawn
 const STEPS := 10  # per flight
+const HOME_KINDS := ["house", "shack", "rowhouse", "apartment", "farm"]
+# finish: [colour, tile size in m (x, z), how far each row is shifted, how strong the stains are]
+const FINISHES := {
+	"living": [Color("#8a5f4a"), Vector2(0.5, 0.5), 0.0, 0.0],
+	"planks": [Color("#7d6348"), Vector2(1.4, 0.2), 0.37, 0.0],
+	"kitchen": [Color("#a39a86"), Vector2(0.4, 0.4), 0.0, 0.0],
+	"bedroom": [Color("#6f7c86"), Vector2(0.6, 0.6), 0.0, 0.0],
+	"bathroom": [Color("#b4c0c2"), Vector2(0.2, 0.2), 0.0, 0.0],
+	"garage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
+	"storage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
+}
+const FLOOR_CODE := """
+shader_type spatial;
+
+uniform vec3 base : source_color;
+uniform vec2 tile;  // zero: plain concrete
+uniform float stagger;
+uniform float stains;
+
+varying vec2 world_at;
+
+float rnd(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+	return mix(mix(rnd(i), rnd(i + vec2(1.0, 0.0)), f.x), mix(rnd(i + vec2(0.0, 1.0)), rnd(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void vertex() {
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+void fragment() {
+	vec3 color = base;
+	if (tile.x > 0.0) {
+		vec2 at = world_at / tile;
+		at.x += floor(at.y) * stagger;
+		color *= 0.95 + 0.1 * rnd(floor(at));
+		vec2 edge = min(fract(at), 1.0 - fract(at)) * tile;  // metres to the nearest joint
+		vec2 line = 1.0 - smoothstep(vec2(0.006), vec2(0.006) + fwidth(world_at), edge);
+		color *= 1.0 - 0.2 * max(line.x, line.y);
+	}
+	color *= 1.0 - stains * 0.3 * smoothstep(0.55, 0.85, noise(world_at * 1.3) * 0.7 + noise(world_at * 5.0) * 0.3);
+	ALBEDO = color;
+	ROUGHNESS = 0.9;
+}
+"""
+
+static var _floor_shader: Shader
+static var _floors := {}  # finish -> ShaderMaterial
 
 var world: Node
 var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
@@ -45,9 +98,9 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	for ct in plan["containers"]:
 		var f: int = ct["floor"]
 		if f == 0:
-			_build_container(chunk, ct, solid)
+			_build_container(chunk, ct, solid, plan["buildings"])
 		else:
-			_build_container(_storey_at(storeys, f, ct["pos"], chunk), ct, _upper_of(upper, f)["solid"])
+			_build_container(_storey_at(storeys, f, ct["pos"], chunk), ct, _upper_of(upper, f)["solid"], plan["buildings"])
 		cids.append(ct["id"])
 	chunk.set_meta("container_ids", cids)
 	# All the trees and yard things of a chunk are one mesh.
@@ -204,8 +257,32 @@ func _add_box(parent: Node3D, r: Rect2, y: float, height: float, color: Color) -
 	parent.add_child(m)
 
 
-func _add_floor(parent: Node3D, r: Rect2i, color: Color, y: float = 0.0) -> void:
-	_add_box(parent, Rect2(r), y, 0.02, color)
+## The floor of a room of type `type` in a building of kind `kind`, finished by what the room is for.
+func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs: bool, y: float = 0.0) -> void:
+	_add_box(parent, Rect2(r), y, 0.02, world.ROOM_COLORS.get(type, SLAB_COLOR))
+	var finish := type
+	if type in ["living", "hall"]:
+		if type == "hall" and not kind in HOME_KINDS:
+			return
+		finish = "planks" if upstairs or kind in ["shack", "shed"] else "living"
+	if FINISHES.has(finish):
+		(parent.get_child(-1) as MeshInstance3D).material_override = _floor_mat(finish)
+
+
+static func _floor_mat(finish: String) -> ShaderMaterial:
+	if not _floors.has(finish):
+		if _floor_shader == null:
+			_floor_shader = Shader.new()
+			_floor_shader.code = FLOOR_CODE
+		var f: Array = FINISHES[finish]
+		var mat := ShaderMaterial.new()
+		mat.shader = _floor_shader
+		mat.set_shader_parameter("base", f[0])
+		mat.set_shader_parameter("tile", f[1])
+		mat.set_shader_parameter("stagger", f[2])
+		mat.set_shader_parameter("stains", f[3])
+		_floors[finish] = mat
+	return _floors[finish]
 
 
 ## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.
@@ -259,7 +336,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
-		_add_floor(chunk, room["rect"], world.ROOM_COLORS.get(room["type"], Color(0.3, 0.25, 0.2)))
+		_add_floor(chunk, room["rect"], room["type"], b["kind"], false)
 	for seg in GEOM.wall_segments(b):
 		var w := _seg(chunk, seg[0], seg[1], solid, b)
 		if w != null:
@@ -357,7 +434,7 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 				_add_box(node, strip, y - SLAB_T, SLAB_T, slab)
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
-				_add_floor(node, part, world.ROOM_COLORS.get(room["type"], SLAB_COLOR), y)
+				_add_floor(node, part, room["type"], b["kind"], true, y)
 		_add_light(node, r, y)
 	return node
 
@@ -428,14 +505,19 @@ func _add_light(parent: Node3D, r: Rect2i, y: float) -> void:
 	parent.add_child(light)
 
 
-func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
+func _build_container(parent: Node3D, ct: Dictionary, solid: Array, buildings: Array) -> void:
 	var node = world.CONTAINER_SCRIPT.new()
 	node.id = ct["id"]
 	node.kind = ct["kind"]
 	node.table = ct["table"]
 	node.rug = int(ct.get("rug", 0)) != 0
 	var pose: Dictionary = world.CONTAINER_SCRIPT.pose(ct)
+	var slide := float(ct.get("slide", 0.0))
+	if slide != 0.0:  # in a corner: what stands beside the piece goes on the other side
+		var along := Vector2(slide, 0.0) if ct["back"] in ["n", "s"] else Vector2(0.0, slide)
+		node.out = -signf(along.rotated(pose["yaw"]).x)
 	var p: Vector2 = pose["pos"]
+	node.on_outer_wall = _on_far_outer_wall(ct, pose, buildings)
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
 	node.rotation.y = pose["yaw"]
@@ -444,6 +526,18 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array) -> void:
 	solid.append(cell)
 	if Vector2i(p.floor()) != cell:  # pushed to its wall, into the next cell
 		solid.append(Vector2i(p.floor()))
+
+
+## True if a piece's back is to the north or west outer wall of its building, which is never cut down around the
+## player inside.
+func _on_far_outer_wall(ct: Dictionary, pose: Dictionary, buildings: Array) -> bool:
+	var back: String = ct.get("back", "")
+	if not back in ["n", "w"]:
+		return false
+	var p: Vector2 = pose["pos"]
+	var axis := 1 if back == "n" else 0
+	var line := floorf(p[axis] - pose["size"][axis] * 0.5)  # the wall its back is on
+	return buildings.any(func(b): return Rect2(b["full"]).has_point(p) and Rect2(b["full"]).position[axis] == line)
 
 
 func _build_tree(chunk: Node3D, p: Vector2, solid: Array) -> void:

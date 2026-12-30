@@ -13,7 +13,8 @@ the outer doors as side + letter, the front one (on the south) first.
 
 `furn` is a second grid of the same size with the furniture (LEGEND; "." is empty). A symbol next to a wall is a piece
 standing against that wall, facing into the room; one away from the walls stands free on its cell. A symbol in a corner,
-and every symbol in an unbroken run along the wall from it, slides towards that corner. Nothing is ever moved or left
+and every symbol in an unbroken run along the wall from it, slides towards that corner: its cell stays off the side wall
+and "slide" (metres along the wall) draws it flush. A home's table is a dining set where one fits. Nothing is ever moved or left
 out: a mark that cannot be used stops the build, and all of them are listed.
 
 The engine's wall grid is one-sided, so a container's cell must not touch any wall. A piece against a wall keeps one
@@ -73,6 +74,8 @@ def _turn_container(ct, w):
     for key in ("back", "face"):  # the side a piece stands against or looks away from
         if key in out:
             out[key] = SIDES[(SIDES.index(out[key]) + 1) % 4]
+    if "slide" in out and ct["back"] in "ns":  # +x becomes -z; +z becomes +x
+        out["slide"] = -out["slide"]
     return out
 
 
@@ -143,6 +146,9 @@ def _mirror_part(part, w):
         out["containers"] = [dict(ct, pos=[_flip(ct["pos"][0], w), ct["pos"][1]],
                                   **{k: {"e": "w", "w": "e"}.get(ct[k], ct[k]) for k in ("back", "face") if k in ct})
                              for ct in part["containers"]]
+        for ct in out["containers"]:
+            if "slide" in ct and ct["back"] in "ns":
+                ct["slide"] = -ct["slide"]
     if "room_doors" in part:
         out["room_doors"] = [dict(rd, at=[w - rd["at"][0], rd["at"][1]]) for rd in part["room_doors"]]
     return out
@@ -173,8 +179,8 @@ def mirror(t):
 # --- furniture ---------------------------------------------------------------------------------
 
 # The footprint (width, depth) of each kind, its back at -z: SIZES in scripts/container.gd.
-SIZES = {"fridge": (0.9, 0.8), "cupboard": (1.0, 0.6), "wardrobe": (1.0, 0.7), "cabinet": (0.8, 0.5),
-         "toolbox": (0.9, 0.5), "shelf": (1.2, 0.5), "bed": (1.2, 2.0), "stove": (0.9, 0.7), "sink": (0.9, 0.5),
+SIZES = {"dining": (1.6, 1.4), "fridge": (0.9, 0.8), "cupboard": (1.0, 0.65), "wardrobe": (1.0, 0.7), "cabinet": (0.8, 0.5),
+         "toolbox": (0.9, 0.5), "shelf": (1.2, 0.5), "bed": (1.2, 2.0), "stove": (0.9, 0.65), "sink": (0.9, 0.65),
          "pump": (0.7, 0.6), "table": (1.4, 0.8), "sofa": (1.8, 0.8), "chair": (0.5, 0.5), "toilet": (0.5, 0.7),
          "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5), "box": (0.8, 0.6)}
 SEARCHABLE = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf")
@@ -203,6 +209,7 @@ RUGGED = "SET"
 WALL_KINDS = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "stove", "sink", "toilet", "tv", "sofa")
 HOME_WALL_KINDS = WALL_KINDS + ("bed", "shelf")
 SLIDE = 0.51  # how far a piece marked in a corner moves towards it, off the middle of its cell
+FLUSH = 0.17  # from a corner's wall line to the side of the piece drawn against it
 BAD = []  # (plan, room, cell, kind, what is wrong)
 ESSENTIAL = {"bathroom": "toilet", "kitchen": "fridge", "bedroom": "bed"}  # every such room needs its mark
 
@@ -318,7 +325,7 @@ def _wall_at(walls, cell, side):
     return any(wl[axis] == wl[axis + 2] == line and wl[1 - axis] <= cell[1 - axis] < wl[3 - axis] for wl in walls)
 
 
-def _box(kind, pos, back=None, face=None):
+def _box(kind, pos, back=None, face=None, slide=0.0):
     """The ground rect a piece at `pos` really covers, as scripts/container.gd places it."""
     w, d = SIZES[kind]
     side = back or face
@@ -330,6 +337,7 @@ def _box(kind, pos, back=None, face=None):
     if back:
         push = 1.3 - SIZES[kind][1] / 2
         x, z = x + STEP[back][0] * push, z + STEP[back][1] * push
+        x, z = (x + slide, z) if back in "ns" else (x, z + slide)
     return (x - w / 2, z - d / 2, x + w / 2, z + d / 2)
 
 
@@ -420,15 +428,17 @@ class _Room:
             not any(box[0] < b[2] + gap and b[0] < box[2] + gap and box[1] < b[3] + gap and b[1] < box[3] + gap
                     for b in self.taken)
 
-    def add(self, kind, table, pos, back=None, face=None, gap_cell=None):
+    def add(self, kind, table, pos, back=None, face=None, gap_cell=None, slide=0.0):
         cell = (math.floor(pos[0]), math.floor(pos[1]))
         ct = {"pos": [round(pos[0], 3), round(pos[1], 3)], "kind": kind, "table": table}
         if back:
             ct["back"] = back
         if face:
             ct["face"] = face
+        if slide:
+            ct["slide"] = round(slide, 3)
         self.out.append(ct)
-        self.taken.append(_box(kind, pos, back, face))
+        self.taken.append(_box(kind, pos, back, face, slide))
         self.used.add(cell)
         self.used_cells.add(cell)
         if kind in SEARCHABLE:
@@ -441,20 +451,23 @@ class _Room:
         return box[0] >= x0 + 0.15 and box[1] >= z0 + 0.15 and box[2] <= x0 + w and box[3] <= z0 + d
 
     def _slide(self, kind, spot, side, marks):
-        """How far along the `side` wall the piece marked on `spot` moves: towards the corner its run ends in."""
+        """Of the piece marked on `spot`: how far along the `side` wall its cell moves, towards the corner its run ends
+        in, and how much further it is drawn so that the run is flush with that corner."""
         axis = 0 if side in "ns" else 1
         for end, sign in zip(("we" if axis == 0 else "ns"), (1, -1)):
             at = spot
             while True:
                 if _wall_at(self.walls, at, end):
                     far = SIZES[kind][0] / 2 - 0.3 if at == spot else 0.0  # a wide piece has to stay off the side wall
-                    return sign * max(SLIDE, round(far + 0.005, 3))
+                    half = SIZES[kind if at == spot else marks[at]][0] / 2  # of the piece in the corner
+                    moved = max(SLIDE, round(half - 0.3 + 0.005, 3))
+                    return sign * max(SLIDE, round(far + 0.005, 3)), sign * (FLUSH + half - 0.5 - moved)
                 at = (at[0] - sign * (axis == 0), at[1] - sign * (axis == 1))
                 if at not in marks or not _wall_at(self.walls, at, side):
                     break
-        return 0.0
+        return 0.0, 0.0
 
-    def place(self, kind, table, spot, wall_kinds, face=None, marks=()):
+    def place(self, kind, table, spot, wall_kinds, face=None, marks={}):
         """A piece on the cell its symbol marks, against the wall there if any. Returns (its entry, "") or
         (None, why it cannot stand there)."""
         sides = [s_ for s_ in "nswe" if _wall_at(self.walls, spot, s_)]
@@ -467,15 +480,18 @@ class _Room:
         why = ""
         for side in sorted(sides, key=lambda s_: not along(s_)) or [None]:
             pos = [spot[0] + 0.5, spot[1] + 0.5]
-            slid, at = 0.0, None
+            slid, flush, at = 0.0, 0.0, None
             if side:
-                slid = self._slide(kind, spot, side, marks)
+                slid, flush = self._slide(kind, spot, side, marks)
                 axis = 0 if side in "ns" else 1
                 pos = [pos[0] - STEP[side][0], pos[1] - STEP[side][1]]
                 pos[axis] += slid
                 at = spot
             cell = (math.floor(pos[0]), math.floor(pos[1]))
-            box = _box(kind, pos, back=side, face=None if side else face)
+            box = _box(kind, pos, back=side, face=None if side else face, slide=flush)
+            if flush and not (self.inside(box) and self.free(box, [], 0.0) and self.walkable(box, cell, kind in SEARCHABLE)):
+                flush = 0.0  # two runs meet in this corner: this piece stays a step out
+                box = _box(kind, pos, back=side)
             cells = [cell]
             if at:
                 cells.append(at)
@@ -493,7 +509,7 @@ class _Room:
             elif not self.walkable(box, cell, kind in SEARCHABLE):
                 why = "it blocks a path or cannot be reached"
             else:
-                self.add(kind, table, pos, back=side, face=None if side else face, gap_cell=at)
+                self.add(kind, table, pos, back=side, face=None if side else face, gap_cell=at, slide=flush)
                 return self.out[-1], ""
         return None, why
 
@@ -513,7 +529,7 @@ def _furnish(room, furn, letter, stock, home, left, name):
     need = ESSENTIAL.get(ROOMS[letter])
     if need and all(LEGEND[ch] != need for ch, _ in spots):
         BAD.append((name, letter, (x0, z0), need, "the room has no mark for it"))
-    marks = {spot for _, spot in spots}
+    marks = {spot: LEGEND[ch] for ch, spot in spots}
     for ch, spot in spots:
         kind = LEGEND[ch]
         if kind in SEARCHABLE and left[0] <= 0:
@@ -527,8 +543,12 @@ def _furnish(room, furn, letter, stock, home, left, name):
                 x, z = spot[0] - i, spot[1] - k
                 if 0 <= z < len(furn) and 0 <= x < len(furn[0]) and furn[z][x] in "tTdC":
                     face = side
-        made, why = room.place(kind, _table(kind, letter, stock), spot, HOME_WALL_KINDS if home else WALL_KINDS,
-                               face, marks)
+        walls = HOME_WALL_KINDS if home else WALL_KINDS
+        made = None
+        if home and kind == "table":
+            made, why = room.place("dining", "", spot, walls, face, marks)
+        if made is None:
+            made, why = room.place(kind, _table(kind, letter, stock), spot, walls, face, marks)
         if made is None:
             BAD.append((name, letter, spot, kind, why))
             continue
