@@ -41,8 +41,15 @@ const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
 
-const SICK_ROTTEN := 120.0  # seconds sick after rotten food
-const SICK_RISKY := 90.0  # after raw food or dirty water (when it makes you sick)
+const SICK_ROTTEN := 60.0  # seconds sick after rotten food
+const SICK_RISKY := 45.0  # after raw food or dirty water (when it makes you sick)
+const SICK_DRAIN := 0.05  # health per second while sick
+const SICK_THIRST := 1.5  # thirst multiplier while sick
+const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
+const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
+const INFECTION_DRAIN_SERIOUS := 0.1
+const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
+const INFECT_CHANCE := 0.2  # that a bite wound infects
 const HEAVY_FRACTION := 0.75
 const HEAVY_SPEED := 0.85
 
@@ -55,7 +62,8 @@ const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
-const WOUND_BLEED := {"scratch": 0.08, "laceration": 0.35, "bite": 0.45, "fracture": 0.0}
+const WOUND_BLEED := {"scratch": 0.04, "laceration": 0.15, "bite": 0.25, "fracture": 0.0}
+const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso"], "arms": ["torso"], "legs": ["legs", "feet"]}
 const DEFAULT_TOP := "#4a78c2"
@@ -116,6 +124,8 @@ var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
+var infection_t := 0.0  # s since infection
+var infection_doses := 0  # taken against a serious infection
 var wounds: Array = []
 var profession := ""  # replicated: the host applies its modifiers to noticing and building
 var look_base: Dictionary = CharData.defaults()  # what the player chose; worn clothes override the colours
@@ -1000,8 +1010,16 @@ func status_effects() -> Array:
 				"cause": "A hard fall or crash.", "cure": "Splint it and let it heal." if not wd["treated"] else "Wait for it to heal."})
 			break
 	if infected:
-		out.append({"id": "infected", "name": "Infected", "icon": "I", "color": Color(0.6, 0.8, 0.2),
-			"cause": "A zombie bite.", "cure": "Take antibiotics."})
+		var stage := "early"
+		var cure := "One dose of antibiotics cures it. Left alone it turns serious."
+		if infection_doses > 0:
+			stage = "half cured"
+			cure = "Take one more dose of antibiotics."
+		elif infection_serious():
+			stage = "serious"
+			cure = "Take two doses of antibiotics."
+		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": Color(0.6, 0.8, 0.2),
+			"cause": "A zombie bite.", "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": Color(0.5, 0.75, 0.4),
 			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
@@ -1083,10 +1101,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			if t == "scratch" and float(wd["age"]) > 120.0:
 				wounds.erase(wd)
 				continue
-			var rate: float = WOUND_BLEED[t]
-			if t == "scratch" and float(wd["age"]) > 60.0:
-				rate = 0.0
-			bleed += rate
+			bleed += wound_bleed(wd)
 	bleeding = bleed > 0.0
 
 	var drain := bleed
@@ -1097,10 +1112,14 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	if fatigue <= 0.0:
 		drain += 0.1
 	if infected:
-		drain += 0.15
+		var was_serious := infection_serious()
+		infection_t += delta
+		if infection_serious() and not was_serious:
+			toast("The infection has turned serious! You need two doses of antibiotics.")
+		drain += INFECTION_DRAIN_SERIOUS if infection_serious() and infection_doses == 0 else INFECTION_DRAIN_EARLY
 	if sick > 0.0:
 		sick = maxf(0.0, sick - delta)
-		drain += 0.12
+		drain += SICK_DRAIN
 		if sick == 0.0:
 			toast("You feel better")
 	if drain > 0.0:
@@ -1109,12 +1128,30 @@ func _tick_wounds_and_survival(delta: float) -> void:
 		health = minf(100.0, health + 0.2 * delta)
 
 
+func infection_serious() -> bool:
+	return infected and infection_t >= INFECTION_SERIOUS_AFTER
+
+
+## Cured, dead or respawned: nothing of the infection stays.
+func clear_infection() -> void:
+	infected = false
+	infection_t = 0.0
+	infection_doses = 0
+
+
+## Health per second this wound takes now.
+func wound_bleed(wd: Dictionary) -> float:
+	if wd["treated"] or float(wd["age"]) > float(WOUND_CLOTS.get(wd["type"], INF)):
+		return 0.0
+	return WOUND_BLEED[wd["type"]]
+
+
 func _hunger_mult() -> float:
 	return (1.5 if sick > 0.0 else 1.0) * _mod("hunger_drain")
 
 
 func _thirst_mult() -> float:
-	return heat * (2.0 if sick > 0.0 else 1.0) * _mod("thirst_drain")
+	return heat * (SICK_THIRST if sick > 0.0 else 1.0) * _mod("thirst_drain")
 
 
 func _fatigue_mult() -> float:
@@ -1153,7 +1190,8 @@ func take_damage(amount: float, bite: bool) -> void:
 			var r := randf()
 			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
 			_add_wound(part, t)
-			if t == "bite" and not infected and randf() < 0.35:
+			if t == "bite" and not infected and randf() < INFECT_CHANCE:
+				clear_infection()
 				infected = true
 				toast("You feel sick... infected! Find antibiotics.")
 		else:
@@ -1196,7 +1234,7 @@ func _die() -> void:
 	inv.clear()
 	wounds.clear()
 	bleeding = false
-	infected = false
+	clear_infection()
 	sick = 0.0
 	_resting = 0.0
 	hud.show_death(had_items)
@@ -1239,7 +1277,7 @@ func wake_up() -> void:
 	stamina = 100.0
 	exhausted = false
 	bleeding = false
-	infected = false
+	clear_infection()
 	sick = 0.0
 	_corpse_t = 0.0
 	wounds.clear()
@@ -1803,9 +1841,14 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		if not infected:
 			toast("You are not infected")
 			return
-		infected = false
-		toast("The infection clears up")
 		inv.remove_ref(s, 1)
+		if infection_serious():
+			infection_doses += 1
+			if infection_doses < INFECTION_SERIOUS_DOSES:
+				toast("The infection eases. One more dose is needed.")
+				return
+		clear_infection()
+		toast("The infection clears up")
 		return
 	var kind: String = info.get("treat", "")
 	if kind == "fracture":
@@ -2008,6 +2051,7 @@ func to_save() -> Dictionary:
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick,
+		"infection_t": infection_t, "infection_doses": infection_doses,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
@@ -2023,6 +2067,8 @@ func load_save(d: Dictionary) -> void:
 	thirst = float(d.get("thirst", 100.0))
 	fatigue = float(d.get("fatigue", 100.0))
 	infected = bool(d.get("infected", false))
+	infection_t = float(d.get("infection_t", 0.0)) if infected else 0.0  # an older save: early stage
+	infection_doses = int(d.get("infection_doses", 0)) if infected else 0
 	sick = float(d.get("sick", 0.0))
 	profession = str(d.get("profession", ""))
 	look_base = CharData.sanitize(d.get("look", {}))

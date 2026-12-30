@@ -287,7 +287,7 @@ func _process(_delta: float) -> bool:
 			player.sick = 30.0
 			var effs: Array = player.status_effects()
 			check("sick is a status effect with a cause and a cure", effs.any(func(e): return e["id"] == "sick" and e["cause"] != "" and e["cure"] != "" and e["icon"] != ""))
-			check("sickness doubles thirst loss", player._thirst_mult() >= 2.0 * player.heat - 0.001)
+			check("sickness raises thirst loss by half", player._thirst_mult() >= 1.5 * player.heat - 0.001)
 			for st in player.inv.stacks:
 				if st["id"] == "rehydration_salts":
 					player.use_stack(st)

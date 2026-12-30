@@ -738,7 +738,7 @@ func _refresh_body() -> void:
 		_wound_box.add_child(el)
 	for wd in player.wounds:
 		var row := HBoxContainer.new()
-		var state := "treated" if wd["treated"] else ("broken" if wd["type"] == "fracture" else "bleeding")
+		var state := "treated" if wd["treated"] else ("broken" if wd["type"] == "fracture" else ("bleeding" if player.wound_bleed(wd) > 0.0 else "clotted"))
 		var l := _label("%s: %s (%s)" % [str(wd["part"]).capitalize(), wd["type"], state], 20)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)

@@ -99,9 +99,48 @@ func _run() -> void:
 	await _check_settling()
 	_check_falloff()
 	await _check_downed_seen()
+	await _check_arms()
 	await _check_corpses()
 	await _check_disposal()
 	_end()
+
+
+## How far east (+x) the outstretched arms of a zombie reach.
+func arm_tip(z: Node3D) -> float:
+	var far := -INF
+	for arm in [z._model._arm_l, z._model._arm_r]:
+		for dx in [-0.075, 0.075]:
+			for dz in [-0.075, 0.075]:
+				far = maxf(far, (arm.global_transform * Vector3(dx, -0.62, dz)).x)
+	return far
+
+
+## Zombies' arms come down against a wall or a shut door and do not go through it.
+func _check_arms() -> void:
+	clear_zombies()
+	p.position = SPOT
+	var at := SPOT + Vector3(0, 0, 5)
+	var z := zombie(at)
+	z.rotation.y = PI * 0.5
+	await frames(30)
+	var open := arm_tip(z) - at.x
+	check("a zombie in the open holds its arms out", open > 0.55, str(open))
+	for gap in [0.36, 0.5]:  # touching it, and a step short
+		var w := wall(at + Vector3(gap + 0.15, 0, 0))
+		await frames(30)
+		var reach := arm_tip(z) - at.x
+		check("arms stop short of a wall %.2f m ahead" % gap, z.visible and reach <= gap, str(reach))
+		w.free()
+	await frames(60)
+	check("arms go back out once the wall is gone", arm_tip(z) - at.x > 0.55)
+	var door = load("res://scripts/door.gd").new()
+	door.position = at + Vector3(0.45, 0, 0)
+	door.rotation.y = PI * 0.5
+	world.add_child(door)
+	await frames(30)
+	check("arms stop short of a shut door", arm_tip(z) - at.x < 0.45, str(arm_tip(z) - at.x))
+	door.free()
+	clear_zombies()
 
 
 ## A downed zombie must not look like a death: it stays in sight, tinted and twitching.

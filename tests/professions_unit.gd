@@ -279,6 +279,7 @@ func _run() -> void:
 	check("a loaded burglar gains XP as usual", near(xp_gain("combat"), xp))
 
 	_check_starting_items()
+	_check_ailments()
 
 	# Shown on the character screen and the skills screen.
 	var editor = load("res://scripts/character_editor.gd").new()
@@ -298,6 +299,96 @@ func _run() -> void:
 			skills_text.contains(prof.get("buff", "?")) and skills_text.contains(prof.get("debuff", "?")))
 	editor.free()
 	_end()
+
+
+## Health lost over 10 s with only what `setup` puts on the player.
+func health_lost(setup: Callable) -> float:
+	p.wounds.clear()
+	p.sick = 0.0
+	p.clear_infection()
+	p.hunger = 100.0
+	p.thirst = 100.0
+	p.fatigue = 100.0
+	p.health = 90.0
+	setup.call()
+	p._tick_wounds_and_survival(10.0)
+	var lost: float = 90.0 - p.health
+	p.wounds.clear()
+	p.sick = 0.0
+	p.clear_infection()
+	p.health = 100.0
+	return lost
+
+
+func wound_lost(type: String, age: float) -> float:
+	return health_lost(func(): p.wounds.append({"part": "legs", "type": type, "treated": false, "age": age, "heal": 0.0}))
+
+
+## Bleeding, sickness and infection: how fast they hurt and how long they last.
+func _check_ailments() -> void:
+	become(NONE)
+	check("a scratch bleeds 0.04 a second for 60 s", near(wound_lost("scratch", 0.0), 0.4) and wound_lost("scratch", 60.0) <= 0.0)
+	check("a laceration bleeds 0.15 a second", near(wound_lost("laceration", 0.0), 1.5) and near(wound_lost("laceration", 169.0), 1.5))
+	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
+	check("a bite wound bleeds 0.25 a second and does not stop", near(wound_lost("bite", 0.0), 2.5) and near(wound_lost("bite", 250.0), 2.5))
+	check("sickness drains 0.05 a second", near(health_lost(func(): p.sick = 100.0), 0.5))
+	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 45.0 and p.INFECT_CHANCE == 0.2)
+	p.sick = 1.0
+	p.heat = 1.0
+	check("sickness raises thirst by half", near(p._thirst_mult(), 1.5))
+	p.sick = 0.0
+	_check_infection()
+
+
+func antibiotics() -> void:
+	p.inv.add("antibiotics", 1)
+	for s in p.inv.stacks:
+		if s["id"] == "antibiotics":
+			p.use_stack(s)
+			return
+
+
+func infection_chip() -> Dictionary:
+	for e in p.status_effects():
+		if e["id"] == "infected":
+			return e
+	return {}
+
+
+## An infection turns serious after 600 s untreated, and then needs two doses.
+func _check_infection() -> void:
+	p.inv.clear()
+	check("an early infection drains 0.02 a second", near(health_lost(func(): p.infected = true), 0.2))
+	check("a serious one drains 0.1 a second", near(health_lost(func():
+		p.infected = true
+		p.infection_t = 600.0), 1.0))
+	p.infected = true
+	p._tick_wounds_and_survival(599.0)
+	check("still early at 599 s", not p.infection_serious() and infection_chip()["name"] == "Infected (early)")
+	antibiotics()
+	check("one dose cures an early infection", not p.infected and p.infection_t == 0.0 and p.inv.count_of("antibiotics") == 0)
+	p.infected = true
+	p._tick_wounds_and_survival(600.0)
+	check("serious after 600 s", infection_chip()["name"] == "Infected (serious)" and infection_chip()["cure"].contains("two doses"))
+	antibiotics()
+	check("the first dose only half cures a serious one", p.infected and p.infection_doses == 1 and p.infection_t == 600.0
+		and infection_chip()["name"] == "Infected (half cured)")
+	var saved: Dictionary = p.to_save()
+	p.clear_infection()
+	p.load_save(saved)
+	check("stage and dose are saved", p.infected and p.infection_t == 600.0 and p.infection_doses == 1)
+	antibiotics()
+	check("the second dose cures it", not p.infected and p.infection_doses == 0 and p.infection_t == 0.0)
+	saved["infected"] = true
+	saved.erase("infection_t")
+	saved.erase("infection_doses")
+	p.load_save(saved)
+	check("an older save loads as early stage", p.infected and not p.infection_serious() and p.infection_doses == 0)
+	p.infection_t = 700.0
+	p.infection_doses = 1
+	p.wake_up()
+	check("respawn resets the infection", not p.infected and p.infection_t == 0.0 and p.infection_doses == 0)
+	p.health = 100.0
 
 
 ## What a new character of each changed profession holds, the common items included.

@@ -10,6 +10,10 @@ const ACT_SECONDS := [0.2, 0.15, 0.3, 0.25]  # swing, shot, stomp, shove
 const DOWN_TINT := Color(0.75, 0.3, 0.25)
 const JERK := 0.35  # rad the limbs of a downed body jerk
 const JERK_SHARE := 0.35  # of each half second spent jerking
+const ARM_LENGTH := 0.62
+const ARM_HALF := 0.075  # half the thickness of an arm
+const ZOMBIE_ARM_X := 0.275  # with ARM_HALF, no wider than the zombie's collision capsule
+const ARM_EASE := 4.0  # rad/s the arms come back up
 
 static var _mats := {}
 
@@ -37,6 +41,8 @@ var _act_t := 0.0
 var _from := 0.0  # right arm where a swing left it
 var _recover := 0.0
 var downed := false
+var arm_room := INF  # m of free space ahead of a zombie's shoulders, set by zombie.gd
+var _arm_lift := PI * 0.5  # rad the arms may be raised now
 var _up_mats := {}  # mesh -> the material it had before going down
 var _jerk_t := randf()  # so a heap of bodies does not twitch in step
 
@@ -92,6 +98,8 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 		_leg_meshes.append(pivot.get_child(0))
 	set_outfit(top, legs)
 	if zombie:
+		_arm_l.position.x = -ZOMBIE_ARM_X
+		_arm_r.position.x = ZOMBIE_ARM_X
 		_arm_l.rotation.x = -1.4
 		_arm_r.rotation.x = -1.4
 		_torso.rotation.x = 0.12
@@ -238,8 +246,14 @@ func _process(delta: float) -> void:
 	_leg_l.rotation.x = swing
 	_leg_r.rotation.x = -swing
 	if _zombie:
-		_arm_l.rotation.x = -1.4 + swing * 0.15
-		_arm_r.rotation.x = -1.4 - swing * 0.15
+		# Arms come down far enough to stop short of a wall ahead: at once, and back up gently.
+		var most := PI * 0.5
+		var free := (arm_room - ARM_HALF - 0.02) / ARM_LENGTH
+		if free < 1.0:
+			most = asin(maxf(free, 0.0))
+		_arm_lift = minf(most, _arm_lift + ARM_EASE * delta)
+		_arm_l.rotation.x = maxf(-1.4 + swing * 0.15, -_arm_lift)
+		_arm_r.rotation.x = maxf(-1.4 - swing * 0.15, -_arm_lift)
 	else:
 		_arm_l.rotation.x = -swing * 0.8
 		_arm_r.rotation.x = swing * 0.8

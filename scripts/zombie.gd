@@ -22,6 +22,8 @@ const DOWN_MAX := 4.0
 const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
+const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
+const ARM_PROBE := 0.75  # m, a little past the reach of an outstretched arm
 
 var hp := 50
 var downed := false  # replicated: lying on the ground, set on the host
@@ -31,6 +33,7 @@ var _stagger_t := 0.0
 var _push := Vector3.ZERO  # the whole way of the shove under way
 var _push_t := 0.0
 var _seen_t := 0.0
+var _arm_t := randf() * ARM_CHECK  # spread, so a horde does not all look in one frame
 var _model: Node3D
 
 var _bite_cd := 0.0
@@ -97,11 +100,31 @@ func _process(delta: float) -> void:
 	_seen_t = SEEN_KEEP if downed and visible else maxf(0.0, _seen_t - delta)
 	var near: bool = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0)
 	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5
+	_arm_t -= delta
+	if visible and _arm_t <= 0.0:
+		_arm_t = ARM_CHECK
+		_model.arm_room = _arm_room()
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = randf_range(6.0, 14.0)
 		if d < 22.0:
 			Sfx.play("groan", position, -4.0)
+
+
+## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
+func _arm_room() -> float:
+	if downed:
+		return INF
+	var space := get_world_3d().direct_space_state
+	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var side := Vector3(ahead.z, 0.0, -ahead.x) * 0.34
+	var room := INF
+	for s in [side, -side]:
+		var from: Vector3 = global_position + Vector3(0, 1.45, 0) + s
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * ARM_PROBE, 0xFFFFFFFF, [get_rid()]))
+		if not hit.is_empty() and hit["collider"] is StaticBody3D:
+			room = minf(room, from.distance_to(hit["position"]))
+	return room
 
 
 ## Called by the world (host) when a noise happens within range.
