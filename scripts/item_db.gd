@@ -60,16 +60,16 @@ const ITEMS := {
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
 	# --- clothing
-	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "color": "#d6d6d6"},
-	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "color": "#3d5a80"},
-	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "color": "#3b2a20"},
-	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "color": "#e0b020"},
-	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "color": "#2f4a7a"},
-	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "color": "#5a5a3a"},
-	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "color": "#eeeeee"},
-	"boots": {"name": "Work boots", "type": "clothing", "slot": "feet", "weight": 1.0, "stack": 1, "warmth": 0.2, "protect": 0.3, "color": "#4a3320"},
-	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "color": "#a83232"},
-	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "color": "#2e6f40"},
+	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "durability": 30, "color": "#d6d6d6"},
+	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "durability": 60, "color": "#3d5a80"},
+	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "durability": 100, "color": "#3b2a20"},
+	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "durability": 50, "color": "#e0b020"},
+	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "durability": 60, "color": "#2f4a7a"},
+	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "durability": 70, "color": "#5a5a3a"},
+	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "durability": 50, "color": "#eeeeee"},
+	"boots": {"name": "Work boots", "type": "clothing", "slot": "feet", "weight": 1.0, "stack": 1, "warmth": 0.2, "protect": 0.3, "durability": 90, "color": "#4a3320"},
+	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "durability": 30, "color": "#a83232"},
+	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "durability": 30, "color": "#2e6f40"},
 }
 
 const LOOT_TABLES := preload("res://scripts/loot_tables.gd")
@@ -103,9 +103,9 @@ const COOK := [
 ## How near (metres) a workbench must be to count as the "workbench" station.
 const STATION_RANGE := 3.0
 
-## Weapon repair. A weapon's "dur" is packed as loaded * 10000 + wear * 1000 + durability left (loaded: the
-## rounds in a gun's magazine), so it all travels unchanged through drops, containers and saves. Each repair adds
-## one wear and lowers the most it can ever be repaired to by 10% of the new weapon's durability (down to 30%).
+## Repair of weapons and clothing (anything with "durability"). Such an item's "dur" is packed as loaded * 10000 + wear * 1000 + durability left (loaded: the
+## rounds in a gun's magazine, always 0 for the others), so it all travels unchanged through drops, containers and saves. Each repair adds
+## one wear and lowers the most it can ever be repaired to by 10% of the new item's durability (down to 30%).
 const WEAR_STEP := 1000
 const LOAD_STEP := 10000
 const MAX_WEAR := 7
@@ -148,12 +148,18 @@ func loaded(v: int) -> int:
 	return v / LOAD_STEP
 
 
+## Read a stored "dur": clothing saved by 0.9.0 and older has 0, which means new. Wear and loaded rounds stay.
+func valid_dur(id: String, dur: int) -> int:
+	var full := int(info(id).get("durability", 0))
+	return dur + full if full > 0 and dur_now(dur) == 0 else dur
+
+
 ## The same packed "dur" with another number of rounds in the magazine.
 func with_loaded(v: int, rounds: int) -> int:
 	return rounds * LOAD_STEP + v % LOAD_STEP
 
 
-## The most durability this weapon can have after the repairs it already had.
+## The most durability this item can have after the repairs it already had.
 func dur_max(id: String, v: int) -> int:
 	var full := int(info(id).get("durability", 0))
 	return maxi(1, int(ceil(full * (1.0 - 0.1 * wear_of(v))))) if full > 0 else 0
@@ -169,7 +175,7 @@ func repaired(id: String, v: int, crafting: int) -> int:
 	return with_loaded(wear * WEAR_STEP + after, loaded(v))
 
 
-## True if a repair would add durability and the weapon is not past MAX_WEAR repairs.
+## True if a repair would add durability and the item is not past MAX_WEAR repairs.
 func can_repair(id: String, v: int) -> bool:
 	if not info(id).has("durability") or wear_of(v) >= MAX_WEAR:
 		return false
@@ -243,8 +249,8 @@ func stacks_weight(items: Array) -> float:
 	return w
 
 
-## Adds `count` of an item to a list of stacks, topping up existing stacks first. Durable items (weapons)
-## never stack. No weight check: the caller decides what fits.
+## Adds `count` of an item to a list of stacks, topping up existing stacks first. Durable items (weapons,
+## clothing) never stack. No weight check: the caller decides what fits.
 func add_to_stacks(items: Array, id: String, count: int, dur: int) -> void:
 	var inf := info(id)
 	var max_stack: int = int(inf.get("stack", 1))

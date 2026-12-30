@@ -108,6 +108,7 @@ func _process(_delta: float) -> bool:
 	var inv2 = load("res://scripts/inventory.gd").new()
 	inv2.load_save(inv.to_save())
 	check("a saved gun keeps its rounds", int(inv2.stacks[0]["dur"]) == full)
+	_clothing_durability()
 	# Recipes are consistent.
 	for rec in db.RECIPES:
 		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))
@@ -125,3 +126,45 @@ func _process(_delta: float) -> bool:
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true
+
+
+## Clothing has durability. A 0 (every save up to 0.9.0) is read as new; wear and loaded rounds are never touched.
+func _clothing_durability() -> void:
+	var full := {"tshirt": 30, "beanie": 30, "cap": 30, "raincoat": 50, "sneakers": 50, "jacket": 60, "jeans": 60,
+		"cargo_pants": 70, "boots": 90, "leather_jacket": 100}
+	var bad := ""
+	for id in db.ITEMS:
+		if db.ITEMS[id]["type"] == "clothing" and int(db.ITEMS[id].get("durability", 0)) != int(full.get(id, -1)):
+			bad += id + " "
+	check("all clothing has its durability", bad == "", bad)
+	var made: Dictionary = db.make_stack("jacket", 1)
+	check("a new jacket has 60 of 60", made["dur"] == 60 and db.dur_max("jacket", 60) == 60)
+	var gun := 73085
+	var saved := [{"id": "jacket", "count": 1, "dur": 0, "t": 0.0}, {"id": "pipe", "count": 1, "dur": 20, "t": 0.0},
+		{"id": "pistol", "count": 1, "dur": gun, "t": 0.0}]
+	var want := [60, 20, gun]
+	var durs := func(stacks: Array) -> Array: return stacks.map(func(s): return int(s["dur"]))
+	var bag = load("res://scripts/inventory.gd").new()
+	bag.load_save({"stacks": saved.duplicate(true)})
+	check("a saved bag: old clothing loads as new, weapons stay", durs.call(bag.stacks) == want, str(durs.call(bag.stacks)))
+	var w = load("res://scripts/world.gd").new()
+	var cont: Dictionary = w._norm_container({"items": saved.duplicate(true)})
+	check("a saved container too", durs.call(cont["items"]) == want, str(durs.call(cont["items"])))
+	var ground := {}
+	for i in saved.size():
+		ground[str(i + 1)] = {"id": saved[i]["id"], "count": 1, "dur": saved[i]["dur"], "pos": [0, 0, 0]}
+	w._load_save({"seed": 1, "ground": ground})
+	var got: Array = durs.call(w.ground.values())
+	check("and ground items", got == want, str(got))
+	w.free()
+	var added = load("res://scripts/inventory.gd").new()
+	added.add("jacket", 1, 0)
+	added.add("pipe", 1, 20)
+	added.add("pistol", 1, gun)
+	check("add: a 0 is new, a negative dur too, others stay", durs.call(added.stacks) == want, str(durs.call(added.stacks)))
+	check("a damaged jacket can be repaired", db.can_repair("jacket", 25) and db.dur_now(db.repaired("jacket", 25, 0)) == 50)
+	var pile: Array = []
+	db.add_to_stacks(pile, "jacket", 1, 25)
+	var taken: Dictionary = db.take_fitting(pile, 100.0, "")
+	added.load_save({"stacks": taken["taken"]})
+	check("dropping, storing and taking a worn jacket keeps 25", durs.call(added.stacks) == [25], str(durs.call(added.stacks)))

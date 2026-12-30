@@ -62,7 +62,7 @@ func add(id: String, count: int, dur: int = -1) -> int:
 					break
 	while left > 0:
 		var n2 := mini(max_stack, left)
-		var d: int = dur if dur >= 0 else int(inf.get("durability", 0))
+		var d: int = ItemDB.valid_dur(id, dur) if dur >= 0 else int(inf.get("durability", 0))
 		stacks.append({"id": id, "count": n2, "dur": d, "t": born})
 		left -= n2
 	changed.emit()
@@ -135,7 +135,7 @@ func load_save(d: Dictionary) -> void:
 	for s in d.get("stacks", []):
 		if ItemDB.info(str(s["id"])).is_empty():
 			continue
-		stacks.append({"id": str(s["id"]), "count": int(s["count"]), "dur": int(s["dur"]), "t": float(s.get("t", 0.0))})
+		stacks.append({"id": str(s["id"]), "count": int(s["count"]), "dur": ItemDB.valid_dur(str(s["id"]), int(s["dur"])), "t": float(s.get("t", 0.0))})
 	var idx := int(d.get("equipped", -1))
 	if idx >= 0 and idx < stacks.size():
 		equipped = stacks[idx]

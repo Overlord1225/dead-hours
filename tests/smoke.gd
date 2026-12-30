@@ -875,6 +875,17 @@ func _check_storage() -> void:
 		planks += int(it["count"]) if it["id"] == "plank" else 0
 	check("the Store button moves a stack from the bag into the locker", planks >= 2, str(planks))
 	check("crate and locker kits exist with recipes", idb.ITEMS.has("crate_kit") and idb.ITEMS.has("locker_kit"))
+	# A worn-out jacket keeps what durability it has: stored, taken, dropped and picked up.
+	var jackets := func() -> Array: return player.inv.stacks.filter(func(s): return s["id"] == "jacket").map(func(s): return int(s["dur"]))
+	player.inv.clear()
+	world.store_in_container(lcid, "jacket", 1, 25)
+	world._do_take_all(1, lcid, 100.0, "clothing")
+	check("a jacket with 25 left comes out of storage with 25", jackets.call() == [25], str(jackets.call()))
+	player.inv.clear()
+	var gid: int = world._next_id
+	world.request_drop("jacket", 1, 25, player.position)
+	world.request_pickup(gid)
+	check("and off the ground with 25", jackets.call() == [25], str(jackets.call()))
 
 	# Loot bag: owner-only at first, then open, gone when emptied, gone when it times out.
 	var mk := func(id: String, n: int, d: int) -> Dictionary: return {"id": id, "count": n, "dur": d, "t": 0.0}

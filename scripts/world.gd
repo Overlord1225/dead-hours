@@ -2033,7 +2033,7 @@ func _arr_to_vec(a: Array) -> Vector3:
 func _norm_stacks(arr: Array) -> Array:
 	var out: Array = []
 	for s in arr:
-		out.append({"id": str(s["id"]), "count": int(s["count"]), "dur": int(s["dur"]), "t": float(s.get("t", 0.0))})
+		out.append({"id": str(s["id"]), "count": int(s["count"]), "dur": ItemDB.valid_dur(str(s["id"]), int(s["dur"])), "t": float(s.get("t", 0.0))})
 	return out
 
 
@@ -2102,7 +2102,7 @@ func _load_save(data: Dictionary) -> void:
 	ground = {}
 	for k in data.get("ground", {}):
 		var e: Dictionary = data["ground"][k]
-		ground[int(k)] = {"id": str(e["id"]), "count": int(e["count"]), "dur": int(e["dur"]), "pos": _arr_to_vec(e["pos"])}
+		ground[int(k)] = {"id": str(e["id"]), "count": int(e["count"]), "dur": ItemDB.valid_dur(str(e["id"]), int(e["dur"])), "pos": _arr_to_vec(e["pos"])}
 	built = {}
 	for k in data.get("built", {}):
 		var e: Dictionary = data["built"][k]

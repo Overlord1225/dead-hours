@@ -1783,7 +1783,7 @@ func craft(r: Dictionary) -> void:
 	toast("Crafted " + ItemDB.item_name(r["out"]))
 
 
-## Repairs a damaged weapon with one repair kit. It gets a little less repairable each time.
+## Repairs a damaged weapon or piece of clothing with one repair kit. It gets a little less repairable each time.
 func repair_stack(s: Dictionary) -> void:
 	var id := str(s["id"])
 	if not ItemDB.can_repair(id, int(s["dur"])):
