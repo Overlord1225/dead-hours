@@ -213,7 +213,7 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 		or a.y == b.y and (a.y == full.position.y or a.y == full.end.y)
 	if outer:
 		w.color = Exterior.wall_color(b_)
-		w.windows = not b_["kind"] in ["warehouse", "shack", "gas"] or (b_["kind"] == "shack" and size.length() > 5.0)
+		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
 	var mid := Vector2(a + b) * 0.5
 	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
 	parent.add_child(w)

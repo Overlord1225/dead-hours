@@ -29,7 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 9  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 10  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -853,6 +853,132 @@ def place(footprints, terrain, size=6016, lot=None):
     return spots, {"total": len(footprints), "kept": len(spots), "dropped_by_reason": dropped}
 
 
+# ---------------------------------------------------------------- infill: houses along streets, camps on open land
+
+STREETS = ("residential", "living_street", "unclassified", "tertiary", "secondary", "service")
+STREET_STEP = 4  # meters between the places tried along a street
+HOMES_MIX = tuple((name, parts) for name, parts in MIX if name in (
+    "rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "townhouse", "bungalow", "openmarket", "nipa_hut",
+    "shack", "house_two", "sari_sari_house", "sari_sari"))
+CAMPS = ("camp_hut", "camp_hut", "tarp_tent", "tarp_tent2")
+CAMP_CELL = 56  # meters, one camp at most in each
+CAMP_SHARE = 0.75  # of the open cells get a camp, the rest a grove
+CAMP_LOT = 3
+
+
+def is_camp(name):
+    return name.split("@")[0] in CAMPS
+
+
+def _facing(dx, dz):
+    """The side that looks along (dx, dz)."""
+    if abs(dx) > abs(dz):
+        return "e" if dx > 0 else "w"
+    return "s" if dz > 0 else "n"
+
+
+def infill(elements, land, spots, size, lot):
+    """New [(template name, x, z)] of houses on the empty lots along the streets, never on farmland. Each keeps at
+    least a town lot round itself."""
+    catalog = Catalog()
+    ground = _Ground(land, size, lambda x, z: max(lot(x, z), LOT_TOWN))
+    for x, z, w, d in land["soil"]:
+        ground.taken.paint(x, z, w, d)
+    for name, x, z in spots:
+        ground.add(catalog.shape(name), x, z)
+    total = sum(n for _, n in HOMES_MIX)
+    out = []
+    for px, pz, heading, width in _road_points(elements, STREET_STEP, lambda tag: tag in STREETS):
+        for sign in (1, -1):
+            nx, nz = math.cos(heading) * sign, -math.sin(heading) * sign
+            roll = zlib.crc32(("infill %d %d %d" % (px, pz, sign)).encode())
+            left = roll % total
+            for kind, parts in HOMES_MIX:
+                left -= parts
+                if left < 0:
+                    break
+            types = sorted(n for n, t in TEMPLATES.items() if t["look"] == kind)
+            name = types[(roll >> 8) % len(types)] + "@" + _facing(-nx, -nz)
+            shape = catalog.shape(name)
+            w, d = shape["size"]
+            deep = d if abs(nz) >= abs(nx) else w
+            for extra in (1, 4):
+                reach = width / 2 + VERGE + deep / 2 + extra
+                x, z = math.floor(px + nx * reach - w / 2 + 0.5), math.floor(pz + nz * reach - d / 2 + 0.5)
+                near = ground.around(x - 40, z - 40, x + w + 40, z + d + 40)
+                if ground.fits(shape, x, z, near) is None:
+                    ground.add(shape, x, z)
+                    out.append((name, x, z))
+                    break
+    return out
+
+
+def camps(land, spots, size):
+    """(new spots, new trees): loose clusters of shelters with trees between on the land that has no street and no
+    building, groves on the rest of it. Farmland and water stay clear."""
+    catalog = Catalog()
+    half = size // 2
+    ground = _Ground(land, size, lambda x, z: CAMP_LOT)
+    roads, soil, built = _Cells(half), _Cells(half), _Cells(half)
+    for rect in land["roads"]:
+        roads.paint(*rect)
+    for rect in land["soil"]:
+        soil.paint(*rect)
+        ground.taken.paint(*rect)
+    for name, x, z in spots:
+        shape = catalog.shape(name)
+        w, d = shape["size"]
+        built.paint(x, z, w, d)
+        ground.add(shape, x, z)
+    out, trees = [], []
+
+    def grow(rng, cx, cz, wanted, radius):
+        chosen = []
+        for _ in range(wanted * 4):
+            if len(chosen) == wanted:
+                break
+            x, z = cx + rng.randint(-radius, radius), cz + rng.randint(-radius, radius)
+            if not (-half + 6 < x < half - 6 and -half + 6 < z < half - 6):
+                continue
+            if not _free(ground.taken, x - 2, z - 2, x + 3, z + 3) or not _free(built, x - 2, z - 2, x + 3, z + 3):
+                continue
+            if any(abs(x - a) < 4 and abs(z - b) < 4 for a, b in chosen):
+                continue
+            chosen.append((x, z))
+        trees.extend([x + 0.5, z + 0.5] for x, z in chosen)
+
+    for gz in range(-half + 40, half - 40 - CAMP_CELL, CAMP_CELL):
+        for gx in range(-half + 40, half - 40 - CAMP_CELL, CAMP_CELL):
+            rng = random.Random("camp %d %d" % (gx, gz))
+            for _ in range(3):  # a few places in the cell
+                cx, cz = gx + rng.randrange(12, CAMP_CELL - 12), gz + rng.randrange(12, CAMP_CELL - 12)
+                if _free(roads, cx - 16, cz - 16, cx + 16, cz + 16) and _free(built, cx - 22, cz - 22, cx + 22, cz + 22) \
+                        and _free(ground.taken, cx - 8, cz - 8, cx + 8, cz + 8):
+                    break
+            else:
+                continue
+            if rng.random() >= CAMP_SHARE:
+                grow(rng, cx, cz, rng.randint(8, 14), 22)
+                continue
+            wanted, placed = rng.randint(2, 4), 0
+            for _ in range(12):
+                if placed == wanted:
+                    break
+                angle, reach = rng.uniform(0, math.tau), rng.uniform(6, 18)
+                dx, dz = math.cos(angle) * reach, math.sin(angle) * reach
+                name = rng.choice(CAMPS) + "@" + _facing(-dx, -dz)
+                shape = catalog.shape(name)
+                w, d = shape["size"]
+                x, z = math.floor(cx + dx - w / 2), math.floor(cz + dz - d / 2)
+                if ground.fits(shape, x, z, ground.around(x - 30, z - 30, x + w + 30, z + d + 30)) is None:
+                    ground.add(shape, x, z)
+                    built.paint(x, z, w, d)
+                    out.append((name, x, z))
+                    placed += 1
+            grow(rng, cx, cz, rng.randint(6, 10), 26)
+    return out, trees
+
+
 # ---------------------------------------------------------------- closed ground, yards and reachability
 
 POCKET = 16  # cells: a smaller closed space is left alone
@@ -1218,7 +1344,9 @@ def _vehicle_table():
 def chunk_districts(spots, soil, size):
     """{(cx, cz): zone id} of every chunk of the map."""
     count = {}
-    for _, x, z in spots:
+    for name, x, z in spots:
+        if is_camp(name):  # the wilds stay as empty of the dead as before
+            continue
         key = (x // CHUNK, z // CHUNK)
         count[key] = count.get(key, 0) + 1
     farmed = {(x // CHUNK, z // CHUNK) for x, z, _, _ in soil}
@@ -1373,8 +1501,15 @@ def build(elements, size, out_dir):
     print("terrain: %s" % {key: len(value) for key, value in land.items()})
     done("terrain")
     found = footprints(elements, size)
-    spots, stats = place(found, land, size, lot_rule(elements, found, size))
+    lot = lot_rule(elements, found, size)
+    spots, stats = place(found, land, size, lot)
     done("placed %d of %d buildings" % (len(spots), len(found)))
+    filled = infill(elements, land, spots, size, lot)
+    shelters, groves = camps(land, spots + filled, size)
+    land["trees"] = land["trees"] + groves
+    spots = sorted(spots + filled + shelters, key=lambda s: (s[2], s[1], s[0]))
+    stats["infill"], stats["shelters"] = len(filled), len(shelters)
+    done("%d houses filled in, %d camp shelters, %d more trees" % (len(filled), len(shelters), len(groves)))
     land, spots = open_up(land, spots, stats, size)
     done("walls and reachability")
 

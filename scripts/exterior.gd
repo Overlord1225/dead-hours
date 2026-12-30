@@ -29,6 +29,7 @@ const SIGNS := {"mall": ["CITY MALL", BLUE], "market": ["PUBLIC MARKET", GREEN],
 const SHOP_SIGNS := ["SARI-SARI STORE", "BOTICA", "HARDWARE", "BAKERY", "CARINDERIA", "GROCERY", "LOAD + PADALA",
 	"PAWNSHOP"]
 const HOMES := ["house", "rowhouse", "shack", "apartment", "farm"]
+const CAMP_LOOKS := ["camp_hut", "tarp_tent"]
 const THATCH := Color(0.66, 0.54, 0.28)
 const BAMBOO := Color(0.62, 0.47, 0.24)
 const YELLOW := Color(0.9, 0.72, 0.2)
@@ -46,6 +47,9 @@ const LOOKS := {
 	"openmarket": {"hip": true, "steep": 0.55, "roof": [MAROON, TEAL, BLUE]},
 	"nipa_hut": {"hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
 	"shack": {"flat": false, "hip": false, "steep": 0.2, "roof": [RUST, GREY]},
+	"camp_hut": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
+	"tarp_tent": {"flat": false, "hip": false, "steep": 1.0, "roof": [BLUE, ORANGE, TEAL, GREEN],
+		"wall": Color(0.45, 0.42, 0.32)},
 	"house_two": {"hip": false, "roof": [RED, BLUE, GREEN]},
 	"farmhouse": {"hip": false, "steep": 0.7, "roof": [RUST, RED], "wall": Color(0.72, 0.65, 0.52)},
 	"apartment_row": {"flat": true, "roof": [CONCRETE]},
@@ -504,6 +508,17 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
 	for t in plan["trees"]:
 		taken.append(Rect2(t - Vector2(0.6, 0.6), Vector2(1.2, 1.2)))
 	var buildings: Array = plan["buildings"].filter(func(b): return b["rect"] == b["full"] and not b["doors"].is_empty())
+	# Camp shelters get the remains of a cooking fire instead of a path and yard things.
+	for b in buildings:
+		if b.get("look", "") in CAMP_LOOKS and pick(b["id"], 7, 3) > 0:
+			var door: Dictionary = b["doors"][0]
+			var side: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[door["side"]]
+			var at := Vector2(door["pos"]) + side * 2.6 + Vector2(side.y, side.x) * 1.4
+			var room := Rect2(at - Vector2(0.9, 0.9), Vector2(1.8, 1.8))
+			if area.encloses(room) and not taken.any(func(r): return r.intersects(room)):
+				taken.append(room)
+				_campfire(s, at, b["id"])
+	buildings = buildings.filter(func(b): return not b.get("look", "") in CAMP_LOOKS)
 	for b in buildings:
 		var door: Dictionary = b["doors"][0]
 		var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[door["side"]]
@@ -549,6 +564,18 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> void:
 				1: _laundry(s, at, half, b["id"] + str(i))
 				2: _plants(s, at, b["id"] + str(i))
 				3: _bench(s, at, along_x)
+
+
+## A dead fire: a ring of stones, ash, two charred logs and a pot on some.
+static func _campfire(s: Shape, at: Vector2, id: String) -> void:
+	s.box(Rect2(at - Vector2(0.45, 0.45), Vector2(0.9, 0.9)), 0.0, 0.05, Color(0.3, 0.29, 0.28))
+	for i in 7:
+		var p := at + Vector2.from_angle(TAU * i / 7.0) * 0.6
+		s.box(Rect2(p - Vector2(0.14, 0.14), Vector2(0.28, 0.28)), 0.0, 0.18, CONCRETE.darkened(0.1 * (i % 3)))
+	s.box(Rect2(at - Vector2(0.45, 0.08), Vector2(0.9, 0.16)), 0.05, 0.19, Color(0.1, 0.08, 0.07))
+	s.box(Rect2(at - Vector2(0.08, 0.4), Vector2(0.16, 0.8)), 0.05, 0.17, Color(0.16, 0.1, 0.07))
+	if pick(id, 11, 2) == 0:
+		_drum(s, at, 0.19, 0.45, 0.2, Color(0.2, 0.2, 0.22))
 
 
 static func _tank(s: Shape, at: Vector2, id: String) -> void:

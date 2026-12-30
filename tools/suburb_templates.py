@@ -856,6 +856,13 @@ add("fire_station", "civic", ["BBBBBKKKKKTTTT*5", "IIIIIIIIIIIIII*3", "VVVVVVVVV
     furn=["E...wf.v.kl.l.", "..............", "E...w....u..k.", "....c.........", "..............", "..............", ".............n", "..............", "x...r.........", "..............", "..........d.c.", "..........h...", "x.............", "..............", "..............", "..............", "r.x.r........."])
 
 
+# --- camps -------------------------------------------------------------------------------------
+# Survivor shelters on open land, placed by the converter's camps(). Kind "shed": no yard fence, no windows.
+add("camp_hut", "shed", ["EEEEE*5"], "", "sE", look="camp_hut", most=1, furn=["E...c", ".....", "..t..", ".....", "o...."])
+add("tarp_tent", "shed", ["EEEE*4"], "", "sE", look="tarp_tent", most=1, furn=["E..x", "....", "....", "o..."])
+add("tarp_tent2", "shed", ["EEEEE*4"], "", "sE", look="tarp_tent", most=1, furn=["E...E", ".....", ".....", "c...o"])
+
+
 # --- finishing ---------------------------------------------------------------------------------
 # Every home again with west and east swapped, with its own clutter.
 for name, twin in TWINS.items():
