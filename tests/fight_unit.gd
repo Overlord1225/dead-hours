@@ -99,6 +99,7 @@ func _run() -> void:
 	await _check_settling()
 	_check_falloff()
 	await _check_downed_seen()
+	await _check_corpses()
 	_end()
 
 
@@ -147,6 +148,69 @@ func _check_downed_seen() -> void:
 	check("a downed zombie on another floor is hidden", not z.visible)
 	z.free()
 	gs.time = time_was
+
+
+## A killed zombie leaves a body that rots, sickens whoever stays by it, and is saved.
+func _check_corpses() -> void:
+	var gs = root.get_node("/root/GameState")
+	var Corpse = load("res://scripts/corpse.gd")
+	clear_zombies()
+	for cid in world.corpses.keys():
+		world._remove_corpse(cid)
+	p.position = SPOT
+	p.sick = 0.0
+	p._corpse_t = 0.0
+	var z := zombie(SPOT + EAST * 1.0)
+	z.damage(60)
+	z.damage(60)
+	await frames(3)
+	check("a killed zombie leaves one body", world.corpses.size() == 1 and get_nodes_in_group("corpses").size() == 1)
+	var body: Node3D = get_nodes_in_group("corpses")[0]
+	check("the body lies down and is no zombie", body._model.rotation.x < -1.5 and not body.is_in_group("zombies")
+		and body.find_children("*", "CollisionShape3D", true, false).is_empty())
+	var leg: float = body._model._leg_l.rotation.x
+	var colour: Color = body._model._torso.material_override.albedo_color
+	await frames(60)
+	check("the body never twitches", body._model._leg_l.rotation.x == leg)
+	p._corpse_t = 0.0
+	p._tick_corpses(9.0)
+	check("9 s by a fresh body is not enough", p.sick == 0.0)
+	p.position = SPOT - EAST * 0.5  # 1.5 m away
+	p._tick_corpses(5.0)
+	check("the time wears off away from it", is_equal_approx(p._corpse_t, 4.0), str(p._corpse_t))
+	p.position = SPOT
+	p._tick_corpses(6.0)
+	check("10 s by a body in total makes you sick", p.sick > 0.0)
+	p.sick = 0.0
+	var day_was: int = gs.day
+	gs.day += 1
+	await frames(3)
+	check("after a day the body rots and changes colour",
+		body.is_rotten() and body._model._torso.material_override.albedo_color != colour)
+	p.position = SPOT - EAST * 0.8  # 1.8 m away
+	p._corpse_t = 0.0
+	p._tick_corpses(5.0)
+	check("a rotting body sickens in half the time and from 2 m", p.sick > 0.0)
+	p.sick = 0.0
+	p.position = SPOT
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))
+	var born: float = world.corpses.values()[0]["born"]
+	var time_was: float = gs.time
+	world._load_save(saved)
+	check("bodies are saved", world.corpses.size() == 1 and is_equal_approx(world.corpses.values()[0]["born"], born)
+		and world.corpses.values()[0]["pos"].distance_to(body.position) < 0.01)
+	gs.day = day_was + 3
+	gs.time = time_was
+	world._world_tick()
+	await frames(3)
+	check("after 3 days nothing is left", world.corpses.is_empty() and get_nodes_in_group("corpses").is_empty())
+	gs.day = day_was
+	for i in Corpse.MAX + 1:
+		world.add_corpse("Body%d" % i, SPOT + EAST * 5.0, 0.0)
+	var names: Array = world.corpses.values().map(func(b): return b["name"])
+	check("no more than 40 bodies, the oldest goes first", names.size() == 40 and not names.has("Body0"))
+	for cid in world.corpses.keys():
+		world._remove_corpse(cid)
 
 
 func _check_falling() -> void:

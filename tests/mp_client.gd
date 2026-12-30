@@ -88,6 +88,8 @@ func _process(_delta: float) -> bool:
 				if player:
 					check("client is not the server", not world.multiplayer.is_server())
 					check("world seed received", gs.world_seed > 0)
+					check("a late joiner gets the bodies", world.corpses.values().any(func(b): return b["name"] == "EarlyBody")
+						and get_nodes_in_group("corpses").size() > 0)
 					player.create_character({"profession": "security_guard", "gender": "female", "hair_style": "long", "skin": "#5a3520"})
 					player.invulnerable = true
 					check("client character created", player.created)

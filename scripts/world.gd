@@ -20,6 +20,7 @@ const Combat := preload("res://scripts/combat.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
+const CORPSE := preload("res://scripts/corpse.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
 const GROUND_SCRIPT := preload("res://scripts/ground_item.gd")
@@ -69,6 +70,8 @@ var container_meta := {}  # id -> {kind, table, tags, pos, floor} of containers 
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
+var corpses := {}  # cid -> {name, pos: Vector3, rot: float, born: float}
+var _corpse_nodes := {}  # cid -> corpse.gd node
 var key_slots := {}  # host: container id -> key item ids waiting inside it for its first opening
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
@@ -204,6 +207,8 @@ func _init_host() -> void:
 		_make_ground_node(gid)
 	for bid in built:
 		_make_built_node(bid)
+	for cid in corpses:
+		_make_corpse_node(cid)
 	if not Net.dedicated:
 		_spawn_player(1, at)
 	_discover_tick()
@@ -722,7 +727,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 		fallen.erase(uid)  # the character they are sent is dead, so it wakes up on loading
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
-		door_state, door_barricade, ground, built, vehicle_state)
+		door_state, door_barricade, ground, built, vehicle_state, corpses)
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
@@ -771,7 +776,7 @@ func _share_ready_peers(ids: Array) -> void:
 
 @rpc("authority", "reliable")
 func _receive_world(wseed: int, day: int, time: float, doors: Dictionary, bars: Dictionary,
-		gnd: Dictionary, blt: Dictionary, veh: Dictionary) -> void:
+		gnd: Dictionary, blt: Dictionary, veh: Dictionary, bodies: Dictionary) -> void:
 	GameState.start_new(wseed)
 	GameState.day = day
 	GameState.time = time
@@ -780,6 +785,9 @@ func _receive_world(wseed: int, day: int, time: float, doors: Dictionary, bars: 
 	ground = gnd
 	built = blt
 	vehicle_state = veh
+	corpses = bodies
+	for cid in corpses:
+		_make_corpse_node(cid)
 	for gid in ground:
 		_make_ground_node(gid)
 	for bid in built:
@@ -947,6 +955,44 @@ func noise(pos: Vector3, radius: float) -> void:
 	for z in get_tree().get_nodes_in_group("zombies"):
 		if z.position.distance_to(pos) < radius:
 			z.hear(pos)
+
+
+# ---------------------------------------------------------------- corpses
+
+## Host only. Makes room first: the oldest body goes.
+func add_corpse(zombie_name: String, pos: Vector3, rot: float) -> void:
+	if not multiplayer.is_server():
+		return
+	while corpses.size() >= CORPSE.MAX:
+		_remove_corpse.rpc(corpses.keys().reduce(func(a, b): return a if corpses[a]["born"] <= corpses[b]["born"] else b))
+	_next_id += 1
+	_add_corpse.rpc(_next_id - 1, {"name": zombie_name, "pos": pos, "rot": rot, "born": GameState.abs_hours()})
+
+
+@rpc("authority", "call_local", "reliable")
+func _add_corpse(cid: int, body: Dictionary) -> void:
+	corpses[cid] = body
+	_make_corpse_node(cid)
+
+
+@rpc("authority", "call_local", "reliable")
+func _remove_corpse(cid: int) -> void:
+	corpses.erase(cid)
+	if _corpse_nodes.has(cid):
+		if is_instance_valid(_corpse_nodes[cid]):
+			_corpse_nodes[cid].queue_free()
+		_corpse_nodes.erase(cid)
+
+
+func _make_corpse_node(cid: int) -> void:
+	var body: Dictionary = corpses[cid]
+	var c := CORPSE.new()
+	c.zombie_name = body["name"]
+	c.born = body["born"]
+	c.position = body["pos"]
+	c.rotation.y = body["rot"]
+	add_child(c)
+	_corpse_nodes[cid] = c
 
 
 # ---------------------------------------------------------------- containers, items, water
@@ -1384,6 +1430,9 @@ func request_harvest(bid: int, bonus: int) -> void:
 ## Host-only slow tick: barrels fill, generators burn fuel and make noise.
 func _world_tick() -> void:
 	var rain_fill: float = {"rain": 0.5, "storm": 1.0}.get(GameState.weather, 0.0)
+	for cid in corpses.keys():
+		if GameState.abs_hours() - corpses[cid]["born"] >= CORPSE.GONE_HOURS:
+			_remove_corpse.rpc(cid)
 	for bid in built.keys():
 		var b: Dictionary = built[bid]
 		var e: Dictionary = b["extra"]
@@ -2082,6 +2131,10 @@ func _save_data() -> Dictionary:
 		var e: Dictionary = built[bid]
 		bl[str(bid)] = {"type": e["type"], "pos": _vec_to_arr(e["pos"]), "rot": e["rot"], "hp": e["hp"],
 			"extra": e["extra"]}
+	var bodies := {}
+	for cid in corpses:
+		var body: Dictionary = corpses[cid]
+		bodies[cid] = {"name": body["name"], "pos": _vec_to_arr(body["pos"]), "rot": body["rot"], "born": body["born"]}
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
@@ -2093,7 +2146,7 @@ func _save_data() -> Dictionary:
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
-		"ground": g, "built": bl, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen,
 	}
 	if Net.dedicated:
@@ -2130,6 +2183,10 @@ func _load_save(data: Dictionary) -> void:
 		var e: Dictionary = data["built"][k]
 		built[int(k)] = {"type": str(e["type"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]),
 			"hp": int(e["hp"]), "extra": e.get("extra", {})}
+	corpses = {}
+	for k in data.get("corpses", {}):
+		var e: Dictionary = data["corpses"][k]
+		corpses[int(k)] = {"name": str(e["name"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "born": float(e["born"])}
 	bag_owners = take_bag_owners(built)  # saves from before 0.7 keep the owner on the object
 	for k in data.get("bag_owners", {}):
 		bag_owners[int(k)] = str(data["bag_owners"][k])

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## name, outfit colors and in-car flag replicate to others. Survival stats, skills, wounds, inventory and
 ## HUD exist only on the owning peer. World units are meters; the body origin is at the feet.
 
+const CORPSE := preload("res://scripts/corpse.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
 const SkillsScript := preload("res://scripts/skills.gd")
 const CharData := preload("res://scripts/character_data.gd")
@@ -109,7 +110,8 @@ var _settle_on := 0  # instance id of the target it settles on
 var _settle_gun: Dictionary = {}
 var bleeding := false
 var respawning := false  # asked the host where to wake up, waiting for the answer
-var sick := 0.0  # seconds of food poisoning left
+var sick := 0.0  # seconds of sickness left
+var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
@@ -335,6 +337,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_tick_body(delta)
+	if not driving and not riding:
+		_tick_corpses(delta)
 	_tick_wounds_and_survival(delta)
 	if health <= 0.0:
 		_die()
@@ -991,7 +995,7 @@ func status_effects() -> Array:
 			"cause": "A zombie bite.", "cure": "Take antibiotics."})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": Color(0.5, 0.75, 0.4),
-			"cause": "Rotten or raw food, or dirty water.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
+			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
 	if heavy:
 		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": Color(0.7, 0.6, 0.4),
 			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
@@ -1031,6 +1035,25 @@ func _protection(part: String) -> float:
 
 
 # ---------------------------------------------------------------- survival and wounds
+
+## Staying by dead bodies makes you sick, sooner by rotting ones. The time wears off away from them.
+func _tick_corpses(delta: float) -> void:
+	var near := false
+	var rate := 1.0
+	for c in get_tree().get_nodes_in_group("corpses"):
+		var rotten: bool = c.is_rotten()
+		var reach: float = CORPSE.NEAR_ROTTEN if rotten else CORPSE.NEAR
+		if GEOM.same_level(c.position.y, position.y) and Vector2(c.position.x - position.x, c.position.z - position.z).length() <= reach:
+			near = true
+			if rotten:
+				rate = CORPSE.SICK_AFTER / CORPSE.SICK_AFTER_ROTTEN
+	_corpse_t = _corpse_t + delta * rate if near else maxf(0.0, _corpse_t - delta)
+	if _corpse_t >= CORPSE.SICK_AFTER:
+		_corpse_t = 0.0
+		if sick <= 0.0:
+			toast("The stench of the bodies... you feel sick.")
+		sick = maxf(sick, SICK_RISKY)
+
 
 func _tick_wounds_and_survival(delta: float) -> void:
 	hunger = maxf(0.0, hunger - HUNGER_RATE * _hunger_mult() * delta)
@@ -1207,6 +1230,7 @@ func wake_up() -> void:
 	bleeding = false
 	infected = false
 	sick = 0.0
+	_corpse_t = 0.0
 	wounds.clear()
 	_resting = 0.0
 	dead = false

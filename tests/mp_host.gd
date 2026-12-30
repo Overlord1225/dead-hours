@@ -87,6 +87,7 @@ func _process(_delta: float) -> bool:
 				player.create_character({"profession": "carpenter"})
 				player.invulnerable = true
 				check("host character created", player.created)
+				world.add_corpse("EarlyBody", player.position + Vector3(25, 0, 0), 0.0)  # there before the client joins
 				step = 1
 				sf = now()
 				t_start = now()

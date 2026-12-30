@@ -275,10 +275,13 @@ func _follow_path(goal: Vector3) -> Vector3:
 
 @rpc("any_peer", "call_local", "reliable")
 func damage(amount: int) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or hp <= 0:
 		return
 	hp -= amount
 	if hp <= 0:
+		var world := get_tree().current_scene
+		if world != null and world.has_method("add_corpse"):
+			world.add_corpse(String(name), position, rotation.y)
 		queue_free()
 
 

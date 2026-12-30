@@ -162,6 +162,12 @@ func set_downed(on: bool) -> void:
 		_up_mats.clear()
 
 
+## Mixes `color` into the whole body, for good.
+func tint(color: Color, share: float) -> void:
+	for m in [_torso, _head] + _arm_meshes + _leg_meshes:
+		m.material_override = _mat(m.material_override.albedo_color.lerp(color, share))
+
+
 ## Short bursts in the limbs, two a second.
 func _twitch(delta: float) -> void:
 	_jerk_t += delta
