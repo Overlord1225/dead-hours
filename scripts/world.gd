@@ -77,6 +77,7 @@ var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_st
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
 var _discover_timer := 0.0
 var saved_players := {}  # uid -> JSON-safe character data (host only)
+var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
 var pending_restore: Dictionary = {}
 var map  # MapData: the fixed map, same files on every peer
@@ -2130,8 +2131,14 @@ static func take_bag_owners(objects: Dictionary) -> Dictionary:
 	return owners
 
 
+## A solo character died. The save goes at once: the app may be closed before anyone presses a button.
+func end_world() -> void:
+	world_over = true
+	SaveSystem.delete_world(GameState.world_seed)
+
+
 func save_now() -> void:
-	if multiplayer.is_server() and _world_ready:
+	if multiplayer.is_server() and _world_ready and not world_over:
 		SaveSystem.save_world(_save_data())
 
 
@@ -2257,7 +2264,7 @@ func respawn_point(uid: String) -> Dictionary:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_respawn() -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or Net.solo:
 		return
 	var who := _sender()
 	var r := respawn_point(_uid_of(who))

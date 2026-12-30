@@ -53,6 +53,7 @@ var _pause_settings: Control
 var _death: Control
 var _respawn_btn: Button
 var _death_label: Label
+var _death_title: Label
 
 var _create: Control
 var _create_editor
@@ -346,6 +347,7 @@ func _build_screen(text: String) -> Control:
 	var l := _label(text, 44)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(l)
+	_death_title = l
 	_death_label = _label("", 22)
 	_death_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -499,9 +501,18 @@ func hide_creation() -> void:
 func show_death(had_items: bool = true) -> void:
 	toggle_chat(false)
 	toggle_panel(false)
-	_death_label.text = ("Your things are in a loot bag where you fell. Only you can open it for %d days.\n" % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0) if had_items else "You had nothing on you.\n") \
-		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
+	var over: bool = get_tree().current_scene.world_over
+	_death_title.text = "This world is over" if over else "You died"
+	_respawn_btn.visible = not over  # which leaves "Main menu"
+	_death_label.text = _death_text(had_items)
 	_death.visible = true
+
+
+func _death_text(had_items: bool) -> String:
+	if get_tree().current_scene.world_over:
+		return "You lasted until day %d. The save is deleted." % GameState.day
+	return ("Your things are in a loot bag where you fell. Only you can open it for %d days.\n" % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0) if had_items else "You had nothing on you.\n") \
+		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
 
 
 func hide_death() -> void:

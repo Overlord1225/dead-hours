@@ -1151,6 +1151,10 @@ func _die() -> void:
 	dead = true
 	_stand_down()
 	health = 0.0
+	if Net.solo:  # a solo world ends with its character: nothing to drop, report or respawn
+		_world().end_world()
+		hud.show_death()
+		return
 	var items: Array = []
 	for s in inv.stacks:
 		items.append({"id": s["id"], "count": s["count"], "dur": s["dur"], "t": s.get("t", 0.0)})

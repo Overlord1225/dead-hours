@@ -150,4 +150,37 @@ func _chat_ui() -> void:
 	hud.toggle_panel(true)
 	check("opening the bag closes chat", not hud.is_chat_open())
 	hud.toggle_panel(false)
+	await _solo_death(p)
 	chat_done = true
+
+
+## A solo world ends with its character: the save is deleted and nothing brings it back.
+func _solo_death(p: Node) -> void:
+	var world = current_scene
+	var path := "user://ui_test_saves/world_%d.json" % root.get_node("/root/GameState").world_seed
+	world.save_now()
+	check("the solo world is saved", FileAccess.file_exists(path))
+	p.invulnerable = false
+	p._die()
+	check("dying solo deletes the save at once", not FileAccess.file_exists(path))
+	check("the screen says the world is over", p.hud._death.visible and p.hud._death_title.text == "This world is over"
+		and p.hud._death_label.text.begins_with("You lasted until day 1. The save is deleted."), p.hud._death_label.text)
+	check("no respawn button", not p.hud._respawn_btn.visible)
+	check("no loot bag", not world.built.values().any(func(b): return b["type"] == "lootbag"))
+	world.save_now()
+	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	p.respawn()
+	for i in 30:
+		await process_frame
+	check("neither the file nor the character comes back", not FileAccess.file_exists(path) and p.dead)
+	var menu_button: Array = p.hud._death.find_children("*", "Button", true, false).filter(func(b): return b.text == "Main menu")
+	check("there is a Main menu button", menu_button.size() == 1)
+	if menu_button.size() != 1:
+		return
+	menu_button[0].pressed.emit()
+	for i in 120:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == "res://scenes/menu.tscn":
+			break
+	check("Main menu loads the menu", current_scene != null and current_scene.scene_file_path == "res://scenes/menu.tscn")
+	check("and there is still no save", not FileAccess.file_exists(path))
