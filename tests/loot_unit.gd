@@ -109,6 +109,8 @@ func _process(_delta: float) -> bool:
 	inv2.load_save(inv.to_save())
 	check("a saved gun keeps its rounds", int(inv2.stacks[0]["dur"]) == full)
 	_clothing_durability()
+	_death_loss()
+	_death_damage()
 	# Recipes are consistent.
 	for rec in db.RECIPES:
 		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))
@@ -168,3 +170,109 @@ func _clothing_durability() -> void:
 	var taken: Dictionary = db.take_fitting(pile, 100.0, "")
 	added.load_save({"stacks": taken["taken"]})
 	check("dropping, storing and taking a worn jacket keeps 25", durs.call(added.stacks) == [25], str(durs.call(added.stacks)))
+
+
+func _stack(id: String, count: int, dur: int = 0) -> Dictionary:
+	return {"id": id, "count": count, "dur": dur, "t": 0.0}
+
+
+func _penalty(stacks: Array, seed_value: int, equipped := -1, worn := {}) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return load("res://scripts/death_penalty.gd").apply({"stacks": stacks, "equipped": equipped, "worn": worn}, rng)
+
+
+func _count(stacks: Array, id: String) -> int:
+	var n := 0
+	for s in stacks:
+		if s["id"] == id:
+			n += int(s["count"])
+	return n
+
+
+## Which units die with the character, over many seeds.
+func _death_loss() -> void:
+	# No two stacks share an id, so every loss can be traced to its stack.
+	var bag := [_stack("pipe", 1, 50), _stack("jacket", 1, 25), _stack("crackers", 6), _stack("water_bottle", 4),
+		_stack("bandage", 2), _stack("canned_beans", 3), _stack("cloth", 8), _stack("nails", 40), _stack("plank", 5),
+		_stack("soda", 2), _stack("splint", 1), _stack("hammer", 1)]
+	var before := str(bag)
+	var hit_counts := {}
+	var units_of_six := {}
+	var ever_hit := {}
+	var wrong := ""
+	for i in 2000:
+		var r: Dictionary = _penalty(bag, i)
+		var hit := 0
+		var reported := {}
+		for l in r["lost"]:
+			reported[l["id"]] = int(l["count"])
+		for s in bag:
+			var gone: int = int(s["count"]) - _count(r["bag"]["stacks"], s["id"])
+			# pipe and jacket can also break from the damage (never: 50 and 25 are above the cost)
+			if gone != int(reported.get(s["id"], 0)):
+				wrong += "seed %d %s " % [i, s["id"]]
+			if gone > 0:
+				hit += 1
+				ever_hit[s["id"]] = true
+				if s["id"] == "crackers":
+					units_of_six[gone] = true
+				if s["id"] == "bandage" and gone > 2:
+					wrong += "seed %d took %d of 2 " % [i, gone]
+				if int(s["count"]) == 1 and gone != 1:
+					wrong += "seed %d single " % i
+		hit_counts[hit] = int(hit_counts.get(hit, 0)) + 1
+	check("lost matches what is missing", wrong == "", wrong.left(200))
+	var shares := range(6).map(func(n): return int(hit_counts.get(n, 0)) / 2000.0)
+	check("0 to 5 stacks are hit, each about as often", hit_counts.size() == 6 and shares.all(func(v): return v >= 0.12 and v <= 0.21), str(shares))
+	check("a stack of 6 loses 1, 2 or 3", units_of_six.size() == 3 and units_of_six.has(1) and units_of_six.has(3), str(units_of_six.keys()))
+	check("weapons, clothes and drinks can all be lost", ever_hit.has("pipe") and ever_hit.has("jacket") and ever_hit.has("water_bottle"))
+	check("the input is not changed", str(bag) == before)
+	var small := 0
+	for i in 200:
+		var r2: Dictionary = _penalty([_stack("crackers", 1), _stack("soda", 1)], i)
+		small = maxi(small, r2["lost"].size())
+	check("a bag of two loses at most two", small == 2, str(small))
+	var empty: Dictionary = _penalty([], 3)
+	check("an empty bag loses nothing", empty["lost"].is_empty() and empty["bag"]["stacks"].is_empty())
+	check("the same seed gives the same result", str(_penalty(bag, 9)) == str(_penalty(bag, 9)))
+
+
+## The damage to what was not lost.
+func _death_damage() -> void:
+	# A seed that loses nothing, so only the damage shows.
+	var seed_value := 0
+	while not _penalty([_stack("crackers", 1)], seed_value)["lost"].is_empty():
+		seed_value += 1
+	var r: Dictionary = _penalty([_stack("pipe", 1, 50), _stack("jacket", 1, 0), _stack("pipe", 1, 1015),
+		_stack("pipe", 1, 3040), _stack("pistol", 1, 73085), _stack("pistol", 1, 70030), _stack("crackers", 2)], seed_value)
+	# The seed above was for one stack, so look for one that loses nothing from this bag too.
+	var stacks := [_stack("pipe", 1, 50), _stack("jacket", 1, 0), _stack("pipe", 1, 1015), _stack("pipe", 1, 3040),
+		_stack("pistol", 1, 73085), _stack("pistol", 1, 70030), _stack("crackers", 2)]
+	seed_value = 0
+	while not _penalty(stacks, seed_value)["lost"].is_empty():
+		seed_value += 1
+	r = _penalty(stacks, seed_value)
+	var durs: Array = r["bag"]["stacks"].map(func(s): return "%s %d" % [s["id"], s["dur"]])
+	check("30% of a new item comes off: pipe 35, jacket 42, repairs and rounds stay",
+		durs == ["pipe 35", "jacket 42", "pipe 3025", "pistol 73055", "crackers 0", "ammo_9mm 0"], str(durs))
+	check("what reaches zero is gone", r["broken"] == ["pipe", "pistol"] and r["damaged"] == 4, "%s %d" % [r["broken"], r["damaged"]])
+	check("a broken gun leaves its 7 rounds", _count(r["bag"]["stacks"], "ammo_9mm") == 7)
+	# A gun that is lost takes its rounds with it.
+	var seen_lost := false
+	for i in 200:
+		var g: Dictionary = _penalty([_stack("pistol", 1, 73085)], i)
+		if g["lost"].size() == 1:
+			seen_lost = g["bag"]["stacks"].is_empty()
+			break
+	check("a lost gun is gone with its rounds", seen_lost)
+	# The hand and the worn clothes follow their items.
+	var held := [_stack("crackers", 1), _stack("pipe", 1, 15), _stack("jacket", 1, 0), _stack("nonsense", 1), _stack("soda", 0), _stack("bat", 1, 40)]
+	seed_value = 0
+	while not _penalty(held, seed_value)["lost"].is_empty():
+		seed_value += 1
+	var h: Dictionary = _penalty(held, seed_value, 5, {"torso": 2})["bag"]
+	check("equipped and worn still point at the same items", h["stacks"].size() == 3 and h["equipped"] == 2
+		and h["stacks"][2]["id"] == "bat" and h["worn"] == {"torso": 1} and h["stacks"][1]["id"] == "jacket", str(h))
+	var h2: Dictionary = _penalty(held, seed_value, 1, {"torso": 3})["bag"]
+	check("and are cleared when their item is gone", h2["equipped"] == -1 and h2["worn"].is_empty(), str(h2))

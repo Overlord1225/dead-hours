@@ -16,6 +16,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
+const PENALTY := preload("res://scripts/death_penalty.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -76,6 +77,7 @@ var vehicle_chunks := {}  # host: chunk -> true once the keys of the vehicles th
 var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_state (not saved)
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
 var _discover_timer := 0.0
+var death_rng := RandomNumberGenerator.new()  # host: only for the death penalty, so that a test can seed it
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
@@ -125,6 +127,7 @@ var _flash := 0.0
 
 
 func _ready() -> void:
+	death_rng.randomize()
 	chunks_root = Node3D.new()
 	chunks_root.name = "Chunks"
 	add_child(chunks_root)
@@ -2215,10 +2218,10 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- death, respawn, beds
 
-## A player died: their whole bag becomes a loot bag where they fell. Only they can open it for 3 game days.
-## `state` is the character as it was (player.to_save()), before the client emptied its bag. It is kept as dead
-## with an empty bag, so that leaving now changes nothing. The stacks are cleaned here, and a bag with nothing
-## in it is not made.
+## A player died: the bag pays for it (death_penalty.gd). What is left becomes a loot bag where they fell,
+## which only they can open for 3 game days, or stays with them when keep inventory is on. `state` is the
+## character as it was (player.to_save()), before the client emptied its bag. It is kept as dead with the bag
+## they will wake up with, so that leaving now changes nothing. A loot bag with nothing in it is not made.
 @rpc("any_peer", "call_local", "reliable")
 func request_death(pos: Vector3, state: Dictionary) -> void:
 	if not multiplayer.is_server():
@@ -2227,17 +2230,30 @@ func request_death(pos: Vector3, state: Dictionary) -> void:
 	if uid == "":
 		return
 	var inv: Variant = state.get("inv")
-	var items: Variant = inv.get("stacks") if inv is Dictionary else null
-	var clean: Array = []
-	for s in (items.slice(0, MAX_DEATH_STACKS) if items is Array else []):
-		if s is Dictionary and not ItemDB.info(str(s.get("id", ""))).is_empty() and int(s.get("count", 0)) > 0:
-			clean.append({"id": str(s["id"]), "count": int(s["count"]), "dur": int(s.get("dur", 0)), "t": float(s.get("t", 0.0))})
-	if not clean.is_empty():
-		spawn_loot_bag(pos, uid, clean)
+	var bag: Dictionary = (inv as Dictionary).duplicate() if inv is Dictionary else {}
+	if bag.get("stacks") is Array:
+		bag["stacks"] = (bag["stacks"] as Array).slice(0, MAX_DEATH_STACKS)
+	var result := PENALTY.apply(bag, death_rng)
+	var kept := bool(Net.rules["keep_inventory"])
+	var left: Array = result["bag"]["stacks"]
+	result["left"] = not left.is_empty()
 	var stored := state.duplicate(true)
 	stored["dead"] = true
-	stored["inv"] = {}
+	stored["inv"] = result["bag"].duplicate(true) if kept else {}
 	saved_players[uid] = stored
+	if not kept:
+		if not left.is_empty():
+			spawn_loot_bag(pos, uid, left)
+		result["bag"] = {"stacks": [], "equipped": -1, "worn": {}}
+	_death_result.rpc_id(_sender(), result, kept)
+
+
+## To the player who died: what was lost and damaged and, with keep inventory on, the bag they still have.
+@rpc("authority", "call_local", "reliable")
+func _death_result(result: Dictionary, kept: bool) -> void:
+	var p := local_player()
+	if p and p.dead:
+		p.apply_death(result, kept)
 
 
 ## Sleeping in a bed makes it the player's respawn point (one bed per player).

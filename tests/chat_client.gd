@@ -278,6 +278,9 @@ func _on_cue(name: String) -> void:
 		"report_drive":
 			check("driver seat left after teleport", me.driving == null and not me.in_car)
 		"die":
+			# Eight different stacks: the death penalty takes at most five, so a loot bag is always made.
+			for id in ["crackers", "soda", "bandage", "cloth", "plank", "nails", "splint", "antibiotics"]:
+				me.inv.add(id, 1)
 			me.invulnerable = false
 			me._die()
 		"come":

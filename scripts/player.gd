@@ -1156,7 +1156,7 @@ func _die() -> void:
 		hud.show_death()
 		return
 	var had_items: bool = not inv.stacks.is_empty()
-	_world().request_death.rpc_id(1, position, to_save())  # before the bag is emptied
+	var state := to_save()  # before the bag is emptied
 	inv.clear()
 	wounds.clear()
 	bleeding = false
@@ -1164,6 +1164,15 @@ func _die() -> void:
 	sick = 0.0
 	_resting = 0.0
 	hud.show_death(had_items)
+	_world().request_death.rpc_id(1, position, state)  # last: on the host the answer comes back at once
+
+
+## The host's answer to a death. With keep inventory on, `result["bag"]` is what the character still has.
+func apply_death(result: Dictionary, kept: bool) -> void:
+	if kept:
+		inv.load_save(result["bag"])  # worn clothes and the weapon in hand stay in place
+		_update_look()
+	hud.show_death_result(result, kept)
 
 
 ## The respawn button: ask the host where this character wakes up (their bed or a random start).

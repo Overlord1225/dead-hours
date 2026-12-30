@@ -111,8 +111,31 @@ func _admin() -> void:
 	check("B is back and alive", await wait(func(): return other() != null and not other().dead, 40.0))
 	check("B says it kept its character", await wait(func(): return heard_text("kept"), 20.0), str(heard))
 
+	chat.send("/keepinventory on")
+	check("keep inventory is on", await wait(func(): return net.rules["keep_inventory"]))
+	var bags := _lootbags()
+	cue("die_keeping")
+	check("B dies and leaves again", await wait(func(): return other() == null, 30.0))
+	check("no new loot bag with keep inventory on", _lootbags() == bags, "%d then %d" % [bags, _lootbags()])
+	check("B is back with its things", await wait(func(): return heard_text("kept things"), 40.0), str(heard))
+
 	cue("done")
 	await sleep(1.0)
+
+
+func _lootbags() -> int:
+	return world.built.values().filter(func(b): return b["type"] == "lootbag").size()
+
+
+## Eight different stacks: the death penalty takes at most five, so something is always left.
+func _fill_bag() -> void:
+	me.inv.clear()
+	for id in ["pipe", "crackers", "soda", "bandage", "cloth", "plank", "nails", "splint"]:
+		me.inv.add(id, 1)
+
+
+func _bag() -> Array:
+	return me.inv.stacks.map(func(s): return "%s x%d (%d)" % [s["id"], s["count"], s["dur"]])
 
 
 func _follower() -> void:
@@ -137,6 +160,7 @@ func _on_cue(name: String) -> void:
 	match name:
 		"die_and_leave":
 			me.skills.grant_level("combat", 3)
+			_fill_bag()
 			me.invulnerable = false
 			me._die()
 			await sleep(1.5)
@@ -152,3 +176,20 @@ func _on_cue(name: String) -> void:
 			await sleep(1.0)
 			if kept:
 				chat.send("kept")
+		"die_keeping":
+			_fill_bag()
+			me.invulnerable = false
+			me._die()
+			check("the host says what the death cost", await wait(func(): return not me.hud._death_result.is_empty()))
+			var left := _bag()
+			check("the bag is what the host left of it", not left.is_empty() and me.hud._death_label.text.begins_with("You keep your things."), str(left))
+			await sleep(1.5)
+			world.leave_game()
+			check("back at the menu again", await wait(func(): return current_scene != null and current_scene.name != "World"))
+			await sleep(2.0)
+			check("rejoined again", await _join())
+			var now := _bag()
+			check("the same bag after rejoining, no more and no less", not me.dead and now == left, "%s then %s" % [left, now])
+			await sleep(1.0)
+			if now == left:
+				chat.send("kept things")

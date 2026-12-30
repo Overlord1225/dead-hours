@@ -54,6 +54,9 @@ var _death: Control
 var _respawn_btn: Button
 var _death_label: Label
 var _death_title: Label
+var _had_items := true  # what the death screen was opened with
+var _death_result := {}  # the host's answer to this death, {} until it arrives
+var _death_kept := false
 
 var _create: Control
 var _create_editor
@@ -502,6 +505,8 @@ func show_death(had_items: bool = true) -> void:
 	toggle_chat(false)
 	toggle_panel(false)
 	var over: bool = get_tree().current_scene.world_over
+	_had_items = had_items
+	_death_result = {}
 	_death_title.text = "This world is over" if over else "You died"
 	_respawn_btn.visible = not over  # which leaves "Main menu"
 	_death_label.text = _death_text(had_items)
@@ -511,8 +516,37 @@ func show_death(had_items: bool = true) -> void:
 func _death_text(had_items: bool) -> String:
 	if get_tree().current_scene.world_over:
 		return "You lasted until day %d. The save is deleted." % GameState.day
-	return ("Your things are in a loot bag where you fell. Only you can open it for %d days.\n" % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0) if had_items else "You had nothing on you.\n") \
+	var kept: bool = _death_kept if not _death_result.is_empty() else bool(Net.rules["keep_inventory"])
+	var things := "Your things are in a loot bag where you fell. Only you can open it for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
+	if not had_items:
+		things = "You had nothing on you."
+	elif kept:
+		things = "You keep your things."
+	elif not _death_result.get("left", true):
+		things = "Nothing of yours is left."
+	var cost := _death_cost()
+	return things + "\n" + (cost + "\n" if cost != "" else "") \
 		+ ("You will wake up beside your bed." if get_tree().current_scene.has_bed_claim else "You will wake up at a random start. Sleep in a bed to set a respawn point.")
+
+
+## "Lost: 3 Water bottle, Pistol. Broken: Lead pipe. Your weapons and clothes are damaged.", only what applies.
+func _death_cost() -> String:
+	var parts: Array = []
+	var lost: Array = _death_result.get("lost", []).map(func(l): return ("%d %s" % [l["count"], ItemDB.item_name(l["id"])]) if int(l["count"]) > 1 else ItemDB.item_name(l["id"]))
+	if not lost.is_empty():
+		parts.append("Lost: %s." % ", ".join(lost))
+	var broken: Array = _death_result.get("broken", []).map(func(id): return ItemDB.item_name(id))
+	if not broken.is_empty():
+		parts.append("Broken: %s." % ", ".join(broken))
+	if int(_death_result.get("damaged", 0)) > 0:
+		parts.append("Your weapons and clothes are damaged.")
+	return " ".join(parts)
+
+
+func show_death_result(result: Dictionary, kept: bool) -> void:
+	_death_result = result
+	_death_kept = kept
+	_death_label.text = _death_text(_had_items)
 
 
 func hide_death() -> void:

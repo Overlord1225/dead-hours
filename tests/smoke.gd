@@ -446,11 +446,12 @@ func _process(_delta: float) -> bool:
 			# Player death: the bag becomes a loot bag, respawn asks the host where to wake up.
 			player.invulnerable = false
 			player.inv.clear()
-			player.inv.add("bandage", 2)
+			_fill_bag()
 			player.skills.grant_level("combat", 3)
 			player._apply_modifiers()
 			set_meta("survivor", _survivor())
-			set_meta("bags", _count_lootbags())
+			set_meta("bags", _lootbags())
+			set_meta("penalty", _seed_death(5))
 			set_meta("death_pos", player.position)
 			player.health = 0.0
 			player._die()
@@ -459,14 +460,11 @@ func _process(_delta: float) -> bool:
 		17:
 			check("player dead", player.dead)
 			check("the death screen is up", player.hud._death.visible and player.hud._death_label.text.contains("loot bag"))
-			check("dying leaves a loot bag", _count_lootbags() == int(get_meta("bags")) + 1)
-			var bag_items := 0
-			for cid in world.container_state:
-				if str(cid).begins_with("s_") and world.built.has(int(str(cid).substr(2))) and world.built[int(str(cid).substr(2))]["type"] == "lootbag":
-					for it in world.container_state[cid]["items"]:
-						if it["id"] == "bandage":
-							bag_items += int(it["count"])
-			check("the loot bag holds what the player carried", bag_items == 2, str(bag_items))
+			var new_bags: Array = _lootbags().filter(func(b): return not get_meta("bags").has(b))
+			check("dying leaves a loot bag", new_bags.size() == 1)
+			var in_bag: Array = [] if new_bags.is_empty() else _listed(world.container_state["s_%d" % new_bags[0]]["items"])
+			var left: Array = _listed(get_meta("penalty")["bag"]["stacks"])
+			check("the loot bag holds what the penalty left of the bag", in_bag == left, "%s not %s" % [in_bag, left])
 			check("the dead player's bag is empty", player.inv.stacks.is_empty())
 			var uid: String = world._uid_of(1)
 			check("a player with no bed wakes at a random start", not world.respawn_point(uid)["bed"])
@@ -499,6 +497,29 @@ func _process(_delta: float) -> bool:
 			check("the host changes the difficulty", said == "Difficulty is hard." and rules["difficulty"] == "hard", said)
 			var saved: Dictionary = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
 			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hard" and not saved.has("rules_file"), str(saved.get("rules")))
+			# Keep inventory: the same penalty, but the things stay with the character.
+			world.set_rule("keep_inventory", true)
+			player.inv.clear()
+			_fill_bag()
+			set_meta("bags", _lootbags())
+			set_meta("penalty", _seed_death(11))
+			player.health = 0.0
+			player._die()
+			wait_until = frames + 30
+			step = 19
+		19:
+			check("keep inventory makes no loot bag", _lootbags() == get_meta("bags"))
+			var said_so: String = player.hud._death_label.text
+			check("the screen says the things are kept", said_so.begins_with("You keep your things.") and said_so.contains("damaged"), said_so)
+			player.respawn()
+			wait_until = frames + 30
+			step = 20
+		20:
+			var want: Dictionary = get_meta("penalty")["bag"]
+			var have: Dictionary = player.inv.to_save()
+			check("after respawn exactly what the penalty left, and nothing more", not player.dead and _listed(have["stacks"]) == _listed(want["stacks"]),
+				"%s not %s" % [_listed(have["stacks"]), _listed(want["stacks"])])
+			check("the weapon in hand and the worn jacket stay", have["equipped"] == want["equipped"] and have["worn"] == want["worn"], "%s %s not %s %s" % [have["equipped"], have["worn"], want["equipped"], want["worn"]])
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false
@@ -510,12 +531,29 @@ func _survivor() -> Dictionary:
 		"carry": player.inv.max_weight, "xp": player.skills.xp_mult}
 
 
-func _count_lootbags() -> int:
-	var n := 0
-	for bid in world.built:
-		if world.built[bid]["type"] == "lootbag":
-			n += 1
-	return n
+func _lootbags() -> Array:
+	return world.built.keys().filter(func(bid): return world.built[bid]["type"] == "lootbag")
+
+
+## Eight different stacks, so that the penalty (at most five) can never take them all.
+func _fill_bag() -> void:
+	player.inv.max_weight = 999.0
+	for it in [["pipe", 1], ["jacket", 1], ["crackers", 6], ["water_bottle", 4], ["bandage", 2], ["canned_beans", 3], ["cloth", 8], ["plank", 5]]:
+		player.inv.add(it[0], it[1])
+	player.inv.equipped = player.inv.stacks.filter(func(s): return s["id"] == "pipe")[0]
+	player.wear_stack(player.inv.stacks.filter(func(s): return s["id"] == "jacket")[0])
+
+
+## Seeds the host's penalty and returns what it will do to the bag as it is now.
+func _seed_death(seed_value: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	world.death_rng.seed = seed_value
+	return load("res://scripts/death_penalty.gd").apply(player.inv.to_save(), rng)
+
+
+func _listed(stacks: Array) -> Array:
+	return stacks.map(func(s): return "%s x%d (%d)" % [s["id"], s["count"], s["dur"]])
 
 
 class SaveSystemHelper:
