@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from suburb_templates import TEMPLATES, hall, rotate  # noqa: E402
@@ -524,6 +525,10 @@ FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the
 FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 TRIES = 8  # templates tried for one footprint, the nearest first
+SPACING = 3  # meters between two buildings, except terraces that share a wall
+TERRACE = ("rowhouse", "shophouse")
+GROW = 0  # houses are scored against a footprint this much larger on each side
+NEAR = 2  # meters of misfit over the best within which the choice is left to the footprint's id
 
 
 def _own_kind(tags):
@@ -685,21 +690,36 @@ class Catalog:
             t = self.template(name)
             pumps = [(math.floor(x), math.floor(z)) for x, z in t.get("pumps", [])]
             boxes = [(math.floor(x), math.floor(z)) for x, z in (c["pos"] for c in t.get("containers", []))]
+            base = name.split("@")[0]
             s = self._shapes[name] = {"size": t["size"], "doors": _doors(t), "pumps": pumps,
+                                      "terrace": (base[:-2] if base.endswith("_m") else base) in TERRACE,
                                       "containers": boxes + pumps, "walls": _ground_walls(t)}
         return s
 
 
 def _candidates(catalog, fp, side):
-    """Template names to try for a footprint turned with its front to `side`, the best first."""
+    """Template names to try for a footprint turned with its front to `side`, the best first. Similar lots get
+    different houses: of those that fit nearly as well as the best, the footprint's id picks."""
     w, d = fp["w"], fp["d"]
 
-    def score(name):
+    def score(name, grow=0):
         tw, td = catalog.template(name)["size"]
-        return (abs(tw - w) + abs(td - d), tw * td, name)
+        return (abs(tw - w - grow) + abs(td - d - grow), tw * td, name)
+
+    def house_score(name):
+        return score(name, GROW)
+
+    def mixed(names):
+        """`names`, sorted by house_score: those near the best in the order the id gives, then the others."""
+        if not names:
+            return [], []
+        best = house_score(names[0])[0]
+        close = [n for n in names if house_score(n)[0] <= best + NEAR]
+        close.sort(key=lambda n: (zlib.crc32(("%s %s" % (fp["id"], n)).encode()), n))
+        return close, names[len(close):]
 
     kind = fp["kind"]
-    houses = sorted((n + "@" + side for n, t in TEMPLATES.items() if t["kind"] in HOUSE_KINDS), key=score)
+    houses = sorted((n + "@" + side for n, t in TEMPLATES.items() if t["kind"] in HOUSE_KINDS), key=house_score)
     if kind:
         own = sorted((n + "@" + side for n in KIND_TEMPLATES[kind]), key=score)
         first = houses[:1]
@@ -708,10 +728,10 @@ def _candidates(catalog, fp, side):
     two = fp["levels"] >= 2 or fp["id"] * 2654435761 % (2 ** 32) % 100 < TWO_STOREY_SHARE
     lead = []
     if two:  # a two storey house, if the footprint is not much smaller than it
-        for name in sorted((n for n in houses if catalog.template(n).get("floors")), key=score):
-            tw, td = catalog.template(name)["size"]
-            if tw <= w + MOVE and td <= d + MOVE:
-                lead.append(name)
+        fitting = [n for n in houses if catalog.template(n).get("floors")
+                   and all(t <= f + MOVE for t, f in zip(catalog.template(n)["size"], (w, d)))]
+        close, others = mixed(fitting)
+        lead = close + others
     flat = [n for n in houses if not catalog.template(n).get("floors")]
     if w * d > HALL_OVER and _floor_area(catalog, flat[0]) * 2 < w * d:
         wide = d if side in "ew" else w, w if side in "ew" else d
@@ -719,7 +739,9 @@ def _candidates(catalog, fp, side):
             hw, hd = (max(6, min(int(v * scale), most)) for v, most in zip(wide, HALL_MAX))
             lead.append("hall_%dx%d@%s" % (hw, hd, side))
     best = _floor_area(catalog, flat[0])
-    return lead + [flat[0]] + [n for n in flat[1:] if _floor_area(catalog, n) <= best][:TRIES - 1]
+    first = mixed(flat)[0][0]
+    smaller = [n for n in flat if n != first and _floor_area(catalog, n) <= best][:TRIES - 1]
+    return lead + [first] + smaller
 
 
 def _floor_area(catalog, name):
@@ -744,7 +766,7 @@ class _Ground:
         self.roads = {}
         for x, z, w, d in land["roads"]:
             self.roads.setdefault((x // CHUNK, z // CHUNK), []).append((x, z, x + w, z + d))
-        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells)
+        self.near = {}  # bucket -> records (x0, z0, x1, z1, door cells, terrace)
 
     def side_to_road(self, x, z, w, d):
         """The side of a box nearest a road; "s" if there is none within about 100 m."""
@@ -798,8 +820,11 @@ class _Ground:
                 gx = r[0] - c if r[0] - c > a - r[2] else a - r[2]
                 gz = r[1] - e if r[1] - e > b - r[3] else b - r[3]
                 g = gx if gx > gz else gz
-                # a touching wall would stand on the cell of a pump, which is 1 x 1
-                if g == 1 or g < 0 or g == 0 and (pump or r[2] - r[0] == 1):
+                if pump or r[2] - r[0] == 1:  # a touching wall would stand on the cell of a pump, which is 1 x 1
+                    near_it = g < 2
+                else:
+                    near_it = g < SPACING and not (g == 0 and shape["terrace"] and r[5])
+                if near_it:
                     return "neighbour"
         mine = [(x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells]
         for r in near:
@@ -814,8 +839,8 @@ class _Ground:
     def add(self, shape, x, z):
         w, d = shape["size"]
         doors = tuple((x + cx, z + cz) for cells, _ in shape["doors"] for cx, cz in cells)
-        records = [(x, z, x + w, z + d, doors)]
-        records += [(x + px, z + pz, x + px + 1, z + pz + 1, ()) for px, pz in shape["pumps"]]
+        records = [(x, z, x + w, z + d, doors, shape["terrace"])]
+        records += [(x + px, z + pz, x + px + 1, z + pz + 1, (), False) for px, pz in shape["pumps"]]
         for r in records:
             for key in _buckets_of(*r[:4]):
                 self.near.setdefault(key, []).append(r)

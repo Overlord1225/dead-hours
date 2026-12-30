@@ -213,10 +213,46 @@ def gap(a, b):
 
 class Place(unittest.TestCase):
     def test_two_footprints_a_meter_apart(self):
-        got, stats = placed([building(1, 0, 0, 6, 8), building(2, 7, 0, 6, 8)])
-        self.assertEqual((stats["total"], stats["kept"]), (2, 2))
-        g = gap(got[0][1], got[1][1])
-        self.assertTrue(g == 0 or g >= 2, got)
+        got, stats = placed([building(1, 0, 0, 6, 8), building(2, 6.5, 0, 6, 8)])
+        self.assertEqual(stats["total"], 2)
+        self.assertEqual(len(got), stats["kept"])
+        if stats["kept"] == 2:
+            self.assertGreaterEqual(gap(got[0][1], got[1][1]), 3, got)
+        else:
+            self.assertEqual(stats["kept"], 1, got)
+
+    def test_only_terraces_share_a_wall(self):
+        catalog = O.Catalog()
+        row, house = catalog.shape("rowhouse@s"), catalog.shape("house_s@s")
+        self.assertEqual([catalog.shape(n)["terrace"] for n in ("rowhouse_m@s", "shophouse@e", "house_s@s")],
+                         [True, True, False])
+        for first, second, shares in ((row, row, True), (row, house, False), (house, row, False)):
+            ground = O._Ground({"roads": [], "water": []}, SIZE)
+            ground.add(first, 0, 0)
+            near = ground.around(-40, -40, 60, 60)
+            w = first["size"][0]
+            self.assertEqual(ground.fits(second, w, 0, near) is None, shares)
+            self.assertIsNotNone(ground.fits(second, w + 2, 0, near))
+            self.assertIsNone(ground.fits(second, w + 3, 0, near))
+
+    def test_similar_lots_get_different_houses(self):
+        catalog = O.Catalog()
+        firsts = set()
+        for n in range(200):
+            fp = {"id": n, "x": 0, "z": 0, "w": 8.0, "d": 10.0, "kind": None, "levels": 1.0}
+            names = O._candidates(catalog, fp, "s")
+            self.assertEqual(O._candidates(catalog, fp, "s"), names)
+            firsts.add(names[0])
+            two = bool(catalog.template(names[0]).get("floors"))
+
+            def misfit(name):
+                tw, td = catalog.template(name)["size"]
+                return abs(tw - 8 - O.GROW) + abs(td - 10 - O.GROW)
+
+            best = min(misfit(name + "@s") for name, t in O.TEMPLATES.items()
+                       if t["kind"] in O.HOUSE_KINDS and bool(t.get("floors")) == two)
+            self.assertLessEqual(misfit(names[0]), best + O.NEAR, names[0])
+        self.assertGreaterEqual(len(firsts), 6, firsts)
 
     def test_a_footprint_on_a_road_moves_or_is_dropped(self):
         road = way(9, [(-60, 0), (60, 0)], highway="residential")
