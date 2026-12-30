@@ -60,6 +60,9 @@ func _process(_delta: float) -> bool:
 	var path := out.path_join("%s_%s.png" % [map_name, s["name"]])
 	var err := root.get_texture().get_image().save_png(path)
 	print("%s %s at %s" % ["wrote" if err == OK else "FAILED to write", path, s["at"]])
+	print("  draw calls %d, primitives %d, chunk build max %.1f ms" % [
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), world.chunk_stats["max_ms"]])
 	_next_shot()
 	return false
 
