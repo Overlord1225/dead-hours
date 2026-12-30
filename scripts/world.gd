@@ -14,6 +14,10 @@ const MAP := preload("res://scripts/map_data.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const INDOOR_VIEW := preload("res://scripts/indoor_view.gd")
+const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
+const LOAD_BUDGET_USEC := 25000  # of chunk building per frame while loading
+const SETTLE_FRAMES := 10  # drawn behind the loading screen once all is built, to hide first-use costs
+const LOADING_MAX := 15.0  # s
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
@@ -104,6 +108,11 @@ var _cut := {}  # instance id -> the wall or door cut down for the local player
 const CUT_COVER := 3.0  # an inner wall is cut if something this tall there would hide the player
 const CUT_SLACK := 0.25  # m
 const SILHOUETTE_EVERY := 0.1  # s
+var loading := false  # the start of this world is still hidden; the local player takes no input
+var _loading_screen: CanvasLayer
+var _loading_t := 0.0
+var _settled := 0
+var _wanted_for_me := false  # _update_chunks has run with the local player in the world
 var _building := Rect2()  # footprint of the building the local player is in, empty outdoors
 var _indoor_view: Node3D  # none on a dedicated server
 var _silhouette_timer := 0.0
@@ -161,6 +170,9 @@ func _ready() -> void:
 	if not Net.dedicated:
 		_indoor_view = INDOOR_VIEW.new()
 		add_child(_indoor_view)
+		loading = true
+		_loading_screen = LOADING_SCREEN.new()
+		add_child(_loading_screen)
 	_build_environment()
 	Settings.changed.connect(_apply_settings)
 
@@ -411,6 +423,28 @@ func _update_chunks() -> void:
 			_unload_chunk(c)
 	if multiplayer.is_server():
 		_sync_grids(radius)
+	if local_player() != null:
+		_wanted_for_me = true
+
+
+## While loading, ready chunks are built until the frame's budget is used. Loading ends once everything wanted is
+## built and drawn, or after LOADING_MAX.
+func _tick_loading(delta: float) -> void:
+	_loading_t += delta
+	if _world_ready:
+		if not _wanted_for_me and local_player() != null:
+			_update_chunks()
+		var t0 := Time.get_ticks_usec()
+		var left := -1
+		while _wanted.size() != left and Time.get_ticks_usec() - t0 < LOAD_BUDGET_USEC:
+			left = _wanted.size()
+			_stream_one_chunk()
+		_loading_screen.set_progress(float(_chunks.size()) / maxi(1, _chunks.size() + _wanted.size()))
+		if _wanted_for_me and _wanted.is_empty():
+			_settled += 1
+	if _settled > SETTLE_FRAMES or _loading_t >= LOADING_MAX:
+		loading = false
+		_loading_screen.finish()
 
 
 ## Builds at most one chunk per call, and only one whose plan a worker thread has finished.
@@ -2483,13 +2517,16 @@ func _update_rain() -> void:
 func _process(delta: float) -> void:
 	_tick_lightning(delta)
 	_update_lighting()
+	if loading:
+		_tick_loading(delta)
 	if not _world_ready:
 		return
 	_chunk_timer -= delta
 	if _chunk_timer <= 0.0:
 		_chunk_timer = 0.5
 		_update_chunks()
-	_stream_one_chunk()
+	if not loading:
+		_stream_one_chunk()
 	_update_roofs(delta)
 	_update_silhouettes(delta)
 	var lp := local_player()
@@ -2665,7 +2702,7 @@ func _respawn_at(pos: Vector3, at_bed: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server() or not _world_ready:
+	if not multiplayer.is_server() or not _world_ready or loading:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:

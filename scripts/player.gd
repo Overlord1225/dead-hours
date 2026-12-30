@@ -355,7 +355,7 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_multiplayer_authority() or dead or not created:
+	if not is_multiplayer_authority() or dead or not created or _world().loading:
 		return
 
 	_tick_body(delta)
@@ -979,7 +979,7 @@ var invulnerable := false
 
 
 func take_crash(impact: float) -> void:
-	if invulnerable:
+	if invulnerable or _world().loading:
 		return
 	health -= impact * 2.5
 	Sfx.play("hit", position)
@@ -1182,7 +1182,7 @@ func rest() -> void:
 func take_damage(amount: float, bite: bool) -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
 		return
-	if not is_multiplayer_authority() or dead or not created or invulnerable:
+	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading:
 		return
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))

@@ -17,6 +17,9 @@ static var save_root := "user://"  # tests point this elsewhere so that they nev
 var _screens := {}
 var _current := "main"
 var _status: Label
+const WORLD_SCENE := "res://scenes/world.tscn"
+const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
+var _entering := false
 var _server_list: VBoxContainer
 var _lan_list: VBoxContainer
 var _community_list: VBoxContainer
@@ -101,6 +104,25 @@ func _ready() -> void:
 		_end_connecting()
 		_status.text = "Could not connect. Check the address and that the server is running.")
 	_show("main")
+	# The world scene and its scripts load on a thread while the menu is used.
+	ResourceLoader.load_threaded_request.call_deferred(WORLD_SCENE)
+
+
+## Changes to the world scene, with "Loading..." drawn first.
+func _enter_world() -> void:
+	if _entering:
+		return
+	_entering = true
+	add_child(LOADING_SCREEN.new())
+	for i in 3:  # two frames drawn before the main thread is busy
+		await get_tree().process_frame
+	var scene: PackedScene = null
+	if ResourceLoader.load_threaded_get_status(WORLD_SCENE) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
+		scene = ResourceLoader.load_threaded_get(WORLD_SCENE)
+	if scene != null:
+		get_tree().change_scene_to_packed(scene)
+	else:
+		get_tree().change_scene_to_file(WORLD_SCENE)
 
 
 func _exit_tree() -> void:
@@ -552,7 +574,7 @@ func _on_connected() -> void:
 	_end_connecting()
 	if not Net.join_password.is_empty():
 		_passwords["%s:%d" % _join_target] = Net.join_password
-	get_tree().change_scene_to_file("res://scenes/world.tscn")
+	_enter_world()
 
 
 func _on_password_needed(wrong: bool) -> void:
@@ -657,4 +679,4 @@ func _start_local(solo: bool, data: Dictionary, rules: Dictionary, password: Str
 		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
-	get_tree().change_scene_to_file("res://scenes/world.tscn")
+	_enter_world()
