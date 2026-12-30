@@ -64,6 +64,10 @@ static func stats(info: Dictionary) -> Dictionary:
 		"ammo": str(info.get("ammo", "")),
 		"mag": int(info.get("mag", 0)),
 		"reload": float(info.get("reload", 0.0)),
+		"settle_spread": float(info.get("settle_spread", 0.0)),
+		"settle": float(info.get("settle", 0.0)),
+		"full_to": float(info.get("full_to", 0.0)),
+		"far_damage": float(info.get("far_damage", 1.0)),
 		"stamina": float(info.get("stamina", 0.0)),
 	}
 	return s
@@ -111,13 +115,26 @@ static func aim_view(dist: float, edge: float) -> Vector2:
 
 
 ## Half-angle of the shot cone right now: base + movement penalty + recoil, tighter when crouched and still.
-static func spread_now(st: Dictionary, moving: bool, recoil: float, steady: bool) -> float:
-	var s: float = float(st["spread"]) + recoil
+## `settled` (0 to 1) is how far the aim has settled on its target.
+static func spread_now(st: Dictionary, moving: bool, recoil: float, steady: bool, settled: float = 1.0) -> float:
+	var s: float = float(st["spread"]) + float(st.get("settle_spread", 0.0)) * (1.0 - settled) + recoil
 	if moving:
 		s += float(st["move_spread"])
 	elif steady:
 		s *= 0.7
 	return clampf(s, 0.0, MAX_SPREAD)
+
+
+## Share of a gun's damage left after `dist` m: all of it up to full_to, then a straight line down to far_damage at
+## the gun's range, and far_damage beyond. Melee always does all of it.
+static func falloff(st: Dictionary, dist: float) -> float:
+	if not is_ranged(st["class"]):
+		return 1.0
+	var from: float = st["full_to"]
+	var to: float = st["range"]
+	if dist <= from:
+		return 1.0
+	return lerpf(1.0, float(st["far_damage"]), clampf((dist - from) / (to - from), 0.0, 1.0))
 
 
 ## True when a zombie at offset `to` (flat, from the player) is inside the melee swing.

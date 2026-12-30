@@ -494,6 +494,7 @@ func _check_fight() -> void:
 		player._moving = false
 		player.aim_dir = Vector3(0, 0, 1)
 		zed.get_up()
+		player._settle_t = float(player.weapon_stats()["settle"])
 		player._attack()
 		check(c[0], (zed.hp < 50 or zed.is_queued_for_deletion()) == c[2], str(zed.hp))
 	player.inv.equipped = {}

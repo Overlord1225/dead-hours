@@ -104,6 +104,9 @@ var reload_part := 0.0  # 0 to 1, how far the reload is
 var _reload_gun: Dictionary = {}  # the gun being reloaded
 var _reload_t := 0.0
 var _dry_told := false  # "Out of ammo" was said for this lock
+var _settle_t := 0.0  # s the gun has settled, up to its "settle"
+var _settle_on := 0  # instance id of the target it settles on
+var _settle_gun: Dictionary = {}
 var bleeding := false
 var respawning := false  # asked the host where to wake up, waiting for the answer
 var sick := 0.0  # seconds of food poisoning left
@@ -388,6 +391,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	position.y = _world().height_at(position)
 	_tick_lock(delta)
+	_tick_settle(delta)
 	_tick_reload(delta, reload_asked)  # after the stance: sprinting cancels it
 	stance = 0 if not readying else (2 if Combat.is_ranged(weapon_stats()["class"]) else 1)
 	if aiming:
@@ -639,6 +643,8 @@ func _stand_down() -> void:
 	on_target = false
 	locked = null
 	_lock_t = 0.0
+	_settle_t = 0.0
+	_settle_on = 0
 	_cancel_reload()
 
 
@@ -659,6 +665,35 @@ func _auto_attack() -> void:
 			_stomp(down)
 		return
 	_attack()
+
+
+# ---------------------------------------------------------------- settling
+
+## The aim tightens while a gun stays on one target (the lock by touch, what is on the line by mouse) and loosens
+## twice as fast with none. Another target or another weapon starts again.
+func _tick_settle(delta: float) -> void:
+	var st := weapon_stats()
+	if not is_same(inv.equipped, _settle_gun):
+		_settle_gun = inv.equipped
+		_settle_t = 0.0
+		_settle_on = 0
+	var target: Node3D = null
+	if aiming and Combat.is_ranged(st["class"]):
+		target = locked if controls and controls.aiming else _weapon_target(aim_dir)
+	if target == null:
+		_settle_t = maxf(0.0, _settle_t - 2.0 * delta)
+		return
+	var id := target.get_instance_id()
+	_settle_t = minf(float(st["settle"]), _settle_t + delta) if id == _settle_on else 0.0
+	_settle_on = id
+
+
+## How far the aim has settled, 0 to 1. Melee needs none.
+func settled() -> float:
+	var st := weapon_stats()
+	if not Combat.is_ranged(st["class"]):
+		return 1.0
+	return clampf(_settle_t / float(st["settle"]), 0.0, 1.0)
 
 
 # ---------------------------------------------------------------- reloading
@@ -731,7 +766,7 @@ func weapon_stats() -> Dictionary:
 
 ## Half-angle of the cone a shot would land in right now (also what the crosshair draws).
 func current_spread() -> float:
-	return Combat.spread_now(weapon_stats(), _moving, _recoil, crouching)
+	return Combat.spread_now(weapon_stats(), _moving, _recoil, crouching, settled())
 
 
 func _move_speed() -> float:
@@ -1417,7 +1452,7 @@ func _use_weapon(dir: Vector3) -> void:
 		var hits := Combat.resolve_shots(position, dirs, spots, reach, _wall_dist)
 		for i in hits:
 			var z: Node3D = zs[i]
-			_hit(z, int(dmg) * int(hits[i]), chance)
+			_hit(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = true
 		_show_move(1)

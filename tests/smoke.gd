@@ -425,6 +425,7 @@ func _process(_delta: float) -> bool:
 					player._recoil = 0.0
 					player._moving = false
 					player._attack_cd = 0.0
+					player._settle_t = float(player.weapon_stats()["settle"])  # a settled aim cannot miss here
 					player._attack()
 					player.aiming = false
 					check("pistol spends one round", root.get_node("/root/ItemDB").loaded(int(player.inv.equipped["dur"])) == 4 and player.inv.count_of("ammo_9mm") == 5)

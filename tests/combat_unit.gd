@@ -135,6 +135,21 @@ func _process(_delta: float) -> bool:
 	check("screen reach upwards", is_equal_approx(Combat.screen_reach(0.0, 0.5, half), 14.0))
 	check("screen reach diagonal", is_equal_approx(Combat.screen_reach(0.8, 0.6, half), 7.0 / 0.6))
 
+	# Damage over distance.
+	var rifle := Combat.stats(ItemData.ITEMS["rifle"])
+	for c in [[0.0, 1.0], [5.0, 1.0], [9.5, 0.75], [14.0, 0.5], [20.0, 0.5]]:
+		check("pistol falloff at %s m" % c[0], is_equal_approx(Combat.falloff(pistol, c[0]), c[1]), str(Combat.falloff(pistol, c[0])))
+	check("rifle falloff at 24 m", is_equal_approx(Combat.falloff(rifle, 24.0), 0.7))
+	check("a pipe has no falloff", Combat.falloff(Combat.stats(ItemData.ITEMS["pipe"]), 30.0) == 1.0)
+	check("a far rifle hit still takes more than 50 hp", int(float(rifle["damage"]) * Combat.falloff(rifle, 24.0)) > 50)
+	# Aim settling.
+	for c in [[1.0, 0.04], [0.0, 0.14], [0.5, 0.09]]:
+		var got := Combat.spread_now(pistol, false, 0.0, false, c[0])
+		check("still pistol spread settled %s" % c[0], is_equal_approx(got, c[1]), str(got))
+	check("spread without settling is the settled one",
+		Combat.spread_now(pistol, false, 0.0, false) == Combat.spread_now(pistol, false, 0.0, false, 1.0))
+	check("unsettled spread is capped", Combat.spread_now(pistol, true, 5.0, false, 0.0) <= Combat.MAX_SPREAD)
+
 	print("combat done: ", fails, " failure(s)")
 	quit(fails)
 	return true

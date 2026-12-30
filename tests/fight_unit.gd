@@ -96,6 +96,8 @@ func _run() -> void:
 	await _check_bag()
 	await _check_poses()
 	await _check_magazines()
+	await _check_settling()
+	_check_falloff()
 	_end()
 
 
@@ -822,6 +824,81 @@ func _check_magazines() -> void:
 	p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(1, 5)
 	shoot()
 	check("a gun that wears out gives its rounds back", p.inv.count_of("pistol") == 0 and bag() == 4, "%d %d" % [p.inv.count_of("pistol"), bag()])
+
+
+func _check_settling() -> void:
+	await rest_with("pistol")
+	var z := zombie(SPOT + EAST * 6.0)
+	await frames(2)
+	p._attack_cd = 1000.0  # no shot: recoil would widen the aim
+	hold(EAST, pixels_for(6.0, 14.0))
+	for i in 10:
+		await physics_frame
+		if p.locked == z:
+			break
+	check("a new lock starts loose", p.locked == z and absf(p.current_spread() - 0.14) < 0.005, str(p.current_spread()))
+	var rose := false
+	var last: float = p.current_spread()
+	var halfway := 0.0
+	for i in 56:
+		await physics_frame
+		rose = rose or p.current_spread() > last + 0.0001
+		last = p.current_spread()
+		if i == 26:
+			halfway = last
+	check("and settles over 0.9 s, never widening", not rose and absf(halfway - 0.09) < 0.006 and absf(last - 0.04) < 0.001,
+		"%s %s %s" % [rose, halfway, last])
+
+	z.knock_down()  # the lock ends
+	await frames(12)
+	check("a target lost for 0.2 s leaves at least half", p.locked == null and p.settled() >= 0.5 and p.settled() < 0.7, str(p.settled()))
+	z.get_up()
+	await frames(40)
+	check("the same target goes on from there", p.locked == z and p.settled() == 1.0, str(p.settled()))
+
+	var other := zombie(SPOT + EAST.rotated(Vector3.UP, 0.6) * 6.0)
+	await frames(2)
+	steer(EAST.rotated(Vector3.UP, 0.6), pixels_for(6.0, 14.0))
+	for i in 10:
+		await physics_frame
+		if p.locked == other:
+			break
+	check("another target starts loose again", p.locked == other and absf(p.current_spread() - 0.14) < 0.005, str(p.current_spread()))
+	await frames(60)
+	p._stand_down()
+	check("standing down loses the settled aim", p.settled() == 0.0, str(p.settled()))
+	await frames(60)
+	p.inv.add("shotgun", 1)
+	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "shotgun")[0])
+	await frames(1)
+	check("another weapon starts again", p.settled() < 0.1, str(p.settled()))
+	z.free()
+	other.free()
+
+	await rest_with("pistol")
+	z = zombie(SPOT + EAST * 6.0)
+	await frames(90)  # the camera comes to rest, so the cursor stays on the zombie
+	p._attack_cd = 1000.0
+	mouse_move(p.cam.unproject_position(z.position + Vector3(0, 1.0, 0)))
+	await frames(60)
+	check("the cursor on a target settles the aim too", p.settled() == 1.0, str(p.settled()))
+	z.free()
+	await frames(30)
+	check("and it loosens with nothing there", p.settled() < 0.1, str(p.settled()))
+	p.mouse_aim = false
+
+
+func _check_falloff() -> void:
+	for c in [[4.0, 45], [13.9, 22]]:
+		ready_up("pistol")
+		var z := zombie(SPOT + EAST * float(c[0]))
+		z.hp = 1000
+		p.crouching = true  # with the aim settled the cone is then too narrow to miss
+		p._settle_t = float(p.weapon_stats()["settle"])
+		shoot()
+		check("a pistol hit %s m away takes %d" % c, z.hp == 1000 - int(c[1]), str(1000 - z.hp))
+		p.crouching = false
+	clear_zombies()
 
 
 func _end() -> void:
