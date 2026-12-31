@@ -246,7 +246,7 @@ func _run() -> void:
 		await frames(1)
 		drag(0, attack + Vector2(-85, 0), Vector2(-85, 0))
 		await frames(35)
-		var hurt: bool = not is_instance_valid(z) or z.hp < 50
+		var hurt: bool = not is_instance_valid(z) or z.hp < 100
 		check("a zombie on the %s %s hurt" % [side[0], "is" if side[2] else "is not"], hurt == side[2])
 		touch(0, attack + Vector2(-85, 0), false)
 		await frames(3)

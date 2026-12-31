@@ -23,7 +23,7 @@ func _process(_delta: float) -> bool:
 		str(town.errors) + str(city.errors))
 	check("zone_at inside town", town.zone_at(0, 0).get("id") == "town")
 	check("zone_at outside the map", town.zone_at(500, 0).is_empty())
-	check("no zone on the sea", city.zone_at(0, 720).is_empty())
+	check("no zone off the map", city.zone_at(0, 4100).is_empty())
 	check("cbd zone in city center", city.zone_at(-250, -250).get("id") != null)
 
 	var zone := {"density": 2.0, "day": 1.0, "night": 1.5}
@@ -66,8 +66,7 @@ func _process(_delta: float) -> bool:
 		capped.append_array(Zones.plan(town, players, capped, 3, true, rng, 2, free_all))
 	check("global cap respected", capped.size() == 3, str(capped.size()))
 	check("no free cells, no spawns", Zones.plan(town, players, [], 50, false, rng, 5, func(_c): return false).is_empty())
-	check("player in the sea, no zone around", Zones.plan(city, [Vector3(0, 0, 735)], [], 50, false, rng, 5,
-		func(c: Vector2i) -> bool: return c.y > 704).is_empty())
+	check("player off the map, no zone around", Zones.plan(city, [Vector3(0, 0, 4200)], [], 50, false, rng, 5, free_all).is_empty())
 	check("no players, no spawns", Zones.plan(town, [], [], 50, false, rng, 5, free_all).is_empty())
 
 	# Difficulty: the cap and how full a zone gets.

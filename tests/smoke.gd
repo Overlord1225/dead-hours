@@ -187,7 +187,7 @@ func _process(_delta: float) -> bool:
 					break
 			check("eating restores hunger", player.hunger > 20.0)
 			player.inv.add("cloth", 4)
-			var recipe: Dictionary = idb.RECIPES[0]
+			var recipe: Dictionary = idb.RECIPES.filter(func(r): return r["out"] == "bandage")[0]
 			var bandages: int = player.inv.count_of("bandage")
 			player.craft(recipe)
 			check("crafting works", player.inv.count_of("bandage") > bandages)

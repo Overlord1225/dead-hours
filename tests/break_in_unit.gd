@@ -109,6 +109,7 @@ func _run() -> void:
 		return
 	world = current_scene
 	p.create_character({"profession": "carpenter"})
+	p.sure_wear = true  # a point is otherwise lost only 1 time in N
 	p.invulnerable = true
 	world._spawn_timer = 1.0e9
 	await frames(120)

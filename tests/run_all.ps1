@@ -102,6 +102,14 @@ if (-not $pbi.WaitForExit(120000)) { Stop-Process -Id $pbi.Id -Force; Write-Outp
 Get-Content $bi | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $bi | Select-String "break in done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== windows test =="
+$wi = Join-Path $env:TEMP "dh_windows.txt"
+$pwi = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $wi -RedirectStandardError "$wi.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/windows_unit.gd"
+if (-not $pwi.WaitForExit(150000)) { Stop-Process -Id $pwi.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $wi | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $wi | Select-String "windows done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== professions test =="
 $pn = Join-Path $env:TEMP "dh_professions.txt"
 $ppr = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $pn -RedirectStandardError "$pn.err" `

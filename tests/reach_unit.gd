@@ -104,10 +104,10 @@ func _run() -> void:
 	for z in get_nodes_in_group("zombies"):
 		z.free()
 
-	check("a punch hits a zombie in the open", await punch(SPOT, 1.2) < 50)
+	check("a punch hits a zombie in the open", await punch(SPOT, 1.2) < 100)
 	var w := wall(SPOT + Vector3(0.6, 0, 0))
 	await frames(2)
-	check("a punch does not go through a wall", await punch(SPOT, 1.2) == 50)
+	check("a punch does not go through a wall", await punch(SPOT, 1.2) == 100)
 	check("the attack wedge stops at the wall", p.wall_reach(EAST, 1.5) < 0.6, str(p.wall_reach(EAST, 1.5)))
 	check("the wedge is full length away from it", p.wall_reach(-EAST, 1.5) == 1.5, str(p.wall_reach(-EAST, 1.5)))
 
@@ -120,7 +120,7 @@ func _run() -> void:
 	bed.free()
 	var shelf := box("shelf", SPOT + Vector3(1.0, 0, 0))
 	check("USE reaches a tall container in the open", await near(SPOT, shelf.position) == shelf)
-	check("a punch goes past furniture", await punch(SPOT, 1.4) < 50)
+	check("a punch goes past furniture", await punch(SPOT, 1.4) < 100)
 	shelf.free()
 	var sink := box("sink", SPOT + Vector3(1.8, 0, 0))
 	check("USE reaches a sink only from close by", await near(SPOT, sink.position) != sink
@@ -146,11 +146,11 @@ func _run() -> void:
 	await frames(3)
 	door.remove_from_group("interactables")  # nearer than the cupboard behind it
 	check("USE does not reach through a shut door", await near(SPOT, chest.position) != chest)
-	check("a punch does not go through a shut door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) == 50)
+	check("a punch does not go through a shut door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) == 100)
 	door.apply_state(true, 0, true)
 	await frames(3)
 	check("USE reaches through an open door", await near(SPOT, chest.position) == chest)
-	check("a punch goes through an open door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) < 50)
+	check("a punch goes through an open door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) < 100)
 	chest.free()
 	door.free()
 	north.free()
@@ -158,7 +158,7 @@ func _run() -> void:
 
 	world._apply_built(930, "wall", SPOT + Vector3(0.7, 0, 0), PI * 0.5, 10, {})
 	await frames(3)
-	check("a punch does not go through a built wall", await punch(SPOT, 1.3) == 50)
+	check("a punch does not go through a built wall", await punch(SPOT, 1.3) == 100)
 	world._remove_built(930)
 
 	# A thin wall: the zombie behind it is near enough to shove or to stomp.
@@ -185,12 +185,12 @@ func _run() -> void:
 	p.aiming = true
 	p.aim_dir = EAST
 	p._attack()
-	check("a stomp does not go through a wall", z.hp == 50, str(z.hp))
+	check("a stomp does not go through a wall", z.hp == 100, str(z.hp))
 	z.free()
 	w.free()
 
 	# The lab's free standing wall at x = 48.
-	check("a punch does not go through a yard wall", await punch(Vector3(47.4, 0, 12), 1.2) == 50)
+	check("a punch does not go through a yard wall", await punch(Vector3(47.4, 0, 12), 1.2) == 100)
 
 	# Dropping against a wall leaves the item on the player's side of it.
 	w = wall(SPOT + Vector3(0.55, 0, 0))
