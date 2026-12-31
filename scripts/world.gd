@@ -110,6 +110,8 @@ var _cut := {}  # instance id -> the wall or door cut down for the local player
 const CUT_COVER := 3.0  # an inner wall is cut if something this tall there would hide the player
 const CUT_SLACK := 0.25  # m
 const SILHOUETTE_EVERY := 0.1  # s
+const SIDE_ON := 0.35  # a wall seen nearer to edge-on than this (about 15 degrees) is not cut
+var _toward := Vector2.ONE  # GEOM.toward() of the local player's view
 var loading := false  # the start of this world is still hidden; the local player takes no input
 var _loading_screen: CanvasLayer
 var _loading_t := 0.0
@@ -550,6 +552,9 @@ func _update_roofs(delta: float) -> void:
 	var lp := local_player()
 	var here := local_floor()
 	var floor_y := here * GEOM.STOREY
+	_toward = GEOM.toward(lp.cam_yaw) if lp else Vector2.ONE
+	for decor in get_tree().get_nodes_in_group("wall_decor"):  # nothing may hang over a wall that is cut down
+		decor.visible = _toward.dot(decor.get_meta("out")) <= SIDE_ON
 	_building = building_at(lp.position) if lp else Rect2()
 	if _indoor_view != null:
 		_indoor_view.update(delta, lp, _building, here)
@@ -600,12 +605,11 @@ func can_see(pos: Vector3) -> bool:
 ## out of the way has to get a little farther off before it comes back, so that nothing flickers at the edge.
 func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
 	var r := rect.grow(CUT_SLACK) if gone else rect
-	var lo := maxf(maxf(r.position.x - lit.end.x, r.position.y - lit.end.y), 0.0)
-	return lo < minf(minf(r.end.x - lit.position.x, r.end.y - lit.position.y), height)
+	return GEOM.covers(r, lit, height, _toward)
 
 
-## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on its +x and
-## +z sides, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
+## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on the
+## sides facing the camera, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
 ## other opened buildings it is every ground floor wall. Only changes are applied.
 func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
@@ -628,9 +632,8 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 						continue
 					if e["floor"] != here:
 						continue
-					var mid: Vector2 = Rect2(e["rect"]).get_center()
-					if absf(mid.x - rect.end.x) < 0.1 or absf(mid.y - rect.end.y) < 0.1 or _near_side(e["rect"], room) \
-							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER):
+					if _near_side(e["rect"], rect) or _near_side(e["rect"], room) \
+							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER, _toward):
 						wanted[id] = e["node"]
 	for id in _cut.keys():
 		if not wanted.has(id):
@@ -656,12 +659,15 @@ func _room_at(at: Vector2, here: int) -> Rect2:
 	return Rect2()
 
 
-## True if the wall or door box `r` runs along the +x or +z side of `room`, between it and the camera.
+## True if the wall or door box `r` runs along a side of `room` that lies between it and the camera.
 func _near_side(r: Rect2, room: Rect2) -> bool:
 	var mid := r.get_center()
-	if r.size.x < r.size.y:
-		return absf(mid.x - room.end.x) < 0.1 and minf(r.end.y, room.end.y) - maxf(r.position.y, room.position.y) > 0.5
-	return absf(mid.y - room.end.y) < 0.1 and minf(r.end.x, room.end.x) - maxf(r.position.x, room.position.x) > 0.5
+	var across := 0 if r.size.x < r.size.y else 1  # the axis the wall is thin along
+	var along := 1 - across
+	if absf(_toward[across]) <= SIDE_ON:
+		return false
+	var side: float = room.end[across] if _toward[across] > 0.0 else room.position[across]
+	return absf(mid[across] - side) < 0.1 and minf(r.end[along], room.end[along]) - maxf(r.position[along], room.position[along]) > 0.5
 
 
 ## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:
@@ -681,12 +687,19 @@ func _behind_building(pos: Vector3) -> bool:
 		return false
 	var p := Vector2(pos.x, pos.z)
 	var c := MAP.chunk_of(pos)
-	for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:  # what hides is towards +x +z
+	var steps: Array = []  # per axis: the chunk itself and the next towards the camera, or both sides if neither is
+	for i in 2:
+		steps.append([0, int(signf(_toward[i]))] if absf(_toward[i]) > SIDE_ON else [-1, 0, 1])
+	var near: Array = []
+	for x in steps[0]:
+		for z in steps[1]:
+			near.append(Vector2i(x, z))
+	for off in near:
 		var chunk: Node3D = _chunks.get(c + off)
 		if chunk == null:
 			continue
 		for roof in chunk.get_meta("roofs"):
-			if GEOM.in_view(_footprint(roof), p, roof.position.y + roof.get_meta("rise")):
+			if GEOM.in_view(_footprint(roof), p, roof.position.y + roof.get_meta("rise"), _toward):
 				return true
 	return false
 

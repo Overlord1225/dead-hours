@@ -350,7 +350,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 			_viewed(view, w, w.size, 0, b["full"])
 
 	for door in b["doors"]:
-		var d := _build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"])
+		var d := _build_door(chunk, door["id"], door["pos"], 0.0, door["side"] in ["w", "e"], {}, door["side"])
 		_viewed(view, d, d.SIZE, 0, b["full"])
 		weighted.append_array(GEOM.door_cells(door))
 
@@ -379,10 +379,13 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		_build_roof(chunk, b, (b["storeys"] - 1) * GEOM.STOREY, rects)
 
 
-## `inner` is the room door's entry, empty for an outer door.
-func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bool, inner: Dictionary = {}) -> Node3D:
+## `inner` is the room door's entry, empty for an outer door, whose wall is on `side`.
+func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bool, inner: Dictionary = {},
+		side: String = "") -> Node3D:
 	var d = world.DOOR_SCRIPT.new()
 	d.id = id
+	if side != "":  # an outer door swings out of the building; its own +z is south, or east once turned
+		d.outward = 1.0 if side in ["s", "e"] else -1.0
 	if not inner.is_empty():
 		d.inner = true
 		if inner["swing"] != "":  # its own +z is south, or east once turned; its own +x is east, or north

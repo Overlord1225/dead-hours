@@ -114,10 +114,42 @@ static func floor_of(y: float) -> int:
 	return clampi(roundi(y / STOREY), 0, 2)
 
 
-## True if something `height` tall standing in `rect` can hide `at`. The camera looks from +x +z, so only what
-## is inside the square of side `height` that starts at `at` can.
-static func in_view(rect: Rect2, at: Vector2, height: float) -> bool:
-	return rect.intersects(Rect2(at, Vector2(height, height)))
+## The ground towards the camera that something 1 m tall covers, for a view turned by `yaw`: (1, 1) at 45 degrees.
+static func toward(yaw: float) -> Vector2:
+	return Vector2(sin(yaw), cos(yaw)) * sqrt(2.0)
+
+
+## True if something `height` tall standing in `rect` can hide `at`. The camera looks from the side of `from` (see
+## toward()), so only what is inside the square that starts at `at` with its diagonal that way, `height` times as
+## long, can.
+static func in_view(rect: Rect2, at: Vector2, height: float, from := Vector2.ONE) -> bool:
+	var d := from * height
+	var side := Vector2(d.y, -d.x) * 0.5
+	var square := [at, at + d * 0.5 + side, at + d, at + d * 0.5 - side]
+	var box := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN, d.normalized() + side.normalized(), d.normalized() - side.normalized()]:
+		var a: Array = square.map(func(p): return axis.dot(p))
+		var b: Array = box.map(func(p): return axis.dot(p))
+		if minf(a.max(), b.max()) - maxf(a.min(), b.min()) <= 0.0001:  # a gap, or they only touch
+			return false
+	return true
+
+
+## True if `rect`, `height` above the floor, stands between the camera and part of `lit`: `lit` slid towards the
+## camera (see toward()) by up to `height` runs into it.
+static func covers(rect: Rect2, lit: Rect2, height: float, from := Vector2.ONE) -> bool:
+	var lo := 0.0
+	var hi := height
+	for i in 2:
+		var near := rect.position[i] - lit.end[i]  # how far lit slides along this axis until it meets rect, and leaves
+		var far := rect.end[i] - lit.position[i]
+		if absf(from[i]) < 0.0001:
+			if near >= 0.0 or far <= 0.0:
+				return false
+			continue
+		lo = maxf(lo, minf(near / from[i], far / from[i]))
+		hi = minf(hi, maxf(near / from[i], far / from[i]))
+	return lo < hi
 
 
 ## True if two heights are close enough to be on the same floor (or near each other on a flight).

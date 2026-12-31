@@ -1,6 +1,6 @@
 extends SceneTree
-## Headless unit test: the City map (maps/city) loads, is 47 x 47 chunks, and passes the map checker
-## (about 30 s). Run: godot --headless --path <project> --script res://tests/city_unit.gd
+## Headless unit test: the City map (maps/city) loads, is 8 x 8 km, and passes the map checker
+## (several minutes). Run: godot --headless --path <project> --script res://tests/city_unit.gd
 
 const MapData := preload("res://scripts/map_data.gd")
 const MapChecker := preload("res://scripts/map_checker.gd")
@@ -19,7 +19,7 @@ func check(name: String, cond: bool, detail: String = "") -> void:
 func _process(_delta: float) -> bool:
 	var m = MapData.load_map("city")
 	check("city loads", m.ok(), str(m.errors))
-	check("city is 47 x 47 chunks", m.chunk_count() == 47 * 47 and m.world_rect().size == Vector2(1504, 1504))
+	check("city is 8 x 8 km", m.chunk_count() == 250 * 250 and m.world_rect().size == Vector2(8000, 8000), str(m.world_rect()))
 	check("city has several spawn points", m.spawn_points.size() >= 4)
 	var water := 0
 	var buildings := 0

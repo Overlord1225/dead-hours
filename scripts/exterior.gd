@@ -2,6 +2,8 @@ extends RefCounted
 ## The outside look of buildings, yards and trees, drawn from code with vertex colours and one shared material.
 ## No collision here: yards() and ruin() return the boxes of what is solid, for chunk_builder.gd. Everything comes from the building id or the position, so every peer draws the same.
 
+const GEOM := preload("res://scripts/building_geometry.gd")
+const Grit := preload("res://scripts/grit.gd")
 const WALL_TOP := 2.4  # m above a floor; a roof node sits 0.1 above it
 const EAVE := 0.5  # m a pitched roof reaches past the walls
 const FLAT_OVER := 0.3
@@ -204,12 +206,13 @@ static func roof(b: Dictionary, r: Rect2i, top: float) -> MeshInstance3D:
 	if r == full:
 		_front(s, b, y, signs)
 	elif kind == "mall":
-		for door in b["doors"]:  # the piece with a door carries the sign
-			if door["side"] == "s":
-				_sign(s, signs, kind, id, Vector2(door["pos"]), "s", 16.0, y)
+		for door in b["doors"]:  # the piece with a door on the front carries the sign
+			if door["side"] == _front_side(b):
+				_sign(s, signs, kind, id, Vector2(door["pos"]), door["side"], 16.0, y)
 				rise = maxf(rise, 3.0)
 				break
 	var m := s.node("Roof")
+	m.material_override = Grit.roof_material()
 	m.position = s.origin
 	m.set_meta("rise", rise)
 	for label in signs:
@@ -448,26 +451,28 @@ static func _drum(s: Shape, at: Vector2, y0: float, y1: float, radius: float, co
 		s.tri(Vector3(a.x, y1, a.y), Vector3(b.x, y1, b.y), Vector3(at.x, y1 + 0.2, at.y), color.lightened(0.12), Vector3.UP)
 
 
-## Signs and awnings. The camera only sees the +x and +z faces, so they go there.
+## The wall with the front door. A piece of a large building may not hold that door, so map_data.gd names the side.
+static func _front_side(b: Dictionary) -> String:
+	var side: String = b.get("front", "")
+	if side == "":
+		side = "s" if b["doors"].is_empty() else b["doors"][0]["side"]
+	return side
+
+
+## Sign and awning, only on the side of the front door.
 static func _front(s: Shape, b: Dictionary, y: float, signs: Array) -> void:
 	var kind: String = b["kind"]
 	if kind != "store" and not SIGNS.has(kind) and not LOOKS.get(b.get("look", ""), {}).has("sign"):
 		return
 	var full := Rect2(b["full"])
-	var side := "s"
-	var at := Vector2(full.get_center().x, full.end.y)
-	for door in b["doors"]:
-		if door["side"] == "s" or door["side"] == "e":
-			side = door["side"]
-			at = Vector2(door["pos"])
-			break
-	var run := full.size.x if side == "s" else full.size.y
+	var side := _front_side(b)
+	var out := Vector2(GEOM.OUTWARD[side])
+	var along := Vector2(absf(out.y), absf(out.x))
+	var run := full.size.x if along.x > 0.0 else full.size.y
 	# centred on the wall, so that it does not stick out past a corner
-	at = Vector2(full.get_center().x, at.y) if side == "s" else Vector2(at.x, full.get_center().y)
+	var at := full.get_center() + out * full.size * 0.5
 	_sign(s, signs, kind, b["id"], at, side, run, y, b.get("look", ""))
 	if kind == "store" or kind == "market":
-		var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
-		var along := Vector2(1, 0) if side == "s" else Vector2(0, 1)
 		var color: Color = [RED, GREEN, BLUE, RUST, TEAL][pick(b["id"], 5, 5)]
 		var n := maxi(2, roundi((run - 0.6) / 0.8))
 		var step := (run - 0.6) / n
@@ -492,11 +497,12 @@ static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2,
 	if not own.is_empty():
 		text = own[0]
 		color = own[1]
-	var out := Vector2(0, 1) if side == "s" else Vector2(1, 0)
+	var out := Vector2(GEOM.OUTWARD[side])
+	var across := side in ["n", "s"]  # the board runs along x
 	var grow := 2.6 if kind == "mall" else 1.0
 	var wide := minf(run - 0.6, (1.0 + text.length() * 0.42) * grow)
 	var mid := at + out * (EAVE + 0.05)
-	var half := Vector2(wide * 0.5, 0.09) if side == "s" else Vector2(0.09, wide * 0.5)
+	var half := Vector2(wide * 0.5, 0.09) if across else Vector2(0.09, wide * 0.5)
 	s.box(Rect2(mid - half, half * 2.0), y - 0.15, y - 0.15 + 1.2 * grow, color)
 	var label := Label3D.new()
 	label.text = text
@@ -506,8 +512,8 @@ static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2,
 	label.modulate = Color.WHITE
 	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	label.position = Vector3(mid.x + out.x * 0.11, y - 0.15 + 0.6 * grow, mid.y + out.y * 0.11)
-	if side == "e":
-		label.rotation.y = PI * 0.5
+	label.double_sided = false
+	label.rotation.y = atan2(out.x, out.y)
 	signs.append(label)
 
 

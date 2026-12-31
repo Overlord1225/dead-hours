@@ -42,7 +42,7 @@ func _put(pos: Vector3) -> void:
 
 ## Pushes the touch stick towards the world direction `dir` for up to `frames`, or until `done` is true.
 func _walk(dir: Vector3, frames: int, done: Callable = Callable()) -> void:
-	var v := dir.rotated(Vector3.UP, -player.CAM_YAW)
+	var v := dir.rotated(Vector3.UP, -player.cam_yaw)
 	for i in frames:
 		if done.is_valid() and done.call():
 			break

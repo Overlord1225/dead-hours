@@ -120,7 +120,7 @@ func _process(_delta: float) -> bool:
 	var end: Vector3 = _leaf._pivot.transform * Vector3(-_leaf.LEAF_W, 0, 0)
 	check("an open leaf stands out from its hinge", _leaf._pivot.position.x > 0.5 and end.z > 1.4 and absf(end.x - _leaf._pivot.position.x) < 0.1,
 		"%s %s" % [_leaf._pivot.position, end])
-	check("a room door has no marker through walls", _leaf._mark == null)
+	check("an open door shows no outline", not _leaf._outline.visible)
 	_leaf.free()
 	print("floors unit done: %d failure(s)" % fails)
 	quit(fails)
@@ -134,6 +134,16 @@ func _geometry() -> void:
 	check("in_view: not one to the west", not GEOM.in_view(Rect2(7.85, 8, 0.3, 6), at, 3.0))
 	check("in_view: not one to the north", not GEOM.in_view(Rect2(8, 7.85, 6, 0.3), at, 3.0))
 	check("in_view: not one 4 m away", not GEOM.in_view(Rect2(13.85, 8, 0.3, 6), at, 3.0))
+	var back := GEOM.toward(PI * 1.25)  # the view turned half round
+	check("toward: (1, 1) at 45 degrees", GEOM.toward(PI / 4.0).is_equal_approx(Vector2.ONE))
+	check("in_view turned: a wall 2 m west", GEOM.in_view(Rect2(7.85, 8, 0.3, 6), at, 3.0, back))
+	check("in_view turned: not one to the east", not GEOM.in_view(Rect2(11.85, 8, 0.3, 6), at, 3.0, back))
+	var lit := Rect2(10, 10, 4, 4)
+	check("covers: a building towards +x +z", GEOM.covers(Rect2(15, 15, 4, 4), lit, 3.0))
+	check("covers: not one behind", not GEOM.covers(Rect2(5, 5, 4, 4), lit, 3.0))
+	check("covers turned: the one behind", GEOM.covers(Rect2(5, 5, 4, 4), lit, 3.0, back))
+	check("covers: square on, only what lines up", GEOM.covers(Rect2(10, 15, 4, 4), lit, 3.0, GEOM.toward(0.0))
+		and not GEOM.covers(Rect2(15, 10, 4, 4), lit, 3.0, GEOM.toward(0.0)))
 	check("floor_of", [-1.0, 0.0, 1.3, 1.5, 2.8, 5.6, 20.0].map(func(y): return GEOM.floor_of(y)) == [0, 0, 0, 1, 1, 2, 2])
 	check("same_level", GEOM.same_level(0.0, 1.3) and not GEOM.same_level(0.0, 1.4) and GEOM.same_level(2.8, 2.0))
 	var ends := {

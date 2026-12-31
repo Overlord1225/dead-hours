@@ -354,7 +354,7 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
 		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
-		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "partition": part, "walls": walls, "rooms": rooms,
+		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": "" if doors.is_empty() else doors[0]["side"], "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
 
 

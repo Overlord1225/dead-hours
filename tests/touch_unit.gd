@@ -285,6 +285,7 @@ func _run() -> void:
 	await frames(3)
 
 	_check_places()
+	await _check_turn()
 	await _check_run()
 	await _check_switcher()
 	await _check_scroll()
@@ -446,6 +447,66 @@ func _check_scroll() -> void:
 	p.hud.toggle_panel(false)
 	p.inv.clear()
 	await frames(3)
+
+
+## One finger dragged on empty screen turns the view and it stays there; two pinch without turning it. So does the
+## middle mouse button.
+func _check_turn() -> void:
+	await calm()
+	p.cam_yaw = p.CAM_YAW
+	var at := Vector2(1100, 300)
+	touch(5, at, true)
+	await frames(2)
+	for i in 10:
+		drag(5, at + Vector2(20 * (i + 1), 0), Vector2(20, 0))
+		await frames(1)
+	touch(5, at + Vector2(200, 0), false)
+	await frames(10)
+	var turned: float = p.cam_yaw
+	check("a drag on empty screen turns the view", turned < p.CAM_YAW - 0.8 and turned > p.CAM_YAW - 1.3, str(turned))
+	check("the camera follows", is_equal_approx(p.cam.rotation.y, turned))
+	await frames(30)
+	check("the view stays where it was left", is_equal_approx(p.cam_yaw, turned))
+	var zoom: float = p._cam_size
+	touch(5, at, true)
+	touch(6, at + Vector2(200, 0), true)
+	await frames(2)
+	for i in 5:
+		drag(6, at + Vector2(200 + 30 * (i + 1), 0), Vector2(30, 0))
+		await frames(1)
+	touch(6, at + Vector2(350, 0), false)
+	drag(5, at + Vector2(100, 0), Vector2(100, 0))
+	await frames(2)
+	touch(5, at + Vector2(100, 0), false)
+	await frames(5)
+	check("a pinch zooms and does not turn the view", p._cam_size < zoom and is_equal_approx(p.cam_yaw, turned),
+		"%s %s" % [p._cam_size, p.cam_yaw])
+	p.zoom_view(zoom / p._cam_size)
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_MIDDLE
+	e.pressed = true
+	e.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	Input.parse_input_event(e)
+	await frames(2)
+	var m := InputEventMouseMotion.new()
+	m.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	m.relative = Vector2(-100, 0)
+	m.position = at
+	Input.parse_input_event(m)
+	await frames(3)
+	var up: InputEventMouseButton = e.duplicate()
+	up.pressed = false
+	up.button_mask = 0
+	Input.parse_input_event(up)
+	await frames(2)
+	check("a middle button drag turns the view", p.cam_yaw > turned + 0.4, str(p.cam_yaw))
+	await create_timer(p.YAW_SAVE_S + 0.2).timeout
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	var saved: float = cfg.get_value("controls", "view_yaw", INF)
+	check("the turned view is saved", is_equal_approx(saved, p.cam_yaw), "%s %s" % [saved, p.cam_yaw])
+	p.cam_yaw = p.CAM_YAW
+	p.mouse_aim = false
 
 
 ## Furniture and the edge of the map stop the player, and the camera zooms only so far.

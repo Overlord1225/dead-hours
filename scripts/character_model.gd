@@ -96,6 +96,10 @@ static func _mat(color: Color) -> StandardMaterial3D:
 		m.albedo_color = color
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
+		# Marked where it is seen, so that a door outline (door.gd) is never drawn over a character.
+		m.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+		m.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
+		m.stencil_reference = 1
 		_mats[key] = m
 	return _mats[key]
 

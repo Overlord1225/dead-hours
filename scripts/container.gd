@@ -233,10 +233,16 @@ func _decorate(size: Vector3, variant: int) -> void:
 				_extra("fan", Vector3(out * 0.4, 0.0, size.z * 0.5 + 0.2))
 		"cupboard":
 			if on_outer_wall and table == "kitchen":
-				_extra("wall_cupboard")
+				_hung(_extra("wall_cupboard"))
 		"sofa":
 			if on_outer_wall and variant != 2:
-				_extra("house_altar")
+				_hung(_extra("house_altar"))
+
+
+## Marks a thing on the wall behind the piece, so world.gd hides it while that wall is cut down.
+func _hung(thing: Node3D) -> void:
+	thing.add_to_group("wall_decor")
+	thing.set_meta("out", Vector2(-sin(rotation.y), -cos(rotation.y)))  # towards the piece's back
 
 
 var id := ""

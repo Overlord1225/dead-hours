@@ -88,6 +88,9 @@ var _other_weapon := {}  # the weapon last in hand before this one, for a tap on
 var _held := {}
 
 
+var _esc_was := false
+
+
 func setup(p, c: Control) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu works while the game is stopped
 	player = p
@@ -1107,7 +1110,17 @@ func _tick_controls() -> void:
 		controls.blocked.append(chip.get_global_rect())
 
 
+## Escape pauses and resumes. Polled here: a paused player does not run, the HUD does.
+func _poll_escape() -> void:
+	var esc := Input.is_key_pressed(KEY_ESCAPE)
+	if esc and not _esc_was and player.created and not player._world().loading and (not player.dead or is_chat_open()):
+		escape()
+	_esc_was = esc
+
+
 func _process(delta: float) -> void:
+	if player != null:
+		_poll_escape()
 	if player == null:
 		return
 	_health.max_value = player.max_health

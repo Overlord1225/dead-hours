@@ -221,7 +221,7 @@ func _check_types_and_maths() -> void:
 	var city = MapData.load_map("city")
 	check("city loads for the pump check", city.ok(), str(city.errors))
 	var pumps := 0
-	for tid in ["gas_station", "gas_station_b"]:
+	for tid in ["gas_station@n", "gas_station@e", "gas_station@s", "gas_station@w"]:
 		var np: int = (city.templates[tid].get("pumps", []) as Array).size()
 		check(tid + " has pumps", np >= 2)
 		pumps += np
@@ -233,7 +233,7 @@ func _check_types_and_maths() -> void:
 				in_city += 1
 				found[ct["id"]] = true
 		city.drop_plan(c)
-	check("the City has pumps at its 4 gas stations", in_city >= 8 and found.size() == in_city, str(in_city))
+	check("the City has pumps at its 30 gas stations", in_city == 60 and found.size() == in_city, str(in_city))
 	var kinds := {}
 	var fuel_sum := 0.0
 	var wreck_hp := 0
@@ -243,10 +243,10 @@ func _check_types_and_maths() -> void:
 		kinds[v["type"]] = int(kinds.get(v["type"], 0)) + 1
 		fuel_sum += float(v["fuel"])
 		check("vehicle %s has a known type and hp within it" % v["id"], VehicleDB.has_type(v["type"]) and float(v["hp"]) > 0.0 and float(v["hp"]) <= float(VehicleDB.stats(v["type"])["hp"]) + 0.01 and float(v["fuel"]) <= float(VehicleDB.stats(v["type"])["max_fuel"])) if count <= 5 else null
-	check("the City has about 353 vehicles", count > 300 and count < 400, str(count))
+	check("the City has about 2,560 vehicles", count > 2400 and count < 2700, str(count))
 	check("the City mixes all five vehicle types", kinds.size() == 5, str(kinds))
-	check("parked vehicles hold about 25% of the 1,600 L budget", fuel_sum > 250.0 and fuel_sum < 550.0, str(fuel_sum))
-	check("the City fuel budget is about 1000 L in pumps", float(in_city) * 100.0 > 700.0 and float(in_city) * 100.0 < 1300.0)
+	check("parked vehicles hold about 3,200 L", fuel_sum > 2600.0 and fuel_sum < 3800.0, str(fuel_sum))
+	check("the City fuel budget is about 6,000 L in pumps", float(in_city) * 100.0 > 5000.0 and float(in_city) * 100.0 < 7000.0)
 	var db_items = load("res://scripts/loot_tables.gd")
 	var ok_items := true
 	for table in db_items.LOOT:

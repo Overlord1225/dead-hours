@@ -6,7 +6,7 @@ const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
-const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, Q swap weapon (hold for all), wheel zoom, Enter chat, Esc pause, H horn, L lights"
+const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, Q swap weapon (hold for all), wheel zoom, drag with the middle button to turn the view, Enter chat, Esc pause, H horn, L lights"
 
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []

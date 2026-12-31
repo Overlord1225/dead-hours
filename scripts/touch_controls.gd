@@ -71,7 +71,11 @@ var _pos := Vector2.ZERO
 var _aim_id := -1
 var _aim_origin := Vector2.ZERO
 var _aim_pos := Vector2.ZERO
-var _free := {}  # finger id -> position, for fingers on no control: two of them pinch
+var _free := {}  # finger id -> position, for fingers on no control: one turns the view, two pinch
+var _spin_id := -1  # the finger that turns the view: one that was alone on no control from the start
+var _spin_from := 0.0  # where it landed, x
+var _spinning := false  # it has moved far enough to be a drag
+var _turn := 0.0  # pixels dragged sideways, not yet taken
 var _stick_at := 0  # ms, when the stick finger went down
 var _zoom := 1.0
 var _interact_flag := false
@@ -279,6 +283,13 @@ func take_zoom() -> float:
 	return f
 
 
+## Pixels dragged sideways to turn the view since the last call.
+func take_turn() -> float:
+	var f := _turn
+	_turn = 0.0
+	return f
+
+
 ## A finger on no control. Returns true if it is part of a pinch, which then keeps it from the move stick.
 func _pinch_down(id: int, at: Vector2, on_stick_side: bool) -> bool:
 	if _free.size() >= 2:
@@ -292,10 +303,18 @@ func _pinch_down(id: int, at: Vector2, on_stick_side: bool) -> bool:
 	if on_stick_side and _stick_id == -1 and _free.is_empty():
 		return false
 	_free[id] = at
+	_spin_id = id if _free.size() == 1 else -1
+	_spin_from = at.x
+	_spinning = false
 	return true
 
 
 func _pinch_drag(id: int, at: Vector2) -> void:
+	if id == _spin_id:
+		if _spinning:
+			_turn += at.x - _free[id].x
+		elif absf(at.x - _spin_from) > DRAG_PIXELS:
+			_spinning = true
 	var before := _pinch_span()
 	_free[id] = at
 	var after := _pinch_span()
@@ -318,6 +337,8 @@ func _reset() -> void:
 	_stick_id = -1
 	_aim_id = -1
 	_free.clear()
+	_spin_id = -1
+	_turn = 0.0
 	_holder = -3
 	wheel_open = false
 	move_vector = Vector2.ZERO
@@ -405,6 +426,8 @@ func _input(e: InputEvent) -> void:
 			if e.index == _holder:
 				_release_weapon()
 			_free.erase(e.index)
+			if e.index == _spin_id:
+				_spin_id = -1
 			if e.index == _stick_id:
 				_stick_id = -1
 				move_vector = Vector2.ZERO

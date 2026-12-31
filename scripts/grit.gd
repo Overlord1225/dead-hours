@@ -10,6 +10,8 @@ static var _noise: ImageTexture
 static var _floor_shader: Shader
 static var _furniture: ShaderMaterial
 static var _meshes := {}  # [size, open sides] -> ArrayMesh
+static var _roof: ShaderMaterial
+static var _car_shader: Shader
 
 const FLOOR_CODE := """
 shader_type spatial;
@@ -113,6 +115,105 @@ void fragment() {
 	SPECULAR = 0.15;
 }
 """
+
+
+# Vertex colours of the roof mesh (Exterior.Shape), weathered: rust, moss, streaks down the slope and dark patches.
+const ROOF_CODE := """
+shader_type spatial;
+
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+
+varying vec3 at;
+varying vec3 facing;
+
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = at.xz + vec2(at.y * 0.37);
+	vec3 big = texture(grain, p * 0.11).rgb;
+	vec3 mid = texture(grain, p * 0.47 + 0.31).rgb;
+	float fine = texture(grain, p * 2.3).g;
+	vec3 color = pow(COLOR.rgb, vec3(2.2));
+	color = mix(color, vec3(dot(color, vec3(0.3, 0.59, 0.11))), 0.3) * vec3(0.9, 0.85, 0.77);
+	color *= 0.66 + 0.68 * fine;
+	// rust and old stains
+	float rust = smoothstep(0.53, 0.68, big.b * 0.6 + mid.r * 0.4);
+	color = mix(color, vec3(0.13, 0.05, 0.018) * (0.5 + fine), rust * 0.75);
+	// moss and soot
+	color = mix(color, color * vec3(0.38, 0.4, 0.26), smoothstep(0.56, 0.72, big.r * 0.7 + mid.g * 0.3) * 0.85);
+	// streaks, down the slope of a pitched roof
+	vec2 down = length(facing.xz) > 0.1 ? normalize(facing.xz) : vec2(0.0, 1.0);
+	float streak = texture(grain, vec2(dot(at.xz, vec2(down.y, -down.x)) * 1.9, dot(at.xz, down) * 0.14)).g;
+	color *= 1.0 - 0.4 * smoothstep(0.6, 0.74, streak);
+	float crack = 1.0 - smoothstep(0.004, 0.016, abs(texture(grain, p * 0.25 + 0.7).r - 0.5));
+	color *= 1.0 - 0.5 * crack * smoothstep(0.5, 0.65, big.g);
+	// patches and holes
+	color *= 1.0 - 0.65 * smoothstep(0.8, 0.83, texture(grain, p * 0.21 + 0.53).b + (mid.g - 0.5) * 0.2);
+	ALBEDO = color;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+}
+"""
+
+# A car in use: dusty and a little scratched, far from a wreck. The noise sits on each part, so it does not crawl
+# over a car that drives.
+const CAR_CODE := """
+shader_type spatial;
+
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform vec3 paint : source_color;
+
+varying vec3 on_part;
+varying float height;
+
+void vertex() {
+	on_part = VERTEX;
+	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+}
+
+void fragment() {
+	vec2 p = vec2(on_part.x + on_part.z * 0.7, on_part.y + on_part.z * 0.7);
+	float mid = texture(grain, p * 0.55 + 0.2).r;
+	float fine = texture(grain, p * 2.4).g;
+	float blot = texture(grain, p * 0.4 + 0.45).b;
+	vec3 color = mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))), 0.1);
+	color *= 0.86 + 0.28 * fine;
+	// road dust, more of it low down
+	float dust = (1.0 - smoothstep(0.35, 1.15, mod(height, 2.8) + (mid - 0.5) * 0.7)) * 0.55 + smoothstep(0.55, 0.75, mid) * 0.25;
+	color = mix(color, vec3(0.14, 0.105, 0.065) * (0.7 + 0.6 * fine), dust);
+	// a few chips and scratches
+	float scratch = texture(grain, vec2(p.x * 2.6, p.y * 0.3)).g;
+	color = mix(color, color * 1.5 + 0.03, smoothstep(0.72, 0.78, scratch) * step(0.55, mid) * 0.5);
+	color = mix(color, vec3(0.1, 0.038, 0.012), smoothstep(0.77, 0.83, blot) * 0.6);
+	ALBEDO = color;
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.3;
+}
+"""
+
+
+static func roof_material() -> ShaderMaterial:
+	if _roof == null:
+		var shader := Shader.new()
+		shader.code = ROOF_CODE
+		_roof = ShaderMaterial.new()
+		_roof.shader = shader
+		_roof.set_shader_parameter("grain", noise())
+	return _roof
+
+
+static func car_material(paint: Color) -> ShaderMaterial:
+	if _car_shader == null:
+		_car_shader = Shader.new()
+		_car_shader.code = CAR_CODE
+	var mat := ShaderMaterial.new()
+	mat.shader = _car_shader
+	mat.set_shader_parameter("grain", noise())
+	mat.set_shader_parameter("paint", paint)
+	return mat
 
 
 static func noise() -> ImageTexture:

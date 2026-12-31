@@ -19,6 +19,7 @@ var chat_enabled := true
 var button_size := 1.0
 var always_needs := false  # food, water and rest on screen all the time, not only when low
 var less_motion := false  # the pictures behind the menus hold still
+var view_yaw := PI / 4.0  # rad, where the camera was last turned to (player.gd)
 var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
 var last_map := "town"  # shown behind the main menu
 var stick_shown := false  # the moving hand has taught the stick
@@ -64,6 +65,7 @@ func load_settings() -> void:
 	last_map = str(cfg.get_value("game", "last_map", last_map))
 	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
 	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
+	view_yaw = wrapf(float(cfg.get_value("controls", "view_yaw", view_yaw)), -PI, PI)
 
 
 func save_settings() -> void:
@@ -84,6 +86,7 @@ func save_settings() -> void:
 	cfg.set_value("game", "last_map", last_map)
 	cfg.set_value("controls", "stick_shown", stick_shown)
 	cfg.set_value("controls", "attack_shown", attack_shown)
+	cfg.set_value("controls", "view_yaw", view_yaw)
 	cfg.save(PATH)
 
 

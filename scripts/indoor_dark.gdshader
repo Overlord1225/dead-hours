@@ -3,7 +3,8 @@ shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, fog_disabled, cull_disabled, shadows_disabled;
 
 uniform vec4 lit;  // min x, min z, max x, max z of the building
-uniform float lift = 0.0;  // height of what is lit; at this camera angle it covers as much ground towards -x and -z
+uniform float lift = 0.0;  // height of what is lit; it covers ground away from the camera
+uniform vec2 toward = vec2(1.0);  // the ground towards the camera that 1 m of height covers (GEOM.toward)
 uniform vec2 eye;  // where the sight distances were measured from
 uniform sampler2D sight : filter_nearest;  // one row of distances, by angle
 uniform float amount = 0.0;
@@ -15,8 +16,12 @@ void vertex() {
 }
 
 void fragment() {
-	float lo = max(max(lit.x - ground.x, lit.y - ground.y), 0.0);
-	float hi = min(min(lit.z - ground.x, lit.w - ground.y), lift);
+	// How far towards the camera, in metres of height, the ground here is under the building (GEOM.covers).
+	vec2 step_to = mix(toward, vec2(0.0001), lessThan(abs(toward), vec2(0.0001)));
+	vec2 a = (lit.xy - ground) / step_to;
+	vec2 b = (lit.zw - ground) / step_to;
+	float lo = max(max(min(a.x, b.x), min(a.y, b.y)), 0.0);
+	float hi = min(min(max(a.x, b.x), max(a.y, b.y)), lift);
 	float open = step(lo, hi);
 	vec2 d = ground - eye;
 	int bins = textureSize(sight, 0).x;

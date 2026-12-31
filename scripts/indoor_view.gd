@@ -3,6 +3,7 @@ extends Node3D
 ## outside shows only along sight lines through open outer doors. Client side, drawing only.
 
 const SHADER := preload("res://scripts/indoor_dark.gdshader")
+const GEOM := preload("res://scripts/building_geometry.gd")
 const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
@@ -65,6 +66,7 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 		var grown := building.grow(WALL_T * 0.5)
 		_mat.set_shader_parameter("lit", Vector4(grown.position.x, grown.position.y, grown.end.x, grown.end.y))
 		_mat.set_shader_parameter("lift", floor_no * STOREY + WALL_H)
+		_mat.set_shader_parameter("toward", GEOM.toward(player.cam_yaw))
 	else:
 		_building = Rect2()
 	_plane.visible = _amount > 0.0

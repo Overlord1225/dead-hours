@@ -286,7 +286,7 @@ func _pvp() -> void:
 	me.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(me.inv.equipped["dur"]), 12)
 	health = other().health
 	var button: Vector2 = me.controls._attack_pos()
-	var towards := Vector3(1, 0, 0).rotated(Vector3.UP, -me.CAM_YAW)
+	var towards := Vector3(1, 0, 0).rotated(Vector3.UP, -me.cam_yaw)
 	var screen := Vector2(towards.x, towards.z)
 	_touch(button, true)
 	var locked := false

@@ -80,7 +80,7 @@ func _draw() -> void:
 	var width := 3.5 if on_it else 2.0
 	_line(Combat.circle_points(at, radius), color, width)
 	for i in 4:
-		var side := Vector3(1, 0, 0).rotated(Vector3.UP, PI / 4.0 + i * PI / 2.0)  # along the screen's axes
+		var side := Vector3(1, 0, 0).rotated(Vector3.UP, player.cam_yaw + i * PI / 2.0)  # along the screen's axes
 		_line(PackedVector3Array([at + side * radius * 0.7, at + side * radius * 1.4]), color, width)
 	if dist > radius:
 		var line := _clipped(PackedVector3Array([o, o + to / dist * (dist - radius)]))

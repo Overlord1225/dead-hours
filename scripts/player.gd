@@ -29,7 +29,9 @@ const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const INTERACT_RANGE := 2.4
 const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
-const CAM_YAW := PI / 4.0  # 45 degrees
+const CAM_YAW := PI / 4.0  # 45 degrees: the view at the start, turned by dragging from there (cam_yaw)
+const TURN_PER_PIXEL := 0.006  # rad of view per pixel dragged
+const YAW_SAVE_S := 0.5  # s of rest after a turn before the angle is written to disk
 const CAM_PITCH := -0.6155  # about -35.26 degrees (true isometric)
 const CAM_DISTANCE := 25.0
 const CAM_SIZE := 11.0  # orthographic vertical extent in meters, before the player zooms
@@ -152,6 +154,9 @@ var inv = InventoryScript.new()
 var hud
 var controls: Control
 var cam: Camera3D
+var cam_yaw := CAM_YAW  # where the camera looks from; everything that depends on the view reads this
+var _spin_held := false  # the middle mouse button
+var _yaw_save_t := 0.0  # above 0 while a turned view is not yet saved
 var near_prompt := ""
 var near_verb := ""  # short word for the USE button, "" when nothing is in reach
 var driving: Node3D  # the vehicle, when this player is in seat 0
@@ -173,7 +178,6 @@ var _e_was := false
 var _i_was := false
 var _h_was := false
 var _l_was := false
-var _esc_was := false
 var _m_was := false
 var _tab_was := false
 var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
@@ -236,9 +240,9 @@ func _ready() -> void:
 		cam.near = 0.1
 		cam.far = 80.0
 		cam.top_level = true
-		cam.rotation = Vector3(CAM_PITCH, CAM_YAW, 0.0)
 		add_child(cam)
 		cam.current = true
+		cam_yaw = Settings.view_yaw
 		_update_camera()
 
 		var layer := CanvasLayer.new()
@@ -338,7 +342,29 @@ func _on_step() -> void:
 
 
 func _update_camera() -> void:
+	cam.rotation = Vector3(CAM_PITCH, cam_yaw, 0.0)
 	cam.global_position = global_position + _view_shift + cam.basis * Vector3(0, 0, CAM_DISTANCE)
+
+
+## Turns the view as a drag of `pixels` sideways does. It stays at whatever angle it is left.
+func turn_view(pixels: float) -> void:
+	cam_yaw = wrapf(cam_yaw - pixels * TURN_PER_PIXEL, -PI, PI)
+	if pixels != 0.0:
+		Settings.view_yaw = cam_yaw
+		_yaw_save_t = YAW_SAVE_S
+
+
+## Writes a turned view once it has rested, or at once with `delta` = INF.
+func _save_view(delta: float) -> void:
+	if _yaw_save_t <= 0.0:
+		return
+	_yaw_save_t -= delta
+	if _yaw_save_t <= 0.0:
+		Settings.save_settings()
+
+
+func _exit_tree() -> void:
+	_save_view(INF)
 
 
 ## Eases the shift and zoom towards where an aimed gun wants them, and back again.
@@ -361,6 +387,8 @@ func _ease_view(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if cam:
 		zoom_view(controls.take_zoom())
+		turn_view(controls.take_turn())
+		_save_view(_delta)
 		_ease_view(_delta)
 		_update_camera()
 	var show_body := not dead and (not in_car or seated_open)
@@ -437,7 +465,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Camera-relative: screen-up moves along the camera's ground-projected forward.
-	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, CAM_YAW)
+	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, cam_yaw)
 	_moving = dir.length() > 0.1
 	var click := _read_aim()  # before the stance: it sets the walking speed
 	_tick_stance(delta)
@@ -572,12 +600,8 @@ func _keyboard_vector() -> Vector2:
 	return v.limit_length(1.0)
 
 
-## Escape pauses (and resumes), Tab opens and closes the bag.
+## Enter chats, Tab opens and closes the bag, M the map. Escape is the HUD's: it must work while the game is paused.
 func _poll_menu_keys() -> void:
-	var esc := Input.is_key_pressed(KEY_ESCAPE)
-	if esc and not _esc_was and (not dead or hud.is_chat_open()):
-		hud.escape()
-	_esc_was = esc
 	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
 	if enter and not _enter_was and not dead and not _typing() and not hud.is_panel_open():
 		hud.toggle_chat(true)
@@ -615,6 +639,10 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		_mouse_pos = e.position
 		mouse_aim = true
+		if _spin_held and controls.enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+			turn_view(e.relative.x)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
+		_spin_held = e.pressed
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_mouse_pos = e.position
 		_mouse_held = e.pressed
@@ -632,7 +660,7 @@ func _read_aim() -> bool:
 	var reach: float = weapon_stats()["range"]
 	if controls and controls.aiming and not hud.is_panel_open():
 		var v: Vector2 = controls.aim_vector
-		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, CAM_YAW).normalized()
+		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, cam_yaw).normalized()
 		crosshair = aim_dir * maxf(Combat.CROSSHAIR_MIN, v.length() * reach)
 		aiming = true
 		readying = true
@@ -892,6 +920,10 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	var impact: float = driving.drive(input, delta)
+	if driving == null:  # the car flipped and threw its driver out before drive() returned
+		if impact > 0.0:
+			take_crash(impact)
+		return
 	var h_down := Input.is_key_pressed(KEY_H) and not _typing()
 	if (h_down and not _h_was) or (controls and controls.take_horn()):
 		_world().request_horn.rpc_id(1, driving.id)

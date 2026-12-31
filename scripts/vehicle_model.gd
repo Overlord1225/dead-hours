@@ -4,6 +4,7 @@ extends RefCounted
 ## and "Body" holding the meshes, so the whole body can be rolled over when the vehicle flips.
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
+const Grit := preload("res://scripts/grit.gd")
 
 const GLASS := Color(0.16, 0.24, 0.32)
 const TYRE := Color(0.07, 0.07, 0.07)
@@ -15,8 +16,11 @@ const TAIL := Color(0.8, 0.1, 0.1)
 static var _mats := {}
 
 
-static func _mat(c: Color, glow: bool = false) -> StandardMaterial3D:
+## Worn paint (grit.gd); what glows stays clean.
+static func _mat(c: Color, glow: bool = false) -> Material:
 	var key := str(c) + ("g" if glow else "")
+	if not _mats.has(key) and not glow:
+		_mats[key] = Grit.car_material(c)
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c

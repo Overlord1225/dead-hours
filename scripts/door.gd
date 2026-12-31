@@ -11,20 +11,48 @@ const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece o
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
 const JAMB_CUT_H := 0.85  # the posts stand above a cut wall, so the doorway shows from anywhere
+const GEOM := preload("res://scripts/building_geometry.gd")
+const OUTLINE_RANGE := 6.0  # m: a shut door this near shows through what covers it
+const OUTLINE_D := 0.44  # thicker than leaf, knob and jambs, so that a door in plain sight is not tinted
+# Drawn only where something is in front of the door, and never over a character (character_model.gd marks them).
+const OUTLINE_CODE := """
+shader_type spatial;
+render_mode unshaded, depth_test_inverted, depth_draw_never, shadows_disabled, fog_disabled;
+stencil_mode read, compare_not_equal, 1;
+
+uniform vec2 half_size;
+
+varying vec3 at;
+varying vec3 facing;
+
+void vertex() {
+	at = VERTEX;
+	facing = NORMAL;
+}
+
+void fragment() {
+	if (abs(facing.z) < 0.5) {
+		discard;  // only the two broad faces: a door shape, not a box
+	}
+	vec2 edge = half_size - abs(at.xy);
+	ALBEDO = vec3(1.0, 0.82, 0.42);
+	ALPHA = min(edge.x, edge.y) < 0.08 ? 0.75 : 0.2;
+}
+"""
+static var _outline_mat: ShaderMaterial
 
 var id := ""
 var open := false
 var barricade := 0
 var locked := false
 var cut := false
-var inner := false  # between two rooms: no marker through walls
+var inner := false  # between two rooms: outlined only for someone in its building
 var hinge := -1.0  # the end of the doorway the leaf hangs on, -1 or +1 along its own x
 
 const SWING_S := 0.18  # seconds the leaf takes to swing
-const MARK_RANGE := 14.0  # m: a door the camera cannot see is marked this near to the player
 
 var outward := 0.0  # the way it swings, +1 or -1 along its own z; 0 until it is in a world that knows
-var _mark: Label3D
+var _outline: MeshInstance3D
 var _col: CollisionShape3D
 var _pivot: Node3D
 var _planks: MeshInstance3D
@@ -69,30 +97,47 @@ func _ready() -> void:
 	_planks.material_override = pmat
 	_planks.visible = false
 	add_child(_planks)
-	if not inner:
-		_add_mark()
+	_add_outline()
 	set_cut(cut)
 	apply_state(open, barricade, true)
 
 
-## Seen through walls, for a door on a face the camera never looks at.
-func _add_mark() -> void:
-	_mark = Label3D.new()
-	_mark.text = "▼"
-	_mark.font_size = 96
-	_mark.outline_size = 24
-	_mark.pixel_size = 0.006
-	_mark.modulate = TRIM_COLOR
-	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_mark.no_depth_test = true
-	_mark.position.y = SIZE.y + 0.5
-	_mark.visible = false
-	add_child(_mark)
+## The door's shape, seen through the walls and roofs that cover it.
+func _add_outline() -> void:
+	if _outline_mat == null:
+		var shader := Shader.new()
+		shader.code = OUTLINE_CODE
+		_outline_mat = ShaderMaterial.new()
+		_outline_mat.shader = shader
+		_outline_mat.set_shader_parameter("half_size", Vector2(LEAF_W, SIZE.y) * 0.5)
+	var box := BoxMesh.new()
+	box.size = Vector3(LEAF_W, SIZE.y, OUTLINE_D)
+	_outline = MeshInstance3D.new()
+	_outline.mesh = box
+	_outline.material_override = _outline_mat
+	_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_outline.position.y = SIZE.y * 0.5
+	_outline.visible = false
+	add_child(_outline)
 	var timer := Timer.new()
-	timer.wait_time = 0.4
+	timer.wait_time = 0.2
 	timer.autostart = true
-	timer.timeout.connect(_update_mark)
+	timer.timeout.connect(_update_outline)
 	add_child(timer)
+
+
+## Outer doors show through for someone outdoors, room doors for someone in their building on their floor.
+func _update_outline() -> void:
+	var player := get_tree().get_first_node_in_group("local_player") as Node3D
+	var world := get_tree().current_scene
+	var show := not open and player != null and world != null and world.has_method("building_at") \
+		and player.global_position.distance_to(global_position) < OUTLINE_RANGE \
+		and GEOM.same_level(player.global_position.y, global_position.y)
+	if show:
+		var home: Rect2 = world.building_at(player.global_position)
+		show = home.has_area() and home.has_point(Vector2(global_position.x, global_position.z)) if inner \
+			else not home.has_area()
+	_outline.visible = show
 
 
 ## The side to swing to: out of the building, else the side with less standing near the doorway.
@@ -122,18 +167,6 @@ func _swing(silent: bool) -> void:
 		_pivot.rotation.y = to
 	else:
 		create_tween().tween_property(_pivot, "rotation:y", to, SWING_S)
-
-
-## True when this door is on a face turned away from the camera (which looks from +x and +z).
-func _update_mark() -> void:
-	var player := get_tree().get_first_node_in_group("local_player") as Node3D
-	var near := player != null and player.global_position.distance_to(global_position) < MARK_RANGE \
-		and absf(player.global_position.y - global_position.y) < 2.0
-	if near:
-		_find_outward()
-	var face := global_transform.basis.z * outward
-	_mark.visible = near and not open and face.x + face.z < -0.5 \
-		and not get_tree().current_scene.is_indoors(player.global_position)
 
 
 ## A box of one colour under `parent`.
@@ -183,6 +216,8 @@ func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool 
 	else:
 		_swing(false)
 	_planks.visible = barricade > 0 and not open
+	if open:
+		_outline.visible = false
 	get_tree().call_group("indoor_view", "dirty")
 
 
