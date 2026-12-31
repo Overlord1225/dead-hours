@@ -11,7 +11,7 @@ const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
 const DIM_ALPHA := 0.6
-const PEEK_ALPHA := 0.93  # over the rooms a window does not show
+const PEEK_ALPHA := DIM_ALPHA  # over the rooms a window does not show
 const DARK_FADE := 0.2  # s
 const SIGHT_BINS := 256
 const SIGHT_RANGE := 25.0  # m
@@ -66,6 +66,8 @@ func toggle_peek(window: Dictionary) -> void:
 	_peek = {} if _peek.get("id", "") == window["id"] else window
 	_peeked = Rect2()
 	_timer = 0.0
+	if _peek.is_empty():
+		_amount = 0.0  # the roof is back at once: no darkness may be left on it
 
 
 func is_peeking() -> bool:
@@ -84,6 +86,7 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 			or player.position.distance_to(_peek["at"]) > Windows.PEEK_KEEP):
 		_peek = {}
 		_peeked = Rect2()
+		_amount = 0.0
 	_amount = move_toward(_amount, 1.0 if inside or not _peek.is_empty() else 0.0, delta / DARK_FADE)
 	if not _peek.is_empty():
 		_show_peek(player)
