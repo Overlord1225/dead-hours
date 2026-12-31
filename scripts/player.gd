@@ -140,6 +140,7 @@ var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
+var infected_part := ""  # the part whose bite brought the infection
 var infection_t := 0.0  # s since infection
 var infection_doses := 0  # taken against a serious infection
 var wounds: Array = []
@@ -321,9 +322,14 @@ func _look_key() -> String:
 func _apply_look_to_model() -> void:
 	_applied_look = _look_key()
 	# Values come from other devices: sanitize drops anything that is not a known style or a colour.
-	_model.dress(CharData.sanitize({"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color,
-		"skin": look_skin, "top": look_top, "legs": look_legs, "top_style": look_top_style,
-		"legs_style": look_legs_style, "shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard}))
+	_model.dress(CharData.sanitize(look_data()))
+
+
+## What the character looks like now, worn clothes included.
+func look_data() -> Dictionary:
+	return {"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color, "skin": look_skin,
+		"top": look_top, "legs": look_legs, "top_style": look_top_style, "legs_style": look_legs_style,
+		"shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard}
 
 
 func _on_step() -> void:
@@ -1066,7 +1072,7 @@ func status_effects() -> Array:
 			stage = "serious"
 			cure = "Take two doses of antibiotics."
 		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": Color(0.6, 0.8, 0.2),
-			"cause": "A zombie bite.", "cure": cure})
+			"cause": "A zombie bite on your %s." % infected_part, "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": Color(0.5, 0.75, 0.4),
 			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
@@ -1207,9 +1213,18 @@ func infection_serious() -> bool:
 	return infected and infection_t >= INFECTION_SERIOUS_AFTER
 
 
+## The bite on `part` infects the whole body.
+func infect(part: String) -> void:
+	clear_infection()
+	infected = true
+	infected_part = part
+	toast("The bite on your %s is infected! Use antibiotics." % part)
+
+
 ## Cured, dead or respawned: nothing of the infection stays.
 func clear_infection() -> void:
 	infected = false
+	infected_part = ""
 	infection_t = 0.0
 	infection_doses = 0
 
@@ -1266,9 +1281,7 @@ func take_damage(amount: float, bite: bool) -> void:
 			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
 			_add_wound(part, t)
 			if t == "bite" and not infected and randf() < INFECT_CHANCE:
-				clear_infection()
-				infected = true
-				toast("You feel sick... infected! Find antibiotics.")
+				infect(part)
 		else:
 			toast("Your clothes stopped the bite")
 	if health <= 0.0:
@@ -2138,7 +2151,7 @@ func to_save() -> Dictionary:
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick,
-		"infection_t": infection_t, "infection_doses": infection_doses,
+		"infection_t": infection_t, "infection_doses": infection_doses, "infected_part": infected_part,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
@@ -2164,6 +2177,7 @@ func load_save(d: Dictionary) -> void:
 	for wd in d.get("wounds", []):
 		wounds.append({"part": str(wd["part"]), "type": str(wd["type"]), "treated": bool(wd["treated"]),
 			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false))})
+	infected_part = _bitten_part(str(d.get("infected_part", ""))) if infected else ""
 	inv.load_save(d.get("inv", {}))
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()
@@ -2175,6 +2189,16 @@ func load_save(d: Dictionary) -> void:
 	elif was_dead:
 		wake_up()
 		report_state()
+
+
+## The infected part of a save. One made before parts were remembered: the part of a bite still there, else torso.
+func _bitten_part(saved: String) -> String:
+	if PART_SLOTS.has(saved):
+		return saved
+	for wd in wounds:
+		if wd["type"] == "bite" and PART_SLOTS.has(wd["part"]):
+			return wd["part"]
+	return "torso"
 
 
 ## Never while dead: the host keeps what request_death stored.

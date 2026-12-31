@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Local HUD: health and stamina bars, status chips, clock, toast, drive readout, the tabbed panel
-## (Bag / Status / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
+## (Bag / Status / Gear / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
@@ -9,14 +9,16 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SORTS := ["type", "name", "weight"]
 const BAG_SLOT := 104.0  # four rows of these show at once on a 720 high screen
-const SLOTS := ["head", "torso", "legs", "feet"]
-const SLOT_NAMES := {"head": "Head", "torso": "Body", "legs": "Legs", "feet": "Feet"}
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const Minimap := preload("res://scripts/minimap.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
-const TABS := [["Bag", "bag"], ["Status", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
+const StatusScreen := preload("res://scripts/status_screen.gd")
+const GearScreen := preload("res://scripts/gear_screen.gd")
+const CraftScreen := preload("res://scripts/craft_screen.gd")
+const TABS := [["Bag", "bag"], ["Status", "hp"], ["Gear", "torso"], ["Skills", "skill"], ["Craft", "craft"]]
+enum Tab { BAG, STATUS, GEAR, SKILLS, CRAFT }
 const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
 const NEEDS := [["hunger", "food", Color("#e8b04a")], ["thirst", "water", Color("#6fbcf0")], ["fatigue", "moon", Color("#bfa3e6")]]
@@ -55,15 +57,11 @@ var _tabs: Array[Control] = []
 var _inv_box: VBoxContainer
 var _cont_box: VBoxContainer
 var _action: PanelContainer
-var _wound_box: VBoxContainer
-var _need_box: VBoxContainer
-var _gear_box: VBoxContainer
+var status_screen: StatusScreen
+var gear_screen: GearScreen
+var craft_screen: CraftScreen
 var _skills_box: VBoxContainer
-var _craft_box: VBoxContainer
-var _recipe_card: PanelContainer
 var _sel := {}  # what is picked in the bag: {"stack": s} or {"cont": index, "id": id}
-var _pick := {}  # what is picked on the Craft tab: {"recipe": r}, {"cook": r} or {"repair": s}
-var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
 var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
@@ -310,11 +308,11 @@ func _build_panel() -> void:
 	rail.offset_right = 128
 	_panel.add_child(rail)
 	for i in TABS.size():
-		var b := _button(TABS[i][0], 120, 112, "Flat", TABS[i][1], 25)
+		var b := _button(TABS[i][0], 120, 108, "Flat", TABS[i][1], 25)
 		b.toggle_mode = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.pressed.connect(_set_tab.bind(i))
+		b.pressed.connect(_on_tab.bind(i))
 		rail.add_child(b)
 		_tab_btns.append(b)
 	var gap := Control.new()
@@ -348,20 +346,25 @@ func _build_panel() -> void:
 	_action.custom_minimum_size = Vector2(0, 112)
 	left.add_child(_action)
 
-	var status := _tab_root(content)
-	_wound_box = _column(status, "Wounds")
-	_need_box = _column(status, "Needs")
-	_gear_box = _column(status, "Wearing")
+	status_screen = StatusScreen.new()
+	_add_screen(content, status_screen)
+	gear_screen = GearScreen.new()
+	_add_screen(content, gear_screen)
 
 	var skills_tab := _tab_root(content)
 	_skills_box = _column(skills_tab, "")
 
-	var craft := _tab_root(content)
-	_craft_box = _column(craft, "")
-	_recipe_card = UI.card(UI.PAN, 32)
-	_recipe_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	craft.add_child(_recipe_card)
-	_set_tab(0)
+	craft_screen = CraftScreen.new()
+	_add_screen(content, craft_screen)
+	_set_tab(Tab.BAG)
+
+
+## One of the tabs that lives in its own script.
+func _add_screen(content: Control, screen: Control) -> void:
+	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(screen)
+	screen.setup(self)
+	_tabs.append(screen)
 
 
 ## A dimmed full screen with a column in the middle. Returns [screen, column].
@@ -530,15 +533,16 @@ func toggle_panel(force = null) -> void:
 	var want_open: bool = (not _panel.visible) if force == null else bool(force)
 	if want_open:
 		toggle_chat(false)
+		if not _panel.visible and _tab == Tab.STATUS:
+			status_screen.open()
 	_panel.visible = want_open
 	controls.enabled = not want_open and not _create.visible
 	if not want_open:
 		_cont_id = ""
 		_cont_cap = 0.0
 		_cont_items = []
-		_cook_source = ""
+		craft_screen.open("")
 		_sel = {}
-		_pick = {}
 	_set_tab(_tab)
 
 
@@ -548,27 +552,33 @@ func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	_cont_id = cid
 	_cont_cap = cap
 	_cont_items = contents
-	_cook_source = ""
+	craft_screen.cook_source = ""
 	if not _panel.visible:
 		toggle_panel(true)
-	_set_tab(0)
+	_set_tab(Tab.BAG)
 
 
 ## Opens the Craft tab, at a workbench.
 func show_craft() -> void:
-	_cook_source = ""
-	_pick = {}
-	if not _panel.visible:
-		toggle_panel(true)
-	_set_tab(3)
+	_open_craft("")
 
 
 func show_cook(source: String) -> void:
-	_cook_source = source
-	_pick = {}
+	_open_craft(source)
+
+
+## Opens the Craft tab on the recipe that makes `id`.
+func show_recipe(id: String) -> void:
+	toggle_panel(true)
+	craft_screen.show_recipe(id)
+	_set_tab(Tab.CRAFT)
+
+
+func _open_craft(source: String) -> void:
 	if not _panel.visible:
 		toggle_panel(true)
-	_set_tab(3)
+	craft_screen.open(source)
+	_set_tab(Tab.CRAFT)
 
 
 func show_creation() -> void:
@@ -669,7 +679,14 @@ func toggle_pause(force = null) -> void:
 
 func _open_health() -> void:
 	toggle_panel(true)
-	_set_tab(1)
+	status_screen.open()
+	_set_tab(Tab.STATUS)
+
+
+func _on_tab(i: int) -> void:
+	if i == Tab.STATUS:
+		status_screen.open()
+	_set_tab(i)
 
 
 func _set_tab(i: int) -> void:
@@ -689,14 +706,16 @@ func _refresh() -> void:
 	if _panel == null or not _panel.visible:
 		return
 	match _tab:
-		0:
+		Tab.BAG:
 			_refresh_bag()
-		1:
-			_refresh_body()
-		2:
+		Tab.STATUS:
+			status_screen.refresh()
+		Tab.GEAR:
+			gear_screen.refresh()
+		Tab.SKILLS:
 			_refresh_skills()
-		3:
-			_refresh_craft()
+		Tab.CRAFT:
+			craft_screen.refresh()
 
 
 # ---------------------------------------------------------------- bag
@@ -931,71 +950,6 @@ func _refresh_action(held: Dictionary) -> void:
 		row.add_child(b)
 
 
-# ---------------------------------------------------------------- health
-
-func _line(box: Control, color: Color = UI.PAN) -> HBoxContainer:
-	var card := UI.card(color, 14)
-	box.add_child(card)
-	var row := UI.hbox(12)
-	card.add_child(row)
-	return row
-
-
-func _refresh_body() -> void:
-	_clear(_wound_box)
-	var effects: Array = player.status_effects()
-	if effects.is_empty() and player.wounds.is_empty():
-		_wound_box.add_child(UI.label("No wounds.", 28, UI.DIM))
-	for wd in player.wounds:
-		var row := _line(_wound_box)
-		var state := "treated" if wd["treated"] else ("broken" if wd["type"] == "fracture" else ("bleeding" if player.wound_bleed(wd) > 0.0 else "clotted"))
-		var words := UI.vbox(0)
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		words.add_child(UI.label(str(wd["part"]).capitalize(), 32, UI.TEXT, true))
-		words.add_child(UI.wrapped("%s, %s" % [str(wd["type"]).capitalize(), state], 24, UI.DIM if wd["treated"] else UI.HOT))
-		row.add_child(words)
-		if not wd["treated"]:
-			var need: String = "splint" if wd["type"] == "fracture" else "bandage"
-			var b := _button(need.capitalize(), 150, 80, "Primary", "", 28)
-			b.disabled = player.inv.count_of(need) <= 0
-			b.pressed.connect(player.treat_wound.bind(wd))
-			row.add_child(b)
-	for e in effects:
-		_wound_box.add_child(UI.label(str(e["name"]), 28, (e["color"] as Color).lightened(0.3), true))
-		_wound_box.add_child(UI.wrapped("%s %s" % [e["cause"], e["cure"]], 22))
-
-	_clear(_need_box)
-	for n in [["health", "heart", UI.HEALTH]] + NEEDS:
-		var row := UI.hbox(12)
-		row.custom_minimum_size = Vector2(0, 56)
-		row.add_child(UI.icon_rect(UI.icon(n[1], 40), n[2]))
-		var bar := _bar(row, 20, n[2])
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		if n[0] == "health":
-			bar.max_value = player.max_health
-		bar.value = player.get(n[0])
-		var num := UI.label(str(int(player.get(n[0]))), 28)
-		num.custom_minimum_size = Vector2(48, 0)
-		row.add_child(num)
-		_need_box.add_child(row)
-
-	_clear(_gear_box)
-	_gear_box.add_child(UI.wrapped("%d C outside, %s.%s" % [int(GameState.temperature()), GameState.weather,
-		"  The heat makes you thirsty." if player.heat > 1.0 else ""], 24))
-	for slot in SLOTS:
-		var row := _line(_gear_box)
-		var worn: Variant = player.inv.worn.get(slot)
-		row.add_child(UI.slot("" if worn == null else str(worn["id"]), 1, -1.0, false, 72))
-		var l := UI.wrapped(SLOT_NAMES[slot] if worn == null else ItemDB.item_name(worn["id"]), 28, UI.DIM if worn == null else UI.TEXT)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(l)
-		if worn != null:
-			var rm := _button("Remove", 130, 72, "", "", 26)
-			rm.pressed.connect(player.take_off.bind(slot))
-			row.add_child(rm)
-
-
 # ---------------------------------------------------------------- skills
 
 func _refresh_skills() -> void:
@@ -1027,123 +981,6 @@ func _refresh_skills() -> void:
 		row.add_child(steps)
 		row.add_child(UI.wrapped(SkillsData.HINTS[sk], 22))
 		_skills_box.add_child(row)
-
-
-# ---------------------------------------------------------------- craft
-
-func _choose(pick: Dictionary) -> void:
-	_pick = pick
-	_refresh()
-
-
-func _picked(kind: String, what: Variant) -> bool:
-	return _pick.has(kind) and is_same(_pick[kind], what)
-
-
-func _refresh_craft() -> void:
-	_clear(_craft_box)
-	var ready: Array = []
-	var missing: Array = []
-	for r in ItemDB.RECIPES:
-		var cell := _cell(str(r["out"]), int(r["count"]), 0, _picked("recipe", r), _choose.bind({"recipe": r}))
-		if player.can_craft(r):
-			ready.append(cell)
-		else:
-			cell.modulate = Color(1, 1, 1, 0.5)
-			missing.append(cell)
-	var repairs: Array = []
-	for s in player.inv.stacks:
-		if ItemDB.info(str(s["id"])).has("durability") and ItemDB.can_repair(str(s["id"]), int(s["dur"])):
-			repairs.append(_cell(str(s["id"]), 1, int(s["dur"]), _picked("repair", s), _choose.bind({"repair": s})))
-	var cooking: Array = []
-	if _cook_source != "":
-		for r in ItemDB.COOK:
-			var cell := _cell(str(r["out"]), player.inv.count_of(r["in"]), 0, _picked("cook", r), _choose.bind({"cook": r}))
-			if player.inv.count_of(r["in"]) <= 0:
-				cell.modulate = Color(1, 1, 1, 0.5)
-			cooking.append(cell)
-	for group in [["Cook on the " + _cook_source, cooking], ["Can make now", ready], ["Repair", repairs], ["Missing parts", missing]]:
-		if group[1].is_empty():
-			continue
-		_craft_box.add_child(UI.label(group[0], 34, UI.TEXT, true))
-		_grid(_craft_box, group[1])
-	_refresh_recipe()
-
-
-## A line "Cloth 2  (you have 6)" with its picture.
-func _ingredient(box: Control, id: String, need: int) -> void:
-	var row := UI.hbox(14)
-	row.add_child(UI.slot(id, need, -1.0, false, 80))
-	var have: int = player.inv.count_of(id)
-	var l := UI.label("%s, you have %d" % [ItemDB.item_name(id), have], 28, UI.TEXT if have >= need else UI.HOT)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(l)
-	box.add_child(row)
-
-
-func _refresh_recipe() -> void:
-	_clear(_recipe_card)
-	var box := UI.vbox(12)
-	_recipe_card.add_child(box)
-	if _pick.is_empty():
-		box.add_child(UI.label("Tap something to make.", 28, UI.DIM))
-		return
-	var id := ""
-	var note: Array = []
-	var verb := "Make"
-	var act: Callable
-	var can := true
-	var ins := {}
-	if _pick.has("recipe"):
-		var r: Dictionary = _pick["recipe"]
-		id = r["out"]
-		ins = player.recipe_ins(r)
-		if str(r["tool"]) != "":
-			note.append("Needs a %s" % ItemDB.item_name(r["tool"]).to_lower())
-		for sk in r.get("skill", {}):
-			note.append("%s %d" % [SkillsData.LABELS[sk], r["skill"][sk]])
-		if str(r.get("station", "")) != "":
-			note.append("At a %s" % r["station"])
-		act = player.craft.bind(r)
-		can = player.can_craft(r)
-	elif _pick.has("cook"):
-		var r: Dictionary = _pick["cook"]
-		id = r["out"]
-		ins = {r["in"]: 1}
-		verb = "Cook"
-		act = player.cook.bind(r)
-		can = _cook_source != "" and player.inv.count_of(r["in"]) > 0
-	else:
-		var s: Dictionary = _pick["repair"]
-		if not player.inv.stacks.any(func(o): return is_same(o, s)) or not ItemDB.can_repair(str(s["id"]), int(s["dur"])):
-			_pick = {}
-			box.add_child(UI.label("Tap something to make.", 28, UI.DIM))
-			return
-		id = s["id"]
-		ins = {"repair_kit": 1}
-		verb = "Repair"
-		note.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
-		act = player.repair_stack.bind(s)
-		can = player.inv.count_of("repair_kit") > 0
-	var head := UI.hbox(20)
-	head.add_child(UI.icon_rect(UI.item_icon(id, 110), UI.item_tint(id)))
-	var words := UI.vbox(0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_child(UI.wrapped(ItemDB.item_name(id), 40, UI.TEXT))
-	words.add_child(UI.wrapped(_describe(id), 24))
-	head.add_child(words)
-	box.add_child(head)
-	for part in ins:
-		_ingredient(box, part, int(ins[part]))
-	if not note.is_empty():
-		box.add_child(UI.wrapped(". ".join(note), 24))
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(gap)
-	var make := _button(verb, 0, 92, "Primary")
-	make.disabled = not can
-	make.pressed.connect(act)
-	box.add_child(make)
 
 
 # ---------------------------------------------------------------- containers

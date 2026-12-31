@@ -62,6 +62,14 @@ if (-not $pt.WaitForExit(90000)) { Stop-Process -Id $pt.Id -Force; Write-Output 
 Get-Content $to | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $to | Select-String "touch unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== screens test =="
+$sc = Join-Path $env:TEMP "dh_screens.txt"
+$psc = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $sc -RedirectStandardError "$sc.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/screens_unit.gd"
+if (-not $psc.WaitForExit(120000)) { Stop-Process -Id $psc.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $sc | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $sc | Select-String "screens unit done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== reach test =="
 $re = Join-Path $env:TEMP "dh_reach.txt"
 $pre = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $re -RedirectStandardError "$re.err" `
