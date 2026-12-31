@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 16  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 17  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"

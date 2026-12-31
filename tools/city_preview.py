@@ -457,7 +457,7 @@ def build(elements, out=TRIAL, fuel=None):
 # ---------------------------------------------------------------- the game's map
 
 FUEL = 30  # stations (the owner's number)
-REV = 17  # map.json "rev": saves of the 1.5 km City start a new world
+REV = 18  # map.json "rev": saves made on the older layouts start a new world
 ZONES = {"cbd": 1.6, "port": 1.0}  # zombies per chunk, on top of what the converter gives by buildings
 NAMED_APART = 700  # m, the least between two barangay names
 # Yard fences that leave a slot too narrow to walk beside a house (tools/check_map.gd), taken out after the build.

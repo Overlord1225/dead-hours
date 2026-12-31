@@ -215,7 +215,7 @@ class SuburbTemplates(unittest.TestCase):
         self.assertEqual(t["size"], [20, 16])
         self.assertEqual(t["kind"], "warehouse")
         self.assertGreaterEqual(t["door_x"], 1)
-        self.assertTrue(any(c["kind"] == "shelf" for c in t["containers"]))
+        self.assertTrue(any(c["kind"] == "rack" for c in t["containers"]))
 
 
 if __name__ == "__main__":

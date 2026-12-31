@@ -27,8 +27,14 @@ const SIZES := {
 	"board": Vector3(1.8, 1.8, 0.12),
 	"drum": Vector3(0.6, 0.9, 0.6),
 	"altar": Vector3(1.4, 1.1, 0.6),
+	"counter_plain": Vector3(1.6, 1.0, 0.6),
+	"gondola": Vector3(2.4, 1.4, 0.9),
+	"rack": Vector3(2.4, 2.2, 1.0),
+	"pallet": Vector3(1.1, 1.2, 1.1),
+	"retablo": Vector3(3.6, 2.3, 0.5),
+	"lectern": Vector3(0.6, 1.15, 0.5),
 }
-const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar"]  # only there to look at
+const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern"]  # only there to look at
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
@@ -97,13 +103,13 @@ static func _parts(kind: String, variant := 0) -> Array:
 			return out
 		"shelf":
 			var out := [[-0.57, 0, 0.06, 0.5, 0.0, 1.6, DARK], [0.57, 0, 0.06, 0.5, 0.0, 1.6, DARK],
-				[0, -0.23, 1.2, 0.04, 0.0, 1.6, DARK]]
+				[0, -0.23, 1.14, 0.03, 0.0, 0.2, DARK]]  # open at the back, so the goods show from there too
 			var goods := [Color("#c94a3d"), Color("#d9b23c"), Color("#3f7fbf"), Color("#5a9a4a")]
 			for level in 3:
 				var y := 0.25 + level * 0.5
 				out.append([0, 0, 1.14, 0.48, y, y + 0.05, WOOD])
 				for i in 4:
-					out.append([-0.4 + i * 0.27, 0.04, 0.2, 0.3, y + 0.05, y + 0.28, goods[(i + level) % 4]])
+					out.append([-0.4 + i * 0.27, 0.0, 0.2, 0.4, y + 0.05, y + 0.28, goods[(i + level) % 4]])
 			return out
 		"wardrobe":
 			return [[0, 0, 1.0, 0.7, 0.0, 1.9, Color("#6e4a2c")], [0, 0.36, 0.03, 0.02, 0.1, 1.8, BLACK],
@@ -190,6 +196,69 @@ static func _parts(kind: String, variant := 0) -> Array:
 				[0, 0, 1.46, 0.6, 0.9, 0.96, WOOD], [0, -0.1, 0.08, 0.08, 0.96, 1.6, gold],
 				[0, -0.1, 0.34, 0.08, 1.35, 1.43, gold], [-0.5, 0, 0.08, 0.08, 0.96, 1.25, white],
 				[0.5, 0, 0.08, 0.08, 0.96, 1.25, white]]
+		"counter_plain":  # a counter without the till
+			return _parts("counter").slice(0, 2)
+		"gondola":  # a double-sided shop shelf, low enough to see over
+			var out := [[0, 0, 2.4, 0.9, 0.0, 0.14, DARK], [0, 0, 2.4, 0.05, 0.14, 1.4, PALE.darkened(0.25)],
+				[-1.18, 0, 0.05, 0.86, 0.14, 1.25, STEEL], [1.18, 0, 0.05, 0.86, 0.14, 1.25, STEEL]]
+			var goods := [Color("#c94a3d"), Color("#d9b23c"), Color("#3f7fbf"), Color("#5a9a4a"), Color("#d8d2c2")]
+			for side in [-1.0, 1.0]:
+				for level in 3:
+					var y := 0.14 + level * 0.42
+					if level > 0:
+						out.append([0, side * 0.21, 2.32, 0.36 - level * 0.05, y - 0.04, y, STEEL])
+					for i in 7:
+						if (i * 5 + level * 3 + int(side)) % 6 != 0:  # gaps: looted
+							out.append([-0.98 + i * 0.325, side * 0.21, 0.27, 0.28 - level * 0.05, y, y + 0.26, goods[(i / 2 + level) % 5]])
+			return out
+		"rack":  # a warehouse rack: steel posts and beams, stock on pallets at two levels
+			var out: Array = []
+			var post := Color("#2f5f9a")
+			var beam := Color("#d27a2c")
+			for x in [-1.16, 1.16]:
+				for z in [-0.45, 0.45]:
+					out.append([x, z, 0.08, 0.08, 0.0, 2.2, post])
+				out.append([x, 0, 0.04, 0.86, 1.0, 1.05, post])
+				out.append([x, 0, 0.04, 0.86, 2.0, 2.05, post])
+			for z in [-0.45, 0.45]:
+				out.append([0, z, 2.28, 0.06, 1.08, 1.2, beam])
+			out.append([0, 0, 2.24, 0.86, 1.14, 1.19, WOOD.darkened(0.2)])
+			var card := Color("#a98255")
+			for n in 2:
+				var y: float = [0.0, 1.19][n]
+				for side in [-0.56, 0.56]:
+					out.append([side, 0, 1.0, 0.84, y + 0.02, y + 0.12, WOOD])
+					var tall: float = [0.7, 0.5, 0.55, 0.75][n * 2 + int(side > 0)]
+					out.append([side, 0, 0.92, 0.78, y + 0.12, y + 0.12 + tall, card.lightened(0.06 * n) if side < 0 else card.darkened(0.15)])
+					out.append([side, 0, 0.93, 0.1, y + 0.12, y + 0.125 + tall, PALE.darkened(0.3)])
+			return out
+		"pallet":  # cartons or sacks on a wooden pallet, stacked by hand to three heights
+			var out := [[0, 0, 1.1, 1.1, 0.1, 0.15, WOOD.darkened(0.1)], [-0.45, 0, 0.12, 1.1, 0.0, 0.1, DARK],
+				[0, 0, 0.12, 1.1, 0.0, 0.1, DARK], [0.45, 0, 0.12, 1.1, 0.0, 0.1, DARK]]
+			var tone: Color = [Color("#a98255"), Color("#9c7a50"), Color("#cfc6ae")][variant]
+			for level in [2, 3, 2][variant]:
+				for x in [-0.25, 0.25]:
+					for z in [-0.25, 0.25]:
+						if level == [1, 2, 9][variant] and x > 0 and z > 0:
+							continue  # one taken off the top
+						out.append([x, z, 0.48, 0.48, 0.15 + level * 0.34, 0.47 + level * 0.34, tone.darkened(0.12 if (x > 0) != (z > 0) else 0.0)])
+			return out
+		"retablo":  # the carved screen behind the altar, saints in its niches
+			var gold := Color("#b8902f")
+			var wood := Color("#6b3f24")
+			var out := [[0, -0.1, 3.6, 0.3, 0.0, 0.7, wood], [0, -0.15, 3.4, 0.2, 0.7, 1.85, wood.lightened(0.1)],
+				[0, -0.1, 3.6, 0.3, 1.85, 1.98, gold], [0, -0.15, 1.4, 0.2, 1.98, 2.3, gold]]
+			for x in [-1.7, -0.6, 0.6, 1.7]:
+				out.append([x, 0.0, 0.14, 0.2, 0.7, 1.85, gold])
+			for x in [-1.15, 0.0, 1.15]:
+				var big := 1.7 if x == 0.0 else 1.5
+				out.append([x, -0.04, 0.8, 0.06, 0.78, 1.78, Color("#2b3f5c")])
+				out.append([x, 0.06, 0.3, 0.2, 0.75, big - 0.25, PALE if x == 0.0 else Color("#8c3f36")])
+				out.append([x, 0.06, 0.16, 0.16, big - 0.25, big - 0.05, Color("#c9a27a")])
+			return out
+		"lectern":
+			return [[0, 0, 0.5, 0.4, 0.0, 0.08, DARK], [0, 0, 0.3, 0.25, 0.08, 0.95, WOOD], [0, 0, 0.6, 0.5, 0.95, 1.05, WOOD.lightened(0.15)],
+				[0, 0.02, 0.4, 0.3, 1.05, 1.09, Color.WHITE]]
 		"rug":  # not a container: the flat cloth under a piece that has "rug"
 			return [[0, 0, 1.8, 1.4, 0.02, 0.03, RUGS[variant]], [0, 0, 1.5, 1.1, 0.03, 0.036, Color("#c2a36b")]]  # over the floor, whose top is 0.02
 		"pump":
@@ -266,7 +335,7 @@ func _ready() -> void:
 	add_child(col)
 
 	var variant := absi(id.hash()) % 3  # the same for every player
-	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa"] else 0)
+	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa", "pallet"] else 0)
 
 	if rug:  # reaching out in front of the piece
 		var dining := kind == "dining"
