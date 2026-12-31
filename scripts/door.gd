@@ -6,6 +6,7 @@ const SIZE := Vector3(2.0, 2.4, 0.2)
 const WALL := preload("res://scripts/wall.gd")
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
+static var _meshes := {}  # size and colour -> BoxMesh, shared by every door
 const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece of furniture
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
@@ -16,6 +17,8 @@ var open := false
 var barricade := 0
 var locked := false
 var cut := false
+var inner := false  # between two rooms: no marker through walls
+var hinge := -1.0  # the end of the doorway the leaf hangs on, -1 or +1 along its own x
 
 const SWING_S := 0.18  # seconds the leaf takes to swing
 const MARK_RANGE := 14.0  # m: a door the camera cannot see is marked this near to the player
@@ -43,12 +46,13 @@ func _ready() -> void:
 	add_child(_col)
 
 	_pivot = Node3D.new()
-	_pivot.position = Vector3(-LEAF_W * 0.5, 0, 0)
+	_pivot.position = Vector3(hinge * LEAF_W * 0.5, 0, 0)
 	add_child(_pivot)
-	_part(_pivot, Vector3(LEAF_W, SIZE.y, SIZE.z), Vector3(LEAF_W * 0.5, SIZE.y * 0.5, 0), LEAF_COLOR)
+	var mid := -hinge * LEAF_W * 0.5  # of the leaf, from its hinge
+	_part(_pivot, Vector3(LEAF_W, SIZE.y, SIZE.z), Vector3(mid, SIZE.y * 0.5, 0), LEAF_COLOR)
 	# A bright top edge and a knob on both sides: they show on a leaf that is shut, open or cut down.
-	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(LEAF_W * 0.5, SIZE.y, 0), TRIM_COLOR)
-	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.14), Vector3(LEAF_W - 0.2, 1.1, 0), TRIM_COLOR)
+	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, SIZE.y, 0), TRIM_COLOR)
+	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.14), Vector3(-hinge * (LEAF_W - 0.2), 1.1, 0), TRIM_COLOR)
 	# The frame: two posts, a lintel and a threshold that stays when the leaf has swung away.
 	for x in [-1.0, 1.0]:
 		_jambs.append(_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR))
@@ -65,7 +69,14 @@ func _ready() -> void:
 	_planks.material_override = pmat
 	_planks.visible = false
 	add_child(_planks)
-	# Seen through walls, for a door on a face the camera never looks at.
+	if not inner:
+		_add_mark()
+	set_cut(cut)
+	apply_state(open, barricade, true)
+
+
+## Seen through walls, for a door on a face the camera never looks at.
+func _add_mark() -> void:
 	_mark = Label3D.new()
 	_mark.text = "▼"
 	_mark.font_size = 96
@@ -82,8 +93,6 @@ func _ready() -> void:
 	timer.autostart = true
 	timer.timeout.connect(_update_mark)
 	add_child(timer)
-	set_cut(cut)
-	apply_state(open, barricade, true)
 
 
 ## The side to swing to: out of the building, else the side with less standing near the doorway.
@@ -107,8 +116,8 @@ func _find_outward() -> void:
 
 func _swing(silent: bool) -> void:
 	_find_outward()
-	# The hinge is on the left, so a negative turn carries the leaf to +z.
-	var to := (-PI * 0.5 * (outward if outward != 0.0 else 1.0)) if open else 0.0
+	# With the hinge on the left (-1), a negative turn carries the leaf to +z.
+	var to := (hinge * PI * 0.5 * (outward if outward != 0.0 else 1.0)) if open else 0.0
 	if silent:
 		_pivot.rotation.y = to
 	else:
@@ -129,14 +138,17 @@ func _update_mark() -> void:
 
 ## A box of one colour under `parent`.
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	var key := [size, color]
+	if not _meshes.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mesh.material = mat
+		_meshes[key] = mesh
 	var part := MeshInstance3D.new()
-	part.mesh = mesh
+	part.mesh = _meshes[key]
 	part.position = at
-	part.material_override = mat
 	parent.add_child(part)
 	return part
 

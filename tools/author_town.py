@@ -2,6 +2,8 @@
 Usage: python tools/author_town.py   (from the project root)"""
 import json, os, random, math
 
+from suburb_templates import add_room_doors
+
 OUT = "maps/town"
 CHUNK, ROAD = 32, 6
 LO, HI = -3, 2
@@ -46,6 +48,9 @@ templates = {
     "store_a": tpl("store", 13, 11, [room(0, 0, 13, 11, "store")]),
     "store_b": tpl("store", 14, 10, [room(0, 0, 14, 10, "store")]),
 }
+
+for t in templates.values():
+    add_room_doors(t)
 
 rng = random.Random(1337)
 os.makedirs(OUT + "/chunks", exist_ok=True)

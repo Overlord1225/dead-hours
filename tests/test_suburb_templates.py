@@ -182,6 +182,33 @@ class SuburbTemplates(unittest.TestCase):
         for name in upstairs:
             self.assertEqual(len(S.TEMPLATES[name]["stairs"]), 1, name)
 
+    def test_every_opening_between_rooms_has_a_door(self):
+        self.assertEqual(S.NO_DOOR, {})
+        for name, t in S.TEMPLATES.items():
+            again = copy.deepcopy(t)
+            self.assertEqual(S.add_room_doors(again), [], name)
+            count = lambda u: [len(f.get("room_doors", [])) for f in storeys(u)]
+            self.assertEqual(count(again), count(t), name)
+        self.assertEqual(len(S.TEMPLATES["school_2f"]["room_doors"]), 4)
+        self.assertEqual(len(S.TEMPLATES["single_econ"]["room_doors"]), 4)
+
+    def test_no_door_swings_into_furniture_or_stairs(self):
+        for name, t in S.TEMPLATES.items():
+            for side in S.SIDES:
+                u = S.rotate(t, side)
+                for n, floor in enumerate(storeys(u)):
+                    flights = []
+                    for st in u.get("stairs", []):
+                        if n in (st["floor"], st["floor"] + 1):
+                            (x, z), (w, d) = st["at"], (3, 5) if st["dir"] in "ns" else (5, 3)
+                            flights.append((x, z, x + w, z + d))
+                    for door in floor.get("room_doors", []):
+                        self.assertIn(door["swing"], "ns" if door["axis"] == "h" else "we", (name, side, door))
+                        self.assertIn(door["hinge"], "we" if door["axis"] == "h" else "ns", (name, side, door))
+                        leaf = S._leaf(door["at"][0], door["at"][1], door["axis"], door["swing"], door["hinge"])
+                        for box in [S._piece_box(c) for c in floor["containers"]] + flights:
+                            self.assertFalse(S._overlap(leaf, box), (name, side, door, box))
+
     def test_hall(self):
         t = S.hall(20, 16)
         self.assertEqual(t["size"], [20, 16])

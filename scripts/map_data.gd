@@ -24,8 +24,9 @@ extends RefCounted
 ##                  wall or is at least 2 m from it, the two ends are at least 2 m from the outer walls; flights never share cells; every upper floor needs one up to it.
 ##                  No two parallel walls of a floor (flight, interior, partition or outer) may run 1 m apart, and no
 ##                  wall may end 1 m short of another wall on its own line: openings are 2 m.
-##                  optional room_doors: [{at: [x, z], axis: "h"|"v"}] (ground and each floors entry) a door in an
-##                  interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
+##                  optional room_doors: [{at: [x, z], axis: "h"|"v", swing, hinge}] (ground and each floors entry) a door
+##                  in an interior wall: `at` is the middle of a 2 m gap the walls leave; h is a wall along x, v along z.
+##                  swing and hinge (optional, "n"|"s"|"w"|"e") are the side the leaf opens to and the end it hangs on.
 ## chunks/<x>_<z>.json (read lazily, on a worker thread via request_plan): {roads: [[x, z, w, d]], water: [[x, z, w, d]] (not walkable; a bridge is a road across a gap in the water), buildings: [{template, x, z}], trees: [[x, z]],
 ##                       vehicles: [{x, z, rot, fuel}],
 ##                       walls: [[x0, z0, x1, z1]] (free standing fences; whole meters, axis-aligned, x0 <= x1 and z0 <= z1,
@@ -334,7 +335,8 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		for door in _list(source.get("room_doors", [])):
 			if _is_room_door(door):
 				room_doors.append({"id": "%s_r%d_%d" % [door_id, f, made],
-					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f})
+					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f,
+					"swing": str(door.get("swing", "")), "hinge": str(door.get("hinge", ""))})
 				made += 1
 	var doors: Array = []  # the front door first: it takes the door_id
 	if int(tpl["door_x"]) >= 0:
@@ -1183,7 +1185,8 @@ func _check_narrow(id: String, t: Dictionary) -> void:
 				_fail("template %s: narrow opening, 1 m from %s to %s (storey %d)" % [id, from, to, f])
 
 
-## A room door needs an interior wall line with both gap cells free and the same wall on both sides of them.
+## A room door needs an interior wall line with its gap open and a wall ending both sides of it: the same line going
+## on, or one across it.
 func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int) -> void:
 	var walls_of: Array = []  # per floor: the wall segments, made only if there is a door to check
 	for f in floors.size() + 1:
@@ -1205,19 +1208,23 @@ func _check_room_doors(id: String, t: Dictionary, floors: Array, w: int, d: int)
 			var at := Vector2i(int(door["at"][0]), int(door["at"][1]))
 			var along := Vector2i(1, 0) if h else Vector2i(0, 1)
 			var line := at.y if h else at.x  # the wall line the door is in
-			var solid := {}  # every wall cell of the floor
 			var same := {}  # cells of walls that run along that line
+			var across: Array = []  # the walls that cross its direction
 			for s in walls_of[f]:
-				for cell in GEOM.segment_cells(s[0], s[1]):
-					solid[cell] = true
-					if (s[0].y == s[1].y) == h and (s[0].y if h else s[0].x) == line:
+				if (s[0].y == s[1].y) != h:
+					across.append(s)
+				elif (s[0].y if h else s[0].x) == line:
+					for cell in GEOM.segment_cells(s[0], s[1]):
 						same[cell] = true
+			var ends_at := func(p: Vector2i) -> bool:
+				return across.any(func(s): return (s[0].x == p.x and s[0].y <= p.y and s[1].y >= p.y) if h \
+					else (s[0].y == p.y and s[0].x <= p.x and s[1].x >= p.x))
 			var gap := [at - along, at]
 			if line < 1 or line > (d if h else w) - 1:
 				_fail("template %s: room door %s is not in an interior wall (floor %d)" % [id, str(door), f])
-			elif gap.any(func(cell): return solid.has(cell) or taken.has(cell)):
+			elif gap.any(func(cell): return same.has(cell) or taken.has(cell)):
 				_fail("template %s: room door %s is on a wall or another door (floor %d)" % [id, str(door), f])
-			elif not (same.has(at - along * 2) and same.has(at + along)):
+			elif not ((same.has(at - along * 2) or ends_at.call(at - along)) and (same.has(at + along) or ends_at.call(at + along))):
 				_fail("template %s: room door %s needs wall on both sides of its gap (floor %d)" % [id, str(door), f])
 			for cell in gap:
 				taken[cell] = true

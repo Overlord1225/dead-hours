@@ -181,6 +181,26 @@
     "kind": "cupboard",
     "table": "living"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     3,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     7,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "rowhouse": {
@@ -287,6 +307,26 @@
     "kind": "cupboard",
     "table": "living"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     2,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     2,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "sari_sari": {
@@ -367,6 +407,17 @@
   ],
   "tags": [
    "food"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     4,
+     2
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "market_stalls": {
@@ -672,6 +723,17 @@
   ],
   "tags": [
    "food"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     10,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "shop_generic": {
@@ -772,6 +834,17 @@
     ],
     "kind": "shelf",
     "table": "store"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     6,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
    }
   ]
  },
@@ -876,6 +949,17 @@
     9.5,
     12.5
    ]
+  ],
+  "room_doors": [
+   {
+    "at": [
+     6,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "apartment_block": {
@@ -1064,6 +1148,44 @@
     "kind": "cabinet",
     "table": "living"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     2,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     6,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     10,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     14,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   }
   ]
  },
  "church": {
@@ -1169,6 +1291,26 @@
     ],
     "kind": "cupboard",
     "table": "church"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     7,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     4,
+     3
+    ],
+    "axis": "v",
+    "swing": "w",
+    "hinge": "n"
    }
   ]
  },
@@ -1357,6 +1499,44 @@
     ],
     "kind": "cabinet",
     "table": "office"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     3,
+     6
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     10,
+     6
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     17,
+     6
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     24,
+     6
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
    }
   ]
  },
@@ -1668,6 +1848,62 @@
   ],
   "tags": [
    "medical"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     3,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     10,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     17,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     24,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     4,
+     12
+    ],
+    "axis": "h",
+    "swing": "s",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     23,
+     12
+    ],
+    "axis": "h",
+    "swing": "s",
+    "hinge": "e"
+   }
   ]
  },
  "police_station": {
@@ -1838,6 +2074,35 @@
   ],
   "tags": [
    "police"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     3,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     9,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     15,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "barangay_hall": {
@@ -1959,6 +2224,26 @@
     ],
     "kind": "cupboard",
     "table": "office"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     4,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     12,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
    }
   ]
  },
@@ -2171,6 +2456,35 @@
   ],
   "tags": [
    "hardware"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     23,
+     6
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     20,
+     9
+    ],
+    "axis": "v",
+    "swing": "e",
+    "hinge": "n"
+   },
+   {
+    "at": [
+     20,
+     15
+    ],
+    "axis": "v",
+    "swing": "e",
+    "hinge": "n"
+   }
   ]
  },
  "pharmacy": {
@@ -2275,6 +2589,17 @@
   ],
   "tags": [
    "medical"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     5,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   }
   ]
  },
  "hardware_store": {
@@ -2435,6 +2760,17 @@
   ],
   "tags": [
    "hardware"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     7,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "supermarket": {
@@ -2691,6 +3027,17 @@
   ],
   "tags": [
    "food"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     12,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "restaurant": {
@@ -2795,6 +3142,17 @@
   ],
   "tags": [
    "food"
+  ],
+  "room_doors": [
+   {
+    "at": [
+     7,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "house_bungalow": {
@@ -2937,6 +3295,35 @@
     ],
     "kind": "cupboard",
     "table": "living"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     2,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     5,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     10,
+     5
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
    }
   ]
  },
@@ -3099,6 +3486,35 @@
     "kind": "cabinet",
     "table": "living"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     4,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   },
+   {
+    "at": [
+     6,
+     4
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     4,
+     8
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  },
  "house_garage": {
@@ -3237,6 +3653,26 @@
     "kind": "cabinet",
     "table": "garage"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     3,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "w"
+   },
+   {
+    "at": [
+     7,
+     6
+    ],
+    "axis": "v",
+    "swing": "w",
+    "hinge": "n"
+   }
   ]
  },
  "gas_station_b": {
@@ -3368,6 +3804,17 @@
     8.0,
     16.5
    ]
+  ],
+  "room_doors": [
+   {
+    "at": [
+     8,
+     3
+    ],
+    "axis": "h",
+    "swing": "n",
+    "hinge": "e"
+   }
   ]
  }
 }

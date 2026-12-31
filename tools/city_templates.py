@@ -10,6 +10,8 @@ Container tables are the keys of ItemDB.LOOT (or ""
 for stoves and sinks, "bed" for beds); template tags are keys of ItemDB.TAG_LOOT."""
 import json, os
 
+from suburb_templates import add_room_doors
+
 OUT = "maps/templates"
 CHUNK, ROAD = 32, 6
 
@@ -258,6 +260,11 @@ def write_showroom():
               "buildings": [{"template": tid, "x": bx, "z": bz}], "trees": [], "vehicles": []}
         json.dump(ch, open("%s/chunks/%d_0.json" % (OUT, i), "w"), indent=1)
     print("ok", n, "templates")
+
+
+# A door in every opening between two rooms (scripts/door.gd).
+for _t in T.values():
+    add_room_doors(_t)
 
 
 if __name__ == "__main__":

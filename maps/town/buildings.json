@@ -177,6 +177,17 @@
     "kind": "bed",
     "table": "bed"
    }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     6,
+     3
+    ],
+    "axis": "v",
+    "swing": "e",
+    "hinge": "n"
+   }
   ]
  },
  "house_split_b": {
@@ -234,6 +245,17 @@
     ],
     "kind": "shelf",
     "table": "garage"
+   }
+  ],
+  "room_doors": [
+   {
+    "at": [
+     7,
+     5
+    ],
+    "axis": "v",
+    "swing": "e",
+    "hinge": "n"
    }
   ]
  },

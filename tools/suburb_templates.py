@@ -90,7 +90,8 @@ def _turn_part(part, w):
     if "containers" in part:
         out["containers"] = [_turn_container(ct, w) for ct in part["containers"]]
     if "room_doors" in part:
-        out["room_doors"] = [{"at": [rd["at"][1], w - rd["at"][0]], "axis": "v" if rd["axis"] == "h" else "h"}
+        out["room_doors"] = [dict({"at": [rd["at"][1], w - rd["at"][0]], "axis": "v" if rd["axis"] == "h" else "h"},
+                                  **{k: SIDES[(SIDES.index(rd[k]) + 1) % 4] for k in ("swing", "hinge") if k in rd})
                              for rd in part["room_doors"]]
     return out
 
@@ -150,7 +151,9 @@ def _mirror_part(part, w):
             if "slide" in ct and ct["back"] in "ns":
                 ct["slide"] = -ct["slide"]
     if "room_doors" in part:
-        out["room_doors"] = [dict(rd, at=[w - rd["at"][0], rd["at"][1]]) for rd in part["room_doors"]]
+        out["room_doors"] = [dict(rd, at=[w - rd["at"][0], rd["at"][1]],
+                                  **{k: {"e": "w", "w": "e"}.get(rd[k], rd[k]) for k in ("swing", "hinge") if k in rd})
+                             for rd in part["room_doors"]]
     return out
 
 
@@ -679,7 +682,124 @@ def _check_reach(name, t):
             return
 
 
+# --- doors between rooms -----------------------------------------------------------------------
+# Every 2 m opening between two rooms gets a door (scripts/door.gd). "swing" is the side the leaf opens to and "hinge"
+# the end of the opening it hangs on, both as compass sides, so that they turn and mirror with the building.
+LEAF_AT, LEAF_LONG, LEAF_HALF = 0.81, 1.7, 0.1  # the open leaf: off the middle of the gap, out from the wall, half thick
+
+
+def _piece_box(ct):
+    """What a container covers, also one that is only turned ("turn": 1 lays its long side along z)."""
+    if ct.get("turn") and not ct.get("back") and not ct.get("face") and ct["kind"] != "bed":
+        x, z = ct["pos"]
+        d, w = SIZES[ct["kind"]]
+        return (x - w / 2, z - d / 2, x + w / 2, z + d / 2)
+    return _box(ct["kind"], ct["pos"], ct.get("back"), ct.get("face"), ct.get("slide", 0.0))
+
+
+def _leaf(x, z, axis, swing, hinge):
+    """The floor the open leaf of a door at (x, z) covers."""
+    along = (x if axis == "h" else z) + (LEAF_AT if hinge in "es" else -LEAF_AT)
+    line = z if axis == "h" else x
+    out = (line, line + LEAF_LONG) if swing in "se" else (line - LEAF_LONG, line)
+    if axis == "h":
+        return (along - LEAF_HALF, out[0], along + LEAF_HALF, out[1])
+    return (out[0], along - LEAF_HALF, out[1], along + LEAF_HALF)
+
+
+def _overlap(a, b):
+    return a[0] < b[2] - 0.01 and b[0] < a[2] - 0.01 and a[1] < b[3] - 0.01 and b[1] < a[3] - 0.01
+
+
+def add_room_doors(t):
+    """Gives every floor of `t` its "room_doors": one in each 2 m gap between two rooms that a wall ends on both
+    sides, on its own line or across it, swinging where no furniture, stairs or other leaf stands (and along a wall when it can). A gap where every way is
+    in something's way stays open. Returns the openings left open, as (floor, x, z)."""
+    w, d = t["size"]
+    left_open = []
+    for n, floor in enumerate([t] + t.get("floors", [])):
+        walls = list(floor.get("walls", []))
+        if n == 0 and t.get("partition"):
+            walls += v(t["partition"]["x"], 0, d, [t["partition"]["gap_z"]])
+        flights = []
+        for st in t.get("stairs", []):
+            if n in (st["floor"], st["floor"] + 1):
+                (x, z), (sw, sd) = st["at"], (3, 5) if st["dir"] in "ns" else (5, 3)
+                flights.append((x, z, x + sw, z + sd))
+                edge = {"n": [x, z, x + sw, z], "s": [x, z + sd, x + sw, z + sd], "w": [x, z, x, z + sd],
+                        "e": [x + sw, z, x + sw, z + sd]}
+                walls += [edge[k] for k in ("ew" if st["dir"] in "ns" else "ns")]
+                walls.append(edge[st["dir"] if n == st["floor"] else {"n": "s", "s": "n", "e": "w", "w": "e"}[st["dir"]]])
+        covered = {"h": {}, "v": {}}  # axis -> line -> the metres of it a wall takes
+        for x0, z0, x1, z1 in walls:
+            if z0 == z1:
+                covered["h"].setdefault(z0, set()).update(range(x0, x1))
+            else:
+                covered["v"].setdefault(x0, set()).update(range(z0, z1))
+
+        def room_of(cx, cz):
+            for i, r in enumerate(floor["rooms"]):
+                x, z, rw, rd = r["rect"]
+                if x <= cx < x + rw and z <= cz < z + rd:
+                    return i
+            return None
+
+        def crossed(axis, line, p):
+            """True if a wall across `line` (or the outer wall) ends the gap at p."""
+            if p in (0, w if axis == "h" else d):
+                return True
+            other = covered["v" if axis == "h" else "h"].get(p, ())
+            return line in other or line - 1 in other
+
+        boxes = [_piece_box(ct) for ct in floor.get("containers", [])]
+        doors, leaves = [], []
+        taken_cells = set()  # of the gaps with a door: two may not share one, at a corner
+        for axis in "hv":
+            for line, taken in sorted(covered[axis].items()):
+                if not 0 < line < (d if axis == "h" else w):
+                    continue
+                for u in range(0, (w if axis == "h" else d) - 1):
+                    if u in taken or u + 1 in taken or not (u - 1 in taken or crossed(axis, line, u)) \
+                            or not (u + 2 in taken or crossed(axis, line, u + 2)):
+                        continue
+                    pairs = [(room_of(a, line - 1), room_of(a, line)) if axis == "h"
+                             else (room_of(line - 1, a), room_of(line, a)) for a in (u, u + 1)]
+                    if pairs[0] != pairs[1] or None in pairs[0] or pairs[0][0] == pairs[0][1]:
+                        continue
+                    x, z = (u + 1, line) if axis == "h" else (line, u + 1)
+                    sides = "ns" if axis == "h" else "we"  # before and after the line
+                    ends = "we" if axis == "h" else "ns"
+                    size = [floor["rooms"][i]["rect"][2] * floor["rooms"][i]["rect"][3] for i in pairs[0]]
+                    ways = []
+                    for swing in sides:
+                        for hinge in ends:
+                            at = u - 1 if hinge in "wn" else u + 2  # the metre of wall the door hangs on
+                            beside = at if hinge in "wn" else at - 0  # the line across it
+                            across = u if hinge in "wn" else u + 2
+                            other = "v" if axis == "h" else "h"
+                            out = line if swing in "se" else line - 1
+                            flat = out in covered[other].get(across, ()) or across in (0, w if axis == "h" else d)
+                            ways.append((not flat, size[sides.index(swing)] > size[1 - sides.index(swing)], swing, hinge))
+                    gap = {(u, line), (u + 1, line)} if axis == "h" else {(line, u), (line, u + 1)}
+                    if gap & taken_cells:
+                        ways = []
+                    for _, _, swing, hinge in sorted(ways):
+                        leaf = _leaf(x, z, axis, swing, hinge)
+                        if not any(_overlap(leaf, b) for b in boxes + flights + leaves) \
+                                and leaf[0] >= 0 and leaf[1] >= 0 and leaf[2] <= w and leaf[3] <= d:
+                            doors.append({"at": [x, z], "axis": axis, "swing": swing, "hinge": hinge})
+                            leaves.append(leaf)
+                            taken_cells |= gap
+                            break
+                    else:
+                        left_open.append((n, x, z))
+        if doors:
+            floor["room_doors"] = doors
+    return left_open
+
+
 TEMPLATES = {}
+NO_DOOR = {}  # template -> the openings no leaf could swing from without hitting something
 HOME_KINDS = ("house", "shack", "rowhouse", "apartment", "farm")
 
 
@@ -719,6 +839,9 @@ def add(name, kind, plan, links="", doors="", upper=None, up_links="", stock="st
         t["floors"] = [top]
         t["stairs"] = [{"at": stair, "dir": "n", "floor": 0}]
     _check_reach(name, t)
+    left_open = add_room_doors(t)
+    if left_open:
+        NO_DOOR[name] = left_open
     TEMPLATES[name] = t
     if home:
         HOMES.append(name)
@@ -751,9 +874,9 @@ add("house_two", "house", ["LLLLLLLKKKKK*2", "SSSLLLLKKKKK*5", "LLLLLLLKKKKK", "
     upper=["HHHHHHHBBBBB*4", "HHHHHHHTTTTT*3", "HHHHHHHbbbbb*2", "dddddddbbbbb*3"], up_links="HB HT Hb Hd",
     furn=["............", "...........v", ".......f...k", "....t......u", "............", "............", "............", "............", ".........lk.", "S...........", "............", ".V.........."],
     up_furn=[".........E..", "...........w", "............", "............", ".........lk.", "............", "............", "..........E.", "............", ".....E......", "w..........w", "............"])
-add("farmhouse", "farm", ["BBBBBRRRRRR*5", "LLLLLLKKKKK*6"], "LB> LK< KR<", "sL eR",
+add("farmhouse", "farm", ["BBBBBRRRRRR*5", "LLLLLLKKKKK*6"], "LB> LK< KR", "sL eR",
     tags=["farm"],
-    furn=["E...w..r...", "...........", "...........", "...........", "c........xo", "...........", "...........", "..........u", "S....V.t..k", "..........v", "..........f"])
+    furn=["E...w..r...", "...........", "...........", "...........", "c.....x...o", "...........", "...........", "..........u", "S....V.t..k", "..........v", "..........f"])
 # --- shops and food ----------------------------------------------------------------------------
 add("sari_sari_house", "store", ["BBBBBTTT*4", "LLLLLLLL*5", "RRRFFFFF*5"], "LB LT LF FR", "sF eL",
     tags=["food"], most=8,

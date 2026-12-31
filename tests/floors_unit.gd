@@ -12,6 +12,7 @@ const BASE := "user://floor_maps"
 var fails := 0
 var _ran := false
 var _frames := 0
+var _leaf  # a room door, checked after a few frames
 
 
 ## Counts script errors: a bad map must be reported, never crash the loader halfway.
@@ -116,6 +117,11 @@ func _process(_delta: float) -> bool:
 	if _frames < 10:
 		OS.delay_msec(10)
 		return false
+	var end: Vector3 = _leaf._pivot.transform * Vector3(-_leaf.LEAF_W, 0, 0)
+	check("an open leaf stands out from its hinge", _leaf._pivot.position.x > 0.5 and end.z > 1.4 and absf(end.x - _leaf._pivot.position.x) < 0.1,
+		"%s %s" % [_leaf._pivot.position, end])
+	check("a room door has no marker through walls", _leaf._mark == null)
+	_leaf.free()
 	print("floors unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
@@ -276,8 +282,8 @@ func _room_doors() -> void:
 	check("room doors load", m.ok(), str(m.errors))
 	var b: Dictionary = m.plan(Vector2i.ZERO)["buildings"][0]
 	var doors: Array = b.get("room_doors", [])
-	check("two room doors", doors == [{"id": "d_0_0_0_r1_0", "pos": Vector2i(13, 12), "axis": "v", "floor": 1},
-		{"id": "d_0_0_0_r1_1", "pos": Vector2i(13, 17), "axis": "v", "floor": 1}], str(doors))
+	check("two room doors", doors == [{"id": "d_0_0_0_r1_0", "pos": Vector2i(13, 12), "axis": "v", "floor": 1, "swing": "", "hinge": ""},
+		{"id": "d_0_0_0_r1_1", "pos": Vector2i(13, 17), "axis": "v", "floor": 1, "swing": "", "hinge": ""}], str(doors))
 	check("outer doors only in doors", b["doors"].size() == 1)
 	var up: Array = _cells(b["upper"][0]["segments"])
 	for c in [Vector2i(13, 11), Vector2i(13, 12), Vector2i(13, 16), Vector2i(13, 17)]:
@@ -287,7 +293,23 @@ func _room_doors() -> void:
 		"floors": [], "stairs": []})
 	check("ground room door loads", m.ok(), str(m.errors))
 	doors = m.plan(Vector2i.ZERO)["buildings"][0]["room_doors"]
-	check("ground room door", doors == [{"id": "d_0_0_0_r0_0", "pos": Vector2i(10, 18), "axis": "h", "floor": 0}], str(doors))
+	check("ground room door", doors == [{"id": "d_0_0_0_r0_0", "pos": Vector2i(10, 18), "axis": "h", "floor": 0, "swing": "", "hinge": ""}], str(doors))
+
+	# A doorway at the end of a wall: the wall across it is its other side.
+	m = _map("corner_door", {"walls": [[0, 8, 5, 8], [7, 5, 7, 10]], "room_doors": [{"at": [6, 8], "axis": "h",
+		"swing": "n", "hinge": "e"}], "floors": [], "stairs": []})
+	check("room door beside a wall across it loads", m.ok(), str(m.errors))
+	check("its swing and hinge are kept", m.plan(Vector2i.ZERO)["buildings"][0]["room_doors"][0]["swing"] == "n"
+		and m.plan(Vector2i.ZERO)["buildings"][0]["room_doors"][0]["hinge"] == "e")
+
+	# The leaf of a door hung on the right, swinging to its +z.
+	_leaf = load("res://scripts/door.gd").new()
+	_leaf.id = "d_0_0_0_r0_0"
+	_leaf.inner = true
+	_leaf.hinge = 1.0
+	_leaf.outward = 1.0
+	root.add_child(_leaf)
+	_leaf.apply_state(true, 0, true)
 
 
 ## Loads a template with `extra`, which must be reported with one of `words` and cause no script error.
@@ -305,9 +327,12 @@ func _rejected(label: String, extra: Dictionary, words: Array) -> void:
 
 
 func _bad_input() -> void:
+	# Wall before the gap, but it opens into the room after it.
+	_rejected("room door with one wall end missing", {"floors": [_upper({"walls": [[7, 0, 7, 6]],
+		"room_doors": [{"at": [7, 7], "axis": "v"}]})]}, ["door"])
 	var walls := [[7, 0, 7, 1], [7, 3, 7, 8]]
 	for spec in [["room door on a wall", {"at": [7, 5], "axis": "v"}], ["room door with no wall beside", {"at": [9, 5], "axis": "v"}],
-			["room door with one wall end missing", {"at": [7, 9], "axis": "v"}], ["room door bad axis", {"at": [7, 2], "axis": "x"}],
+			["room door bad axis", {"at": [7, 2], "axis": "x"}],
 			["room door without at", {"axis": "v"}],
 			["room door with a bad at", {"at": [7, []], "axis": "v"}]]:
 		_rejected(spec[0], {"floors": [_upper({"walls": walls, "room_doors": [spec[1]]})]}, ["door"])
