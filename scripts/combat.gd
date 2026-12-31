@@ -34,6 +34,18 @@ const STANCE_SPEED := 0.44  # of walking speed: 1.76 m/s, a zombie walks 2.2
 const TIRED_SPEED := 0.8  # movement while out of breath
 const TIRED_COOLDOWN := 1.5  # swings, stomps and shoves while out of breath
 
+const HEADSHOT_MULT := 2.5
+const HEADSHOT_PER_LEVEL := 0.05  # per combat level
+
+
+## Chance that a hit on a zombie takes it in the head: a shot only once the aim has settled and standing still
+## (5% at combat 0, 30% at 5), a swing from combat 1 on (25% at 5).
+static func headshot_chance(ranged: bool, level: int, settled: float = 1.0, moving: bool = false) -> float:
+	if not ranged:
+		return HEADSHOT_PER_LEVEL * level
+	return 0.0 if moving or settled < 1.0 else HEADSHOT_PER_LEVEL * (level + 1)
+
+
 const CROSSHAIR_MIN := 1.0  # m from the player
 const LOCK_RADIUS := 1.8  # m around the crosshair in which it locks onto a target
 const LOCK_HOLD := 1.5  # m the crosshair may move before the lock is looked for again

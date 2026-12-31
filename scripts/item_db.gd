@@ -38,17 +38,17 @@ const ITEMS := {
 	# class: blunt = short wide swing, blade/sword = longer narrower swing. arc = swing half-angle (rad).
 	# cooldown = seconds between attacks, targets = zombies one swing can hit.
 	# Ranged: spread = base cone half-angle (rad), move_spread = added while moving, recoil = added per shot.
-	"pipe": {"name": "Lead pipe", "type": "melee", "class": "blunt", "weight": 1.5, "stack": 1, "damage": 28, "range": 1.7, "arc": 1.1, "cooldown": 0.55, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 50, "color": "#7d8590"},
-	"bat": {"name": "Baseball bat", "type": "melee", "class": "blunt", "weight": 2.0, "stack": 1, "damage": 35, "range": 1.8, "arc": 1.1, "cooldown": 0.65, "targets": 2, "noise": 6.0, "stamina": 10, "durability": 40, "color": "#b5834a"},
-	"crowbar": {"name": "Crowbar", "type": "melee", "class": "blunt", "weight": 1.8, "stack": 1, "damage": 29, "range": 1.7, "arc": 1.1, "cooldown": 0.6, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 80, "color": "#8a2f2f"},
-	"shovel": {"name": "Shovel", "type": "melee", "class": "blunt", "weight": 2.2, "stack": 1, "damage": 16, "range": 1.8, "arc": 0.9, "cooldown": 0.75, "targets": 1, "noise": 5.0, "stamina": 10, "durability": 60, "color": "#6e5b43"},
-	"axe": {"name": "Axe", "type": "melee", "class": "blade", "weight": 2.2, "stack": 1, "damage": 44, "range": 1.9, "arc": 0.8, "cooldown": 0.75, "targets": 1, "noise": 6.0, "stamina": 10, "durability": 80, "color": "#8a5a3a"},
-	"knife": {"name": "Knife", "type": "melee", "class": "blade", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "durability": 60, "color": "#c8c8d0"},
-	"machete": {"name": "Machete", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 38, "range": 2.1, "arc": 0.55, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 70, "color": "#9fb0a0"},
-	"sword": {"name": "Sword", "type": "melee", "class": "sword", "weight": 1.5, "stack": 1, "damage": 50, "range": 2.5, "arc": 0.5, "cooldown": 0.6, "targets": 2, "noise": 4.0, "stamina": 9, "durability": 90, "color": "#d8dce8"},
-	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "mag": 12, "reload": 1.6, "settle_spread": 0.10, "settle": 0.9, "full_to": 5.0, "far_damage": 0.5, "durability": 100, "color": "#333344"},
-	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "settle_spread": 0.12, "settle": 1.4, "full_to": 12.0, "far_damage": 0.7, "durability": 100, "color": "#5b4a38"},
-	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "mag": 6, "reload": 3.0, "settle_spread": 0.06, "settle": 0.7, "full_to": 3.0, "far_damage": 0.3, "durability": 80, "color": "#44382c"},
+	"pipe": {"name": "Lead pipe", "type": "melee", "class": "blunt", "weight": 1.5, "stack": 1, "damage": 28, "range": 1.7, "arc": 1.1, "cooldown": 0.55, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 100, "wear": 4, "color": "#7d8590"},
+	"bat": {"name": "Baseball bat", "type": "melee", "class": "blunt", "weight": 2.0, "stack": 1, "damage": 35, "range": 1.8, "arc": 1.1, "cooldown": 0.65, "targets": 2, "noise": 6.0, "stamina": 10, "durability": 100, "wear": 3, "color": "#b5834a"},
+	"crowbar": {"name": "Crowbar", "type": "melee", "class": "blunt", "weight": 1.8, "stack": 1, "damage": 29, "range": 1.7, "arc": 1.1, "cooldown": 0.6, "targets": 2, "noise": 5.0, "stamina": 8, "durability": 100, "wear": 4, "color": "#8a2f2f"},
+	"shovel": {"name": "Shovel", "type": "melee", "class": "blunt", "weight": 2.2, "stack": 1, "damage": 16, "range": 1.8, "arc": 0.9, "cooldown": 0.75, "targets": 1, "noise": 5.0, "stamina": 10, "durability": 100, "wear": 3, "color": "#6e5b43"},
+	"axe": {"name": "Axe", "type": "melee", "class": "blade", "weight": 2.2, "stack": 1, "damage": 44, "range": 1.9, "arc": 0.8, "cooldown": 0.75, "targets": 1, "noise": 6.0, "stamina": 10, "durability": 100, "wear": 4, "color": "#8a5a3a"},
+	"knife": {"name": "Knife", "type": "melee", "class": "blade", "weight": 0.5, "stack": 1, "damage": 20, "range": 1.6, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "durability": 100, "wear": 2, "color": "#c8c8d0"},
+	"machete": {"name": "Machete", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 38, "range": 2.1, "arc": 0.55, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 100, "wear": 3, "color": "#9fb0a0"},
+	"sword": {"name": "Sword", "type": "melee", "class": "sword", "weight": 1.5, "stack": 1, "damage": 50, "range": 2.5, "arc": 0.5, "cooldown": 0.6, "targets": 2, "noise": 4.0, "stamina": 9, "durability": 100, "wear": 2, "color": "#d8dce8"},
+	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "mag": 12, "reload": 1.6, "settle_spread": 0.10, "settle": 0.9, "full_to": 5.0, "far_damage": 0.5, "durability": 100, "wear": 3, "color": "#333344"},
+	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "settle_spread": 0.12, "settle": 1.4, "full_to": 12.0, "far_damage": 0.7, "durability": 100, "wear": 3, "color": "#5b4a38"},
+	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "mag": 6, "reload": 3.0, "settle_spread": 0.06, "settle": 0.7, "full_to": 3.0, "far_damage": 0.3, "durability": 100, "wear": 3, "color": "#44382c"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 60, "color": "#d4af37"},
 	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 60, "color": "#c9a227"},
 	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 60, "color": "#b03a2e"},
@@ -224,6 +224,10 @@ func freshness(s: Dictionary) -> String:
 	return "stale" if age > spoil * 0.7 else "fresh"
 
 
+## A weapon found lying about is this worn at most; a crafted one starts whole.
+const LOOT_MIN_CONDITION := 30
+
+
 ## Roll 1-3 stacks from a table plus the extra entries of the building's tags.
 ## scarcity (0..1) is the chance each roll finds nothing.
 func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags: Array = []) -> Array:
@@ -245,7 +249,10 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 		for e in entries:
 			acc += int(e[1])
 			if pick <= acc:
-				out.append(make_stack(str(e[0]), rng.randi_range(int(e[2]), int(e[3]))))
+				var found := make_stack(str(e[0]), rng.randi_range(int(e[2]), int(e[3])))
+				if info(found["id"]).get("type", "") in ["melee", "firearm"]:
+					found["dur"] = rng.randi_range(LOOT_MIN_CONDITION, int(found["dur"]))
+				out.append(found)
 				break
 	return out
 

@@ -76,6 +76,8 @@ func _run() -> void:
 		return
 	world = current_scene
 	p.create_character({"profession": "carpenter"})
+	p.headshots = false
+	p.sure_wear = true
 	p.invulnerable = true
 	world._spawn_timer = 1.0e9
 	p.position = SPOT
@@ -335,12 +337,12 @@ func _check_disposal() -> void:
 func _check_falling() -> void:
 	var z := zombie(SPOT + EAST * 3.0)
 	z.strike(10, 1.0)
-	check("a hit takes hp and can knock down", z.hp == 40 and z.downed, "hp=%d" % z.hp)
+	check("a hit takes hp and can knock down", z.hp == 90 and z.downed, "hp=%d" % z.hp)
 	z.free()
 	z = zombie(SPOT + EAST * 3.0)
 	z.strike(10, 0.0)
-	check("a hit with no chance does not knock down", z.hp == 40 and not z.downed)
-	z.strike(60, 1.0)
+	check("a hit with no chance does not knock down", z.hp == 90 and not z.downed)
+	z.strike(110, 1.0)
 	await frames(3)
 	check("a killing hit removes the zombie", not is_instance_valid(z))
 
@@ -439,7 +441,7 @@ func _check_stamina() -> void:
 	for side in [-0.4, 0.0, 0.4]:
 		three.append(zombie(SPOT + EAST.rotated(Vector3.UP, side) * 1.2))
 	p._attack()
-	var hurt: int = three.filter(func(z): return z.hp < 50).size()
+	var hurt: int = three.filter(func(z): return z.hp < 100).size()
 	check("a pipe swing reaches two of three zombies", hurt == 2, str(hurt))
 
 
@@ -448,7 +450,7 @@ func _check_stomp() -> void:
 	var z := zombie(SPOT + EAST * 1.5)
 	z.knock_down()
 	p._attack()
-	check("a swing does not hurt a downed zombie", z.hp == 50, str(z.hp))
+	check("a swing does not hurt a downed zombie", z.hp == 100, str(z.hp))
 	for weapon in ["", "pipe", "pistol"]:
 		ready_up(weapon)
 		z = zombie(SPOT + EAST * 1.0)
@@ -456,7 +458,7 @@ func _check_stomp() -> void:
 		var dur: int = int(p.inv.equipped.get("dur", 0))
 		p._attack()
 		var named: String = weapon if weapon != "" else "fists"
-		check("%s: a downed zombie is stomped for 25" % named, z.hp == 25, str(z.hp))
+		check("%s: a downed zombie is stomped for 25" % named, z.hp == 75, str(z.hp))
 		check("%s: a stomp costs 6 stamina" % named, is_equal_approx(p.stamina, 94.0), str(p.stamina))
 		check("%s: a stomp costs no durability or ammo" % named, int(p.inv.equipped.get("dur", 0)) == dur)
 	ready_up("pipe")
@@ -464,7 +466,7 @@ func _check_stomp() -> void:
 	z.knock_down()
 	var up := zombie(SPOT + EAST * 1.2)
 	p._attack()
-	check("a standing zombie is hit before a downed one is stomped", up.hp < 50 and z.hp == 50)
+	check("a standing zombie is hit before a downed one is stomped", up.hp < 100 and z.hp == 100)
 
 
 func _check_shove() -> void:
@@ -474,12 +476,12 @@ func _check_shove() -> void:
 	p._attack()
 	check("a pressed zombie makes the player shove all around",
 		(east._stagger_t > 0.0 or east.downed) and (west._stagger_t > 0.0 or west.downed))
-	check("a shove does no damage", east.hp == 50 and west.hp == 50)
+	check("a shove does no damage", east.hp == 100 and west.hp == 100)
 	check("a shove costs 12 stamina", is_equal_approx(p.stamina, 88.0), str(p.stamina))
 	check("a shove recovers in half a second", is_equal_approx(p._attack_cd, 0.5), str(p._attack_cd))
 	east.get_up()
 	p._attack()
-	check("the next attack swings while the shove cools down", east.hp < 50)
+	check("the next attack swings while the shove cools down", east.hp < 100)
 
 
 func _check_tired() -> void:
@@ -494,7 +496,7 @@ func _check_tired() -> void:
 	var z := zombie(SPOT + EAST * 0.8)
 	p._attack()
 	check("out of breath there is no shove", z._stagger_t == 0.0)
-	check("out of breath a swing still hurts", z.hp < 50)
+	check("out of breath a swing still hurts", z.hp < 100)
 	var st: Dictionary = p.weapon_stats()
 	check("out of breath a swing takes 1.5 times longer", is_equal_approx(p._attack_cd, float(st["cooldown"]) * 1.5), str(p._attack_cd))
 	var slow: float = p._move_speed()
@@ -592,7 +594,7 @@ func _check_melee_stance() -> void:
 	var z := zombie(SPOT + EAST * 3.0)
 	hold(EAST)
 	await frames(60)
-	check("dragged at a zombie out of reach nothing happens", z.hp == 50 and p.readying and not p.on_target and p.stamina == 100.0)
+	check("dragged at a zombie out of reach nothing happens", z.hp == 100 and p.readying and not p.on_target and p.stamina == 100.0)
 	z.position = SPOT + EAST * 1.2
 	z.hp = 1000
 	var hits := 0
@@ -630,10 +632,10 @@ func _check_mouse_and_space() -> void:
 	mouse_move(at)
 	mouse_button(at, MOUSE_BUTTON_RIGHT, true)
 	await frames(40)
-	check("the right button takes the stance and does not attack", p.readying and z.hp == 50, str(z.hp))
+	check("the right button takes the stance and does not attack", p.readying and z.hp == 100, str(z.hp))
 	mouse_button(at, MOUSE_BUTTON_LEFT, true)
 	await frames(5)
-	check("the left button attacks in the stance", z.hp < 50)
+	check("the left button attacks in the stance", z.hp < 100)
 	mouse_button(at, MOUSE_BUTTON_LEFT, false)
 	mouse_button(at, MOUSE_BUTTON_RIGHT, false)
 	await frames(3)
@@ -1028,7 +1030,7 @@ func _check_magazines() -> void:
 	var down := zombie(SPOT + EAST * 1.0)
 	down.knock_down()
 	shoot()
-	check("a stomp works while reloading, past a standing zombie", down.hp == 25 and z.hp == hp and p.reloading,
+	check("a stomp works while reloading, past a standing zombie", down.hp == 75 and z.hp == hp and p.reloading,
 		"%d %d" % [down.hp, z.hp])
 	down.free()
 	z.free()
@@ -1037,7 +1039,7 @@ func _check_magazines() -> void:
 	z = zombie(SPOT + EAST * 2.0)
 	shoot()
 	await frames(3)
-	check("an empty gun with no rounds fires nothing", z.hp == 50 and not p.reloading and ammo() == 0)
+	check("an empty gun with no rounds fires nothing", z.hp == 100 and not p.reloading and ammo() == 0)
 	z.free()
 
 	await armed(7, 0)

@@ -1799,6 +1799,17 @@ func _targets() -> Array:
 	return out.filter(func(t): return GEOM.same_level(t.position.y, position.y))
 
 
+var headshots := true  # tests turn these two chances off
+var sure_wear := false
+
+
+## `amount`, or more if this hit on a zombie takes it in the head.
+func _headed(target: Node3D, amount: float, chance: float) -> float:
+	if headshots and target.is_in_group("zombies") and randf() < chance:
+		return amount * Combat.HEADSHOT_MULT
+	return amount
+
+
 ## One weapon hit on a target.
 func _hit(target: Node3D, amount: int, chance: float) -> void:
 	if target.is_in_group("players"):  # no knockdown for players
@@ -1958,7 +1969,7 @@ func _use_weapon(dir: Vector3) -> void:
 		victims.sort_custom(func(a, b): return a[0] < b[0])
 		for i in mini(victims.size(), int(st["targets"])):
 			var z: Node3D = victims[i][1]
-			_hit(z, int(dmg), chance)
+			_hit(z, int(_headed(z, dmg, Combat.headshot_chance(false, combat))), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")  # hitting players teaches nothing
 		_show_move(0)
@@ -1983,6 +1994,7 @@ func _use_weapon(dir: Vector3) -> void:
 		dmg *= (1.0 + 0.06 * combat) * _mod("ranged_damage")
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
 		var spread := current_spread()
+		var head := Combat.headshot_chance(true, combat, settled(), _moving)
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var dirs := Combat.shot_dirs(dir, st, spread, rng)
@@ -1993,7 +2005,7 @@ func _use_weapon(dir: Vector3) -> void:
 		var hits := Combat.resolve_shots(position, dirs, spots, reach, _wall_dist)
 		for i in hits:
 			var z: Node3D = zs[i]
-			_hit(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), chance)
+			_hit(z, int(_headed(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), head)), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")
 		_show_move(1)
@@ -2006,9 +2018,11 @@ func _use_weapon(dir: Vector3) -> void:
 	_wear_weapon(weapon, winfo)
 
 
-## One use off the weapon in hand; true if that broke it.
+## One use of the weapon in hand, which costs a point of condition 1 time in its "wear"; true if that broke it.
 func _wear_weapon(weapon: Dictionary, winfo: Dictionary) -> bool:
 	if winfo.is_empty() or not winfo.has("durability"):
+		return false
+	if not sure_wear and randi() % int(winfo.get("wear", 1)) != 0:
 		return false
 	weapon["dur"] = int(weapon["dur"]) - 1
 	if ItemDB.dur_now(int(weapon["dur"])) > 0:

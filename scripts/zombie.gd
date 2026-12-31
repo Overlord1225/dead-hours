@@ -24,7 +24,9 @@ const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
 const ARM_PROBE := 0.75  # m, a little past the reach of an outstretched arm
 
-var hp := 50
+const MAX_HP := 100
+
+var hp := MAX_HP
 var downed := false  # replicated: lying on the ground, set on the host
 
 var _down_t := 0.0

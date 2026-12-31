@@ -84,13 +84,13 @@ func _process(_delta: float) -> bool:
 	check("stacks_weight adds item weights", is_equal_approx(db.stacks_weight([{"id": "plank", "count": 3}, {"id": "bandage", "count": 2}]), 3.2))
 	check("storage capacities are set", db.STORAGE_CAP["crate"] == 40.0 and db.STORAGE_CAP["locker"] == 100.0)
 	# Repair math (packed durability: wear * 1000 + durability left).
-	check("a fresh weapon has no wear", db.wear_of(50) == 0 and db.dur_now(50) == 50 and db.dur_max("pipe", 50) == 50)
+	check("a fresh weapon has no wear", db.wear_of(100) == 0 and db.dur_now(100) == 100 and db.dur_max("pipe", 100) == 100)
 	var r1: int = db.repaired("pipe", 20, 0)
-	check("first repair of a pipe: 20 + 25, capped at 90% of 50", db.wear_of(r1) == 1 and db.dur_now(r1) == 45 and db.dur_max("pipe", r1) == 45, str(r1))
+	check("first repair of a pipe: 20 + 25, capped at 90% of 100", db.wear_of(r1) == 1 and db.dur_now(r1) == 45 and db.dur_max("pipe", r1) == 90, str(r1))
 	var r2: int = db.repaired("pipe", 1010, 0)
-	check("second repair keeps the wear and lowers the cap", db.wear_of(r2) == 2 and db.dur_now(r2) == 35 and db.dur_max("pipe", r2) == 40, str(r2))
+	check("second repair keeps the wear and lowers the cap", db.wear_of(r2) == 2 and db.dur_now(r2) == 35 and db.dur_max("pipe", r2) == 80, str(r2))
 	check("crafting level adds to the restore", db.dur_now(db.repaired("pipe", 5, 5)) > db.dur_now(db.repaired("pipe", 5, 0)))
-	check("a full-durability weapon cannot be repaired", not db.can_repair("pipe", 50))
+	check("a full-durability weapon cannot be repaired", not db.can_repair("pipe", 100))
 	check("a damaged weapon can be repaired", db.can_repair("pipe", 20))
 	check("a weapon past the repair limit is done", not db.can_repair("pipe", 7000 + 5))
 	check("repairing never lowers the durability", db.dur_now(db.repaired("pipe", 48, 0)) >= 48)
@@ -250,10 +250,10 @@ func _death_damage() -> void:
 	var seed_value := 0
 	while not _penalty([_stack("crackers", 1)], seed_value)["lost"].is_empty():
 		seed_value += 1
-	var r: Dictionary = _penalty([_stack("pipe", 1, 50), _stack("jacket", 1, 0), _stack("pipe", 1, 1015),
-		_stack("pipe", 1, 3040), _stack("pistol", 1, 73085), _stack("pistol", 1, 70030), _stack("crackers", 2)], seed_value)
+	var r: Dictionary = _penalty([_stack("pipe", 1, 65), _stack("jacket", 1, 0), _stack("pipe", 1, 1015),
+		_stack("pipe", 1, 3055), _stack("pistol", 1, 73085), _stack("pistol", 1, 70030), _stack("crackers", 2)], seed_value)
 	# The seed above was for one stack, so look for one that loses nothing from this bag too.
-	var stacks := [_stack("pipe", 1, 50), _stack("jacket", 1, 0), _stack("pipe", 1, 1015), _stack("pipe", 1, 3040),
+	var stacks := [_stack("pipe", 1, 65), _stack("jacket", 1, 0), _stack("pipe", 1, 1015), _stack("pipe", 1, 3055),
 		_stack("pistol", 1, 73085), _stack("pistol", 1, 70030), _stack("crackers", 2)]
 	seed_value = 0
 	while not _penalty(stacks, seed_value)["lost"].is_empty():

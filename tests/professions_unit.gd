@@ -96,7 +96,7 @@ func punch_damage() -> int:
 	p.aim_dir = EAST
 	p._attack()
 	await frames(3)
-	var lost: int = 50 - z.hp
+	var lost: int = 100 - z.hp
 	z.free()
 	p.aiming = false
 	return lost
@@ -124,7 +124,7 @@ func stomp_damage() -> int:
 	p.aiming = true
 	p.aim_dir = EAST
 	p._attack()
-	var lost: int = 50 - z.hp
+	var lost: int = 100 - z.hp
 	z.free()
 	p.aiming = false
 	return lost
@@ -252,6 +252,8 @@ func _run() -> void:
 	for i in 1200:
 		await process_frame
 		p = get_first_node_in_group("local_player")
+		if p != null:
+			p.headshots = false
 		if p != null and current_scene._world_ready:
 			break
 	check("lab world loads", p != null)
