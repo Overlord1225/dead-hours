@@ -254,8 +254,8 @@ static func theme() -> Theme:
 	t.set_stylebox("background", "ProgressBar", bar_back())
 	t.set_stylebox("fill", "ProgressBar", box(BONE))
 	for n in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(n, "VScrollBar", box(Color(BONE, 0.5), 0, 4))
-	t.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
+		t.set_stylebox(n, "VScrollBar", box(Color(BONE, 0.5), 0, 13))  # 26 px wide: a finger can take it
+	t.set_stylebox("scroll", "VScrollBar", box(Color(INK, 0.4), 0, 13))
 	return t
 
 

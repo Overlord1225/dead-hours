@@ -18,7 +18,8 @@ float rnd(vec2 p) {
 }
 
 void vertex() {
-	height = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 2.8);
+	// The hair added keeps the foot of a wall at 0: rounded just below it, mod would call it 2.8 and the dirt would flicker.
+	height = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).y + 0.01, 2.8) - 0.01;
 	paint = pow(COLOR.rgb, vec3(2.2));
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	origin_at = MODEL_MATRIX[3].xz * 0.137;

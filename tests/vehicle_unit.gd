@@ -336,6 +336,19 @@ func _check_discovery() -> void:
 	check("every keyed vehicle has its key exactly once", not ids.is_empty() and ids == _keyed_ids() and keys.values().count(1) == keys.size(), str(keys))
 	_discover_all()
 	check("discovering twice adds nothing", _keys() == keys and world.vehicle_state.size() == total)
+	var cars: Array = world.map.all_vehicles()
+	var bad: Array = []
+	for spawn: Vector3 in world.map.spawn_points:
+		var near: Dictionary = cars[0]
+		for v in cars:
+			if (v["pos"] as Vector3).distance_to(spawn) < (near["pos"] as Vector3).distance_to(spawn):
+				near = v
+		var st: Dictionary = world.vehicle_state[near["id"]]
+		var stats: Dictionary = VehicleDB.stats(str(st["type"]))
+		if (near["pos"] as Vector3).distance_to(spawn) <= 96.0 and (st["locked"] or st["keyed"]
+				or float(st["fuel"]) < float(stats["max_fuel"]) * 0.69 or float(st["hp"]) < float(stats["hp"])):
+			bad.append([spawn, near["id"], st["locked"], st["fuel"], st["hp"]])
+	check("the car nearest each spawn point is open, whole and fuelled", bad.is_empty(), str(bad))
 	# The container was opened before its vehicle appeared.
 	var cid: String = world.key_slots.keys()[0]
 	var kid: String = world.key_slots[cid][0]

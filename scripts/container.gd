@@ -171,7 +171,7 @@ static func _parts(kind: String, variant := 0) -> Array:
 			return [[-0.14, 0, 0.5, 0.56, 0.0, 0.4, card], [0.25, 0.05, 0.3, 0.42, 0.0, 0.3, card.darkened(0.2)],
 				[-0.1, -0.02, 0.4, 0.4, 0.4, 0.7, card.lightened(0.1)], [-0.14, 0, 0.08, 0.57, 0.4, 0.41, DARK]]
 		"rug":  # not a container: the flat cloth under a piece that has "rug"
-			return [[0, 0, 1.8, 1.4, 0.0, 0.02, RUGS[variant]], [0, 0, 1.5, 1.1, 0.02, 0.025, Color("#c2a36b")]]
+			return [[0, 0, 1.8, 1.4, 0.02, 0.03, RUGS[variant]], [0, 0, 1.5, 1.1, 0.03, 0.036, Color("#c2a36b")]]  # over the floor, whose top is 0.02
 		"pump":
 			return [[0, 0, 0.7, 0.6, 0.0, 1.4, Color("#c0392b")], [0, 0.31, 0.45, 0.02, 0.85, 1.2, PALE],
 				[0, 0, 0.8, 0.7, 1.4, 1.55, PALE]]
@@ -244,6 +244,7 @@ func _ready() -> void:
 	if rug:  # reaching out in front of the piece
 		var dining := kind == "dining"
 		var cloth := _extra("rug", Vector3(0.0, 0.0, 0.0 if dining or kind == "table" else size.z * 0.5), (variant + 1) % 3)
+		cloth.position.y = (absi(id.hash()) % 7) * 0.001  # two rugs that overlap are not at one height
 		if dining:
 			cloth.scale = Vector3(1.15, 1.0, 1.25)
 	_decorate(size, variant)

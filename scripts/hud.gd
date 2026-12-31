@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Local HUD: health and stamina bars, status chips, clock, toast, drive readout, the tabbed panel
-## (Bag / Health / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
+## (Bag / Status / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
@@ -13,7 +13,8 @@ const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const Minimap := preload("res://scripts/minimap.gd")
-const TABS := [["Bag", "bag"], ["Health", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
+const DragScroll := preload("res://scripts/drag_scroll.gd")
+const TABS := [["Bag", "bag"], ["Status", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
 const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
 const NEEDS := [["hunger", "food", Color("#e8b04a")], ["thirst", "water", Color("#6fbcf0")], ["fatigue", "moon", Color("#bfa3e6")]]
@@ -269,9 +270,8 @@ func _column(parent: Control, title: String, stretch := 1.0) -> VBoxContainer:
 	parent.add_child(col)
 	if title != "":
 		col.add_child(UI.label(title, 34, UI.TEXT, true))
-	var scroll := ScrollContainer.new()
+	var scroll := DragScroll.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
 	var rows := UI.vbox(10)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -342,10 +342,10 @@ func _build_panel() -> void:
 	_action.custom_minimum_size = Vector2(0, 148)
 	left.add_child(_action)
 
-	var health := _tab_root(content)
-	_wound_box = _column(health, "Wounds")
-	_need_box = _column(health, "Needs")
-	_gear_box = _column(health, "Wearing")
+	var status := _tab_root(content)
+	_wound_box = _column(status, "Wounds")
+	_need_box = _column(status, "Needs")
+	_gear_box = _column(status, "Wearing")
 
 	var skills_tab := _tab_root(content)
 	_skills_box = _column(skills_tab, "")
@@ -1159,7 +1159,7 @@ func _take(i: int) -> void:
 
 # ---------------------------------------------------------------- every frame
 
-## One chip per status effect: its icon and name. A tap opens Health. Rebuilt only when the set changes.
+## One chip per status effect: its icon and name. A tap opens Status. Rebuilt only when the set changes.
 func _refresh_status(effects: Array) -> void:
 	var key := ""
 	for e in effects:

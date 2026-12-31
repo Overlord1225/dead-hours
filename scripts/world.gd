@@ -85,6 +85,7 @@ var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 ## vehicle id -> {type, pos: Vector3, rot, fuel, hp, seats, driver, keyed, locked, flipped, touched: bool}. A vehicle
 ## appears here when its area is first visited. Only touched ones are saved: the others come back the same from the map.
 var vehicle_state := {}
+var seen_cars := {}  # vehicle id -> true once the local player came near it: drawn on the big map (saved by a host)
 var vehicle_chunks := {}  # host: chunk -> true once the keys of the vehicles that start in it were placed (saved)
 var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_state (not saved)
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
@@ -126,6 +127,7 @@ var _stream_timer := 0.0
 const STREAM_IN := 140.0
 const STREAM_OUT := 190.0
 const DISCOVER_RANGE := 5  # chunks around a player whose vehicles exist: more than STREAM_IN
+const STARTER_REACH := 3  # chunks around a spawn point in which its starter car is looked for: 96 m and more
 const KEY_REACH := 4  # chunks around a vehicle's own that can hold its key: covers VehicleDB.KEY_RADIUS_WIDE
 const DISCOVER_WAITING := 8  # chunks per call that may still be waiting for plans
 const DISCOVER_USEC := 4000  # main-thread time one call may spend
@@ -1826,6 +1828,9 @@ func _discover_vehicles(chunk: Vector2i) -> bool:
 					containers.append_array(near["containers"])
 		if waiting:
 			return false
+	var starters := {}
+	if not found.is_empty() and not _find_starters(chunk, starters):
+		return false
 	var keys_placed := vehicle_chunks.has(chunk)
 	var fresh := {}
 	for v in found:
@@ -1833,9 +1838,16 @@ func _discover_vehicles(chunk: Vector2i) -> bool:
 		if vehicle_state.has(vid):
 			continue  # from a save, which has its key already
 		var type := str(v.get("type", "sedan"))
+		var full := float(VehicleDB.stats(type)["hp"])
+		var hp := float(v.get("hp", full))
+		var fuel := float(v["fuel"])
+		if starters.has(vid):  # open, whole and fuelled
+			v = v.merged({"locked": false}, true)
+			hp = full
+			fuel = maxf(fuel, float(VehicleDB.stats(type)["max_fuel"]) * 0.7)
 		var cid := VehicleSpawn.key_container(GameState.world_seed, v, containers)
-		vehicle_state[vid] = {"type": type, "seats": _new_seats(type), "hp": float(v.get("hp", VehicleDB.stats(type)["hp"])), "flipped": false,
-			"keyed": cid != "", "locked": cid != "", "pos": v["pos"], "rot": v["rot"], "fuel": v["fuel"], "driver": 0, "touched": false}
+		vehicle_state[vid] = {"type": type, "seats": _new_seats(type), "hp": hp, "flipped": false,
+			"keyed": cid != "", "locked": cid != "", "pos": v["pos"], "rot": v["rot"], "fuel": fuel, "driver": 0, "touched": false}
 		fresh[vid] = vehicle_state[vid]
 		if cid != "" and not keys_placed:
 			_hide_key(cid, VehicleDB.key_id(type, vid))
@@ -1846,6 +1858,35 @@ func _discover_vehicles(chunk: Vector2i) -> bool:
 		for peer in _ready_peers:
 			_add_vehicles.rpc_id(peer, fresh)
 	return true
+
+
+## Puts in `out` the ids of the cars of `chunk` that are the nearest to a spawn point: every start has one that
+## runs. False while a plan it needs is still being read.
+func _find_starters(chunk: Vector2i, out: Dictionary) -> bool:
+	var ready := true
+	for spawn: Vector3 in map.spawn_points:
+		var home: Vector2i = MAP.chunk_of(spawn)
+		if maxi(absi(home.x - chunk.x), absi(home.y - chunk.y)) > STARTER_REACH:
+			continue
+		var best := ""
+		var near := INF
+		for dx in range(-STARTER_REACH, STARTER_REACH + 1):
+			for dz in range(-STARTER_REACH, STARTER_REACH + 1):
+				var c := home + Vector2i(dx, dz)
+				if not map.in_bounds(c):
+					continue
+				var here := _spawns_of(c)
+				if here.is_empty():
+					ready = false
+					continue
+				for v in here["vehicles"]:
+					var d: float = (v["pos"] as Vector3).distance_to(spawn)
+					if d < near or d == near and str(v["id"]) < best:
+						near = d
+						best = str(v["id"])
+		if best != "":
+			out[best] = true
+	return ready
 
 
 ## The vehicles and lootable containers of one chunk, {} while its plan is not read yet.
@@ -2472,7 +2513,7 @@ func _save_data() -> Dictionary:
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
-		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {},
 	}
@@ -2535,6 +2576,9 @@ func _load_save(data: Dictionary) -> void:
 	for k in data.get("vehicles", {}):
 		var e: Dictionary = data["vehicles"][k]
 		vehicle_state[k] = {"type": str(e.get("type", "sedan")), "seats": _new_seats(str(e.get("type", "sedan"))), "hp": float(e.get("hp", VehicleDB.stats(str(e.get("type", "sedan")))["hp"])), "flipped": bool(e.get("flipped", false)), "keyed": bool(e.get("keyed", false)), "locked": bool(e.get("locked", false)), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "fuel": float(e["fuel"]), "driver": 0, "touched": true}
+	seen_cars = {}
+	for vid in data.get("seen_cars", []):
+		seen_cars[str(vid)] = true
 	vehicle_chunks = {}
 	for c in data.get("vehicle_chunks", []):
 		vehicle_chunks[Vector2i(int(c[0]), int(c[1]))] = true

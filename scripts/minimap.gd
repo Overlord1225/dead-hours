@@ -12,6 +12,7 @@ const TURN := PI / 4.0  # world (x, z) to screen, for the camera's 45 degrees
 const SPAN := 150.0  # meters across the minimap
 const ZOOM_MAX := 4.0  # pixels per meter on the big map
 const TAP := 14.0  # pixels a finger may move and still be a tap
+const SEE_CAR := 30.0  # meters: a car this near has been seen, and stays on the big map
 
 var hud
 var world: Node
@@ -241,6 +242,15 @@ func marks() -> Array:
 	var bag: Dictionary = world.built.get(world.my_bag, {})
 	if not bag.is_empty() and bag["type"] == "lootbag":
 		out.append(["bag", Vector2(bag["pos"].x, bag["pos"].z), ""])
+	for vid in world._vehicle_nodes:
+		var car: Node3D = world._vehicle_nodes[vid]
+		if car.position.distance_to(me.position) < SEE_CAR:
+			world.seen_cars[vid] = true
+	for vid in world.seen_cars:
+		var st: Dictionary = world.vehicle_state.get(vid, {})
+		if not st.is_empty() and float(st["hp"]) > 0.0:
+			var at: Vector3 = world._vehicle_pos(vid)
+			out.append(["car", Vector2(at.x, at.z), ""])
 	var yaw: float = me.rotation.y
 	out.append(["me", Vector2(me.position.x, me.position.z), Vector2(sin(yaw), cos(yaw)).rotated(TURN)])
 	return out
@@ -299,6 +309,9 @@ class View extends Control:
 						draw_string(font, at + Vector2(-100, -14), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
 				"bag":
 					_bag(at)
+				"car":
+					if full:
+						_car(at)
 				"me":
 					var f: Vector2 = m[2]
 					var side := f.orthogonal()
@@ -311,6 +324,14 @@ class View extends Control:
 			var n := size * 0.5 + north * (size.x * 0.5 - 16.0) * 1.25
 			draw_string_outline(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, 6, UI.INK)
 			draw_string(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, UI.BONE)
+
+	## A car seen: a light car shape on a dark plate.
+	func _car(at: Vector2) -> void:
+		draw_rect(Rect2(at - Vector2(14, 11), Vector2(28, 22)), UI.INK)
+		draw_rect(Rect2(at - Vector2(10, 2), Vector2(20, 7)), Color("#6fd3ff"))
+		draw_rect(Rect2(at - Vector2(6, 7), Vector2(12, 6)), Color("#6fd3ff"))
+		for x in [-6.0, 6.0]:
+			draw_circle(at + Vector2(x, 6), 3.0, Color.WHITE)
 
 	## The bag sign; off the minimap it waits at the edge with a point towards where the bag is.
 	func _bag(at: Vector2) -> void:

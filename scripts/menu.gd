@@ -3,6 +3,7 @@ extends Control
 ## password, character, settings. One shows at a time. The server list queries each server for its name, map,
 ## players, version and ping, and refreshes itself.
 
+const DragScroll := preload("res://scripts/drag_scroll.gd")
 const UI := preload("res://scripts/ui.gd")
 const ServerStore := preload("res://scripts/server_store.gd")
 const Rules := preload("res://scripts/server_rules.gd")
@@ -357,9 +358,8 @@ func _build_servers() -> Control:
 
 	var col := UI.vbox(10)
 	_area(col, s, 48, 150, 48, 40)
-	var scroll := ScrollContainer.new()
+	var scroll := DragScroll.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
 	_server_list = UI.vbox(8)
 	_server_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

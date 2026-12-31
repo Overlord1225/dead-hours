@@ -535,7 +535,7 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 			if not area.encloses(tile) or roads.any(func(r): return r.intersects(probe)) \
 					or i > 0 and taken.any(func(r): return r.intersects(probe)):
 				break
-			s.box(tile, 0.0, 0.035, color if i % 2 == 0 else color.darkened(0.08))
+			s.box(tile, 0.0, 0.025 + pick(b["id"], 20, 6) * 0.002, color if i % 2 == 0 else color.darkened(0.08))
 		taken.append(Rect2(at - across * wide, Vector2.ZERO).expand(at + out * 7.0 + across * wide))
 	# Power poles beside some gates, and wires between those of one chunk.
 	var poles: Array = []
@@ -910,21 +910,20 @@ static func _turned(s: Shape, at: Vector2, yaw: float, off: Vector2, size: Vecto
 
 
 static func _wreck(s: Shape, at: Vector2, yaw: float, rng: RandomNumberGenerator) -> void:
-	var paint: Color = [Color(0.5, 0.2, 0.15), Color(0.24, 0.3, 0.38), Color(0.55, 0.54, 0.5), Color(0.16, 0.15, 0.14),
-		RUST, Color(0.6, 0.48, 0.2)][rng.randi() % 6]
-	var burnt := rng.randf() < 0.3
+	# Only rust, primer and soot: a car with bright paint and glass is one that drives.
+	var paint: Color = [RUST, RUST.darkened(0.25), RUST.darkened(0.45), Color(0.3, 0.27, 0.24)][rng.randi() % 4]
+	var burnt := rng.randf() < 0.4
 	if burnt:
 		paint = Color(0.13, 0.11, 0.1)
 		_turned(s, at, yaw, Vector2.ZERO, Vector2(5.0, 3.0), 0.0, 0.03, Color(0.1, 0.09, 0.08))
-	var glass := Color(0.06, 0.07, 0.08)
-	_turned(s, at, yaw, Vector2.ZERO, Vector2(4.0, 1.8), 0.25, 0.85, paint)
-	_turned(s, at, yaw, Vector2(-0.35, 0), Vector2(2.0, 1.65), 0.85, 1.25, glass)
-	_turned(s, at, yaw, Vector2(-0.4, 0), Vector2(1.7, 1.7), 1.25, 1.36, paint.darkened(0.15))
+	_turned(s, at, yaw, Vector2.ZERO, Vector2(4.0, 1.8), 0.15, 0.7, paint)  # down on its rims
+	_turned(s, at, yaw, Vector2(-0.35, 0), Vector2(1.8, 1.5), 0.7, 0.72, Color(0.05, 0.04, 0.04))  # the gutted inside
+	_turned(s, at, yaw, Vector2(-0.6, 0.15), Vector2(1.1, 1.5), 1.05, 1.14, paint.darkened(0.15))  # what is left of the roof
 	for end in [-1.0, 0.9]:  # pillars
-		_turned(s, at, yaw, Vector2(end, 0), Vector2(0.14, 1.7), 0.85, 1.3, paint)
-	_turned(s, at, yaw, Vector2(1.55, 0.1), Vector2(1.0, 1.6), 0.86, 0.92, paint.darkened(0.35), rng.randf_range(0.2, 0.6))  # open bonnet
+		_turned(s, at, yaw, Vector2(end, 0), Vector2(0.14, 1.7), 0.7, 1.05 if end < 0.0 else 0.9, paint)
+	_turned(s, at, yaw, Vector2(1.55, 0.1), Vector2(1.0, 1.6), 0.71, 0.77, paint.darkened(0.35), rng.randf_range(0.2, 0.6))  # open bonnet
 	for i in 4:
-		if rng.randf() < 0.8:  # a wheel may be gone
+		if rng.randf() < 0.45:  # most wheels are gone
 			_turned(s, at, yaw, Vector2(-1.35 if i < 2 else 1.35, -0.9 if i % 2 == 0 else 0.9), Vector2(0.7, 0.28),
 				0.0, 0.6, Color(0.07, 0.07, 0.07))
 	for i in 3:  # rust

@@ -88,6 +88,7 @@ func _process(_delta: float) -> bool:
 		_posts()
 		_checked()
 		_drawn()
+		_rug()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
 		for p in root.get_node("Sfx").get_children():
 			p.stop()
@@ -99,6 +100,14 @@ func _process(_delta: float) -> bool:
 	print("walls unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
+
+
+## Two surfaces at one height flicker: a rug lies over the floor, whose top is 0.02 m up.
+func _rug() -> void:
+	var low := 1.0
+	for p in load("res://scripts/container.gd")._parts("rug", 0):
+		low = minf(low, p[5])
+	check("a rug is not level with the floor under it", low >= 0.025, str(low))
 
 
 func _loading() -> void:

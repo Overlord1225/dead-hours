@@ -286,6 +286,7 @@ func _run() -> void:
 
 	await _check_run()
 	await _check_switcher()
+	await _check_scroll()
 	await _check_world()
 	_check_look()
 	_restore_settings()
@@ -355,6 +356,56 @@ func _check_switcher() -> void:
 		await frames(4)
 		check("holding WEAPON and sliding picks %s" % (pick[1] if pick[1] != "" else "fists"),
 			opened and not c.wheel_open and _held() == pick[1], "%s %s" % [opened, _held()])
+	p.inv.clear()
+	await frames(3)
+
+
+## A drag that starts on an item scrolls the list; only a finger that stays put picks one.
+func _check_scroll() -> void:
+	await calm()
+	p.inv.clear()
+	for i in 40:
+		p.inv.add("beanie", 1)
+	p.hud.toggle_panel(true)
+	p.hud._set_tab(0)
+	await frames(5)
+	var list: ScrollContainer = p.hud._inv_box.get_parent()
+	var at := list.get_global_rect().get_center()
+	for b in list.find_children("*", "Button", true, false):
+		if list.get_global_rect().encloses(b.get_global_rect()):
+			at = b.get_global_rect().get_center()  # the last button wholly in view
+	touch(0, at, true)
+	await frames(2)
+	for i in 8:
+		drag(0, at - Vector2(0, 25.0 * (i + 1)), Vector2(0, -25))
+		await frames(1)
+	touch(0, at - Vector2(0, 200), false)
+	await frames(3)
+	check("a drag starting on an item scrolls the bag", list.scroll_vertical >= 150, str(list.scroll_vertical))
+	check("and picks nothing", p.hud._sel.is_empty(), str(p.hud._sel))
+	# The same again, but down where it started: the finger ends on the item it went down on.
+	var was := list.scroll_vertical
+	touch(0, at, true)
+	await frames(2)
+	drag(0, at - Vector2(0, 60), Vector2(0, -60))
+	await frames(1)
+	drag(0, at, Vector2(0, 60))
+	await frames(1)
+	touch(0, at, false)
+	await frames(3)
+	check("a finger that wandered back picks nothing either", p.hud._sel.is_empty() and list.scroll_vertical == was,
+		"%s %d %d" % [p.hud._sel, list.scroll_vertical, was])
+	await _tap(at)
+	check("a tap still picks", not p.hud._sel.is_empty())
+	p.hud.toggle_panel(false)
+	p.inv.clear()
+	for i in 9:
+		p.inv.add("water_bottle", 1)
+	check("water bottles picked up one at a time make one stack", p.inv.stacks.size() == 1, str(p.inv.stacks.size()))
+	p.hud.toggle_panel(true)
+	var bar := list.get_v_scroll_bar()
+	check("the scroll bar is wide enough for a finger", bar.size.x >= 24.0, str(bar.size.x))
+	p.hud.toggle_panel(false)
 	p.inv.clear()
 	await frames(3)
 
