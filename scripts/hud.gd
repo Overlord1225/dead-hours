@@ -977,7 +977,7 @@ func _facts(s: Dictionary) -> String:
 	var parts: Array = [_describe(id), "%s kg%s" % [str(snappedf(float(info.get("weight", 0.1)), 0.01)), " each" if int(s["count"]) > 1 else ""]]
 	if info.has("durability"):
 		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
-	if info.get("type", "") == "firearm":
+	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
 		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(info["mag"])])
 	var fresh := ItemDB.freshness(s)
 	if fresh != "":
@@ -1168,6 +1168,8 @@ func _rounds(s: Dictionary) -> String:
 	var info: Dictionary = ItemDB.info(str(s["id"]))
 	if info.get("type", "") != "firearm":
 		return ""
+	if int(info["mag"]) == 0:
+		return str(player.inv.count_of(str(info["ammo"])))
 	return "%d / %d" % [ItemDB.loaded(int(s["dur"])), player.inv.count_of(str(info["ammo"]))]
 
 

@@ -49,6 +49,17 @@ const ITEMS := {
 	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.4, "spread": 0.04, "move_spread": 0.10, "recoil": 0.05, "noise": 30.0, "ammo": "ammo_9mm", "mag": 12, "reload": 1.6, "settle_spread": 0.10, "settle": 0.9, "full_to": 5.0, "far_damage": 0.5, "durability": 100, "wear": 3, "color": "#333344"},
 	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 80, "range": 24.0, "cooldown": 0.95, "spread": 0.015, "move_spread": 0.05, "recoil": 0.08, "noise": 45.0, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "settle_spread": 0.12, "settle": 1.4, "full_to": 12.0, "far_damage": 0.7, "durability": 100, "wear": 3, "color": "#5b4a38"},
 	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 22, "range": 9.0, "cooldown": 1.0, "spread": 0.30, "move_spread": 0.05, "recoil": 0.06, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "mag": 6, "reload": 3.0, "settle_spread": 0.06, "settle": 0.7, "full_to": 3.0, "far_damage": 0.3, "durability": 100, "wear": 3, "color": "#44382c"},
+	# --- Filipino weapons. close: nearer than this (m) it does close_damage of its damage. mag 0: fed from the bag. jam: share of pulls that fail.
+	"arnis": {"name": "Arnis stick", "type": "melee", "class": "blunt", "stack": 1, "durability": 100, "weight": 0.6, "damage": 22, "range": 1.7, "arc": 1.0, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "wear": 3, "color": "#b9964f"},
+	"balisong": {"name": "Balisong", "type": "melee", "class": "blade", "stack": 1, "durability": 100, "weight": 0.2, "damage": 22, "range": 1.25, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 2.0, "stamina": 4, "wear": 2, "color": "#b8902f"},
+	"bolo": {"name": "Bolo (itak)", "type": "melee", "class": "blade", "stack": 1, "durability": 100, "weight": 1.0, "damage": 40, "range": 1.9, "arc": 0.6, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 8, "wear": 4, "color": "#aeb6ba"},
+	"sibat": {"name": "Sibat", "type": "melee", "class": "polearm", "stack": 1, "durability": 100, "weight": 1.6, "damage": 34, "range": 3.0, "arc": 0.35, "cooldown": 0.8, "targets": 1, "noise": 3.0, "stamina": 8, "wear": 2, "close": 1.3, "close_damage": 0.5, "color": "#b9964f"},
+	"kampilan": {"name": "Kampilan", "type": "melee", "class": "sword", "stack": 1, "durability": 100, "weight": 2.4, "damage": 55, "range": 2.4, "arc": 0.6, "cooldown": 0.75, "targets": 2, "noise": 4.0, "stamina": 16, "wear": 3, "rare": 0.2, "color": "#aeb6ba"},
+	"tirador": {"name": "Tirador", "type": "firearm", "class": "sling", "stack": 1, "durability": 100, "weight": 0.2, "damage": 14, "range": 9.0, "cooldown": 0.9, "spread": 0.06, "move_spread": 0.08, "recoil": 0.02, "noise": 2.0, "lure": 9.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08, "settle": 0.9, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#8a5f38"},
+	"sumpit": {"name": "Sumpit", "type": "firearm", "class": "blowgun", "stack": 1, "durability": 100, "weight": 0.5, "damage": 10, "range": 8.0, "cooldown": 1.2, "spread": 0.04, "move_spread": 0.08, "recoil": 0.01, "noise": 1.0, "ammo": "dart", "mag": 0, "settle_spread": 0.08, "settle": 1.0, "full_to": 4.0, "far_damage": 0.6, "wear": 3, "color": "#b9964f"},
+	"paltik": {"name": "Paltik", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 1.1, "damage": 40, "range": 11.0, "cooldown": 1.2, "spread": 0.07, "move_spread": 0.1, "recoil": 0.08, "noise": 30.0, "ammo": "ammo_9mm", "mag": 6, "reload": 2.6, "jam": 0.08, "settle_spread": 0.12, "settle": 1.0, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#6b6259"},
+	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a"},
+	"dart": {"name": "Sumpit dart", "type": "ammo", "weight": 0.01, "stack": 40, "color": "#cbb98d"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 60, "color": "#d4af37"},
 	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 60, "color": "#c9a227"},
 	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 60, "color": "#b03a2e"},
@@ -100,6 +111,9 @@ const TAG_LOOT := LOOT_TABLES.TAG_LOOT
 ## Recipes. "tool" is required in the inventory but not consumed ("" = none).
 ## Optional "skill": {skill name: minimum level}. "xp": skill that gains xp when crafted.
 const RECIPES := [
+	{"out": "sibat", "count": 1, "ins": {"plank": 2, "cloth": 1, "knife": 1}, "tool": "", "xp": "crafting"},
+	{"out": "sumpit", "count": 1, "ins": {"plank": 2, "cloth": 1}, "tool": "knife", "skill": {"crafting": 1}, "xp": "crafting"},
+	{"out": "dart", "count": 5, "ins": {"nails": 5, "cloth": 1}, "tool": "", "xp": "crafting"},
 	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
 	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
 	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
@@ -252,7 +266,8 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 				var found := make_stack(str(e[0]), rng.randi_range(int(e[2]), int(e[3])))
 				if info(found["id"]).get("type", "") in ["melee", "firearm"]:
 					found["dur"] = rng.randi_range(LOOT_MIN_CONDITION, int(found["dur"]))
-				out.append(found)
+				if rng.randf() < float(info(found["id"]).get("rare", 1.0)):
+					out.append(found)
 				break
 	return out
 

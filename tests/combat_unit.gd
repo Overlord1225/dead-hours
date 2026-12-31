@@ -36,6 +36,8 @@ func _process(_delta: float) -> bool:
 	var named := ["bat", "pipe", "knife", "machete", "sword", "pistol", "rifle", "shotgun", "crowbar"]
 	for id in named:
 		check("item exists: " + id, ItemData.ITEMS.has(id))
+	for id in ["arnis", "balisong", "bolo", "sibat", "kampilan", "tirador", "sumpit", "paltik"]:
+		check("item exists: " + id, ItemData.ITEMS.has(id))
 	var bar := Combat.stats(ItemData.ITEMS.get("crowbar", {}))
 	check("the crowbar is a blunt weapon about as strong as the pipe", bar["class"] == "blunt"
 		and absf(float(bar["damage"]) - float(ItemData.ITEMS["pipe"]["damage"])) <= 3.0)
@@ -112,11 +114,11 @@ func _process(_delta: float) -> bool:
 		var info: Dictionary = ItemData.ITEMS[id]
 		if info["type"] == "melee":
 			var st := Combat.stats(info)
-			check("melee stamina and targets: " + id, st.get("stamina", 0.0) >= 5.0 and st.get("stamina", 0.0) <= 10.0 and st["targets"] in [1, 2])
+			check("melee stamina and targets: " + id, st.get("stamina", 0.0) >= 5.0 and st.get("stamina", 0.0) <= (16.0 if id == "kampilan" else 10.0) and st["targets"] in [1, 2])
 		elif info["type"] == "firearm":
 			check("a firearm costs no stamina: " + id, Combat.stats(info).get("stamina", -1.0) == 0.0)
 			var gun := Combat.stats(info)
-			check("a magazine and a reload time: " + id, gun.get("mag", 0) > 0 and gun.get("reload", 0.0) > 0.0)
+			check("a magazine and a reload time: " + id, Combat.bag_fed(gun) == (id in ["tirador", "sumpit"]) and (Combat.bag_fed(gun) or gun["mag"] > 0 and gun["reload"] > 0.0))
 		if info["type"] == "melee":
 			var blade := Combat.stats(info)
 			check("no magazine: " + id, blade.get("mag", -1) == 0 and blade.get("reload", -1.0) == 0.0)

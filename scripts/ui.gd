@@ -109,6 +109,7 @@ const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "bo
 	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
 	"nails": "nails", "hammer": "hammer", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
 	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long",
+	"balisong": "blade", "bolo": "blade", "kampilan": "blade", "sibat": "long", "sumpit": "long", "paltik": "pistol", "stone": "box",
 	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack"}
 const PICTURE_BY_TYPE := {"food": "ration", "drink": "bottle", "medical": "pills", "material": "cloth", "tool": "hammer", "fuel": "jerry",
 	"seed": "seed", "ammo": "ammo", "kit": "kit", "key": "key", "melee": "pipe", "firearm": "pistol"}

@@ -101,6 +101,7 @@ func _run() -> void:
 	await _check_magazines()
 	await _check_settling()
 	_check_falloff()
+	_check_filipino()
 	await _check_downed_seen()
 	await _check_arms()
 	await _check_corpses()
@@ -1131,6 +1132,32 @@ func _check_falloff() -> void:
 		shoot()
 		check("a pistol hit %s m away takes %d" % c, z.hp == 1000 - int(c[1]), str(1000 - z.hp))
 		p.crouching = false
+	clear_zombies()
+
+
+func _check_filipino() -> void:
+	ready_up("sibat")
+	var far := zombie(SPOT + EAST * 2.7)
+	p._attack()
+	check("a sibat reaches 2.7 m for 34", far.hp == 66, str(far.hp))
+	ready_up("sibat")
+	var near := zombie(SPOT + EAST * 1.1)
+	near.knock_down()
+	near.get_up()
+	p._shove_cd = 10.0
+	p._attack()
+	check("up close a sibat does half", near.hp == 83, str(near.hp))
+	ready_up("tirador")
+	p._attack()
+	check("a tirador with no stones throws nothing", p._attack_cd > 0.0 and p.inv.count_of("stone") == 0)
+	ready_up("tirador")
+	p.inv.add("stone", 3)
+	var z := zombie(SPOT + EAST * 3.0)
+	p._settle_t = 5.0
+	p.crouching = true
+	p._attack()
+	p.crouching = false
+	check("a tirador takes a stone from the bag for 14", p.inv.count_of("stone") == 2 and z.hp == 86, "%d %d" % [p.inv.count_of("stone"), z.hp])
 	clear_zombies()
 
 

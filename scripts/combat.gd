@@ -2,7 +2,7 @@ extends RefCounted
 ## Pure weapon math, no scene access, so it can be unit tested. Positions are flat (y is ignored).
 ## Weapon classes: fist, blunt, blade, sword (melee) and pistol, rifle, shotgun (ranged).
 
-const MELEE_CLASSES := ["fist", "blunt", "blade", "sword"]
+const MELEE_CLASSES := ["fist", "blunt", "blade", "sword", "polearm"]
 const ZOMBIE_RADIUS := 0.45
 const PVP_DAMAGE := 0.5  # of what the same hit does to a zombie: no single hit kills a healthy player
 const PVP_MAX_HIT := 170.0  # the most a hit may claim; no weapon reaches it
@@ -10,7 +10,8 @@ const PVP_MAX_DIST := 35.0
 const MAX_SPREAD := 0.6
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
-const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50}
+const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50,
+	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0}
 const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
 
@@ -84,8 +85,17 @@ static func stats(info: Dictionary) -> Dictionary:
 		"full_to": float(info.get("full_to", 0.0)),
 		"far_damage": float(info.get("far_damage", 1.0)),
 		"stamina": float(info.get("stamina", 0.0)),
+		"close": float(info.get("close", 0.0)),
+		"close_damage": float(info.get("close_damage", 1.0)),
+		"jam": float(info.get("jam", 0.0)),
+		"lure": float(info.get("lure", 0.0)),
 	}
 	return s
+
+
+## A gun or thrower with no magazine takes each round straight from the bag.
+static func bag_fed(st: Dictionary) -> bool:
+	return is_ranged(st["class"]) and int(st["mag"]) == 0
 
 
 static func is_ranged(cls: String) -> bool:

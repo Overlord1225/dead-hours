@@ -534,6 +534,8 @@ func _physics_process(delta: float) -> void:
 	_update_near()
 	if interact and _near:
 		_near.interact(self)
+	elif interact and _can_gather():
+		_gather_stones()
 	_tick_window_use(delta, interact and _near == null, e_down or controls != null and controls.use_held)
 
 	_attack_cd -= delta
@@ -872,7 +874,7 @@ func settled() -> float:
 ## Moves rounds from the bag into the gun in hand, over its reload time.
 func start_reload(by_hand: bool) -> void:
 	var st := weapon_stats()
-	if reloading or sprinting or not Combat.is_ranged(st["class"]):
+	if reloading or sprinting or not Combat.is_ranged(st["class"]) or Combat.bag_fed(st):
 		return
 	if ItemDB.loaded(int(inv.equipped["dur"])) >= int(st["mag"]):
 		if by_hand:
@@ -902,7 +904,7 @@ func _tick_reload(delta: float, asked: bool) -> void:
 	if reloading and (sprinting or not is_same(inv.equipped, _reload_gun)):
 		_cancel_reload()
 	var st := weapon_stats()
-	if not Combat.is_ranged(st["class"]):
+	if not Combat.is_ranged(st["class"]) or Combat.bag_fed(st):
 		return
 	if asked:
 		start_reload(true)
@@ -928,7 +930,27 @@ func _tick_reload(delta: float, asked: bool) -> void:
 
 ## A gun in hand that cannot fire now.
 func _gun_dry() -> bool:
-	return Combat.is_ranged(weapon_stats()["class"]) and (reloading or ItemDB.loaded(int(inv.equipped["dur"])) <= 0)
+	var st := weapon_stats()
+	if Combat.bag_fed(st):
+		return inv.count_of(st["ammo"]) <= 0
+	return Combat.is_ranged(st["class"]) and (reloading or ItemDB.loaded(int(inv.equipped["dur"])) <= 0)
+
+
+const JAM_SECONDS := 2.0
+const STONES_AT_ONCE := 5
+const STONES_ENOUGH := 10  # with fewer than this in the bag, USE picks more up
+
+
+## A tirador's owner outdoors with few stones left, and nothing else in reach.
+func _can_gather() -> bool:
+	return inv.count_of("tirador") > 0 and inv.count_of("stone") < STONES_ENOUGH and not in_car \
+		and _window.is_empty() and _world().can_bury(position)
+
+
+func _gather_stones() -> void:
+	if inv.add("stone", STONES_AT_ONCE) > 0:
+		Sfx.play("craft", position)
+		toast("Picked up stones")
 
 
 func weapon_stats() -> Dictionary:
@@ -1604,6 +1626,9 @@ func _update_near() -> void:
 			var words := _window_words(_window)
 			near_verb = words[0]
 			near_prompt = words[1]
+		elif _can_gather():
+			near_verb = "STONES"
+			near_prompt = "Pick up stones off the ground"
 
 
 # ---------------------------------------------------------------- windows
@@ -1969,7 +1994,8 @@ func _use_weapon(dir: Vector3) -> void:
 		victims.sort_custom(func(a, b): return a[0] < b[0])
 		for i in mini(victims.size(), int(st["targets"])):
 			var z: Node3D = victims[i][1]
-			_hit(z, int(_headed(z, dmg, Combat.headshot_chance(false, combat))), chance)
+			var near: float = st.get("close_damage", 1.0) if victims[i][0] < float(st.get("close", 0.0)) else 1.0
+			_hit(z, int(_headed(z, dmg * near, Combat.headshot_chance(false, combat))), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")  # hitting players teaches nothing
 		_show_move(0)
@@ -1979,9 +2005,10 @@ func _use_weapon(dir: Vector3) -> void:
 	else:
 		if reloading:
 			return
-		var rounds: int = ItemDB.loaded(int(weapon["dur"]))
+		var fed := Combat.bag_fed(st)
+		var rounds: int = inv.count_of(st["ammo"]) if fed else ItemDB.loaded(int(weapon["dur"]))
 		if rounds <= 0:
-			if inv.count_of(st["ammo"]) > 0:
+			if not fed and inv.count_of(st["ammo"]) > 0:
 				return  # a reload is about to start
 			_attack_cd = 0.5
 			var by_lock: bool = locked != null and controls != null and controls.aiming
@@ -1989,8 +2016,16 @@ func _use_weapon(dir: Vector3) -> void:
 				toast("Out of ammo")
 				_dry_told = by_lock
 			return
-		weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		_attack_cd = float(st["cooldown"])
+		if randf() < float(st["jam"]):
+			_attack_cd = JAM_SECONDS
+			toast("Jammed! Clearing it...")
+			w.play_fx.rpc("reload", position)
+			return
+		if fed:
+			inv.remove(st["ammo"], 1)
+		else:
+			weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		dmg *= (1.0 + 0.06 * combat) * _mod("ranged_damage")
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
 		var spread := current_spread()
@@ -2009,7 +2044,12 @@ func _use_weapon(dir: Vector3) -> void:
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")
 		_show_move(1)
-		w.play_fx.rpc("shot", position)
+		w.play_fx.rpc("shot" if float(st["noise"]) >= 10.0 else "swing", position)
+		if float(st["lure"]) > 0.0:  # the stone clatters where it lands, and draws them there
+			var far := minf(reach, _wall_dist(dir))
+			for i in hits:
+				far = minf(far, _flat_to(zs[i].position).length())
+			w.noise.rpc_id(1, position + dir.normalized() * maxf(0.0, far - 0.3), float(st["lure"]))
 		if landed:
 			skills.add_xp("combat", 7.0)
 		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
