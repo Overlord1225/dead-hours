@@ -608,12 +608,14 @@ func _check_melee_stance() -> void:
 	await rest_with("")
 	hold(EAST)
 	touch(1, Vector2(300, 500), true)
-	drag(1, Vector2(300, 500) + screen_of(-EAST) * c._radius() * 1.5)  # past the ring: run
+	drag(1, Vector2(300, 500) + screen_of(-EAST) * c._radius() * 1.5)
+	c.sprint_held = true  # RUN is on
 	await frames(40)
 	var walk: float = p.SPEED * (1.0 + 0.06 * p.skills.lvl("fitness")) * p._mod("run_speed")
 	check("in the stance you walk at 0.35 speed", absf(p.velocity.length() - walk * 0.35) < 0.01, str(p.velocity.length()))
 	check("and keep facing the aim while walking away", absf(angle_difference(p.rotation.y, PI * 0.5)) < 0.05, str(p.rotation.y))
-	check("pushing past the ring does not run in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
+	check("RUN does not run in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
+	c.sprint_held = false
 	touch(1, Vector2(300, 500), false)
 	touch(0, attack, false)
 	await frames(3)
@@ -802,7 +804,7 @@ func _check_camera() -> void:
 	check("back at the usual view", p.cam.global_position.distance_to(_usual_cam()) < 0.05 and absf(p.cam.size - p.CAM_SIZE) < 0.05)
 
 	await rest_with("rifle")
-	var at := Vector2(1300, 200)
+	var at := Vector2(1100, 200)  # clear of the minimap, which takes clicks
 	mouse_move(at)
 	mouse_button(at, MOUSE_BUTTON_RIGHT, true)
 	await frames(180)
@@ -977,13 +979,15 @@ func _check_magazines() -> void:
 	p.start_reload(true)
 	await frames(45)
 	touch(1, Vector2(300, 500), true)
-	drag(1, Vector2(300, 500.0 - c._radius() * 1.5))  # past the ring: run
+	drag(1, Vector2(300, 500.0 - c._radius() * 1.5))
+	c.sprint_held = true  # RUN is on
 	await frames(6)
 	check("sprinting cancels a reload and moves nothing", p.sprinting and not p.reloading and ammo() == 4 and bag() == 20,
 		"%s %s %d %d" % [p.sprinting, p.reloading, ammo(), bag()])
 	load_gun(0)
 	await frames(30)
 	check("it does not start by itself while sprinting", p.sprinting and not p.reloading)
+	c.sprint_held = false
 	touch(1, Vector2(300, 400), false)
 	await frames(3)
 	check("and starts after", p.reloading)

@@ -3,7 +3,7 @@ extends Control
 
 const UI := preload("res://scripts/ui.gd")
 const Touch := preload("res://scripts/touch_controls.gd")
-const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak", "weapon": "pistol"}
+const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak", "weapon": "pistol", "run": "run"}
 ## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, minimap, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
 const BAG_AT := Rect2(-128, 182, 96, 96)  # x from the right edge

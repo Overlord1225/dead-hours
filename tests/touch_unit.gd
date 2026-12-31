@@ -99,7 +99,7 @@ func _run() -> void:
 	root.get_node("/root/SaveSystem").dir = "user://touch_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	settings = root.get_node("/root/Settings")
-	for key in ["quick_items", "button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown"]:
+	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown"]:
 		kept[key] = settings.get(key)
 	settings.button_pos = {}
 	settings.button_size = 1.0
@@ -130,7 +130,7 @@ func _run() -> void:
 	var attack: Vector2 = c._attack_pos() if c.has_method("_attack_pos") else size - Vector2(130, 130)
 	var use: Vector2 = c._interact_pos()
 	var gap: float = attack.distance_to(use) - c._r("attack") - c._r("use")
-	check("ATTACK and USE are well apart", gap >= 100.0, "gap %.0f" % gap)
+	check("USE sits beside ATTACK without touching it", gap >= 10.0 and gap <= 40.0, "gap %.0f" % gap)
 
 	# Walking only: no aim, no attack.
 	await calm()
@@ -285,7 +285,6 @@ func _run() -> void:
 	await frames(3)
 
 	await _check_run()
-	await _check_quick()
 	await _check_switcher()
 	await _check_world()
 	_check_look()
@@ -293,30 +292,27 @@ func _run() -> void:
 	_end()
 
 
-## The stick runs once it is pushed past its ring, and keeps running until it is well back inside.
+## RUN is a button: a tap turns running on, another off. The stick alone only walks.
 func _check_run() -> void:
 	await calm()
-	var ring: float = c._radius()
 	var from := Vector2(300, 500)
 	touch(0, from, true)
 	await frames(1)
-	drag(0, from + Vector2(0, -ring), Vector2(0, -ring))
+	drag(0, from + Vector2(0, -c._radius() * 1.6), Vector2(0, -c._radius() * 1.6))
 	await frames(10)
-	check("the stick at its ring walks", not c.sprint_held and not p.sprinting)
-	drag(0, from + Vector2(0, -ring * 1.4), Vector2(0, -ring * 0.4))
+	check("the stick alone never runs", not c.sprint_held and not p.sprinting)
+	touch(1, c._at("run"), true)
+	await frames(2)
+	touch(1, c._at("run"), false)
 	await frames(10)
-	check("pushed past the ring it runs", c.sprint_held and p.sprinting)
-	drag(0, from + Vector2(0, -ring * 1.18), Vector2(0, ring * 0.22))
-	await frames(5)
-	check("a little back it still runs", c.sprint_held)
-	drag(0, from + Vector2(0, -ring), Vector2(0, ring * 0.18))
-	await frames(5)
-	check("back at the ring it walks", not c.sprint_held and not p.sprinting)
-	drag(0, from + Vector2(0, -ring * 1.4), Vector2(0, -ring * 0.4))
-	await frames(5)
-	touch(0, from + Vector2(0, -ring * 1.4), false)
+	check("RUN turns running on", c.sprint_held and p.sprinting)
+	touch(1, c._at("run"), true)
+	await frames(2)
+	touch(1, c._at("run"), false)
+	await frames(10)
+	check("RUN again walks", not c.sprint_held and not p.sprinting)
+	touch(0, from, false)
 	await frames(3)
-	check("lifting the thumb stops running", not c.sprint_held and not p.sprinting)
 
 
 func _tap(at: Vector2) -> void:
@@ -324,28 +320,6 @@ func _tap(at: Vector2) -> void:
 	await frames(2)
 	touch(0, at, false)
 	await frames(3)
-
-
-func _check_quick() -> void:
-	await calm()
-	p.inv.clear()
-	p.inv.add("canned_beans", 2)
-	settings.quick_items = ["", "", ""]
-	p.hud._set_quick(0, "canned_beans")
-	await frames(3)
-	check("a quick slot shows its item and count", c.quick[0].get("id", "") == "canned_beans" and c.quick[0].get("count", 0) == 2, str(c.quick))
-	p.hud._set_quick(2, "canned_beans")
-	check("an item sits in one quick slot only", settings.quick_items == ["", "", "canned_beans"], str(settings.quick_items))
-	p.hud._set_quick(2, "canned_beans")
-	check("picking the same slot again empties it", settings.quick_items == ["", "", ""], str(settings.quick_items))
-	p.hud._set_quick(1, "canned_beans")
-	await frames(3)
-	await _tap(c.quick_rect(1).get_center())
-	await frames(3)
-	check("a tap on a quick slot uses the item", p.inv.count_of("canned_beans") == 1, str(p.inv.count_of("canned_beans")))
-	p.inv.clear()
-	await frames(3)
-	check("a used up quick slot shows none left", c.quick[1].get("count", -1) == 0, str(c.quick))
 
 
 func _held() -> String:
@@ -369,7 +343,9 @@ func _check_switcher() -> void:
 	check("the wheel lists fists and each weapon", c.weapons.size() == 3, str(c.weapons))
 	for pick in [[1, "pipe"], [0, ""], [2, "pistol"]]:
 		touch(0, button, true)
-		await create_timer(0.45).timeout
+		var held_since := Time.get_ticks_msec()  # the wheel opens by the clock, not by game time
+		while Time.get_ticks_msec() - held_since < 450:
+			await physics_frame
 		await frames(2)
 		var opened: bool = c.wheel_open
 		var at: Vector2 = c._wheel_at(pick[0])

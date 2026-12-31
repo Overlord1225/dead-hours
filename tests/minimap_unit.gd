@@ -156,9 +156,6 @@ func _run() -> void:
 					var b: Dictionary = Touch.button_at(button, view)
 					if b["pos"].distance_to(b["pos"].clamp(at.position, at.end)) < b["r"]:
 						hit += button + " "
-				for i in 3:
-					if at.intersects(p.hud.controls.quick_rect(i)):
-						hit += "quick "
 				for r in [Rect2(LayoutEditor.PAUSE_AT.position + Vector2(width, 0), LayoutEditor.PAUSE_AT.size),
 						Rect2(LayoutEditor.BAG_AT.position + Vector2(width, 0), LayoutEditor.BAG_AT.size),
 						LayoutEditor.CHAT_AT, LayoutEditor.BARS_AT, p.hud._clock.get_parent().get_parent().get_global_rect()]:

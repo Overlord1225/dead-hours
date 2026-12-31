@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Local HUD: health and stamina bars, status chips, clock, toast, drive readout, quick slots, the tabbed panel
+## Local HUD: health and stamina bars, status chips, clock, toast, drive readout, the tabbed panel
 ## (Bag / Health / Skills / Craft), chat, pause, character creation, and the death and game-over screens.
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
@@ -83,7 +83,6 @@ var _create_editor
 
 var _other_weapon := {}  # the weapon last in hand before this one, for a tap on WEAPON
 var _held := {}
-var _quick_keys := [false, false, false]
 
 
 func setup(p, c: Control) -> void:
@@ -212,7 +211,7 @@ func _build_overlays() -> void:
 
 	# Pause alone in the corner, Bag down the right edge: neither is hit while going for the other.
 	_pause_btn = _corner_button("pause", LayoutEditor.PAUSE_AT, true, func(): toggle_pause())
-	_bag_btn = _corner_button("bag", LayoutEditor.BAG_AT, true, func(): toggle_panel())
+	_bag_btn = _corner_button("menu", LayoutEditor.BAG_AT, true, func(): toggle_panel())
 
 
 func _corner_button(icon_name: String, at: Rect2, from_right: bool, action: Callable) -> Button:
@@ -888,17 +887,6 @@ func _refresh_action(held: Dictionary) -> void:
 		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
 			acts.append(["Store", _store.bind(s)])
 		acts.append(["Drop", player.drop_stack.bind(s)])
-	if from_cont < 0 and t in ["food", "drink", "medical", "kit", "seed"]:
-		var word := UI.label("Slot", 30, UI.INK)
-		word.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(word)
-		for i in 3:
-			var pick := _button(str(i + 1), 72, 92, "Glass")
-			pick.toggle_mode = true
-			pick.button_pressed = Settings.quick_items[i] == id
-			pick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			pick.pressed.connect(_set_quick.bind(i, id))
-			row.add_child(pick)
 	for i in acts.size():
 		var b := _button(acts[i][0], 150, 92, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1197,37 +1185,6 @@ func _weapons() -> Array:
 	return player.inv.stacks.filter(func(s): return ItemDB.info(str(s["id"])).get("type", "") in ["melee", "firearm"])
 
 
-## The first carried stack of what the player put in a quick slot.
-func _quick_stack(i: int) -> Dictionary:
-	for s in player.inv.stacks:
-		if s["id"] == Settings.quick_items[i]:
-			return s
-	return {}
-
-
-func use_quick(i: int) -> void:
-	var id: String = str(Settings.quick_items[i]) if Settings.quick_items[i] != null else ""
-	var s := _quick_stack(i)
-	if id == "":
-		toast("Pick an item in the bag, then tap its slot number")
-	elif s.is_empty():
-		toast("No %s left" % ItemDB.item_name(id))
-	else:
-		player.use_stack(s)
-
-
-## Puts an item in a quick slot, or takes it out of the one it is in.
-func _set_quick(i: int, id: String) -> void:
-	var was: bool = Settings.quick_items[i] == id
-	for j in 3:
-		if Settings.quick_items[j] == id:
-			Settings.quick_items[j] = ""
-	if not was:
-		Settings.quick_items[i] = id
-	Settings.save_settings()
-	_refresh()
-
-
 ## Swaps to the weapon last in hand, or the first other one.
 func swap_weapon() -> void:
 	var spare := _weapons().filter(func(s): return not player.inv.is_equipped(s))
@@ -1249,11 +1206,6 @@ func _rounds(s: Dictionary) -> String:
 
 
 func _tick_controls() -> void:
-	var quick: Array = []
-	for i in 3:
-		var id: String = str(Settings.quick_items[i]) if Settings.quick_items[i] != null else ""
-		quick.append({} if id == "" else {"id": id, "count": player.inv.count_of(id)})
-	controls.quick = quick
 	var eq: Dictionary = player.inv.equipped
 	if eq.is_empty() != _held.is_empty() or (not eq.is_empty() and not is_same(eq, _held)):
 		if not _held.is_empty():
@@ -1269,17 +1221,8 @@ func _tick_controls() -> void:
 	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
 
 	var playing: bool = not is_panel_open() and not player.dead
-	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
-	var tapped: int = controls.take_quick()
-	for i in 3:
-		var down := Input.is_physical_key_pressed(KEY_1 + i) and not typing
-		if down and not _quick_keys[i]:
-			tapped = i
-		_quick_keys[i] = down
 	var weapon: int = controls.take_weapon()
 	if playing and player.driving == null and player.riding == null:
-		if tapped >= 0:
-			use_quick(tapped)
 		if weapon == -1:
 			swap_weapon()
 		elif weapon == 0 and not player.inv.equipped.is_empty():

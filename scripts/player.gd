@@ -637,7 +637,7 @@ func _read_mouse(reach: float) -> bool:
 	if cam == null or hud.is_panel_open():
 		return false
 	if (click or right) and controls:
-		if controls.on_quick(mp):
+		if controls.on_weapon(mp):
 			click = false
 			right = false
 		for r in controls.blocked:  # a click on a HUD button is not a shot

@@ -28,7 +28,7 @@ const CREDIT_MAP := "suburb"  # the map made from OpenStreetMap data
 
 ## 24 px line icons, for the signs that have no solid drawing in STENCILS.
 const ICONS := {
-	"bag": "M6 9a6 6 0 0 1 12 0v11H6zM9 5V3h6v2M6 14h12M10 14v3h4v-3", "chat": "M4 5h16v11H10l-5 4v-4H4z", "pause": "M8 5v14M16 5v14",
+	"bag": "M6 9a6 6 0 0 1 12 0v11H6zM9 5V3h6v2M6 14h12M10 14v3h4v-3", "chat": "M4 5h16v11H10l-5 4v-4H4z", "pause": "M8 5v14M16 5v14", "menu": "M4 7h16M4 12h16M4 17h16",
 	"sneak": "M15 4.5a1.8 1.8 0 1 0 .1 0M13 9l-5 3 1 4 5 1v4M9 12l-3-2-3 2M9 16l-4 4", "run": "M15 3.5a1.8 1.8 0 1 0 .1 0M13 8l-4 5 4 3v5M13 8l3 4h4M9 13l-2 4H3M13 8L8 7 6 10",
 	"reload": "M19 8a8 8 0 1 0 1 5M20 3v5h-5", "door": "M6 21V3h12v18M3 21h18M14.5 12v.5", "water": "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
 	"food": "M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21v-7h-3c0-6 1-10 3-11z", "moon": "M19 14A8 8 0 1 1 10 4a7 7 0 0 0 9 10z",
@@ -54,6 +54,7 @@ const STENCILS := {
 	"bag": {"f": "M16 26C16 10 48 10 48 26V57H16Z M8 36H13V55H8Z M51 36H56V55H51Z M25 12V4H39V12H34V9H30V12Z", "l": "M16 33H48 M25 43H39V52H25Z"},
 	"chat": {"f": "M5 9H59V45H33L18 58V45H5Z", "l": "M15 22H49 M15 33H38"},
 	"pause": {"f": "M14 9H27V55H14Z M37 9H50V55H37Z"},
+	"menu": {"f": "M9 13H55V21H9Z M9 28H55V36H9Z M9 43H55V51H9Z"},
 	"run": {"f": "M47 10A6.5 6.5 0 1 1 34 10A6.5 6.5 0 1 1 47 10Z", "k": "M34 22L27 38L39 45L35 59 M27 38L22 49L9 50 M34 22L44 31L54 26 M34 22L22 23L16 33"},
 	"sneak": {"f": "M52 21A6.5 6.5 0 1 1 39 21A6.5 6.5 0 1 1 52 21Z", "k": "M38 32L21 38L34 47L30 58 M21 38L15 48L7 57 M38 32L44 43L54 43"},
 	"reload": {"f": "M44 4L60 21L39 27Z", "k": "M52 34A20 20 0 1 1 44 16"},
