@@ -446,6 +446,25 @@ class Build(unittest.TestCase):
             self.assertIn(b"OpenStreetMap", first["LICENSE.txt"])
 
 
+class PlaceNames(unittest.TestCase):
+    """The owner's rule: no real place, street, school or business name is shipped or shown."""
+
+    def test_a_whole_build_keeps_no_name_from_the_data(self):
+        elements = [way(9, [(-120, 0), (120, 0)], highway="residential", name="Real Street"),
+                    building(1, 24, 6, 16, 12, amenity="school", name="Real School", operator="Real Operator"),
+                    building(2, -20, 6, 10, 10, shop="convenience", brand="Real Brand"),
+                    way(3, ring(40, 40, 60, 60), landuse="orchard", name="Real Barangay")]
+        with tempfile.TemporaryDirectory() as out:
+            O.build(elements, SIZE, os.path.join(out, "suburb"))
+            for folder, _, names in os.walk(out):
+                for name in names:
+                    with open(os.path.join(folder, name), "rb") as f:
+                        data = f.read()
+                    self.assertNotIn(b"Real ", data, name)
+            with open(os.path.join(out, "suburb", "LICENSE.txt"), "rb") as f:
+                self.assertIn(b"OpenStreetMap", f.read())
+
+
 class Suburb(unittest.TestCase):
     """The committed map, maps/suburb."""
 
