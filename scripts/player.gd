@@ -44,15 +44,15 @@ const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
 
-const SICK_ROTTEN := 60.0  # seconds sick after rotten food
-const SICK_RISKY := 45.0  # after raw food or dirty water (when it makes you sick)
+const SICK_ROTTEN := 30.0  # seconds sick after rotten food
+const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
 const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
 const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
-const INFECT_CHANCE := 0.2  # that a bite wound infects
+const INFECT_CHANCE := 0.1  # that a bite wound infects
 const HEAVY_FRACTION := 0.75
 const HEAVY_SPEED := 0.85
 
@@ -64,8 +64,12 @@ const REPORT_SECONDS := 10.0
 const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
+const LUCK_MIN := 120.0
+const LUCK_MAX := 300.0
+const LUCK_HEAL := 4
+const LUCK_CLOT := 0.2
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
-const WOUND_BLEED := {"scratch": 0.04, "laceration": 0.15, "bite": 0.25, "fracture": 0.0}
+const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.075, "bite": 0.125, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso"], "arms": ["torso"], "legs": ["legs", "feet"]}
@@ -74,6 +78,9 @@ const DEFAULT_LEGS := "#35384f"
 
 # Replicated to everyone.
 var health := 100.0
+var max_health := 100.0  # the profession's
+var max_stamina := 100.0
+var _luck_t := 0.0  # s until the next bit of random healing
 var dead := false
 var display_name := ""
 var in_car := false
@@ -509,7 +516,7 @@ func _tick_stance(delta: float) -> void:
 			var regen := STAMINA_REGEN + skills.lvl("fitness")
 			if fatigue <= 0.0:
 				regen *= 0.5
-			stamina = minf(100.0, stamina + regen * delta)
+			stamina = minf(max_stamina, stamina + regen * delta)
 	if controls:
 		controls.crouch_on = crouching
 
@@ -1169,8 +1176,30 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
-	elif hunger > 50.0 and thirst > 50.0 and health < 100.0:
-		health = minf(100.0, health + 0.2 * delta)
+	elif hunger > 50.0 and thirst > 50.0 and health < max_health:
+		health = minf(max_health, health + 0.2 * delta)
+	if _mod("random_heal") > 1.0 and health > 0.0:
+		_tick_luck(delta)
+
+
+## The Unemployed's luck: every 2 to 5 minutes 0 to 4 health, and 1 time in 5 a wound stops bleeding.
+func _tick_luck(delta: float) -> void:
+	if _luck_t <= 0.0:
+		_luck_t = randf_range(LUCK_MIN, LUCK_MAX)
+	_luck_t -= delta
+	if _luck_t > 0.0:
+		return
+	health = minf(max_health, health + float(randi_range(0, LUCK_HEAL)))
+	if randf() < LUCK_CLOT:
+		stop_a_bleeding()
+
+
+## One bleeding wound stops bleeding, without a bandage.
+func stop_a_bleeding() -> void:
+	for wd in wounds:
+		if wound_bleed(wd) > 0.0:
+			wd["stopped"] = true
+			return
 
 
 func infection_serious() -> bool:
@@ -1186,7 +1215,7 @@ func clear_infection() -> void:
 
 ## Health per second this wound takes now.
 func wound_bleed(wd: Dictionary) -> float:
-	if wd["treated"] or float(wd["age"]) > float(WOUND_CLOTS.get(wd["type"], INF)):
+	if wd["treated"] or wd.get("stopped", false) or float(wd["age"]) > float(WOUND_CLOTS.get(wd["type"], INF)):
 		return 0.0
 	return WOUND_BLEED[wd["type"]]
 
@@ -1256,7 +1285,7 @@ func treat_wound(wd: Dictionary) -> void:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
 			return
-		health = minf(100.0, health + 3.0 + 2.0 * skills.lvl("survival"))
+		health = minf(max_health, health + 3.0 + 2.0 * skills.lvl("survival"))
 	wd["treated"] = true
 	skills.add_xp("survival", 6.0)
 	inv.changed.emit()
@@ -1312,14 +1341,12 @@ func finish_respawn(pos: Vector3, at_bed: bool) -> void:
 
 
 ## On your feet again as the same survivor: skills, look and profession stay, the body is healthy. An empty bag
-## gets the three basic items, never the profession's.
+## stays empty: nothing is handed out again.
 func wake_up() -> void:
 	_stand_down()
-	health = 100.0
 	hunger = 100.0
 	thirst = 100.0
 	fatigue = 100.0
-	stamina = 100.0
 	exhausted = false
 	bleeding = false
 	clear_infection()
@@ -1329,11 +1356,9 @@ func wake_up() -> void:
 	_resting = 0.0
 	dead = false
 	created = true
-	_apply_modifiers()  # before the items: the profession sets how much the bag holds
-	if inv.stacks.is_empty():
-		inv.add("bandage", 1)
-		inv.add("water_bottle", 1)
-		inv.add("crackers", 1)
+	_apply_modifiers()
+	health = max_health
+	stamina = max_stamina
 	_update_look()
 
 
@@ -1348,9 +1373,8 @@ func create_character(choice: Dictionary) -> void:
 	var data: Dictionary = CharData.PROFESSIONS[profession]
 	skills.grant_level(CharData.starting_skill(c), 1)  # "" (Unemployed) grants nothing
 	_apply_modifiers()  # before the items: the profession sets how much the bag holds
-	inv.add("bandage", 1)
-	inv.add("water_bottle", 1)
-	inv.add("crackers", 1)
+	health = max_health
+	stamina = max_stamina
 	for it in data["items"]:
 		var dur := -1
 		if it.size() > 2:  # a gun that starts loaded
@@ -1370,6 +1394,10 @@ func _apply_modifiers() -> void:
 	inv.max_weight = (40.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
 	stealth_level = skills.lvl("stealth")
 	skills.xp_mult = _mod("xp")
+	max_health = 100.0 * _mod("max_health")
+	max_stamina = 100.0 * _mod("max_stamina")
+	health = minf(health, max_health)
+	stamina = minf(stamina, max_stamina)
 
 
 func _mod(key: String) -> float:
@@ -1593,7 +1621,7 @@ func _use_weapon(dir: Vector3) -> void:
 			return
 		weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		_attack_cd = float(st["cooldown"])
-		dmg *= 1.0 + 0.06 * combat
+		dmg *= (1.0 + 0.06 * combat) * _mod("ranged_damage")
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
 		var spread := current_spread()
 		var rng := RandomNumberGenerator.new()
@@ -1882,7 +1910,7 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		if not any:
 			toast("No wounds to treat")
 			return
-		health = minf(100.0, health + float(info.get("heal", 0.0)) + 2.0 * skills.lvl("survival"))
+		health = minf(max_health, health + float(info.get("heal", 0.0)) + 2.0 * skills.lvl("survival"))
 		skills.add_xp("survival", 10.0)
 		inv.remove_ref(s, 1)
 		toast("You treat your wounds")
@@ -2105,7 +2133,7 @@ func to_save() -> Dictionary:
 	var wl: Array = []
 	for wd in wounds:
 		wl.append({"part": wd["part"], "type": wd["type"], "treated": wd["treated"],
-			"age": wd["age"], "heal": wd["heal"]})
+			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false)})
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick,
@@ -2134,7 +2162,7 @@ func load_save(d: Dictionary) -> void:
 	wounds = []
 	for wd in d.get("wounds", []):
 		wounds.append({"part": str(wd["part"]), "type": str(wd["type"]), "treated": bool(wd["treated"]),
-			"age": float(wd["age"]), "heal": float(wd["heal"])})
+			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false))})
 	inv.load_save(d.get("inv", {}))
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()

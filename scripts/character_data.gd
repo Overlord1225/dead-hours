@@ -1,6 +1,7 @@
 extends RefCounted
 ## Character creation data: professions, appearance options and validation.
-## Traits are gone. A profession gives level 1 in its own skill, a few starting items, a buff and a debuff.
+## Traits are gone. A profession gives level 1 in its own skill, its starting items (nothing else is given),
+## a buff and a debuff.
 
 const GENDERS := ["male", "female"]
 const HAIR_STYLES := ["short", "long", "bob", "ponytail", "pigtails", "bun", "curly", "spiky", "buzz", "bald"]
@@ -28,44 +29,45 @@ const DEFAULT_SHOES := "#211f1f"
 ## "skill": the skill that starts at level 1. Unemployed has none: it is the challenge start.
 ## "mods": multipliers that last for the character's life, on top of skill effects (see mod()).
 ##   xp, stamina_drain, melee_damage, rest_drain, hunger_drain, thirst_drain, notice (how far zombies
-##   notice you), carry, build_hp (walls and barricades), material_cost (crafting), run_speed.
+##   notice you), carry, build_hp (walls and barricades), material_cost (crafting), run_speed, ranged_damage,
+##   max_health, max_stamina, random_heal.
 ## "buff" and "debuff" are what the character and skills screens say about them.
 const PROFESSIONS := {
 	"unemployed": {"name": "Unemployed", "skill": "",
-		"desc": "The challenge start: no skills at all.",
-		"buff": "All skills gain XP 30% faster",
-		"debuff": "Stamina drains 15% faster",
-		"mods": {"xp": 1.3, "stamina_drain": 1.15},
-		"items": [["canned_beans", 1], ["water_bottle", 1], ["bandage", 2]]},
+		"desc": "The challenge start: no skills at all. A water bottle and a knife.",
+		"buff": "Heals a little now and then, and a wound may stop bleeding",
+		"debuff": "All skills gain XP 50% slower",
+		"mods": {"xp": 0.5, "random_heal": 2.0},  # random_heal is read as on or off
+		"items": [["water_bottle", 1], ["knife", 1]]},
 	"security_guard": {"name": "Security guard", "skill": "combat",
-		"desc": "Trained to fight. Starts with a pistol and 9 rounds.",
-		"buff": "Melee hits do 10% more damage",
+		"desc": "Trained to shoot. Starts with a loaded pistol, boots and a bandage.",
+		"buff": "Guns do 20% more damage",
 		"debuff": "Rest drains 25% faster",
-		"mods": {"melee_damage": 1.1, "rest_drain": 1.25},
-		"items": [["pistol", 1, 9], ["boots", 1], ["bandage", 1]]},  # a third value: rounds loaded
+		"mods": {"ranged_damage": 1.2, "rest_drain": 1.25},
+		"items": [["pistol", 1, 12], ["boots", 1], ["bandage", 1]]},  # a third value: rounds loaded
 	"athlete": {"name": "Athlete", "skill": "fitness",
 		"desc": "Fit and quick. Starts with a baseball bat and water.",
-		"buff": "Stamina drains 25% slower",
+		"buff": "15% more stamina, and it drains 25% slower",
 		"debuff": "Food drains 20% faster",
-		"mods": {"stamina_drain": 0.75, "hunger_drain": 1.2},
+		"mods": {"stamina_drain": 0.75, "hunger_drain": 1.2, "max_stamina": 1.15},
 		"items": [["bat", 1], ["water_bottle", 2]]},
 	"burglar": {"name": "Burglar", "skill": "stealth",
 		"desc": "Quiet and light-fingered. Starts with a crowbar.",
-		"buff": "Zombies must be 20% closer to notice you.",
+		"buff": "Moves 10% faster, and zombies must be 20% closer to notice you",
 		"debuff": "Carries 15% less weight",
-		"mods": {"notice": 0.8, "carry": 0.85},
+		"mods": {"notice": 0.8, "carry": 0.85, "run_speed": 1.1},
 		"items": [["crowbar", 1], ["cloth", 2], ["beanie", 1]]},
 	"park_ranger": {"name": "Park ranger", "skill": "survival",
-		"desc": "Knows the wild. Starts with food, a knife and first aid.",
+		"desc": "Knows the wild. Starts with an axe and a first aid kit.",
 		"buff": "Food and water drain 15% slower",
 		"debuff": "Your walls and barricades are 15% weaker",
 		"mods": {"hunger_drain": 0.85, "thirst_drain": 0.85, "build_hp": 0.85},
-		"items": [["canned_beans", 2], ["knife", 1], ["bandage", 2], ["boots", 1]]},
+		"items": [["axe", 1], ["first_aid_kit", 1]]},
 	"carpenter": {"name": "Carpenter", "skill": "crafting",
 		"desc": "Handy with tools. Starts with a hammer and wood.",
-		"buff": "Building and crafting cost 25% fewer materials",
+		"buff": "15% more health, and building and crafting cost 25% fewer materials",
 		"debuff": "Runs 10% slower",
-		"mods": {"material_cost": 0.75, "run_speed": 0.9},
+		"mods": {"material_cost": 0.75, "run_speed": 0.9, "max_health": 1.15},
 		"items": [["hammer", 1], ["nails", 20], ["plank", 2]]},
 }
 

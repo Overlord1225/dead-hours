@@ -10,8 +10,8 @@ const GONE_HOURS := 72.0  # game hours until nothing is left
 const MAX := 40  # the oldest goes first: phones
 const NEAR := 1.2  # m from a fresh body that counts as staying by it
 const NEAR_ROTTEN := 2.0
-const SICK_AFTER := 10.0  # s by fresh bodies until a player is sick
-const SICK_AFTER_ROTTEN := 5.0
+const SICK_AFTER := 20.0  # s by fresh bodies until a player is sick
+const SICK_AFTER_ROTTEN := 10.0
 const ROT_TINT := Color(0.18, 0.24, 0.14)
 
 # Getting rid of a body: "burn" takes matches and is heard, "bury" takes a shovel, outdoors at ground level.

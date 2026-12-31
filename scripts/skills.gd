@@ -16,7 +16,8 @@ const HINTS := {
 const LEVEL_NAMES := ["Untrained", "Novice", "Competent", "Skilled", "Expert", "Master"]
 const MAX_LEVEL := 5
 ## Total XP needed to reach each level (index = level).
-const XP_TOTAL := [0, 100, 300, 700, 1400, 2500]
+const XP_TOTAL := [0, 250, 750, 1750, 3500, 6250]
+const XP_SCALE := 2.5  # how much dearer levels became; older saves are scaled by it
 
 ## Old save skill names -> new skill, for saves made before Phase 3.
 const LEGACY := {"fitness": "fitness", "strength": "fitness", "melee": "combat", "shooting": "combat",
@@ -72,14 +73,15 @@ func progress(skill: String) -> Dictionary:
 
 
 func to_save() -> Dictionary:
-	return {"xp": xp.duplicate()}
+	return {"xp": xp.duplicate(), "v": 2}
 
 
 func load_save(d: Dictionary) -> void:
 	reset()
 	if d.has("xp") and not d.has("level"):
+		var scale := 1.0 if int(d.get("v", 1)) >= 2 else XP_SCALE  # an older save keeps its levels
 		for n in NAMES:
-			xp[n] = clampf(float(d["xp"].get(n, 0.0)), 0.0, float(XP_TOTAL[MAX_LEVEL]))
+			xp[n] = clampf(float(d["xp"].get(n, 0.0)) * scale, 0.0, float(XP_TOTAL[MAX_LEVEL]))
 		return
 	# Old format: {level: {old skill: 0..10}, xp: {...}}. Keep the best old level, scaled to 0..5.
 	var lv: Dictionary = d.get("level", {})

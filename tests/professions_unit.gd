@@ -130,6 +130,63 @@ func stomp_damage() -> int:
 	return lost
 
 
+## Hp one pistol shot takes off a zombie 3 m in front of the player, with no combat skill.
+func shot_damage() -> int:
+	p.position = SPOT
+	p.skills.reset()
+	p.inv.clear()
+	p.inv.add("pistol", 1, root.get_node("/root/ItemDB").with_loaded(100, 12))
+	p.inv.equipped = p.inv.stacks[0]
+	p.crouching = false
+	p._recoil = 0.0
+	p._attack_cd = 0.0
+	var z := zombie(SPOT + EAST * 3.0)
+	z.hp = 500
+	await frames(3)
+	seed(5)
+	p.aiming = true
+	p.aim_dir = EAST
+	var total := 0
+	for i in 8:  # the spread may miss: the first shot that lands counts
+		p._attack_cd = 0.0
+		p._use_weapon(EAST)
+		if z.hp < 500:
+			total = 500 - z.hp
+			break
+	z.free()
+	p.aiming = false
+	p.inv.clear()
+	return total
+
+
+func _check_luck() -> void:
+	p.wounds.clear()
+	p._add_wound("arms", "bite")
+	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
+	p.stop_a_bleeding()
+	check("a wound can stop bleeding by itself", p.wound_bleed(p.wounds[0]) == 0.0 and not p.wounds[0]["treated"])
+	var healed := 0.0
+	for i in 40:
+		p.health = 50.0
+		p._luck_t = 0.01
+		p._tick_luck(1.0)
+		check_quiet(p.health >= 50.0 and p.health <= 54.0)
+		healed = maxf(healed, p.health - 50.0)
+	check("unemployed: now and then 0 to 4 health", healed > 0.0 and healed <= 4.0 and quiet_ok, str(healed))
+	p._luck_t = 0.0
+	p._tick_luck(1.0)
+	check("unemployed: the next one is 2 to 5 minutes off", p._luck_t >= 119.0 and p._luck_t <= 299.0, str(p._luck_t))
+	p.wounds.clear()
+	p.health = 100.0
+
+
+var quiet_ok := true
+
+
+func check_quiet(cond: bool) -> void:
+	quiet_ok = quiet_ok and cond
+
+
 ## True when a zombie `dist` m away and looking at the player takes up the chase.
 func seen_from(dist: float) -> bool:
 	p.position = SPOT
@@ -227,19 +284,24 @@ func _run() -> void:
 
 	become("unemployed")
 	for s in p.skills.NAMES:
-		ratio("unemployed: %s XP 30%% faster" % s, xp_gain(s), xp, 1.3)
-	ratio("unemployed: stamina drains 15% faster", sprint_drain(), stamina, 1.15)
-	ratio("unemployed: a punch costs 15% more stamina", punch_cost(), effort, 1.15)
+		ratio("unemployed: %s XP 50%% slower" % s, xp_gain(s), xp, 0.5)
+	check("unemployed: stamina and punches as usual", near(sprint_drain(), stamina) and near(punch_cost(), effort))
+	_check_luck()
 
 	become("security_guard")
-	check("security guard: melee hits do 10% more", await punch_damage() == int(punch * 1.1), "baseline %d" % punch)
+	check("security guard: melee hits are as usual", await punch_damage() == punch, "baseline %d" % punch)
 	p.skills.reset()
-	var stomp: int = await stomp_damage()
-	check("security guard: a stomp takes 27 hp", stomp == 27, str(stomp))
+	var guard_shot: int = await shot_damage()
+	become(NONE)
+	var plain_shot: int = await shot_damage()
+	check("security guard: guns do 20% more", plain_shot > 0 and guard_shot == int(plain_shot * 1.2),
+		"%d against %d" % [guard_shot, plain_shot])
+	become("security_guard")
 	ratio("security guard: rest drains 25% faster", survival_drain()["fatigue"], body["fatigue"], 1.25)
 	check("security guard: zombies notice as usual", p.CharData.mod("security_guard", "notice") == 1.0)
 
 	become("athlete")
+	check("athlete: 15% more stamina, health as usual", near(p.max_stamina, 115.0) and near(p.max_health, 100.0))
 	ratio("athlete: stamina drains 25% slower", sprint_drain(), stamina, 0.75)
 	p.skills.reset()
 	ratio("athlete: a punch costs 25% less stamina", punch_cost(), effort, 0.75)
@@ -250,7 +312,8 @@ func _run() -> void:
 	check("burglar: noticed from 20% less far by sound", not heard_from(9.0) and heard_from(7.5))
 	ratio("burglar: carries 15% less", p.inv.max_weight, carry, 0.85)
 
-	check("burglar: the buff says so", p.CharData.PROFESSIONS["burglar"]["buff"] == "Zombies must be 20% closer to notice you.")
+	ratio("burglar: moves 10% faster", walk_speed(), speed, 1.1)
+	check("burglar: the buff says so", p.CharData.PROFESSIONS["burglar"]["buff"] == "Moves 10% faster, and zombies must be 20% closer to notice you")
 
 	become("park_ranger")
 	var d := survival_drain()
@@ -259,6 +322,13 @@ func _run() -> void:
 	check("park ranger: walls 15% weaker", wall_hp() == roundi(wall * 0.85), "%d of %d" % [wall_hp(), wall])
 	check("park ranger: barricades 15% weaker", barricade_hp() == roundi(bars * 0.85), str(bars))
 
+	become("carpenter")
+	check("carpenter: 15% more health", near(p.max_health, 115.0) and near(p.max_stamina, 100.0))
+	p.create_character({"profession": "carpenter"})
+	check("carpenter: starts full at 115", near(p.health, 115.0))
+	p.health = 50.0
+	p.wake_up()
+	check("carpenter: wakes up at 115", near(p.health, 115.0))
 	become("carpenter")
 	ratio("carpenter: runs 10% slower", walk_speed(), speed, 0.9)
 	kit_materials()
@@ -328,12 +398,12 @@ func wound_lost(type: String, age: float) -> float:
 ## Bleeding, sickness and infection: how fast they hurt and how long they last.
 func _check_ailments() -> void:
 	become(NONE)
-	check("a scratch bleeds 0.04 a second for 60 s", near(wound_lost("scratch", 0.0), 0.4) and wound_lost("scratch", 60.0) <= 0.0)
-	check("a laceration bleeds 0.15 a second", near(wound_lost("laceration", 0.0), 1.5) and near(wound_lost("laceration", 169.0), 1.5))
+	check("a scratch bleeds 0.02 a second for 60 s", near(wound_lost("scratch", 0.0), 0.2) and wound_lost("scratch", 60.0) <= 0.0)
+	check("a laceration bleeds 0.075 a second", near(wound_lost("laceration", 0.0), 0.75) and near(wound_lost("laceration", 169.0), 0.75))
 	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
-	check("a bite wound bleeds 0.25 a second and does not stop", near(wound_lost("bite", 0.0), 2.5) and near(wound_lost("bite", 250.0), 2.5))
+	check("a bite wound bleeds 0.125 a second and does not stop", near(wound_lost("bite", 0.0), 1.25) and near(wound_lost("bite", 250.0), 1.25))
 	check("sickness drains 0.05 a second", near(health_lost(func(): p.sick = 100.0), 0.5))
-	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 45.0 and p.INFECT_CHANCE == 0.2)
+	check("sickness times and infection chance", p.SICK_ROTTEN == 30.0 and p.SICK_RISKY == 22.5 and p.INFECT_CHANCE == 0.1)
 	p.sick = 1.0
 	p.heat = 1.0
 	check("sickness raises thirst by half", near(p._thirst_mult(), 1.5))
@@ -395,11 +465,12 @@ func _check_infection() -> void:
 ## What a new character of each changed profession holds, the common items included.
 func _check_starting_items() -> void:
 	var wanted := {
-		"unemployed": {"canned_beans": 1, "water_bottle": 2, "bandage": 3},
-		"security_guard": {"pistol": 1, "boots": 1, "bandage": 2, "bat": 0, "ammo_9mm": 0},
-		"athlete": {"bat": 1, "water_bottle": 3, "sneakers": 0},
-		"burglar": {"crowbar": 1, "cloth": 2, "beanie": 1, "knife": 0},
-		"park_ranger": {"canned_beans": 2, "knife": 1, "bandage": 3, "boots": 1, "seed_potato": 0},
+		"unemployed": {"water_bottle": 1, "knife": 1, "bandage": 0, "canned_beans": 0, "crackers": 0},
+		"security_guard": {"pistol": 1, "boots": 1, "bandage": 1, "bat": 0, "ammo_9mm": 0, "water_bottle": 0},
+		"athlete": {"bat": 1, "water_bottle": 2, "bandage": 0, "crackers": 0},
+		"burglar": {"crowbar": 1, "cloth": 2, "beanie": 1, "knife": 0, "bandage": 0},
+		"park_ranger": {"axe": 1, "first_aid_kit": 1, "bandage": 0, "knife": 0, "canned_beans": 0},
+		"carpenter": {"hammer": 1, "nails": 20, "plank": 2, "water_bottle": 0},
 	}
 	var db = root.get_node("/root/ItemDB")
 	for prof in wanted:
@@ -415,8 +486,8 @@ func _check_starting_items() -> void:
 		check("%s: starting items" % prof, bad == "", bad)
 		if prof == "security_guard":
 			var gun: Array = p.inv.stacks.filter(func(s): return s["id"] == "pistol")
-			check("security guard: the pistol has 9 rounds and is new", gun.size() == 1
-				and db.loaded(int(gun[0]["dur"])) == 9
+			check("security guard: the pistol has 12 rounds and is new", gun.size() == 1
+				and db.loaded(int(gun[0]["dur"])) == 12
 				and db.dur_now(int(gun[0]["dur"])) == int(db.info("pistol")["durability"]))
 
 

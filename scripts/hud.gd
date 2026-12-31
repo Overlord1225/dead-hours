@@ -972,6 +972,8 @@ func _refresh_body() -> void:
 		var bar := _bar(row, 20, n[2])
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if n[0] == "health":
+			bar.max_value = player.max_health
 		bar.value = player.get(n[0])
 		var num := UI.label(str(int(player.get(n[0]))), 28)
 		num.custom_minimum_size = Vector2(48, 0)
@@ -1271,7 +1273,9 @@ func _tick_controls() -> void:
 func _process(delta: float) -> void:
 	if player == null:
 		return
+	_health.max_value = player.max_health
 	_health.value = player.health
+	_stamina.max_value = player.max_stamina
 	_stamina.value = player.stamina
 	_refresh_status(player.status_effects())
 	_needs.visible = Settings.always_needs

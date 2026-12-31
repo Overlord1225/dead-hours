@@ -154,7 +154,7 @@ func _process(_delta: float) -> bool:
 			player.invulnerable = false
 			for i in 12:
 				player.take_damage(1.0, true)
-			check("bites cause wounds or are blocked", player.health < 100.0)
+			check("bites cause wounds or are blocked", player.health < player.max_health)
 			player._add_wound("legs", "laceration")
 			player._add_wound("legs", "fracture")
 			check("wounds recorded", player.wounds.size() >= 2)
@@ -521,11 +521,11 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 30
 			step = 18
 		18:
-			check("respawn brings the character back", not player.dead and player.created and not player.respawning and player.health == 100.0)
+			check("respawn brings the character back", not player.dead and player.created and not player.respawning and player.health == player.max_health)
 			check("the same level, profession, look, carry limit and xp rate", _survivor() == get_meta("survivor"), "%s then %s" % [get_meta("survivor"), _survivor()])
 			check("no character screen", not player.hud._create.visible)
 			var bag: Array = player.inv.stacks.map(func(s): return "%s x%d" % [s["id"], s["count"]])
-			check("an empty bag gets the three basic items only", bag == ["bandage x1", "water_bottle x1", "crackers x1"], str(bag))
+			check("an empty bag stays empty", bag.is_empty(), str(bag))
 			check("the death screen is gone", not player.hud._death.visible)
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
@@ -588,7 +588,7 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 30
 			step = 24
 		24:
-			check("and they are on their feet", not player.dead and player.health == 100.0 and not player.hud._death.visible and world.fallen.is_empty())
+			check("and they are on their feet", not player.dead and player.health == player.max_health and not player.hud._death.visible and world.fallen.is_empty())
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false
@@ -1037,7 +1037,7 @@ func _check_crafting() -> void:
 	player.inv.add("plank", 10)
 	player.inv.add("nails", 16)
 	player.inv.add("hammer", 1)
-	player.skills.xp["crafting"] = 500.0  # level 2
+	player.skills.xp["crafting"] = 750.0  # level 2
 	check("a workbench recipe works next to the workbench", player.has_station("workbench") and player.can_craft(wall))
 	var here: Vector3 = player.position
 	player.position = Vector3(5000, 0, 5000)
@@ -1045,7 +1045,7 @@ func _check_crafting() -> void:
 	player.position = here
 	player.skills.xp["crafting"] = 0.0
 	check("a skill-gated recipe is refused without the skill", not player.can_craft(wall))
-	player.skills.xp["crafting"] = 500.0
+	player.skills.xp["crafting"] = 750.0
 	player.craft(wall)
 	check("crafting at the workbench makes the kit", player.inv.count_of("locker_kit") == 1
 		and player.inv.count_of("plank") == 10 - player.recipe_ins(wall)["plank"])

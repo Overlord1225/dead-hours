@@ -213,14 +213,14 @@ func _check_corpses() -> void:
 	await frames(60)
 	check("the body never twitches", body._model._leg_l.rotation.x == leg)
 	p._corpse_t = 0.0
-	p._tick_corpses(9.0)
-	check("9 s by a fresh body is not enough", p.sick == 0.0)
+	p._tick_corpses(19.0)
+	check("19 s by a fresh body is not enough", p.sick == 0.0)
 	p.position = SPOT - EAST * 0.5  # 1.5 m away
 	p._tick_corpses(5.0)
-	check("the time wears off away from it", is_equal_approx(p._corpse_t, 4.0), str(p._corpse_t))
+	check("the time wears off away from it", is_equal_approx(p._corpse_t, 14.0), str(p._corpse_t))
 	p.position = SPOT
 	p._tick_corpses(6.0)
-	check("10 s by a body in total makes you sick", p.sick > 0.0)
+	check("20 s by a body in total makes you sick", p.sick > 0.0)
 	p.sick = 0.0
 	var day_was: int = gs.day
 	gs.day += 1
@@ -229,7 +229,7 @@ func _check_corpses() -> void:
 		body.is_rotten() and body._model._torso.material_override.albedo_color != colour)
 	p.position = SPOT - EAST * 0.8  # 1.8 m away
 	p._corpse_t = 0.0
-	p._tick_corpses(5.0)
+	p._tick_corpses(10.0)
 	check("a rotting body sickens in half the time and from 2 m", p.sick > 0.0)
 	p.sick = 0.0
 	p.position = SPOT
