@@ -140,6 +140,17 @@ func _check_types_and_maths() -> void:
 		var metres: float = float(s["max_speed"]) * 10.0
 		check(t + ": fuel burn matches litres per 100 m", absf(litres - (metres * float(s["burn_100m"]) / 100.0 + float(s["idle_burn"]) * 10.0)) < 0.01, str(litres))
 		check(t + ": a full tank drives at least 5 km", float(s["max_fuel"]) / (float(s["burn_100m"]) / 100.0) >= 5000.0)
+	# Off the road the ground sets the top speed.
+	var sedan: Dictionary = VehicleDB.TYPES["sedan"]
+	for g in VehicleSim.GROUND_MULT:
+		var fast: float = sedan["max_speed"]
+		for i in 600:
+			fast = VehicleSim.step_speed(fast, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.GROUND_MULT[g])
+		check("top speed on " + g, absf(fast - float(sedan["max_speed"]) * VehicleSim.GROUND_MULT[g]) < 0.01, str(fast))
+	var first := VehicleSim.step_speed(15.0, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.GROUND_MULT["grass"])
+	check("leaving the road slows a car down, not all at once", first < 15.0 and first > 14.5, str(first))
+	check("grass and dirt are clearly slower than road", VehicleSim.GROUND_MULT["grass"] <= 0.6 and VehicleSim.GROUND_MULT["dirt"] <= 0.7
+		and VehicleSim.GROUND_MULT["road"] == 1.0)
 	check("the tricycle turns tighter than the jeepney", absf(cross["tricycle"]) > absf(cross["jeepney"]))
 	# Damage, flipping and repair (Phase 7.4).
 	for t in VehicleDB.TYPES:

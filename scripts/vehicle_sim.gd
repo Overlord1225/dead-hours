@@ -6,8 +6,16 @@ const BRAKE_FACTOR := 2.0  # braking while moving forward is this much stronger 
 const REVERSE_FACTOR := 1.0
 
 
-## New signed speed (m/s, negative is reverse) after one step.
-static func step_speed(speed: float, throttle: float, s: Dictionary, delta: float, engine_ok: bool, top_mult: float = 1.0) -> float:
+## The share of its top speeds a vehicle reaches on each ground, and how hard rough ground brakes one that comes onto
+## it faster (m/s per second).
+const GROUND_MULT := {"road": 1.0, "dirt": 0.65, "grass": 0.55}
+const ROUGH_BRAKE := 8.0
+
+
+## New signed speed (m/s, negative is reverse) after one step. `ground` is a GROUND_MULT share.
+static func step_speed(speed: float, throttle: float, s: Dictionary, delta: float, engine_ok: bool, top_mult: float = 1.0,
+		ground: float = 1.0) -> float:
+	var was := absf(speed)
 	if not engine_ok:
 		throttle = minf(throttle, 0.0)  # no engine: no gas, but the brake and the reverse still push
 		if throttle == 0.0:
@@ -25,7 +33,12 @@ static func step_speed(speed: float, throttle: float, s: Dictionary, delta: floa
 			speed += throttle * accel * REVERSE_FACTOR * delta
 	else:
 		speed = move_toward(speed, 0.0, float(s["drag"]) * delta)
-	return clampf(speed, -float(s["reverse_speed"]), float(s["max_speed"]) * top_mult)
+	var top: float = float(s["max_speed"]) * top_mult * ground
+	var back: float = float(s["reverse_speed"]) * ground
+	if ground < 1.0:  # it slows down to the limit instead of jumping there
+		top = maxf(top, was - ROUGH_BRAKE * delta)
+		back = maxf(back, was - ROUGH_BRAKE * delta)
+	return clampf(speed, -back, top)
 
 
 ## Yaw change in radians for one step. `steer` is in [-1, 1], positive is right. Steering needs speed, is

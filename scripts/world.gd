@@ -371,6 +371,19 @@ func building_powered(pos: Vector3) -> bool:
 	return false
 
 
+## What a wheel at `pos` is on: "road" (bridges too), "dirt" (tilled ground) or "grass" (everything else).
+func ground_at(pos: Vector3) -> String:
+	var plan: Dictionary = map.plan(MAP.chunk_of(pos))
+	var cell := Vector2i(floori(pos.x), floori(pos.z))
+	for r: Rect2i in plan["roads"]:
+		if r.has_point(cell):
+			return "road"
+	for r: Rect2i in plan["soil"]:
+		if r.has_point(cell):
+			return "dirt"
+	return "grass"
+
+
 ## The height of the ground under `pos`: the slope on a flight, else the floor `pos` is on. Where a loaded
 ## building has no such floor (a save from an older map), it is the ground.
 func height_at(pos: Vector3) -> float:

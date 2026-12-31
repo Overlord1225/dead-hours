@@ -189,7 +189,9 @@ func engine_ok() -> bool:
 func drive(input: Vector2, delta: float) -> float:
 	var running := engine_ok()
 	var throttle := -input.y
-	speed = VehicleSim.step_speed(speed, throttle, stats, delta, running, VehicleSim.top_mult(hp, stats))
+	var world := get_tree().current_scene
+	var ground: float = VehicleSim.GROUND_MULT[world.ground_at(position)] if world != null and world.has_method("ground_at") else 1.0
+	speed = VehicleSim.step_speed(speed, throttle, stats, delta, running, VehicleSim.top_mult(hp, stats), ground)
 	rotation.y += VehicleSim.yaw_delta(input.x, speed, stats, delta)
 	velocity = Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed
 	var v_before := velocity
