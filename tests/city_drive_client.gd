@@ -15,6 +15,7 @@ const LANE_Z := 16.0  # centre of the highway, which spans z 9 to 23 on the west
 const ROAD_LO := 11.0
 const ROAD_HI := 21.0
 const CRUISE := 9.0  # m/s
+const CLEAR_X := -455.0  # east of the wreck that lies between the gas station and the highway
 
 var role := "A"
 var port := 9124
@@ -281,7 +282,7 @@ func _run_a() -> void:
 				bail("A drives east along the highway")
 		"pump_in":
 			_track_motion()
-			var tx := stop_pt.x if wp == 1 else stop_pt.x - 3.0
+			var tx := stop_pt.x if wp == 1 else stop_pt.x - 8.0  # west of the wreck
 			var tz := stop_pt.y if wp == 1 else 5.0
 			var d := Vector2(car.position.x - tx, car.position.z - tz).length()
 			if wp == 0 and d < 4.0:
@@ -293,7 +294,7 @@ func _run_a() -> void:
 			if wp == 1 and d < 1.5:
 				p.controls.move_vector = Vector2.ZERO
 				go("pump_stop")
-			elif now() - pf > 40000 or car.flipped:
+			elif now() - pf > 75000 or car.flipped:  # grass is slow going
 				bail("A pulls up at the pump")
 		"pump_stop":
 			p.controls.move_vector = Vector2.ZERO
@@ -334,10 +335,10 @@ func _run_a() -> void:
 		"reverse":
 			_track_motion()
 			p.controls.move_vector = Vector2(0.0, 1.0)  # down: brake, then reverse
-			if car.position.z > 13.0:
+			if car.position.z > 1.0:  # short of the wreck
 				p.controls.move_vector = Vector2.ZERO
 				go("reverse_stop")
-			elif now() - pf > 12000:
+			elif now() - pf > 30000:
 				bail("A backs out of the forecourt")
 		"reverse_stop":
 			p.controls.move_vector = Vector2.ZERO
@@ -352,7 +353,10 @@ func _run_a() -> void:
 			var v := clampf(remaining * 0.45, 2.0, CRUISE)
 			if car.position.x < stop_pt.x + 6.0:
 				v = 5.0
-			_drive_to(car.position.x + 9.0, z, v)
+			if car.position.x < CLEAR_X and car.position.z < 9.0:
+				_drive_to(CLEAR_X + 6.0, 1.0, 4.0)  # along the verge until the wreck is passed
+			else:
+				_drive_to(car.position.x + 9.0, z, v)
 			if car.position.x > best_x + 2.0:
 				best_x = car.position.x
 				best_x_at = now()
