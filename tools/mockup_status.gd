@@ -1,19 +1,28 @@
 extends SceneTree
-## Design mock-up of the new Status screen. Not used by the game: it draws the screen with made-up numbers and saves
-## build/screenshots/mockup_status_*.png.
+## Design mock-up of the Status screen (batch 8). Not used by the game: it draws the screen with the game's look and
+## character model and made-up numbers, and saves build/screenshots/mockup_status_character.png, _wounds.png (a part
+## picked) and _treat.png (a part picked, nothing to treat it with).
 ## Usage: godot --path . --script res://tools/mockup_status.gd    (needs a window)
 
 const SIZE := Vector2i(1600, 720)
 const VIEWS := ["character", "wounds", "treat"]
-const HEALTHY := Color("#8d8a82")
-const SCRATCH := Color("#e8c63c")
-const BLEEDING := Color("#e8801e")
-const INFECTED := Color("#c7282d")
-const FRACTURE := Color("#8e55b8")
+# state colours of the body; every state also has its own icon and word
+const STATE := {"healthy": ["Healthy", Color("#8d8a83")], "scratched": ["Scratched", Color("#e6c62f")],
+	"bleeding": ["Bleeding", Color("#e8761f")], "infected": ["Infected", Color("#c4232b")],
+	"fracture": ["Broken", Color("#8b52c4")], "bandaged": ["Bandaged", Color("#f4f1e8")]}
+const MARKS := {
+	"healthy": "M4 13l5 5L20 6",
+	"scratched": "M8 4L5 20M14 4l-3 16M20 4l-3 16",
+	"bleeding": "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+	"infected": "M12 7a5 5 0 1 0 .1 0M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3",
+	"fracture": "M3 21l7-7 3 2-1-6 3 1 6-8",
+	"bandaged": "M3 15L15 3l6 6L9 21zM9 11l.1 0M15 13l.1 0M12 12l.1 0",
+}
 
 var UI: GDScript
-var Model: GDScript
-var screen: Control
+var DB: Node
+var canvas: SubViewport
+var page: Control
 var view := 0
 var wait := 0
 var booted := false
@@ -23,268 +32,342 @@ func _process(_delta: float) -> bool:
 	if not booted:
 		booted = true
 		UI = load("res://scripts/ui.gd")
-		Model = load("res://scripts/character_model.gd")
+		DB = root.get_node("ItemDB")
 		DisplayServer.window_set_size(SIZE)
-		root.size = SIZE
-		root.content_scale_size = SIZE
-		_draw_screen()
+		canvas = SubViewport.new()
+		canvas.size = SIZE
+		canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(canvas)
+		_build()
 		return false
 	wait += 1
 	if wait < 20:
 		return false
 	var path := ProjectSettings.globalize_path("res://build/screenshots/mockup_status_%s.png" % VIEWS[view])
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var err := root.get_texture().get_image().save_png(path)
+	var err := canvas.get_texture().get_image().save_png(path)
 	print("%s %s" % ["wrote" if err == OK else "FAILED to write", path])
 	view += 1
 	wait = 0
 	if view >= VIEWS.size():
 		return true
-	_draw_screen()
+	_build()
 	return false
 
 
-func _at(c: Control, r: Rect2, parent: Control = screen) -> Control:
-	parent.add_child(c)
-	c.position = r.position
-	c.size = r.size
+func _build() -> void:
+	if page:
+		page.queue_free()
+	page = Control.new()
+	page.theme = UI.theme()
+	page.size = Vector2(SIZE)
+	canvas.add_child(page)
+	page.add_child(UI.steel())
+	_rail()
+	_needs(str(VIEWS[view]))
+	var wounds: bool = view > 0
+	_stage(wounds)
+	var seg = UI.Segmented.new()
+	_put(seg, 1096, 146, 480, 88)
+	seg.setup(["Gear", "Wounds"], 1 if wounds else 0, 88.0)
+	if view == 0:
+		_gear_side()
+	elif view == 1:
+		_wound_side()
+	else:
+		_treat_side()
+
+
+func _put(c: Control, x: float, y: float, w: float, h: float) -> Control:
+	page.add_child(c)
+	c.position = Vector2(x, y)
+	c.size = Vector2(w, h)
 	return c
 
 
-func _text(text: String, at: Vector2, size: int, color: Color, bold := false, parent: Control = screen) -> void:
-	var l: Label = UI.label(text, size, color, bold)
-	parent.add_child(l)
-	l.position = at
+func _text(t: String, x: float, y: float, size: int, color: Color, bold := false) -> Label:
+	var l: Label = UI.label(t, size, color, bold)
+	page.add_child(l)
+	l.position = Vector2(x, y)
+	return l
 
 
-func _panel(r: Rect2, color: Color, border := Color.TRANSPARENT) -> void:
-	var p := Panel.new()
-	p.add_theme_stylebox_override("panel", UI.box(color, 0, 0, 3 if border.a > 0.0 else 0, border))
-	_at(p, r)
+func _rect(x: float, y: float, w: float, h: float, color: Color) -> void:
+	var r := ColorRect.new()
+	r.color = color
+	_put(r, x, y, w, h)
 
 
-func _draw_screen() -> void:
-	if screen != null:
-		screen.queue_free()
-	screen = Control.new()
-	screen.theme = UI.theme()
-	root.add_child(screen)
-	screen.size = Vector2(SIZE)
-	_at(UI.steel(), Rect2(Vector2.ZERO, SIZE))
-	_rail()
-	_needs()
-	_body(view > 0)
-	match VIEWS[view]:
-		"character": _gear_side()
-		"wounds": _wound_list()
-		"treat": _treat()
+func _mark(state: String, px: int, color: Color) -> TextureRect:
+	var img := Image.new()
+	img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="%s" fill="none" stroke="#ffffff" stroke-width="2.8"/></svg>' % MARKS[state], px / 24.0)
+	return UI.icon_rect(ImageTexture.create_from_image(img), color)
+
+
+## A square of the state's colour with the state's icon on it.
+func _chip_mark(state: String, x: float, y: float, side: float) -> void:
+	var color: Color = STATE[state][1]
+	_rect(x, y, side, side, UI.INK)
+	_rect(x + 3, y + 3, side - 6, side - 6, color)
+	var ink: Color = Color.WHITE if state in ["infected", "fracture"] else UI.INK
+	_put(_mark(state, int(side * 0.66), ink), x, y, side, side)
 
 
 func _rail() -> void:
-	_panel(Rect2(0, 0, 136, SIZE.y), Color(UI.INK, 0.62))
-	var y := 8
-	for t in [["Bag", "bag"], ["Status", "hp"], ["Skills", "skill"], ["Craft", "craft"]]:
-		var b: Button = UI.button(t[0], 120, 112, "Primary" if t[0] == "Status" else "Flat", t[1], 25)
+	_rect(0, 0, 136, 720, Color(UI.INK, 0.62))
+	var tabs := [["Bag", "bag"], ["Status", "hp"], ["Skills", "skill"], ["Craft", "craft"]]
+	for i in tabs.size():
+		var b: Button = UI.button(tabs[i][0], 120, 112, "Flat", tabs[i][1], 25)
+		b.toggle_mode = true
+		b.button_pressed = i == 1
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		_at(b, Rect2(8, y, 120, 112))
-		y += 120
-	_at(UI.button("", 96, 96, "", "x"), Rect2(20, 610, 96, 96))
+		_put(b, 8, 8 + i * 120, 120, 112)
+	_put(UI.button("", 96, 96, "", "x"), 20, 612, 96, 96)
 
 
-## The top strip: food, water, rest and what ails you.
-func _needs() -> void:
-	var x := 160
-	for n in [["food", "Food", 62, Color("#e8b04a")], ["water", "Water", 38, Color("#6fbcf0")], ["moon", "Rest", 81, Color("#bfa3e6")],
-			["hp", "Health", 54, UI.HEALTH]]:
-		_panel(Rect2(x, 16, 220, 76), Color(UI.INK, 0.6))
-		var icon := TextureRect.new()
-		icon.texture = UI.icon(n[0], 44)
-		icon.modulate = n[3]
-		_at(icon, Rect2(x + 12, 32, 44, 44))
-		_text(n[1], Vector2(x + 68, 20), 26, UI.TEXT)
-		_text(str(n[2]), Vector2(x + 170, 20), 28, UI.TEXT, true)
-		_panel(Rect2(x + 68, 62, 138, 16), UI.INK)
-		_panel(Rect2(x + 68, 62, 138 * n[2] / 100.0, 16), n[3])
-		x += 232
-	for chip in [["blood", "Bleeding", BLEEDING, Vector2(1096, 14)], ["x", "Broken leg", FRACTURE, Vector2(1300, 14)],
-			["blood", "Infected", INFECTED, Vector2(1096, 62)]]:
-		var b: Button = UI.button(chip[1], 0, 44, "Glass", chip[0], 22)
-		b.add_theme_color_override("icon_normal_color", chip[2])
-		_at(b, Rect2(chip[3], Vector2(190, 44)))
-	_text("31 C, clear", Vector2(1302, 70), 18, UI.DIM)
+## Needs on top: four bars, then the status effects.
+func _needs(which: String) -> void:
+	var hurt := which != "character"
+	var rows := [["Health", "heart", UI.HEALTH, 58 if hurt else 92], ["Food", "food", Color("#e8b04a"), 64],
+		["Water", "water", Color("#6fbcf0"), 27 if hurt else 71], ["Rest", "moon", Color("#bfa3e6"), 83]]
+	for i in rows.size():
+		var x := 152.0 + i * 358.0
+		_rect(x, 10, 346, 70, UI.GLASS)
+		_put(UI.icon_rect(UI.icon(rows[i][1], 40), rows[i][2]), x + 14, 20, 48, 48)
+		_text(rows[i][0], x + 70, 16, 26, UI.TEXT)
+		var n := _text(str(rows[i][3]), x + 250, 13, 30, UI.TEXT, true)
+		n.size = Vector2(78, 30)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_rect(x + 70, 52, 258, 16, UI.INK)
+		_rect(x + 72, 54, 254.0 * rows[i][3] / 100.0, 12, rows[i][2])
+	var effects: Array = [["Heavy load", "bag"]] if not hurt else [["Bleeding", "blood"], ["Infected (early)", "blood"],
+		["Broken bone", "hp"], ["Thirsty", "water"]]
+	var row: HBoxContainer = UI.hbox(14)
+	_put(row, 152, 88, 1200, 48)
+	for e in effects:
+		var card := PanelContainer.new()
+		var plain: StyleBox = UI.box(UI.BONE)
+		plain.content_margin_left = 14
+		plain.content_margin_right = 16
+		card.add_theme_stylebox_override("panel", plain)
+		card.custom_minimum_size = Vector2(0, 48)
+		var h: HBoxContainer = UI.hbox(8)
+		h.add_child(UI.icon_rect(UI.icon(e[1], 30), UI.INK))
+		var l: Label = UI.label(e[0], 26, UI.INK)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+		card.add_child(h)
+		row.add_child(card)
+	_text("31 C, clear", 1420, 96, 26, UI.TEXT)
 
 
-## The character in the middle: dressed and armed, or a plain body with each part in the colour of its state.
-func _body(wounds: bool) -> void:
-	_panel(Rect2(360, 108, 500, 596), Color(UI.INK, 0.55))
-	var box := SubViewportContainer.new()
-	box.stretch = true
-	_at(box, Rect2(360, 108, 500, 596))
-	var vp := SubViewport.new()
-	vp.own_world_3d = true
-	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
-	box.add_child(vp)
-	var model = Model.new()
-	vp.add_child(model)
-	model.setup(Color("#4a78c2"), Color("#35384f"))
-	var look: Dictionary = load("res://scripts/character_data.gd").defaults()
-	look.merge({"top_style": "jacket", "top": "#6b5b3e", "legs_style": "cargo", "legs": "#3d4a35", "shoes": "boots", "shoe_color": "#2c2420"}, true)
-	model.dress(look)
-	model.rotation.y = -0.25
+# ---------------------------------------------------------------- the character
+
+## The middle of the screen: the model with its slots (gear) or its part tags (wounds).
+func _stage(wounds: bool) -> void:
+	_rect(152, 146, 924, 564, UI.GLASS)
+	_model(wounds)
+	if not wounds:
+		# slot, caption, item, x, y
+		var slots := [["head", "Head", "beanie", 176, 162], ["torso", "Torso", "jacket", 176, 342], ["weapon", "Weapon", "bat", 176, 522],
+			["legs", "Legs", "jeans", 908, 252], ["feet", "Feet", "boots", 908, 432]]
+		for s in slots:
+			var b: Button = UI.slot(s[2], 1, 0.7, s[0] == "torso", 144)
+			_put(b, s[3], s[4], 144, 144)
+			var cap := _text(s[1], s[3], s[4] + 148, 26, UI.TEXT)
+			cap.size = Vector2(144, 26)
+			cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_put(UI.icon_rect(UI.icon("reload", 36), UI.DIM), 496, 660, 40, 40)
+		_text("Drag to turn", 546, 664, 26, UI.DIM)
+		return
+	# part, name, state, tag x, tag y, point on the body
+	var tags := [["head", "Head", "bleeding", 172, 164, Vector2(597, 212)], ["torso", "Torso", "bandaged", 796, 250, Vector2(644, 352)],
+		["arms", "Arms", "infected", 172, 330, Vector2(549, 388)], ["legs", "Legs", "fracture", 796, 470, Vector2(636, 530)]]
+	for t in tags:
+		var x: float = t[3]
+		var y: float = t[4]
+		var picked: bool = t[0] == "arms"
+		var ink: Color = UI.YELLOW if picked else Color(UI.BONE, 0.75)
+		var line := Line2D.new()
+		line.points = PackedVector2Array([Vector2(x if x > 500 else x + 260, y + 52), t[5]])
+		line.width = 4
+		line.default_color = ink
+		page.add_child(line)
+		_rect(t[5].x - 7, t[5].y - 7, 14, 14, ink)
+		var b := Button.new()
+		b.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.95), 0, 0, 7 if picked else 3, ink))
+		_put(b, x, y, 260, 104)
+		_chip_mark(t[2], x + 14, y + 20, 64)
+		_text(t[1], x + 92, y + 12, 32, UI.TEXT, true)
+		_text(STATE[t[2]][0], x + 92, y + 60, 28, UI.TEXT)
+	var keys := STATE.keys()
+	for i in keys.size():  # the legend
+		var x := 168.0 + (i % 3) * 172.0 + (0.0 if i < 3 else 0.0)
+		var y := 600.0 + int(i / 3) * 50.0
+		if i % 3 == 0:
+			x = 172.0
+		_chip_mark(keys[i], x, y, 40)
+		_text(STATE[keys[i]][0], x + 48, y + 7, 26, UI.TEXT)
+
+
+func _model(wounds: bool) -> void:
+	var holder := SubViewportContainer.new()
+	holder.stretch = true
+	_put(holder, 364, 156, 500, 500 if not wounds else 440)
+	var port := SubViewport.new()
+	port.own_world_3d = true
+	port.transparent_bg = true
+	port.msaa_3d = Viewport.MSAA_4X
+	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	holder.add_child(port)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.7, 0.7, 0.68)
+	env.ambient_light_energy = 0.75
+	var we := WorldEnvironment.new()
+	we.environment = env
+	port.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.6, 0.5, 0)
+	sun.light_energy = 0.85
+	port.add_child(sun)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 2.55
-	cam.position = Vector3(0, 0.9, 4.0)
-	vp.add_child(cam)
-	var light := DirectionalLight3D.new()
-	light.rotation = Vector3(-0.7, 0.5, 0)
-	vp.add_child(light)
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_CLEAR_COLOR
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.6, 0.6, 0.65)
-	vp.add_child(env)
-	if not wounds:
-		_bat(model._arm_l)  # the hand on our left is their right
+	cam.size = 1.96
+	cam.position = Vector3(0, 0.92, 4)
+	port.add_child(cam)
+	var m = load("res://scripts/character_model.gd").new()
+	port.add_child(m)
+	m.setup(Color("#3d5a80"), Color("#2f4a7a"))
+	var data: GDScript = load("res://scripts/character_data.gd")
+	var look := {"gender": "male", "hair_style": "short", "top_style": "jacket", "top": "#3d5a80", "legs_style": "jeans",
+		"legs": "#2f4a7a", "shoes": "boots", "shoe_color": "#4a3320", "beard": "stubble"}
+	if wounds:
+		look = {"gender": "male", "hair_style": "bald", "top_style": "tshirt", "legs_style": "trousers", "shoes": "shoes"}
+	m.dress(data.sanitize(look))
+	m.rotation.y = 0.0 if wounds else 0.45
+	m._arm_l.rotation.z = -0.13
+	m._arm_r.rotation.z = 0.13
+	if wounds:
+		_colour(m._head, "bleeding", false)
+		_colour(m._torso, "healthy", false)
+		for a in m._arm_meshes:
+			_colour(a, "infected", true)
+		for l in m._leg_meshes:
+			_colour(l, "fracture", false)
+		for i in 3:  # the bandage round the belly
+			_band(m, Vector3(0, 1.0 + i * 0.06, 0.0), 0.19, 0.042, 0.7)
 	else:
-		# The game keeps wounds by head, torso, arms and legs, not by side: both arms and both legs show the same.
-		_paint(model._head, SCRATCH)
-		_paint(model._torso, BLEEDING)
-		for m in model._arm_meshes:
-			_paint(m, INFECTED)
-		for m in model._leg_meshes:
-			_paint(m, FRACTURE)
-		_band(model._arm_l, -0.34)
-		_band(model._arm_r, -0.34)
-	var toggle: Button = UI.button("Wounds: on" if wounds else "Wounds: off", 220, 72, "Primary" if wounds else "Glass", "hp", 28)
-	_at(toggle, Rect2(500, 624, 220, 72))
-	_text("Drag to turn", Vector2(370, 112), 20, UI.DIM)
+		_hat(m)
+		_bat(m._arm_r)
 
 
-func _paint(part: MeshInstance3D, color: Color) -> void:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	part.material_override = m
+## A plain body part in one colour; the picked one gets an outline.
+func _colour(mesh: MeshInstance3D, state: String, picked: bool) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = STATE[state][1]
+	mesh.material_override = mat
+	if picked:
+		var line := StandardMaterial3D.new()
+		line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		line.cull_mode = BaseMaterial3D.CULL_FRONT
+		line.albedo_color = Color("#ffe27a")
+		line.grow = true
+		line.grow_amount = 0.012
+		mat.next_pass = line
 
 
-func _cylinder(parent: Node3D, radius: float, length: float, pos: Vector3, color: Color) -> void:
-	var m := MeshInstance3D.new()
+func _solid(into: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.position = at
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	n.material_override = mat
+	into.add_child(n)
+	return n
+
+
+func _band(into: Node3D, at: Vector3, radius: float, h: float, flat: float) -> void:
 	var c := CylinderMesh.new()
 	c.top_radius = radius
-	c.bottom_radius = radius * 0.85
-	c.height = length
-	m.mesh = c
-	m.position = pos
-	_paint(m, color)
-	parent.add_child(m)
+	c.bottom_radius = radius
+	c.height = h
+	c.radial_segments = 16
+	_solid(into, c, at, STATE["bandaged"][1]).scale.z = flat
+
+
+## Stand-ins: the game's model has no hat or weapon meshes yet (batch 9).
+func _hat(m: Node3D) -> void:
+	var dome := SphereMesh.new()
+	dome.radius = 0.130
+	dome.height = 0.130
+	dome.is_hemisphere = true
+	_solid(m, dome, Vector3(0, 1.725, -0.008), Color("#a83232")).scale = Vector3(1, 1.1, 1.1)
+	var brim := CylinderMesh.new()
+	brim.top_radius = 0.134
+	brim.bottom_radius = 0.134
+	brim.height = 0.035
+	_solid(m, brim, Vector3(0, 1.728, -0.008), Color("#7c2525")).scale.z = 1.1
 
 
 func _bat(arm: Node3D) -> void:
 	var grip := Node3D.new()
-	grip.position = Vector3(0, -0.56, 0.08)
-	grip.rotation.x = -1.0
+	grip.position = Vector3(0.03, -0.55, 0.07)
+	grip.rotation = Vector3(1.15, 0, 0)
 	arm.add_child(grip)
-	_cylinder(grip, 0.04, 0.75, Vector3(0, -0.26, 0), Color("#b08450"))
+	var c := CylinderMesh.new()
+	c.bottom_radius = 0.018
+	c.top_radius = 0.045
+	c.height = 0.72
+	_solid(grip, c, Vector3(0, 0.28, 0), Color("#b5834a"))
 
 
-func _band(arm: Node3D, y: float) -> void:
-	var side := signf(arm.position.x)
-	_cylinder(arm, 0.075, 0.11, Vector3(side * 0.03, y, 0.01), Color.WHITE)
+# ---------------------------------------------------------------- the right side
+
+func _side() -> void:
+	_rect(1096, 244, 480, 466, Color(UI.INK, 0.45))
 
 
-## A wardrobe slot beside the body, with a line to the part it dresses.
-func _slot(id: String, title: String, at: Vector2, to: Vector2) -> void:
-	var line := Line2D.new()
-	line.points = [at + Vector2(48, 48), to]
-	line.width = 3.0
-	line.default_color = Color(UI.BONE, 0.6)
-	screen.add_child(line)
-	_at(UI.slot(id, 1, 0.8 if id != "" else -1.0, false, 96), Rect2(at, Vector2(96, 96)))
-	_text(title, at + Vector2(0, 98), 20, UI.DIM)
+func _item_row(y: float, id: String, facts: String, verb: String, off := false) -> void:
+	_rect(1110, y, 452, 104, Color(UI.INK, 0.62))
+	_put(UI.icon_rect(UI.item_icon(id, 64), UI.BONE), 1114, y + 14, 76, 76)
+	_text(DB.item_name(id), 1196, y + 16, 26, UI.TEXT)
+	_text(facts, 1196, y + 62, 24, UI.TEXT if not off else UI.HOT)
+	var b: Button = UI.button(verb, 0, 88, "Primary", "", 28)
+	b.disabled = off
+	_put(b, 1428, y + 8, 128, 88)
 
 
 func _gear_side() -> void:
-	_slot("", "Head", Vector2(384, 160), Vector2(590, 190))
-	_slot("jacket", "Body", Vector2(740, 250), Vector2(640, 340))
-	_slot("boots", "Feet", Vector2(384, 500), Vector2(580, 590))
-	_slot("cargo_pants", "Legs", Vector2(740, 430), Vector2(636, 470))
-	_slot("bat", "In hand", Vector2(384, 310), Vector2(545, 440))
-	_panel(Rect2(884, 108, 692, 596), Color(UI.INK, 0.55))
-	_text("Body: Jacket", Vector2(908, 124), 34, UI.TEXT, true)
-	_text("Warmth +3, protection 15%, 48 of 60 left", Vector2(908, 176), 24, UI.DIM)
-	_text("In your bag", Vector2(908, 232), 28, UI.TEXT, true)
-	var y := 280
-	for item in [["raincoat", "Raincoat", "Warmth +2, keeps rain off"], ["tshirt", "T-shirt", "Warmth +1"]]:
-		_at(UI.slot(item[0], 1, 1.0, false, 88), Rect2(908, y, 88, 88))
-		_text(item[1], Vector2(1012, y + 6), 28, UI.TEXT)
-		_text(item[2], Vector2(1012, y + 48), 22, UI.DIM)
-		_at(UI.button("Wear", 160, 80, "Primary"), Rect2(1392, y + 4, 160, 80))
-		y += 104
-	_at(UI.button("Take off", 220, 84), Rect2(908, 598, 220, 84))
-	_text("Tap a slot around your character to change it.", Vector2(1150, 626), 22, UI.DIM)
+	_side()
+	_text("Torso: Jacket", 1118, 258, 32, UI.TEXT, true)
+	_text("Stops 20% of bites. 42 of 60 left.", 1118, 304, 26, UI.TEXT)
+	_put(UI.button("Take off", 0, 88, "", "", 30), 1110, 342, 452, 88)
+	_text("In your bag", 1118, 444, 30, UI.TEXT, true)
+	_item_row(486, "leather_jacket", "Stops 50% of bites", "Wear")
+	_item_row(596, "raincoat", "Keeps rain off", "Wear")
 
 
-func _mark(part: String, state: String, icon: String, color: Color, at: Vector2, to: Vector2) -> void:
-	var line := Line2D.new()
-	line.points = [at + Vector2(97, 30), to]
-	line.width = 3.0
-	line.default_color = color
-	screen.add_child(line)
-	_panel(Rect2(at, Vector2(194, 62)), UI.INK, color)
-	var pic := TextureRect.new()
-	pic.texture = UI.icon(icon, 40)
-	pic.modulate = color
-	_at(pic, Rect2(at + Vector2(8, 11), Vector2(40, 40)))
-	_text(part, at + Vector2(54, 4), 22, UI.TEXT, true)
-	_text(state, at + Vector2(54, 32), 18, color)
+func _wound_side() -> void:
+	_side()
+	_text("Arms", 1118, 256, 34, UI.TEXT, true)
+	_chip_mark("infected", 1118, 302, 48)
+	_text("Bite: bleeding, infected", 1176, 311, 28, UI.TEXT)
+	_text("A bandage stops the bleeding.", 1118, 362, 26, UI.TEXT)
+	_text("Antibiotics cure the infection.", 1118, 396, 26, UI.TEXT)
+	_item_row(440, "bandage", "You have 3", "Use")
+	_item_row(552, "antibiotics", "You have 1", "Use")
+	_text("No first aid kit (treats all).", 1118, 668, 24, UI.TEXT)
 
 
-func _marks() -> void:
-	_mark("Head", "Scratched", "hp", SCRATCH, Vector2(656, 140), Vector2(624, 180))
-	_mark("Torso", "Bleeding", "blood", BLEEDING, Vector2(372, 240), Vector2(590, 300))
-	_mark("Arms", "Infected, bandaged", "blood", INFECTED, Vector2(660, 270), Vector2(668, 350))
-	_mark("Legs", "Broken", "x", FRACTURE, Vector2(660, 500), Vector2(636, 520))
-
-
-func _wound_list() -> void:
-	_marks()
-	_panel(Rect2(884, 108, 692, 596), Color(UI.INK, 0.55))
-	_text("Wounds", Vector2(908, 124), 34, UI.TEXT, true)
-	var y := 180
-	for w in [["Arms", "Bite, bandaged, infected", INFECTED, "Antibiotics"], ["Torso", "Deep cut, bleeding", BLEEDING, "Bandage"],
-			["Legs", "Broken", FRACTURE, "Splint"], ["Head", "Scratch", SCRATCH, "Bandage"]]:
-		_panel(Rect2(908, y, 644, 88), UI.INK)
-		_panel(Rect2(908, y, 14, 88), w[2])
-		_text(w[0], Vector2(938, y + 8), 28, UI.TEXT, true)
-		_text(w[1], Vector2(938, y + 50), 22, UI.DIM)
-		if w[3] != "":
-			_at(UI.button(w[3], 200, 76, "Primary", "", 26), Rect2(1340, y + 6, 200, 76))
-		y += 98
-	var x := 908
-	for k in [["Healthy", HEALTHY], ["Scratch", SCRATCH], ["Bleeding", BLEEDING], ["Infected", INFECTED], ["Broken", FRACTURE], ["Bandaged", Color.WHITE]]:
-		_panel(Rect2(x, 662, 20, 20), k[1])
-		_text(k[0], Vector2(x + 26, 656), 20, UI.DIM)
-		x += 110
-
-
-## What a tap on a part opens.
-func _treat() -> void:
-	_marks()
-	_panel(Rect2(658, 268, 198, 66), Color.TRANSPARENT, Color.WHITE)  # the part tapped
-	_panel(Rect2(884, 108, 692, 596), Color(UI.INK, 0.55))
-	_text("Arms", Vector2(908, 124), 44, UI.TEXT, true)
-	_text("Bite. Infected: health drains slowly.", Vector2(908, 190), 28, INFECTED)
-	_text("Bandaged. Bleeding stopped.", Vector2(908, 232), 24, UI.DIM)
-	var y := 290
-	for a in [["antibiotics", "Take antibiotics", "You have 2. Cures the infection.", true], ["bandage", "Bandage", "Already bandaged.", false],
-			["splint", "Splint", "Nothing is broken here.", false]]:
-		_at(UI.slot(a[0], 1, -1.0, false, 88), Rect2(908, y, 88, 88))
-		var b: Button = UI.button(a[1], 320, 88, "Primary" if a[3] else "", "", 30)
-		b.disabled = not a[3]
-		_at(b, Rect2(1012, y, 320, 88))
-		_text(a[2], Vector2(1012, y + 90), 20, UI.DIM)
-		y += 120
-	_at(UI.button("Back", 180, 80, "Glass"), Rect2(1372, 604, 180, 80))
+func _treat_side() -> void:
+	_side()
+	_text("Arms", 1118, 256, 34, UI.TEXT, true)
+	_chip_mark("infected", 1118, 302, 48)
+	_text("Bite: bleeding, infected", 1176, 311, 28, UI.TEXT)
+	_item_row(362, "bandage", "You have 0", "Use", true)
+	_item_row(474, "antibiotics", "You have 0", "Use", true)
+	_put(UI.button("Craft a bandage", 0, 92, "Primary", "craft", 30), 1110, 594, 452, 92)
