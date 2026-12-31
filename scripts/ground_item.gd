@@ -6,6 +6,7 @@ const GROUND_SIZE := 1.25  # a little over life size, to be made out from the ca
 
 var gid := 0
 var item_id := ""
+var mods := 0  # a gun's attachments
 var count := 1
 
 
@@ -27,7 +28,7 @@ func _ready() -> void:
 
 ## A weapon or an attachment, flat on the ground, turned by chance but the same for everyone.
 func _lie_down() -> void:
-	var item := WeaponModels.build(item_id)
+	var item := WeaponModels.build(item_id, mods)
 	item.scale = Vector3.ONE * GROUND_SIZE
 	var box := item.mesh.get_aabb()
 	var lie := Basis(Vector3.BACK, PI * 0.5) if item_id in WeaponModels.FORWARD else Basis(Vector3.RIGHT, PI * 0.5)

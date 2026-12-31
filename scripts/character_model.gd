@@ -118,6 +118,7 @@ var _up_mats := {}  # mesh -> the material it had before going down
 var _jerk_t := randf()  # so a heap of bodies does not twitch in step
 var _held_spec := ""
 var _held_node: Node3D
+var _lamp: SpotLight3D
 
 
 static func _mat(color: Color) -> StandardMaterial3D:
@@ -215,6 +216,23 @@ func hold(spec: String) -> void:
 		item.position.z = 0.3
 	grip.add_child(item)
 	_held_node = grip
+	_lamp = null
+	if spec.get_slice(":", 1).to_int() & WeaponModels.FLASHLIGHT:
+		_lamp = SpotLight3D.new()
+		_lamp.rotation.y = PI  # a spot shines along -z, the gun points along z
+		_lamp.position.z = 0.15
+		_lamp.spot_range = 14.0
+		_lamp.spot_angle = 24.0
+		_lamp.light_energy = 4.0
+		_lamp.light_color = Color(1.0, 0.93, 0.75)
+		_lamp.visible = false
+		item.add_child(_lamp)
+
+
+## The gun's flashlight, if it has one, on or off.
+func lamp(on: bool) -> void:
+	if is_instance_valid(_lamp):
+		_lamp.visible = on
 
 
 ## Tints the body while it lies, so that it does not pass for dead.

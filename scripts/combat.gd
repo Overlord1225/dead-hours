@@ -35,6 +35,33 @@ const STANCE_SPEED := 0.44  # of walking speed: 1.76 m/s, a zombie walks 2.2
 const TIRED_SPEED := 0.8  # movement while out of breath
 const TIRED_COOLDOWN := 1.5  # swings, stomps and shoves while out of breath
 
+# Gun attachments, as bits.
+const SUPPRESSOR := 1
+const SCOPE := 2
+const EXT_MAG := 4
+const FLASHLIGHT := 8
+const SLING := 16
+const ATTACHMENT_BITS := {"suppressor": SUPPRESSOR, "scope": SCOPE, "ext_mag": EXT_MAG, "flashlight": FLASHLIGHT, "gun_sling": SLING}
+
+const SUPPRESSOR_WEAR := 1.0 / 30.0  # chance per shot that it gives out
+const LONG_GUNS := ["rifle", "shotgun"]
+const DRAW_SECONDS := 0.8  # before a long gun brought up can fire
+const SLING_SECONDS := 0.25
+
+
+## `st` with a gun's attachments at work: half the noise, a tighter aim and longer reach, half as many rounds again.
+static func attached(st: Dictionary, mods: int) -> Dictionary:
+	if mods & SUPPRESSOR:
+		st["noise"] = float(st["noise"]) * 0.5
+	if mods & SCOPE:
+		st["spread"] = float(st["spread"]) * 0.6
+		st["settle_spread"] = float(st["settle_spread"]) * 0.5
+		st["range"] = float(st["range"]) * 1.25
+	if mods & EXT_MAG:
+		st["mag"] = ceili(int(st["mag"]) * 1.5)
+	return st
+
+
 const HEADSHOT_MULT := 2.5
 const HEADSHOT_PER_LEVEL := 0.05  # per combat level
 

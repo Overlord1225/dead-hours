@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
+const Combat := preload("res://scripts/combat.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
@@ -955,6 +956,11 @@ func _describe(id: String) -> String:
 			parts.append("%d damage" % int(info["damage"]))
 		"ammo":
 			parts.append("Ammunition")
+		"attachment":
+			parts.append({"suppressor": "Halves a gun's noise, wears out", "scope": "Tighter aim, longer view",
+				"ext_mag": "Half as many rounds again", "flashlight": "Lights the way at night",
+				"gun_sling": "Brings a long gun up faster"}[id])
+			parts.append("for %s. Hold the gun and use" % ", ".join(info["fits"]))
 		"clothing":
 			if info.has("carry"):
 				parts.append("Carry %d kg more" % int(info["carry"]))
@@ -978,7 +984,10 @@ func _facts(s: Dictionary) -> String:
 	if info.has("durability"):
 		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
-		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(info["mag"])])
+		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(Combat.attached(Combat.stats(info), ItemDB.mods_of(int(s["dur"])))["mag"])])
+	for part: String in Combat.ATTACHMENT_BITS:
+		if ItemDB.mods_of(int(s["dur"])) & int(Combat.ATTACHMENT_BITS[part]):
+			parts.append(ItemDB.item_name(part).to_lower())
 	var fresh := ItemDB.freshness(s)
 	if fresh != "":
 		parts.append(fresh)
@@ -1013,7 +1022,7 @@ func _refresh_action(held: Dictionary) -> void:
 	if from_cont >= 0:
 		acts.append(["Take", _take.bind(from_cont)])
 	else:
-		if t in ["food", "drink", "medical", "kit", "seed"]:
+		if t in ["food", "drink", "medical", "kit", "seed", "attachment"]:
 			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_stack.bind(s)])
 		if t == "clothing":
 			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])

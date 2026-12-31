@@ -7,7 +7,7 @@ const DragScroll := preload("res://scripts/drag_scroll.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 
 const CATEGORIES := ["All", "Weapons", "Medical", "Building", "Storage", "Camp", "Repair", "Cooking"]
-const CATEGORY_OF := {"sibat": "Weapons", "sumpit": "Weapons", "dart": "Weapons", "bandage": "Medical", "splint": "Medical", "first_aid_kit": "Medical", "campfire_kit": "Camp",
+const CATEGORY_OF := {"suppressor": "Weapons", "gun_sling": "Weapons", "sibat": "Weapons", "sumpit": "Weapons", "dart": "Weapons", "bandage": "Medical", "splint": "Medical", "first_aid_kit": "Medical", "campfire_kit": "Camp",
 	"rain_barrel_kit": "Camp", "barricade_kit": "Building", "wall_kit": "Building", "workbench_kit": "Building",
 	"crate_kit": "Storage", "locker_kit": "Storage", "repair_kit": "Repair"}
 const GOOD := UI.GOOD

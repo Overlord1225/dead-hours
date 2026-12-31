@@ -1922,6 +1922,7 @@ func _make_ground_node(gid: int) -> void:
 	var node := GROUND_SCRIPT.new()
 	node.gid = gid
 	node.item_id = g["id"]
+	node.mods = ItemDB.mods_of(int(g["dur"]))
 	node.count = g["count"]
 	node.position = g["pos"]
 	dynamic_root.add_child(node)

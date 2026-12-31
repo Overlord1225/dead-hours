@@ -1158,7 +1158,37 @@ func _check_filipino() -> void:
 	p._attack()
 	p.crouching = false
 	check("a tirador takes a stone from the bag for 14", p.inv.count_of("stone") == 2 and z.hp == 86, "%d %d" % [p.inv.count_of("stone"), z.hp])
+	_check_attachments()
 	clear_zombies()
+
+
+func _check_attachments() -> void:
+	var db = root.get_node("/root/ItemDB")
+	ready_up("pistol")
+	var gun: Dictionary = p.inv.equipped
+	for part in ["suppressor", "ext_mag", "scope"]:
+		p.inv.add(part, 1)
+		p.use_stack(p.inv.stacks[p.inv.stacks.size() - 1])
+	var mods: int = db.mods_of(int(gun["dur"]))
+	check("a pistol takes a suppressor and a long magazine, not a scope", mods == 5 and p.inv.count_of("scope") == 1
+		and p.inv.count_of("suppressor") == 0, "%d" % mods)
+	var st: Dictionary = p.weapon_stats()
+	check("half the noise, 18 rounds", st["noise"] == 15.0 and st["mag"] == 18, str([st["noise"], st["mag"]]))
+	p.inv.add("suppressor", 1)
+	p.use_stack(p.inv.stacks[p.inv.stacks.size() - 1])
+	check("only one of each", p.inv.count_of("suppressor") == 1)
+	check("rounds and condition live beside the attachments", db.loaded(int(gun["dur"])) == 5 and db.dur_now(int(gun["dur"])) == 100
+		and db.mods_of(db.repaired("pistol", db.with_mods(3040, 5), 0)) == 5 and db.loaded(db.with_loaded(int(gun["dur"]), 18)) == 18)
+	p.inv.add("rifle", 1)
+	var rifle: Dictionary = p.inv.stacks[p.inv.stacks.size() - 1]
+	p._attack_cd = 0.0
+	p.equip_stack(rifle)
+	check("a rifle takes a moment to bring up", is_equal_approx(p._attack_cd, 0.8), str(p._attack_cd))
+	p.equip_stack(rifle)
+	rifle["dur"] = db.with_mods(int(rifle["dur"]), 16)
+	p._attack_cd = 0.0
+	p.equip_stack(rifle)
+	check("less on a sling", is_equal_approx(p._attack_cd, 0.25), str(p._attack_cd))
 
 
 func _end() -> void:

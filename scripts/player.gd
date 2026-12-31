@@ -443,7 +443,11 @@ func _process(_delta: float) -> void:
 		_apply_look_to_model()
 	if is_multiplayer_authority():
 		look_held = str(inv.equipped.get("id", ""))
+		var mods: int = ItemDB.mods_of(int(inv.equipped.get("dur", 0)))
+		if mods > 0:
+			look_held += ":%d" % mods
 	_model.hold("" if dead or in_car else look_held)
+	_model.lamp(GameState.daylight() < 0.5)
 
 
 func _physics_process(delta: float) -> void:
@@ -958,7 +962,25 @@ func _gather_stones() -> void:
 
 
 func weapon_stats() -> Dictionary:
-	return Combat.stats(ItemDB.info(str(inv.equipped.get("id", ""))))
+	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", "")))), ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
+
+
+## Fits an attachment from the bag to the gun in hand.
+func attach_stack(s: Dictionary, info: Dictionary) -> void:
+	var gun: Dictionary = inv.equipped
+	var on: Dictionary = ItemDB.info(str(gun.get("id", "")))
+	if on.get("type", "") != "firearm" or not (info["fits"] as Array).has(on["class"]):
+		toast("Hold a gun it fits first: %s" % ", ".join(info["fits"]))
+		return
+	var bit: int = Combat.ATTACHMENT_BITS[s["id"]]
+	var mods: int = ItemDB.mods_of(int(gun["dur"]))
+	if mods & bit:
+		toast("The %s already has one" % on["name"])
+		return
+	gun["dur"] = ItemDB.with_mods(int(gun["dur"]), mods | bit)
+	toast("Fitted the %s to the %s" % [str(info["name"]).to_lower(), on["name"]])
+	Sfx.play("craft")
+	inv.remove_ref(s, 1)
 
 
 ## Half-angle of the cone a shot would land in right now (also what the crosshair draws).
@@ -1975,7 +1997,7 @@ func _attack() -> void:
 func _use_weapon(dir: Vector3) -> void:
 	var weapon: Dictionary = inv.equipped
 	var winfo: Dictionary = ItemDB.info(str(weapon.get("id", "")))
-	var st := Combat.stats(winfo)
+	var st := weapon_stats()
 	var melee := not Combat.is_ranged(st["class"])
 	var combat: int = skills.lvl("combat")
 	var dmg: float = st["damage"]
@@ -2030,6 +2052,10 @@ func _use_weapon(dir: Vector3) -> void:
 			inv.remove(st["ammo"], 1)
 		else:
 			weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
+		var fitted: int = ItemDB.mods_of(int(weapon["dur"]))
+		if fitted & Combat.SUPPRESSOR and not sure_wear and randf() < Combat.SUPPRESSOR_WEAR:
+			weapon["dur"] = ItemDB.with_mods(int(weapon["dur"]), fitted & ~Combat.SUPPRESSOR)
+			toast("Your suppressor gave out")
 		dmg *= (1.0 + 0.06 * combat) * _mod("ranged_damage")
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
 		var spread := current_spread()
@@ -2285,6 +2311,8 @@ func use_stack(s: Dictionary) -> void:
 			_plant(s)
 		"clothing":
 			wear_stack(s)
+		"attachment":
+			attach_stack(s, info)
 		"fuel":
 			toast("Use it on a car or a generator")
 		"key":
@@ -2492,6 +2520,10 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 
 func equip_stack(s: Dictionary) -> void:
 	inv.equipped = {} if inv.is_equipped(s) else s
+	var st := weapon_stats()  # a long gun takes a moment to bring up, less on a sling
+	if st["class"] in Combat.LONG_GUNS:
+		var slung: bool = ItemDB.mods_of(int(inv.equipped["dur"])) & Combat.SLING
+		_attack_cd = maxf(_attack_cd, Combat.SLING_SECONDS if slung else Combat.DRAW_SECONDS)
 	inv.changed.emit()
 
 

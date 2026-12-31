@@ -60,6 +60,12 @@ const ITEMS := {
 	"paltik": {"name": "Paltik", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 1.1, "damage": 40, "range": 11.0, "cooldown": 1.2, "spread": 0.07, "move_spread": 0.1, "recoil": 0.08, "noise": 30.0, "ammo": "ammo_9mm", "mag": 6, "reload": 2.6, "jam": 0.08, "settle_spread": 0.12, "settle": 1.0, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#6b6259"},
 	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a"},
 	"dart": {"name": "Sumpit dart", "type": "ammo", "weight": 0.01, "stack": 40, "color": "#cbb98d"},
+	# --- gun attachments: "fits" lists the gun classes. One of each per gun, see Combat.attached.
+	"suppressor": {"name": "Homemade suppressor", "type": "attachment", "weight": 0.3, "stack": 1, "fits": ["pistol", "rifle"], "color": "#5d6166"},
+	"scope": {"name": "Scope", "type": "attachment", "weight": 0.4, "stack": 1, "fits": ["rifle"], "color": "#27272a", "rare": 0.4},
+	"ext_mag": {"name": "Extended magazine", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "rifle"], "color": "#35363a", "rare": 0.5},
+	"flashlight": {"name": "Gun flashlight", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "rifle", "shotgun"], "color": "#4c5138"},
+	"gun_sling": {"name": "Rifle sling", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["rifle", "shotgun"], "color": "#8a7449"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 60, "color": "#d4af37"},
 	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 60, "color": "#c9a227"},
 	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 60, "color": "#b03a2e"},
@@ -114,6 +120,8 @@ const RECIPES := [
 	{"out": "sibat", "count": 1, "ins": {"plank": 2, "cloth": 1, "knife": 1}, "tool": "", "xp": "crafting"},
 	{"out": "sumpit", "count": 1, "ins": {"plank": 2, "cloth": 1}, "tool": "knife", "skill": {"crafting": 1}, "xp": "crafting"},
 	{"out": "dart", "count": 5, "ins": {"nails": 5, "cloth": 1}, "tool": "", "xp": "crafting"},
+	{"out": "suppressor", "count": 1, "ins": {"water_bottle_empty": 1, "cloth": 3, "nails": 4}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
+	{"out": "gun_sling", "count": 1, "ins": {"cloth": 4}, "tool": "", "xp": "crafting"},
 	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
 	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
 	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
@@ -143,6 +151,7 @@ const STATION_RANGE := 3.0
 ## one wear and lowers the most it can ever be repaired to by 10% of the new item's durability (down to 30%).
 const WEAR_STEP := 1000
 const LOAD_STEP := 10000
+const MODS_STEP := 1000000  # a gun's attachments (Combat bits) sit above its rounds
 const MAX_WEAR := 7
 const REPAIR_BASE := 25
 const REPAIR_PER_LEVEL := 8
@@ -180,7 +189,16 @@ func wear_of(v: int) -> int:
 
 ## Rounds in the magazine.
 func loaded(v: int) -> int:
-	return v / LOAD_STEP
+	return (v % MODS_STEP) / LOAD_STEP
+
+
+## The attachments on a gun, as Combat bits.
+func mods_of(v: int) -> int:
+	return v / MODS_STEP
+
+
+func with_mods(v: int, mods: int) -> int:
+	return mods * MODS_STEP + v % MODS_STEP
 
 
 ## Read a stored "dur": clothing saved by 0.9.0 and older has 0, which means new. Wear and loaded rounds stay.
@@ -191,7 +209,7 @@ func valid_dur(id: String, dur: int) -> int:
 
 ## The same packed "dur" with another number of rounds in the magazine.
 func with_loaded(v: int, rounds: int) -> int:
-	return rounds * LOAD_STEP + v % LOAD_STEP
+	return mods_of(v) * MODS_STEP + rounds * LOAD_STEP + v % LOAD_STEP
 
 
 ## The most durability this item can have after the repairs it already had.
@@ -207,7 +225,7 @@ func repaired(id: String, v: int, crafting: int) -> int:
 	var new_max := maxi(1, int(ceil(full * (1.0 - 0.1 * wear))))
 	var now := dur_now(v)
 	var after := maxi(now, mini(now + REPAIR_BASE + REPAIR_PER_LEVEL * crafting, new_max))
-	return with_loaded(wear * WEAR_STEP + after, loaded(v))
+	return with_mods(with_loaded(wear * WEAR_STEP + after, loaded(v)), mods_of(v))
 
 
 ## True if a repair would add durability and the item is not past MAX_WEAR repairs.
@@ -277,7 +295,7 @@ const CATEGORIES := ["weapons", "food", "medical", "materials", "clothing"]
 const CATEGORY_LABELS := {"weapons": "Weapons", "food": "Food and drink", "medical": "Medical", "materials": "Materials",
 	"clothing": "Clothes"}
 const TYPE_CATEGORY := {"food": "food", "drink": "food", "medical": "medical", "melee": "weapons", "firearm": "weapons",
-	"ammo": "weapons", "clothing": "clothing"}  # everything else is a material
+	"ammo": "weapons", "attachment": "weapons", "clothing": "clothing"}  # everything else is a material
 
 func category(id: String) -> String:
 	return str(TYPE_CATEGORY.get(str(info(id).get("type", "")), "materials"))

@@ -4,12 +4,13 @@ extends RefCounted
 ## the sumpit and attachments point along z.
 
 const Grit := preload("res://scripts/grit.gd")
+const Combat := preload("res://scripts/combat.gd")
 
-const SUPPRESSOR := 1
-const SCOPE := 2
-const EXT_MAG := 4
-const FLASHLIGHT := 8
-const SLING := 16
+const SUPPRESSOR := Combat.SUPPRESSOR
+const SCOPE := Combat.SCOPE
+const EXT_MAG := Combat.EXT_MAG
+const FLASHLIGHT := Combat.FLASHLIGHT
+const SLING := Combat.SLING
 
 const WOOD := Color("#7a5434")
 const DARK := Color("#35261c")
