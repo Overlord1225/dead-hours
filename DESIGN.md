@@ -1,5 +1,7 @@
 # Dead Hours: Design Document
 
+> Historical: this describes the first prototype. See [ROADMAP.md](ROADMAP.md) and [README.md](README.md) for the current game.
+
 Working title. All names, art, maps and audio are original.
 
 ## 1. Vision

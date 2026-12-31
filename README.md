@@ -2,36 +2,47 @@
 
 An original isometric zombie-survival game for Android, with community-hosted multiplayer servers, built in Godot 4.8.
 
-**Status:** early development. This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Villa Sampaguita, which is built from real geography.
+**Status:** early development, latest version 0.25.0. Download the APK from [Releases](https://github.com/Overlord1225/dead-hours/releases/latest). This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Bayanihan Bay and Villa Sampaguita, which are built from real geography.
 
 - Plan and milestones: [ROADMAP.md](ROADMAP.md)
 - Run your own server: [SERVER.md](SERVER.md)
 - Community server list: [community/README.md](community/README.md)
 - Original design notes: [DESIGN.md](DESIGN.md)
+- Next round of work: [plan for 2027-01-02](docs/superpowers/plans/2027-01-02-feedback-plan.md)
+
+## Maps
+
+| Map | What it is |
+|---|---|
+| Town | Small, for a quick start |
+| Bayanihan Bay | City, 8 km |
+| Villa Sampaguita | Suburb, 6 km |
+
+A third large map, the Banaue countryside, is designed and not built yet.
 
 ## Map data
 
-Villa Sampaguita (`maps/suburb/`, 10 km, made by `tools/osm_convert.py`): Map data © OpenStreetMap contributors, under the [Open Database License](maps/suburb/LICENSE.txt).
+Bayanihan Bay (`maps/city/`, [license](maps/city/LICENSE.txt)) and Villa Sampaguita (`maps/suburb/`, [license](maps/suburb/LICENSE.txt)) are made from OpenStreetMap data with `tools/`. Map data © OpenStreetMap contributors, under the Open Database License.
 
 ## Surviving
 
-A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). Rain and storms last 20 minutes.
+A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). Rain and storms last 20 minutes. Containers never refill, and the water supply fails after 6 days.
 
-Walls between the camera and you turn see-through, and a building in the way loses its roof. On Villa Sampaguita many houses have a fenced front yard with a gate.
+Walls between the camera and you are cut down, a building in the way loses its roof, and indoors what you cannot see is dark.
 
-Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside.
+Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside. Windows can be broken, climbed, peeked through and boarded.
 
 Killed zombies leave bodies that rot and are gone after 3 game days. Staying by them makes you sick. Burn them with matches, which draws zombies, or bury them with a shovel, outdoors and quietly.
 
-Starting items: everyone gets a bandage, a water bottle and crackers, plus:
+Each profession starts with its own items and nothing else:
 
 | Profession | Items |
 |---|---|
-| Unemployed | canned beans, water bottle, 2 bandages |
-| Security guard | pistol with 9 rounds, boots, bandage |
+| Unemployed | water bottle, knife |
+| Security guard | pistol with 12 rounds, boots, bandage |
 | Athlete | baseball bat, 2 water bottles |
 | Burglar | crowbar, 2 cloth, beanie |
-| Park ranger | 2 canned beans, knife, 2 bandages, boots |
+| Park ranger | axe, first aid kit |
 | Carpenter | hammer, 20 nails, 2 planks |
 
 ## Playing together

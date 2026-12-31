@@ -4,6 +4,15 @@ This plan replaces the "next steps" part of `DESIGN.md`. It turns the prototype 
 
 The game is an original work. It is inspired by the survival genre, not by any one game. All art, music, names, maps and code are made for this project and are generated or authored by us. The project is openly AI-assisted, and the repository credits Claude as a co-author on every commit.
 
+## Status (2027-01-01, version 0.25.0)
+
+- Phases 0 to 10 are built. The Phase 10 playtest is still to be done.
+- City (Bayanihan Bay, 8 km) and Suburban (Villa Sampaguita, 6 km) are built. Both use OpenStreetMap data.
+- Phase 11 (Banaue, 8 km) is designed, not built. Phase 12 (polish and release) is not started.
+- Next: [plan for 2027-01-02](docs/superpowers/plans/2027-01-02-feedback-plan.md).
+
+The sections below are the original plan. Where later decisions differ (XP values, professions, map sizes), the files in `docs/superpowers/` and the game itself are current.
+
 ## 1. Scope
 
 Everything below comes from the v2 brief. Nothing else is planned. Items that were not requested are listed in section 9 and need approval before they are built.

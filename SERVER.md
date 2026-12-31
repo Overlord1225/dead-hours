@@ -56,7 +56,7 @@ whitelist="off"
 |---|---|
 | `name` | Shown in the server list. 40 characters at most. |
 | `description` | Short text. 120 characters at most. |
-| `map` | `town` (small test map, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `suburb` (Villa Sampaguita, 10 km, from OpenStreetMap data). |
+| `map` | `town` (small test map, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `suburb` (Villa Sampaguita, 6 km, from OpenStreetMap data). |
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |
@@ -75,7 +75,7 @@ A wrong value does not stop the server: it prints a warning and uses the default
 
 **Whitelist.** The list is `whitelist.json` in `save_dir`, so it belongs to the server, not to one world. To let someone in, ask them to try to join once, then run `/whitelist add <name>`. A device id works too.
 
-**What a death costs.** The character and its skills survive; the items pay. Up to 5 kinds of item in the bag each lose 1 to 3 pieces. Every weapon and piece of clothing left then loses 30% of its full durability, and breaks if it has no more than that; rounds loaded in a gun that breaks are kept. With `keep_inventory="off"` the rest drops in a loot bag where the player died. A player whose bag is empty wakes up with a bandage, a water bottle and crackers.
+**What a death costs.** The character and its skills survive; the items pay. Up to 5 kinds of item in the bag each lose 1 to 3 pieces. Every weapon and piece of clothing left then loses 30% of its full durability, and breaks if it has no more than that; rounds loaded in a gun that breaks are kept. With `keep_inventory="off"` the rest drops in a loot bag where the player died.
 
 **Admin ids.** Every device has an id. For now it is printed in the server console as soon as a player joins (`/players` lists the ids of connected players). Copy it into `admins=`. The console you started the server from is always admin.
 
