@@ -41,8 +41,9 @@ const RUGS := [Color("#8c3f36"), Color("#3f5c6e"), Color("#6e6a3a")]
 const YAW := {"n": 0.0, "w": PI * 0.5, "s": PI, "e": -PI * 0.5}  # turns the back to that side
 const REACH := 1.3  # from the middle of its cell to the face of a wall one cell away (see tools/suburb_templates.py)
 const Exterior := preload("res://scripts/exterior.gd")
+const Grit := preload("res://scripts/grit.gd")
 
-static var _meshes := {}  # [kind, variant] -> Mesh, all with the shared vertex colour material
+static var _meshes := {}  # [kind, variant] -> Mesh, drawn with grit.gd's furniture material
 
 
 ## {pos, yaw, size} of a container entry of the map: where it really stands, turned how, and the ground it covers.
@@ -202,6 +203,7 @@ static func mesh_of(kind: String, variant := 0) -> Mesh:
 	var key := [kind, variant]
 	if not _meshes.has(key):
 		var s := Exterior.Shape.new()
+		s.edges = true
 		for p in _parts(kind, variant):
 			s.box(Rect2(p[0] - p[2] * 0.5, p[1] - p[3] * 0.5, p[2], p[3]), p[4], p[5], p[6])
 		var made := s.node(kind)
@@ -214,7 +216,7 @@ static func mesh_of(kind: String, variant := 0) -> Mesh:
 func _extra(part: String, at := Vector3.ZERO, variant := 0) -> MeshInstance3D:
 	var out := MeshInstance3D.new()
 	out.mesh = mesh_of(part, variant)
-	out.material_override = Exterior.Shape._shared()
+	out.material_override = Grit.furniture_material()
 	out.position = at
 	add_child(out)
 	return out

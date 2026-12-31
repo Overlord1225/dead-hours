@@ -2,14 +2,18 @@ extends StaticBody3D
 ## Wall segment: a solid box. Body origin is the box center. All walls share one material, which paints the windows
 ## (looks only), and walls of one size and colour share a mesh.
 
+const Grit := preload("res://scripts/grit.gd")
 const CUT_H := 0.5  # m left standing of a cut wall
 
 const CODE := """
 shader_type spatial;
 
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+
 varying float height;  // above the floor the wall stands on
 varying vec3 paint;
 varying vec2 world_at;
+varying vec2 face_at;  // along the wall, and up
 varying float weather;  // 1 on the faces that look out of the building
 varying flat vec2 origin_at;
 
@@ -23,12 +27,22 @@ void vertex() {
 	paint = pow(COLOR.rgb, vec3(2.2));
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	origin_at = MODEL_MATRIX[3].xz * 0.137;
+	face_at = vec2(world_at.x + world_at.y, (MODEL_MATRIX * vec4(VERTEX, 1.0)).y);
 	weather = UV2.y;
 }
 
 void fragment() {
 	vec3 color = paint;
-	// Outside only, and light: splashes from the ground and streaks from above. Indoors the paint is clean.
+	// Worn all over: dull, mottled, stained and cracked paint.
+	vec3 big = texture(grain, face_at * 0.13).rgb;
+	vec3 mid = texture(grain, face_at * 0.47 + 0.31).rgb;
+	float fine = texture(grain, face_at * 2.1).g;
+	color = mix(color, vec3(dot(color, vec3(0.3, 0.59, 0.11))), 0.2) * vec3(0.93, 0.89, 0.82);
+	color *= 0.78 + 0.44 * fine;
+	color = mix(color, color * vec3(0.5, 0.39, 0.24), smoothstep(0.54, 0.74, big.b * 0.6 + mid.r * 0.4) * 0.8);
+	float crack = 1.0 - smoothstep(0.004, 0.014, abs(texture(grain, face_at * 0.27 + 0.7).r - 0.5));
+	color *= 1.0 - 0.55 * crack * smoothstep(0.52, 0.66, big.r);
+	// outside, splashes from the ground and streaks from above
 	float run = world_at.x + world_at.y;
 	float streak = rnd(vec2(floor(run * 4.0), 3.0));
 	color *= 1.0 - 0.12 * weather * step(0.8, streak) * smoothstep(2.4 - streak * 1.8, 2.4, height);
@@ -61,7 +75,12 @@ void fragment() {
 			}
 		}
 	}
-	color *= 1.0 - 0.4 * (1.0 - weather) * step(height, 0.1);  // skirting, on inside faces
+	// inside faces: skirting, dirt creeping up from the floor, and now and then old blood
+	float inside = 1.0 - weather;
+	color *= 1.0 - 0.4 * inside * step(height, 0.1);
+	color *= 1.0 - inside * 0.45 * (1.0 - smoothstep(0.05, 0.75, height + (mid.g - 0.5) * 0.5));
+	float blood = texture(grain, face_at * 0.23 + 0.53).b + (mid.g - 0.5) * 0.25;
+	color = mix(color, vec3(0.075, 0.007, 0.004), inside * smoothstep(0.8, 0.83, blood) * 0.85);
 	ALBEDO = color;
 	ROUGHNESS = 0.95;
 }
@@ -86,6 +105,7 @@ static func material() -> ShaderMaterial:
 		shader.code = CODE
 		_mat = ShaderMaterial.new()
 		_mat.shader = shader
+		_mat.set_shader_parameter("grain", Grit.noise())
 	return _mat
 
 

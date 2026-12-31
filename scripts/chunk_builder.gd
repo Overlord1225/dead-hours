@@ -8,6 +8,7 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const Exterior := preload("res://scripts/exterior.gd")
 const Ground := preload("res://scripts/ground.gd")
 const MapEdge := preload("res://scripts/map_edge.gd")
+const Grit := preload("res://scripts/grit.gd")
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
 const FENCE_H := 1.2  # free standing walls: mesh and collision
@@ -25,48 +26,7 @@ const FINISHES := {
 	"garage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
 	"storage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
 }
-const FLOOR_CODE := """
-shader_type spatial;
-
-uniform vec3 base : source_color;
-uniform vec2 tile;  // zero: plain concrete
-uniform float stagger;
-uniform float stains;
-
-varying vec2 world_at;
-
-float rnd(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
-	return mix(mix(rnd(i), rnd(i + vec2(1.0, 0.0)), f.x), mix(rnd(i + vec2(0.0, 1.0)), rnd(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-void vertex() {
-	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-}
-
-void fragment() {
-	vec3 color = base;
-	if (tile.x > 0.0) {
-		vec2 at = world_at / tile;
-		at.x += floor(at.y) * stagger;
-		color *= 0.95 + 0.1 * rnd(floor(at));
-		vec2 edge = min(fract(at), 1.0 - fract(at)) * tile;  // metres to the nearest joint
-		vec2 line = 1.0 - smoothstep(vec2(0.006), vec2(0.006) + fwidth(world_at), edge);
-		color *= 1.0 - 0.2 * max(line.x, line.y);
-	}
-	color *= 1.0 - stains * 0.3 * smoothstep(0.55, 0.85, noise(world_at * 1.3) * 0.7 + noise(world_at * 5.0) * 0.3);
-	ALBEDO = color;
-	ROUGHNESS = 0.9;
-}
-"""
-
-static var _floor_shader: Shader
-static var _floors := {}  # finish -> ShaderMaterial
+static var _floors := {}  # finish or colour -> ShaderMaterial
 
 var world: Node
 var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
@@ -276,15 +236,21 @@ func _add_box(parent: Node3D, r: Rect2, y: float, height: float, color: Color) -
 
 
 ## The floor of a room of type `type` in a building of kind `kind`, finished by what the room is for.
-func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs: bool, y: float = 0.0) -> void:
-	_add_box(parent, Rect2(r), y, 0.02, world.ROOM_COLORS.get(type, SLAB_COLOR))
+func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs: bool, y: float = 0.0,
+		full: Rect2i = Rect2i()) -> void:
 	var finish := type
 	if type in ["living", "hall"]:
-		if type == "hall" and not kind in HOME_KINDS:
-			return
-		finish = "planks" if upstairs or kind in ["shack", "shed"] else "living"
-	if FINISHES.has(finish):
-		(parent.get_child(-1) as MeshInstance3D).material_override = _floor_mat(finish)
+		if type != "hall" or kind in HOME_KINDS:
+			finish = "planks" if upstairs or kind in ["shack", "shed"] else "living"
+	# A side on a chunk border inside the building is no wall: the room goes on in the next piece.
+	var open := [r.position.x % MAP.CHUNK == 0 and r.position.x > full.position.x,
+		r.position.y % MAP.CHUNK == 0 and r.position.y > full.position.y,
+		r.end.x % MAP.CHUNK == 0 and r.end.x < full.end.x, r.end.y % MAP.CHUNK == 0 and r.end.y < full.end.y]
+	var m := MeshInstance3D.new()
+	m.mesh = Grit.floor_mesh(Vector2(r.size), open)
+	m.material_override = _floor_mat(finish, world.ROOM_COLORS.get(type, SLAB_COLOR))
+	m.position = Vector3(r.position.x + r.size.x * 0.5, y + 0.02, r.position.y + r.size.y * 0.5)
+	parent.add_child(m)
 
 
 ## The painted basketball court of a covered court, with a hoop at each end. Only drawn.
@@ -315,20 +281,13 @@ func _add_court(parent: Node3D, room: Rect2) -> void:
 	parent.add_child(s.node("Court"))
 
 
-static func _floor_mat(finish: String) -> ShaderMaterial:
-	if not _floors.has(finish):
-		if _floor_shader == null:
-			_floor_shader = Shader.new()
-			_floor_shader.code = FLOOR_CODE
-		var f: Array = FINISHES[finish]
-		var mat := ShaderMaterial.new()
-		mat.shader = _floor_shader
-		mat.set_shader_parameter("base", f[0])
-		mat.set_shader_parameter("tile", f[1])
-		mat.set_shader_parameter("stagger", f[2])
-		mat.set_shader_parameter("stains", f[3])
-		_floors[finish] = mat
-	return _floors[finish]
+## `plain` is the colour of a room with no finish of its own.
+static func _floor_mat(finish: String, plain: Color) -> ShaderMaterial:
+	var key: Variant = finish if FINISHES.has(finish) else plain
+	if not _floors.has(key):
+		var f: Array = FINISHES.get(finish, [plain, Vector2.ZERO, 0.0, 0.5])
+		_floors[key] = Grit.floor_material(f[0], f[1], f[2], f[3])
+	return _floors[key]
 
 
 ## Straight wall from integer point a to b (horizontal or vertical), standing at height y. Marks its grid cells solid.
@@ -382,7 +341,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
-		_add_floor(chunk, room["rect"], room["type"], b["kind"], false)
+		_add_floor(chunk, room["rect"], room["type"], b["kind"], false, 0.0, b["full"])
 		if b.get("look", "") == "covered_court" and room["type"] == "hall" and room["rect"].get_area() > 200 and r == b["full"]:
 			_add_court(chunk, Rect2(room["rect"]))
 	for seg in GEOM.wall_segments(b):
@@ -488,7 +447,7 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 				_add_box(node, strip, y - SLAB_T, SLAB_T, slab)
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
-				_add_floor(node, part, room["type"], b["kind"], true, y)
+				_add_floor(node, part, room["type"], b["kind"], true, y, b["full"])
 		_add_light(node, r, y)
 	return node
 

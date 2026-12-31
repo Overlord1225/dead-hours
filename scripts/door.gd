@@ -143,7 +143,7 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInst
 		var mesh := BoxMesh.new()
 		mesh.size = size
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
+		mat.albedo_color = color.lerp(Color(0.2, 0.15, 0.1), 0.35)  # grubby, like the walls beside it
 		mesh.material = mat
 		_meshes[key] = mesh
 	var part := MeshInstance3D.new()

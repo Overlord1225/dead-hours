@@ -90,6 +90,9 @@ class Shape:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var origin := Vector3.ZERO  # subtracted from every point
+	var edges := false  # keep where on its face each vertex is (UV) and the face's size (UV2), for grit.gd
+	var _uv := PackedVector2Array()
+	var _uv2 := PackedVector2Array()
 
 	static func _shared() -> StandardMaterial3D:
 		if _mat == null:
@@ -117,8 +120,15 @@ class Shape:
 			colors.append(color)
 
 	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, out: Vector3) -> void:
+		var first := verts.size()
 		tri(a, b, c, color, out)
 		tri(a, c, d, color, out)
+		if edges:
+			var size := Vector2(a.distance_to(b), a.distance_to(d))
+			for i in range(first, verts.size()):
+				var p := verts[i] + origin
+				_uv.append(Vector2(absf((p - a).dot(a.direction_to(b))), absf((p - a).dot(a.direction_to(d)))))
+				_uv2.append(size)
 
 	## A box over the ground rect `r` from y0 to y1, without its underside.
 	func box(r: Rect2, y0: float, y1: float, color: Color) -> void:
@@ -141,6 +151,9 @@ class Shape:
 			arrays[Mesh.ARRAY_VERTEX] = verts
 			arrays[Mesh.ARRAY_NORMAL] = normals
 			arrays[Mesh.ARRAY_COLOR] = colors
+			if edges:
+				arrays[Mesh.ARRAY_TEX_UV] = _uv
+				arrays[Mesh.ARRAY_TEX_UV2] = _uv2
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			m.mesh = mesh
