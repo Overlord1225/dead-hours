@@ -6,18 +6,18 @@ const START_TIME := 8.0
 const NIGHT_START := 22.0
 const NIGHT_END := 4.0
 const TWILIGHT := 1.0  # game hours of dusk before the night and of dawn after it
-const WET_HOURS := 8.0  # game hours a rain or storm spell lasts: 20 real minutes
+const WET_HOURS := [3.0, 6.0]  # game hours a rain or storm spell lasts, shortest and longest
 const ZOMBIE_BASE := 3  # zombie cap on day 1 (daytime). Raise for normal play.
 const ZOMBIE_PER_DAY := 1
 const ZOMBIE_MAX := 40
 const POWER_DAYS := 7  # the grid fails after this many days
-const WATER_DAYS := 12  # the water supply fails after this many days
+const WATER_DAYS := 6  # the water supply fails after this many days
 ## Summer weather: always warm to hot. Heat raises thirst, rain and storms fill barrels, a storm adds lightning.
 const WEATHERS := ["clear", "overcast", "rain", "storm"]
 ## Chance of the next weather after each one (same order as WEATHERS).
 const WEATHER_NEXT := {
 	"clear": [0.55, 0.30, 0.13, 0.02],
-	"overcast": [0.30, 0.30, 0.30, 0.10],
+	"overcast": [0.32, 0.32, 0.28, 0.08],
 	"rain": [0.15, 0.35, 0.35, 0.15],
 	"storm": [0.05, 0.35, 0.50, 0.10],
 }
@@ -131,7 +131,7 @@ func _roll_weather() -> void:
 
 ## Game hours a spell of `w` lasts.
 static func spell_hours(w: String) -> float:
-	return WET_HOURS if w == "rain" or w == "storm" else randf_range(3.0, 8.0)
+	return randf_range(WET_HOURS[0], WET_HOURS[1]) if w == "rain" or w == "storm" else randf_range(3.0, 8.0)
 
 
 @rpc("authority", "unreliable")

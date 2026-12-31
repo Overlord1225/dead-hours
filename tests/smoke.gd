@@ -270,7 +270,7 @@ func _process(_delta: float) -> bool:
 			check("day is full from 05:00 to 21:00", light.call(5.0) == 1.0 and light.call(13.0) == 1.0 and light.call(21.0) == 1.0)
 			check("dusk and dawn are gradual", absf(light.call(21.5) - 0.5) < 0.01 and absf(light.call(4.5) - 0.5) < 0.01)
 			check("rain and storms last 20 minutes, dry spells as before",
-				gs.spell_hours("rain") * gs.HOUR_SECONDS == 1200.0 and gs.spell_hours("storm") * gs.HOUR_SECONDS == 1200.0
+				gs.spell_hours("rain") >= 3.0 and gs.spell_hours("storm") <= 6.0
 				and gs.spell_hours("clear") >= 3.0 and gs.spell_hours("overcast") <= 8.0)
 			gs.time = 8.0
 			var rain_t: float = gs.temperature()

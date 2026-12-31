@@ -6,7 +6,6 @@ const SIZE := Vector3(2.0, 2.4, 0.2)
 const WALL := preload("res://scripts/wall.gd")
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
-const OPEN_SHARE := 0.32  # of the leaf's width still drawn when open
 const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece of furniture
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
@@ -18,6 +17,11 @@ var barricade := 0
 var locked := false
 var cut := false
 
+const SWING_S := 0.18  # seconds the leaf takes to swing
+const MARK_RANGE := 14.0  # m: a door the camera cannot see is marked this near to the player
+
+var outward := 0.0  # the way it swings, +1 or -1 along its own z; 0 until it is in a world that knows
+var _mark: Label3D
 var _col: CollisionShape3D
 var _pivot: Node3D
 var _planks: MeshInstance3D
@@ -61,8 +65,66 @@ func _ready() -> void:
 	_planks.material_override = pmat
 	_planks.visible = false
 	add_child(_planks)
+	# Seen through walls, for a door on a face the camera never looks at.
+	_mark = Label3D.new()
+	_mark.text = "▼"
+	_mark.font_size = 96
+	_mark.outline_size = 24
+	_mark.pixel_size = 0.006
+	_mark.modulate = TRIM_COLOR
+	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_mark.no_depth_test = true
+	_mark.position.y = SIZE.y + 0.5
+	_mark.visible = false
+	add_child(_mark)
+	var timer := Timer.new()
+	timer.wait_time = 0.4
+	timer.autostart = true
+	timer.timeout.connect(_update_mark)
+	add_child(timer)
 	set_cut(cut)
 	apply_state(open, barricade, true)
+
+
+## The side to swing to: out of the building, else the side with less standing near the doorway.
+func _find_outward() -> void:
+	var world := get_tree().current_scene
+	if outward != 0.0 or world == null or not world.has_method("is_indoors") or not is_inside_tree():
+		return
+	var inside: Array = [1.0, -1.0].map(func(s): return world.is_indoors(global_transform * Vector3(0, 0, s)))
+	if inside[0] != inside[1]:
+		outward = -1.0 if inside[0] else 1.0
+		return
+	var near := [0, 0]
+	for n in get_tree().get_nodes_in_group("interactables"):
+		if n == self or not n is Node3D:
+			continue
+		var local: Vector3 = global_transform.affine_inverse() * n.global_position
+		if absf(local.x) < 1.6 and absf(local.z) < 1.8 and absf(local.y) < 1.0:
+			near[0 if local.z > 0.0 else 1] += 1
+	outward = 1.0 if near[0] <= near[1] else -1.0
+
+
+func _swing(silent: bool) -> void:
+	_find_outward()
+	# The hinge is on the left, so a negative turn carries the leaf to +z.
+	var to := (-PI * 0.5 * (outward if outward != 0.0 else 1.0)) if open else 0.0
+	if silent:
+		_pivot.rotation.y = to
+	else:
+		create_tween().tween_property(_pivot, "rotation:y", to, SWING_S)
+
+
+## True when this door is on a face turned away from the camera (which looks from +x and +z).
+func _update_mark() -> void:
+	var player := get_tree().get_first_node_in_group("local_player") as Node3D
+	var near := player != null and player.global_position.distance_to(global_position) < MARK_RANGE \
+		and absf(player.global_position.y - global_position.y) < 2.0
+	if near:
+		_find_outward()
+	var face := global_transform.basis.z * outward
+	_mark.visible = near and not open and face.x + face.z < -0.5 \
+		and not get_tree().current_scene.is_indoors(player.global_position)
 
 
 ## A box of one colour under `parent`.
@@ -103,10 +165,11 @@ func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool 
 	if _col == null:
 		return  # not in the tree yet (chunk builder sets the state first): _ready applies it
 	_col.set_deferred("disabled", open)
-	_pivot.rotation.y = -PI * 0.5 if open else 0.0
-	# Open, the leaf is drawn short and thin, so that it does not stick out into the room.
-	_pivot.scale.x = OPEN_SHARE if open else 1.0
-	_pivot.scale.z = 0.5 if open else 1.0
+	# Deferred when it comes with its chunk, which the world does not know yet.
+	if silent:
+		_swing.call_deferred(true)
+	else:
+		_swing(false)
 	_planks.visible = barricade > 0 and not open
 	get_tree().call_group("indoor_view", "dirty")
 
@@ -135,6 +198,10 @@ func verb(player: Node) -> String:
 
 func interact(player: Node) -> void:
 	var how := _how(player)
+	if locked and not open and how != "open":
+		Sfx.play("locked", global_position)
+		if how != "":
+			player.toast("The door is locked")
 	match how:
 		"open":
 			get_tree().current_scene.request_door.rpc_id(1, id)

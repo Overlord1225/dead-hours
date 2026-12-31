@@ -94,7 +94,7 @@ const STENCILS := {
 	"head": {"f": "M10 40C10 8 54 8 54 40Z M6 43H58V53H6Z"},
 	"key": {"k": "M26 32H57 M47 32V46 M56 32V42", "f": "M30 32A13 13 0 1 1 4 32A13 13 0 1 1 30 32Z", "l": "M20 32A3 3 0 1 1 14 32A3 3 0 1 1 20 32"},
 }
-const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "bandage": "band", "splint": "plank",
+const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "water_bottle_empty": "bottle", "bandage": "band", "splint": "plank",
 	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
 	"nails": "nails", "hammer": "hammer", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel",
 	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long"}

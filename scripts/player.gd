@@ -1857,6 +1857,19 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
+	if s["id"] in ["water_bottle", "dirty_water"]:
+		inv.add("water_bottle_empty", 1)
+
+
+## The tap runs: an empty bottle is filled, else they drink from their hands.
+func use_tap() -> void:
+	if inv.remove("water_bottle_empty", 1):
+		inv.add("water_bottle", 1)
+		toast("You fill a bottle")
+	else:
+		thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
+		toast("You drink from the tap")
+	Sfx.play("pickup")
 
 
 func _use_medical(s: Dictionary, info: Dictionary) -> void:

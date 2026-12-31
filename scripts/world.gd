@@ -153,6 +153,7 @@ var my_bag := 0  # the loot bag of the local player's last death, 0 none. The mi
 var _sun: DirectionalLight3D
 var _env: Environment
 var _rain: CPUParticles3D
+var _indoors := false  # the local player is under a roof
 var _rain_weather := ""  # the weather the rain is set up for
 var _bolt_timer := 8.0  # seconds until the next flash of lightning (storm only, drawn on every client)
 var _flash := 0.0
@@ -1556,13 +1557,20 @@ func _toast(text: String) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func request_water() -> void:
+func request_water() -> void:  # tap water, drunk on the spot or into an empty bottle
 	if not multiplayer.is_server():
 		return
 	if GameState.grid_water():
-		_grant.rpc_id(_sender(), "water_bottle", 1, 0)
+		_tap_water.rpc_id(_sender())
 	else:
 		_toast.rpc_id(_sender(), "The taps are dry. The water supply has failed.")
+
+
+@rpc("authority", "call_local", "reliable")
+func _tap_water() -> void:
+	var p := local_player()
+	if p:
+		p.use_tap()
 
 
 ## `pos` dropped onto the floor nearest to it: where a dropped item or bag lies. Nothing lies on a flight, where it
@@ -2603,12 +2611,14 @@ func _process(delta: float) -> void:
 	var lp := local_player()
 	if lp:
 		_rain.global_position = lp.position + Vector3(0, 10, 0)
+		_indoors = is_indoors(lp.position)
+		_rain.visible = not _indoors  # no drops under a roof; the sound stays, quieter
 	_update_rain()
 	_fx_timer -= delta
 	if _fx_timer <= 0.0:
 		_fx_timer = 1.0
 		_update_building_lights()
-		Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight())
+		Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight(), _indoors)
 	if not multiplayer.is_server():
 		return
 	_tick_timer -= delta
@@ -2834,6 +2844,8 @@ func leave_game() -> void:
 
 
 func _to_menu() -> void:
+	get_tree().paused = false
+	Sfx.stop_ambience()
 	Net.leave()
 	GameState.stop()
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")

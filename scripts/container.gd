@@ -260,7 +260,7 @@ func prompt() -> String:
 		"stove":
 			return "Cook on the stove"
 		"sink":
-			return "Get water from the sink"
+			return "Drink or fill a bottle at the sink"
 		"pump":
 			return get_tree().current_scene.pump_prompt(id)
 	return ("Search %s (empty)" if _known_empty() else "Search %s") % kind

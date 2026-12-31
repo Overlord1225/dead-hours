@@ -30,7 +30,8 @@ func _ready() -> void:
 	_streams["wind"] = _loop_noise(2.0, 0.08)
 	_streams["rain"] = _loop_noise(2.0, 0.5)
 	_streams["thunder"] = _noise(1.8, 2.2, 0.85, 0.9)
-	_streams["reload"] = _noise(0.12, 16.0, 0.7, 0.5)  # last: the sounds above are generated in this order
+	_streams["reload"] = _noise(0.12, 16.0, 0.7, 0.5)  # new sounds go last: each is generated from the same random run
+	_streams["locked"] = _thud(0.18, 180.0, 9.0)
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
@@ -83,9 +84,15 @@ func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear:
 
 
 ## Called by the world each second: rain loop follows the weather.
-func set_ambience(raining: bool, daylight: float) -> void:
-	_rain.volume_db = lerpf(_rain.volume_db, -14.0 if raining else -80.0, 0.3)
+func set_ambience(raining: bool, daylight: float, indoors: bool = false) -> void:
+	_rain.volume_db = lerpf(_rain.volume_db, (-24.0 if indoors else -14.0) if raining else -80.0, 0.3)
 	_wind.volume_db = lerpf(_wind.volume_db, -34.0 + (1.0 - daylight) * 6.0, 0.3)
+
+
+## Out of a world: rain and wind must not go on in the menu.
+func stop_ambience() -> void:
+	_rain.volume_db = -80.0
+	_wind.volume_db = -30.0
 
 
 # ---------------------------------------------------------------- synthesis

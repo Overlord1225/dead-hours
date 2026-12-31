@@ -87,6 +87,7 @@ var _quick_keys := [false, false, false]
 
 
 func setup(p, c: Control) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu works while the game is stopped
 	player = p
 	controls = c
 	layer = 5
@@ -387,7 +388,7 @@ func _build_pause_menu() -> void:
 	var box: VBoxContainer = made[1]
 	var sign_card := UI.card(UI.PAN, 20, "yellow")
 	sign_card.custom_minimum_size = Vector2(0, 150)
-	var paused := UI.label("Paused", 80, UI.INK, true)
+	var paused := UI.label("Paused" if Net.solo else "Menu", 80, UI.INK, true)
 	paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	paused.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	sign_card.add_child(paused)
@@ -656,6 +657,7 @@ func toggle_pause(force = null) -> void:
 		toggle_panel(false)
 	_pause_menu.visible = want
 	_pause_settings.visible = false
+	get_tree().paused = want and Net.solo  # with others in the world nobody can stop it
 	controls.enabled = not want and not _create.visible and not _panel.visible
 
 
