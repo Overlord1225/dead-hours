@@ -10,9 +10,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import suburb_templates as S
 
 # id: (w, d, storeys)
+# The whole set the map is built from. id: (w, d, storeys)
 NEW = {"nipa_hut": (6, 6, 1), "bungalow": (12, 12, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2),
-       "health_station": (13, 14, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 11, 1), "mall": (28, 22, 1),
-       "evacuation_center": (16, 22, 2)}
+       "health_station": (13, 14, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 11, 1)}
+SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
+       "nipa_hut", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
+       "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
+       "camp_hut", "tarp_tent", "tarp_tent2"}
 
 
 def storeys(t):
@@ -59,8 +63,7 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(t["size"], [w, d], name)
             self.assertEqual(1 + len(t.get("floors", [])), storeys, name)
         self.assertEqual(S.TEMPLATES["farmhouse"]["tags"], ["farm"])
-        mall = S.TEMPLATES["mall"]
-        self.assertGreaterEqual(1 + len(mall["doors"]), 3)
+        self.assertEqual({name for name in S.TEMPLATES if not name.endswith("_m")}, SET)
 
     def test_four_quarter_turns_give_the_original(self):
         for name, t in S.TEMPLATES.items():
@@ -126,7 +129,7 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(b["at"], [w - a["at"][0] - (3 if a["dir"] in "ns" else 5), a["at"][1]])
 
     def test_every_home_has_a_mirrored_one(self):
-        self.assertGreaterEqual(len(S.HOMES), 20)
+        self.assertGreaterEqual(len(S.HOMES), 9)
         for name in S.HOMES:
             self.assertEqual(S.TEMPLATES[name + "_m"], S.mirror(S.TEMPLATES[name]), name)
 

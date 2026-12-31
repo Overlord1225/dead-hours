@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 13  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 14  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -461,23 +461,17 @@ BUILDING_KINDS = {"school": "school", "kindergarten": "school", "university": "s
                   "church": "worship", "chapel": "worship", "cathedral": "worship", "mosque": "worship",
                   "mall": "mall"}
 # The building types (the "look" of tools/suburb_templates.py) that serve a use found in OpenStreetMap.
-KIND_TYPES = {"school": ("classroom_block", "school_2f"), "clinic": ("health_station",), "hospital": ("hospital",),
-              "worship": ("chapel", "parish_church"), "fuel": ("gas_station", "gas_station_big"),
-              "market": ("public_market", "market_stall"), "mall": ("mall",), "civic": ("barangay_hall", "municipal_hall"),
-              "pharmacy": ("pharmacy",), "police": ("police_station",), "eatery": ("carinderia", "fast_food"),
-              "sari": ("sari_sari_house", "sari_sari"), "supermarket": ("convenience_store",),
-              "grocery": ("convenience_store",), "hardware": ("hardware_store",),
-              "shop": ("shophouse", "sari_sari_house", "bakery", "water_station", "convenience_store", "pharmacy")}
+KIND_TYPES = {"school": ("school_2f",), "clinic": ("health_station",), "hospital": ("health_station",),
+              "worship": ("chapel",), "fuel": ("gas_station",), "market": ("public_market",), "mall": ("public_market",),
+              "civic": ("barangay_hall",), "pharmacy": ("pharmacy",), "police": ("police_station",),
+              "eatery": ("carinderia",), "sari": ("sari_sari_house",), "supermarket": ("sari_sari_house",),
+              "grocery": ("sari_sari_house",), "hardware": ("hardware_store",),
+              "shop": ("shophouse", "sari_sari_house", "carinderia", "pharmacy", "hardware_store")}
 # What an unnamed footprint becomes, in parts of a thousand: mostly homes, the rest what a barangay has.
-MIX = (("rowhouse_social", 70), ("rowhouse_econ", 80), ("duplex", 55), ("single_econ", 120), ("townhouse", 75),
-       ("bungalow", 120), ("openmarket", 55), ("nipa_hut", 30), ("shack", 50), ("house_two", 80), ("farmhouse", 10),
-       ("apartment_row", 30), ("boarding_house", 25), ("sari_sari_house", 45), ("sari_sari", 20), ("carinderia", 18),
-       ("shophouse", 15), ("bakery", 9), ("water_station", 9), ("pharmacy", 6), ("convenience_store", 6),
-       ("hardware_store", 5), ("fast_food", 4), ("chapel", 5), ("day_care", 4), ("market_stall", 6),
-       ("health_station", 3), ("covered_court", 3), ("barangay_hall", 3), ("classroom_block", 2), ("gas_station", 2),
-       ("grain_warehouse", 2), ("police_station", 1), ("evacuation_center", 1), ("school_2f", 1),
-       ("gas_station_big", 1), ("parish_church", 1), ("public_market", 1), ("fire_station", 1), ("hospital", 1),
-       ("municipal_hall", 1), ("mall", 1))
+MIX = (("rowhouse_social", 90), ("rowhouse_econ", 100), ("duplex", 70), ("single_econ", 170), ("townhouse", 90),
+       ("bungalow", 150), ("house_two", 110), ("farmhouse", 40), ("nipa_hut", 30), ("shophouse", 15), ("sari_sari_house", 80), ("carinderia", 25),
+       ("pharmacy", 10), ("hardware_store", 10), ("chapel", 6), ("health_station", 5), ("covered_court", 4),
+       ("barangay_hall", 4), ("gas_station", 3), ("school_2f", 3), ("police_station", 2), ("public_market", 1))
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
 SMALL_HOMES = ("rowhouse_social", "rowhouse_econ", "single_econ")  # where the pick does not fit
 HALL_OVER = 600  # m2
@@ -684,9 +678,6 @@ def _candidates(catalog, fp, side):
     if kind:
         types = KIND_TYPES[kind]
         first = types[roll % len(types)]
-        if kind in ("worship", "civic", "market"):  # the large one for a large footprint
-            large = {"worship": "parish_church", "civic": "municipal_hall", "market": "public_market"}[kind]
-            first = large if w * d > 400 else next(t for t in types if t != large)
         return mixed(first)[:4] + mixed(*(t for t in types if t != first))[:4] + small
     if w * d > HALL_OVER:
         wide = (d, w) if side in "ew" else (w, d)

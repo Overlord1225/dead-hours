@@ -14,18 +14,17 @@ HOMES = (("rowhouse_social", 14), ("rowhouse_econ", 24), ("duplex", 10), ("singl
 # What one patch of a kind gets, once each, before its houses.
 ONCE = {
     "civic": ("school_2f", "covered_court", "park", "health_station", "barangay_hall", "police_station", "chapel",
-              "day_care", "classroom_block", "sari_sari"),
-    "town": ("parish_church", "park", "public_market", "police_station", "fire_station", "hospital",
-             "school_2f", "classroom_block", "covered_court", "health_station", "pharmacy", "bakery", "hardware_store",
-             "fast_food", "carinderia", "convenience_store", "water_station", "shophouse", "shophouse"),
+              "sari_sari_house"),
+    "town": ("chapel", "park", "public_market", "police_station", "health_station", "school_2f", "covered_court",
+             "barangay_hall", "pharmacy", "hardware_store", "carinderia", "sari_sari_house", "sari_sari_house",
+             "pharmacy"),
 }
 # What stands along the street besides houses, in parts of a hundred.
 SHOPS = {
-    "highway": (("carinderia", 8), ("sari_sari", 8), ("shophouse", 8), ("hardware_store", 4), ("pharmacy", 4),
-                ("convenience_store", 4), ("gas_station", 3), ("water_station", 3), ("bakery", 3), ("fast_food", 2),
-                ("grain_warehouse", 2)),
-    "town": (("shophouse", 14), ("sari_sari", 6), ("carinderia", 5), ("boarding_house", 4), ("apartment_row", 4)),
-    "subdivision": (("sari_sari_house", 3), ("sari_sari", 2)),
+    "highway": (("carinderia", 12), ("sari_sari_house", 16), ("hardware_store", 8), ("pharmacy", 6),
+                ("gas_station", 4)),
+    "town": (("sari_sari_house", 14), ("carinderia", 10), ("pharmacy", 4), ("hardware_store", 4)),
+    "subdivision": (("sari_sari_house", 5),),
     "civic": (("sari_sari_house", 3),),
 }
 # Share of the places along a street of a patch that get a building.
