@@ -144,6 +144,11 @@ func _infection() -> void:
 	check("a healthy save has no infected part", not p.infected and p.infected_part == "")
 
 
+## The popup's lines and buttons under its title, top to bottom.
+func lines_of(side: Node) -> Array:
+	return side.get_children().slice(1).map(func(c): return String(c.name) if c is Button else (c as Label).text)
+
+
 func _status() -> void:
 	_heal()
 	p.inv.clear()
@@ -207,6 +212,14 @@ func _status() -> void:
 	p.inv.add("bandage", 1)
 	p.inv.add("splint", 1)
 	status.pick("arms")
+	await frames(2)
+	check("each problem has its own line with its button under it, bleeding first", lines_of(status._side)
+		== ["Bleeding", "Use_bandage", "Infected: use antibiotics", "Use_antibiotics"], str(lines_of(status._side)))
+	p.inv.add("first_aid_kit", 1)
+	await frames(2)
+	check("a first aid kit says it treats all wounds", lines_of(status._side).slice(4)
+		== ["First aid kit: treats all wounds", "Use_first_aid_kit"], str(lines_of(status._side)))
+	p.inv.remove("first_aid_kit", 1)
 	await frames(2)
 	button_in(status._side, "Use_antibiotics").pressed.emit()
 	await frames(2)

@@ -95,7 +95,7 @@ func _run() -> void:
 	editor.queue_free()
 	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "bat")[0])
 
-	for w in [["head", "scratch", false], ["torso", "laceration", true], ["arms", "bite", false], ["legs", "fracture", false]]:
+	for w in [["head", "scratch", false], ["torso", "laceration", true], ["arms", "bite", false], ["legs", "fracture", false]]:  # the bitten arm bleeds too
 		p._add_wound(w[0], w[1])
 		p.wounds[-1]["treated"] = w[2]
 	p.infect("arms")

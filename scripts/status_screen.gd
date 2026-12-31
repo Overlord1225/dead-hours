@@ -438,6 +438,7 @@ func _draw_popup() -> void:
 		_place_popup.call_deferred()  # again once the labels know their height
 
 
+## Each thing wrong with the part on its own line, with the button that treats only that right under it. Bleeding first.
 func _part_popup() -> void:
 	var infected_here: bool = player.infected and player.infected_part == picked
 	var open_wounds: Array = []
@@ -448,36 +449,31 @@ func _part_popup() -> void:
 			(broken if w["type"] == "fracture" else open_wounds).append(w)
 			bleeds = bleeds or _wound_state(w) == "bleeding"
 	_title(chip_mark(part_state(picked), 48), PART_NAMES[picked])
-	if infected_here:
-		_say("Infected: use antibiotics", UI.HOT, 30)
-		if player.inv.count_of("antibiotics") <= 0:
-			_say("No antibiotics", UI.HOT)
-	elif not open_wounds.is_empty() and not broken.is_empty():
-		_say("Broken bone and an open wound")
-	elif not broken.is_empty():
-		_say("Broken bone")
-	elif not open_wounds.is_empty():
-		_say("Bleeding" if bleeds else "Scratched")
-	elif not _wounds_of(picked).is_empty():
-		_say("%s, healing" % _word(picked))
-	else:
-		_say("Healthy")
-	if infected_here:
-		_item_button("antibiotics", _use.bind("antibiotics"))
 	# with nothing carried for it, the button that makes it stands in its place
 	var kit: bool = player.inv.count_of("first_aid_kit") > 0
 	if not open_wounds.is_empty():
+		_say("Bleeding" if bleeds else "Scratched", (STATE["bleeding" if bleeds else "scratched"][1] as Color), 30)
 		if player.inv.count_of("bandage") > 0:
 			_item_button("bandage", _treat.bind(open_wounds[0]))
 		elif not kit:
 			_craft_button("bandage")
+	if infected_here:
+		_say("Infected: use antibiotics", UI.HOT, 30)
+		if player.inv.count_of("antibiotics") > 0:
+			_item_button("antibiotics", _use.bind("antibiotics"))
+		else:
+			_say("No antibiotics", UI.HOT)
 	if not broken.is_empty():
+		_say("Broken bone", (STATE["fracture"][1] as Color).lightened(0.35), 30)
 		if player.inv.count_of("splint") > 0:
 			_item_button("splint", _treat.bind(broken[0]))
 		elif not kit:
 			_craft_button("splint")
-	if not open_wounds.is_empty() or not broken.is_empty():
+	if kit and not (open_wounds.is_empty() and broken.is_empty()):
+		_say("First aid kit: treats all wounds")
 		_item_button("first_aid_kit", _use.bind("first_aid_kit"))
+	if not infected_here and open_wounds.is_empty() and broken.is_empty():
+		_say("Healthy" if _wounds_of(picked).is_empty() else "%s, healing" % _word(picked))
 
 
 func _effect_popup() -> void:
