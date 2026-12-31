@@ -19,6 +19,9 @@ const COMMANDS := {
 	"revive": {"usage": "/revive <player>", "info": "Bring back a dead player.", "admin": true},
 	"respawn": {"usage": "/respawn <on|off>", "info": "Let dead players come back.", "admin": true},
 	"difficulty": {"usage": "/difficulty <easy|normal|hard>", "info": "Set how hard the zombies are.", "admin": true},
+	"sight": {"usage": "/sight <low|normal|high>", "info": "Set how far zombies see.", "admin": true},
+	"hearing": {"usage": "/hearing <low|normal|high>", "info": "Set how well zombies hear.", "admin": true},
+	"memory": {"usage": "/memory <low|normal|high>", "info": "Set how long zombies search.", "admin": true},
 	"keepinventory": {"usage": "/keepinventory <on|off>", "info": "Keep things on death.", "admin": true},
 	"pvp": {"usage": "/pvp <on|off>", "info": "Let players hurt each other.", "admin": true},
 }

@@ -22,6 +22,10 @@ save_dir="server_data"
 respawn="on"
 ; "easy", "normal" or "hard": how many zombies there are and how hard they bite.
 difficulty="normal"
+; "low", "normal" or "high": how far zombies see and hear, and how long they search for a lost player.
+sight="normal"
+hearing="normal"
+memory="normal"
 ; "on": players keep their things when they die. "off": their things drop where they fall.
 keep_inventory="off"
 ; "on": players can hurt each other.
@@ -78,11 +82,13 @@ static func parse(text: String) -> Dictionary:
 			errors.append('%s must be "on" or "off". Using "%s".' % [key, "on" if out[key] else "off"])
 		else:
 			out[key] = b
-	var difficulty := str(cf.get_value("server", "difficulty", out["difficulty"])).strip_edges().to_lower()
-	if Rules.DIFFICULTY.has(difficulty):
-		out["difficulty"] = difficulty
-	else:
-		errors.append("difficulty must be easy, normal or hard. Using %s." % out["difficulty"])
+	for key in Rules.CHOICES:
+		var word := str(cf.get_value("server", key, out[key])).strip_edges().to_lower()
+		var words: Array = Rules.CHOICES[key]
+		if words.has(word):
+			out[key] = word
+		else:
+			errors.append("%s must be %s or %s. Using %s." % [key, ", ".join(words.slice(0, -1)), words[-1], out[key]])
 	out["password"] = _clean(str(cf.get_value("server", "password", "")), PASSWORD_MAX, "")
 	# A password or whitelist under a mistyped section name would be ignored, leaving the server open.
 	var fatal := ""
@@ -112,7 +118,7 @@ static func load_file(path: String) -> Dictionary:
 ## Puts quotes round bare values of the newer settings: Godot rejects the whole file on pvp=on, and reads
 ## password=0123 as the number 123.
 static func _quote_bare(text: String) -> String:
-	var re := RegEx.create_from_string('(?m)^([ \\t]*(respawn|difficulty|keep_inventory|pvp|whitelist|password)[ \\t]*=[ \\t]*)([^"\\s][^\\r\\n]*?)[ \\t\\r]*$')
+	var re := RegEx.create_from_string('(?m)^([ \\t]*(respawn|difficulty|sight|hearing|memory|keep_inventory|pvp|whitelist|password)[ \\t]*=[ \\t]*)([^"\\s][^\\r\\n]*?)[ \\t\\r]*$')
 	var out := ""
 	var from := 0
 	for m in re.search_all(text):

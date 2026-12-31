@@ -22,6 +22,7 @@ const LOADING_MAX := 15.0  # s
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
+const Senses := preload("res://scripts/senses.gd")
 const Combat := preload("res://scripts/combat.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
@@ -123,6 +124,8 @@ var _indoor_view: Node3D  # none on a dedicated server
 var _silhouette_timer := 0.0
 var _vehicle_nodes := {}
 var _vehicle_noise_timer := 0.0
+var _notice_timer := 0.0
+var _notice_sent := {}  # player name -> the value last sent
 var _stream_timer := 0.0
 
 ## Vehicles exist as nodes only near players: made within STREAM_IN metres of anyone, freed again beyond STREAM_OUT
@@ -1280,9 +1283,38 @@ func bash(target: String, dmg: int) -> void:
 func noise(pos: Vector3, radius: float) -> void:
 	if not multiplayer.is_server():
 		return
+	var mult := float(Rules.SENSE["hearing"][Net.rules["hearing"]])
+	var space := get_world_3d().direct_space_state
+	var ear := Vector3(0, 1.0, 0)
 	for z in get_tree().get_nodes_in_group("zombies"):
-		if z.position.distance_to(pos) < radius:
+		var d: float = z.position.distance_to(pos)
+		if not Senses.hears(d, radius, mult, false):
+			continue
+		# A ray only where a wall would make the difference.
+		if Senses.hears(d, radius, mult, true) or not Senses.blocked(space, pos + ear, z.position + ear, true):
 			z.hear(pos)
+
+
+## Host: how much the zombies have noticed each player (the most any one of them has), told to that player.
+func _notice_tick() -> void:
+	var top := {}
+	for z in get_tree().get_nodes_in_group("zombies"):
+		var seen: Dictionary = z.notices()
+		for who in seen:
+			top[who] = maxf(float(top.get(who, 0.0)), float(seen[who]))
+	for p in get_tree().get_nodes_in_group("players"):
+		var who := String(p.name)
+		var v := 0.0 if p.dead else snappedf(float(top.get(who, 0.0)), 0.05)
+		if is_equal_approx(v, float(_notice_sent.get(who, 0.0))):
+			continue
+		var id := who.to_int()
+		if id == multiplayer.get_unique_id():
+			p.set_notice(v)
+		elif _ready_peers.has(id):
+			p.set_notice.rpc_id(id, v)
+		else:
+			continue
+		_notice_sent[who] = v
 
 
 # ---------------------------------------------------------------- corpses
@@ -2760,6 +2792,10 @@ func _process(delta: float) -> void:
 	if _vehicle_noise_timer <= 0.0:
 		_vehicle_noise_timer = VEHICLE_NOISE_SECONDS
 		_vehicle_noise_tick()
+	_notice_timer -= delta
+	if _notice_timer <= 0.0:
+		_notice_timer = Senses.SENSE_EVERY
+		_notice_tick()
 
 
 # ---------------------------------------------------------------- death, respawn, beds

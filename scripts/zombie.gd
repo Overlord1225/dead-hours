@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## 3D zombie. AI runs on the host only; position and rotation replicate to clients.
-## Senses: sight cone, close-range sensing, and noise (hear). Paths over the world's A* grid.
+## Senses (senses.gd): sight cone and close-range sensing, both stopped by walls, and noise (hear). Paths over the world's A* grid.
 ## Bashes closed doors and player-built walls it is blocked by.
 
 const ModelScript := preload("res://scripts/character_model.gd")
@@ -8,9 +8,8 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
 
 const SPEED := 2.2
-const SIGHT := 14.0
-const SIGHT_CONE := 1.2  # radians, half-angle
-const NEAR_SENSE := 3.5
+const Senses := preload("res://scripts/senses.gd")
+const SEEK_MAX := 20.0  # s it walks to where it lost a player, before it gives up
 const REACH := 1.0
 const BITE := 10.0
 const Rules := preload("res://scripts/server_rules.gd")
@@ -46,6 +45,14 @@ var _investigate := Vector3.ZERO
 var _investigate_t := 0.0
 var _chased: Node3D  # the player last seen, or lately lost to the stairs
 var _lost_t := 0.0  # s since sight of _chased was lost
+var _sense_t := 0.0  # until the next look
+var _phase := randf()  # spreads the looks of a horde over frames: the second look comes this early
+var _target: Node3D  # the player in sight at the last look
+var _noticed := {}  # player name -> 0..1, at the last look
+var _last_seen := Vector3.ZERO
+var _after_sight := false  # walking to where a player was last seen, to search there
+var _search_t := 0.0  # s of searching left
+var _hunted := ""  # name of the player it is looking for
 var _groan_t := randf_range(4.0, 12.0)
 
 
@@ -130,6 +137,72 @@ func hear(pos: Vector3) -> void:
 		_investigate = pos
 		_investigate_t = 12.0
 		_path_t = 0.0
+		_forget()
+
+
+## Stops the search for a lost player.
+func _forget() -> void:
+	_after_sight = false
+	_search_t = 0.0
+	_hunted = ""
+
+
+## Player name -> how much this zombie has noticed them, 0..1.
+func notices() -> Dictionary:
+	var out := _noticed.duplicate()
+	if _hunted != "":
+		var left := _search_t / _search_seconds() if _search_t > 0.0 else 1.0
+		out[_hunted] = maxf(float(out.get(_hunted, 0.0)), Senses.SEARCH_LEVEL * left)
+	return out
+
+
+func _search_seconds() -> float:
+	return Senses.SEARCH_SECONDS * float(Rules.SENSE["memory"][Net.rules["memory"]])
+
+
+func _head(p: Node3D) -> Vector3:
+	return p.global_position + Vector3(0, Senses.LOW_HEAD if p.crouching or p.in_car else Senses.EYE, 0)
+
+
+func _sees_past(p: Node3D) -> bool:
+	return not Senses.blocked(get_world_3d().direct_space_state, global_position + Vector3(0, Senses.EYE, 0), _head(p))
+
+
+## In a car with the lights on.
+func _lit(p: Node) -> bool:
+	if not p.in_car:
+		return false
+	var peer: int = p.name.to_int()
+	return get_tree().get_nodes_in_group("vehicles").any(func(v): return v.lights and v.seats.has(peer))
+
+
+## One look around: the nearest player in sight, null for none.
+func _look() -> Node3D:
+	_noticed.clear()
+	var found: Node3D = null
+	var best := INF
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var daylight := GameState.daylight()
+	var mult := float(Rules.SENSE["sight"][Net.rules["sight"]])
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.dead or not GEOM.same_level(p.position.y, position.y):
+			continue  # no sight (so no bite) through a floor
+		var to: Vector3 = p.position - position
+		to.y = 0.0
+		var d := to.length()
+		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
+		sm *= CharData.mod(p.profession, "notice")
+		if p.crouching:
+			sm *= 0.5  # a crouched player is harder to see
+		var reach := Senses.sight_range(daylight, _lit(p), sm, mult)
+		var level := Senses.notice(d, reach, Senses.NEAR_SENSE * sm, forward.angle_to(to) < Senses.SIGHT_CONE)
+		if level <= 0.0 or not _sees_past(p):
+			continue
+		_noticed[String(p.name)] = level
+		if level >= 1.0 and d < best:
+			best = d
+			found = p
+	return found
 
 
 func _physics_process(delta: float) -> void:
@@ -139,43 +212,55 @@ func _physics_process(delta: float) -> void:
 
 	# Before the search for players: a fallen zombie gets up even with nobody alive near.
 	if downed or _stagger_t > 0.0:
+		_noticed.clear()
+		_target = null
+		_sense_t = 0.0
 		_reel(delta, world)
 		return
 
-	var target: Node3D = null
-	var best := SIGHT
 	var nearest_any := INF
-	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 	for p in get_tree().get_nodes_in_group("players"):
 		if p.dead:
 			continue
-		var to: Vector3 = p.position - position
-		to.y = 0.0
-		var d := to.length()
-		nearest_any = minf(nearest_any, d)
-		if not GEOM.same_level(p.position.y, position.y):
-			continue  # no sight (so no bite) through a floor
-		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
-		sm *= CharData.mod(p.profession, "notice")
-		if p.crouching:
-			sm *= 0.5  # a crouched player is harder to see
-		if d < minf(best, SIGHT * sm) and (d < NEAR_SENSE * sm or forward.angle_to(to) < SIGHT_CONE):
-			best = d
-			target = p
+		nearest_any = minf(nearest_any, Vector2(p.position.x - position.x, p.position.z - position.z).length())
 
 	if nearest_any > SLEEP_DIST:
+		_noticed.clear()
+		_target = null
 		return
+
+	_sense_t -= delta
+	if _sense_t <= 0.0:
+		_sense_t = Senses.SENSE_EVERY * (1.0 - _phase)
+		_phase = 0.0
+		_target = _look()
+		if _target:
+			_last_seen = _target.position  # only as of a look, not wherever they are since
+	if not is_instance_valid(_target) or _target.dead or not GEOM.same_level(_target.position.y, position.y):
+		_target = null
+	var target: Node3D = _target
+	var best := INF
+	if target:
+		best = Vector2(target.position.x - position.x, target.position.z - position.z).length()
 
 	var goal := Vector3.ZERO
 	var has_goal := false
 	if target:
 		_chased = target
 		_lost_t = 0.0
+		_forget()
 	elif _chased != null:
 		# Lost to the stairs, not to distance: go on after them, wherever on the other floor they walk to.
-		var gone: bool = not is_instance_valid(_chased) or _chased.dead or _lost_t >= CHASE_MEMORY
-		if gone or (_lost_t == 0.0 and GEOM.same_level(_chased.position.y, position.y)):
+		# Lost from sight on this floor: go to where they were last seen and search there.
+		if not is_instance_valid(_chased) or _chased.dead or _lost_t >= CHASE_MEMORY:
 			_chased = null
+		elif _lost_t == 0.0 and GEOM.same_level(_chased.position.y, position.y):
+			_hunted = String(_chased.name)
+			_chased = null
+			_after_sight = true
+			_investigate = _last_seen
+			_investigate_t = SEEK_MAX
+			_path_t = 0.0
 		else:
 			if _lost_t == 0.0:
 				_path_t = 0.0
@@ -184,10 +269,16 @@ func _physics_process(delta: float) -> void:
 				_investigate = _chased.position
 				_investigate_t = 12.0
 
+	var searching := false
 	if target:
 		goal = target.position
 		has_goal = true
 		_investigate_t = 0.0
+	elif _search_t > 0.0:
+		searching = true
+		_search_t -= delta
+		if _search_t <= 0.0:
+			_forget()
 	elif _investigate_t > 0.0:
 		_investigate_t -= delta
 		goal = _investigate
@@ -196,6 +287,12 @@ func _physics_process(delta: float) -> void:
 		flat_i.y = 0.0
 		if flat_i.length() < 1.5 and _walks_straight(world, goal):
 			_investigate_t = 0.0
+			if _after_sight:
+				_after_sight = false
+				_search_t = _search_seconds()
+				_wander_t = 0.0
+		elif _investigate_t <= 0.0:
+			_forget()
 
 	var dir := Vector3.ZERO
 	if has_goal:
@@ -210,6 +307,16 @@ func _physics_process(delta: float) -> void:
 				_path_t = 0.4 if nearest_any < FAR_DIST else 1.2
 				_path = world.find_path(position, goal)
 			dir = _follow_path(goal)
+	elif searching:
+		# Short looks around the spot, so that the cone sweeps.
+		_wander_t -= delta
+		if _wander_t <= 0.0:
+			_wander_t = randf_range(0.6, 1.4)
+			var back := _investigate - position
+			back.y = 0.0
+			var a := randf() * TAU
+			_wander = back.normalized() if back.length() > 2.0 else Vector3(cos(a), 0.0, sin(a))
+		dir = _wander * 0.5
 	else:
 		_wander_t -= delta
 		if _wander_t <= 0.0:
@@ -220,7 +327,8 @@ func _physics_process(delta: float) -> void:
 
 	if target:
 		_bite_cd -= delta
-		if best < REACH and _bite_cd <= 0.0:
+		# A fresh look before the bite: the last one may be from before a wall came between.
+		if best < REACH and _bite_cd <= 0.0 and _sees_past(target):
 			_bite_cd = 1.0
 			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
 			target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)

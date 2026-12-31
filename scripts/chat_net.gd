@@ -139,6 +139,8 @@ func run_command(line: String, peer: int, from_console: bool) -> String:
 		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban, "whitelist": _cmd_whitelist,
 		"revive": _cmd_revive, "kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
 		"respawn": _cmd_rule.bind("respawn", peer), "difficulty": _cmd_rule.bind("difficulty", peer),
+		"sight": _cmd_rule.bind("sight", peer), "hearing": _cmd_rule.bind("hearing", peer),
+		"memory": _cmd_rule.bind("memory", peer),
 		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer)}})
 
 
@@ -215,7 +217,7 @@ func _cmd_revive(args: Array) -> String:
 	return "Revived %s." % found["name"]
 
 
-## /respawn, /difficulty, /keepinventory and /pvp. Everyone else is told about a change.
+## /respawn, /difficulty, /sight, /hearing, /memory, /keepinventory and /pvp. Everyone else is told about a change.
 func _cmd_rule(args: Array, key: String, sender: int) -> String:
 	var cmd := key.replace("_", "")
 	if Net.solo and key != "difficulty":
@@ -224,9 +226,9 @@ func _cmd_rule(args: Array, key: String, sender: int) -> String:
 		return "%s %s" % [Rules.text(key, Net.rules), _usage(cmd)]
 	var value: Variant = null
 	if args.size() == 1:
-		if key != "difficulty":
+		if not Rules.CHOICES.has(key):
 			value = Rules.on_off(str(args[0]))
-		elif Rules.DIFFICULTY.has(str(args[0]).to_lower()):
+		elif Rules.CHOICES[key].has(str(args[0]).to_lower()):
 			value = str(args[0]).to_lower()
 	if value == null:
 		return _usage(cmd)

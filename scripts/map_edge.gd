@@ -17,6 +17,7 @@ const LEAVES := [Color(0.19, 0.25, 0.13), Color(0.24, 0.29, 0.15), Color(0.29, 0
 static func walls(world_rect: Rect2) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "EdgeBody"
+	body.add_to_group("see_through")
 	var r := world_rect.grow(-INSET)
 	for side in [
 			Rect2(r.position.x - THICK, r.position.y - THICK, THICK, r.size.y + THICK * 2.0),

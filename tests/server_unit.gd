@@ -27,7 +27,8 @@ func _rules() -> void:
 	check("other values are no switch", ["maybe", "", 1, 0, null, []].all(func(v): return Rules.on_off(v) == null))
 	check("sanitize fills in the defaults", Rules.sanitize({}) == Rules.DEFAULTS)
 	var s := Rules.sanitize({"pvp": "on", "difficulty": "HARD", "respawn": "maybe", "password": "x", "junk": 1})
-	check("sanitize keeps only valid rules", s == {"respawn": true, "difficulty": "hard", "keep_inventory": false, "pvp": true, "whitelist": false}, str(s))
+	check("sanitize keeps only valid rules", s == {"respawn": true, "difficulty": "hard", "keep_inventory": false, "pvp": true, "whitelist": false,
+		"sight": "normal", "hearing": "normal", "memory": "normal"}, str(s))
 	check("sanitize refuses a bad difficulty", Rules.sanitize({"difficulty": "brutal"})["difficulty"] == "normal")
 	var file := Rules.DEFAULTS.duplicate()
 	var saved := Rules.sanitize({"pvp": true, "difficulty": "hard"})

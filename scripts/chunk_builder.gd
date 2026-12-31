@@ -156,7 +156,7 @@ func _build_water(chunk: Node3D, water: Array, solid: Array) -> void:
 		for x in range(r.position.x, r.end.x):
 			for z in range(r.position.y, r.end.y):
 				solid.append(Vector2i(x, z))
-	_add_body(chunk, "WaterBody", walls)
+	_add_body(chunk, "WaterBody", walls).add_to_group("see_through")
 
 
 ## The free standing walls of a chunk are fences: lower than the walls of buildings, as one mesh and one body.

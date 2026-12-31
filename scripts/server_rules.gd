@@ -1,13 +1,24 @@
 extends RefCounted
-## The rules a host or server owner sets: respawn, difficulty, keep inventory, PvP and the whitelist. Pure logic.
+## The rules a host or server owner sets: respawn, difficulty, keep inventory, PvP, the whitelist and how
+## sharp the zombies' senses are. Pure logic.
 
-const DEFAULTS := {"respawn": true, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false}
+const DEFAULTS := {"respawn": true, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false,
+	"sight": "normal", "hearing": "normal", "memory": "normal"}
 ## How much each difficulty multiplies the number of zombies and the damage of a bite.
 const DIFFICULTY := {
 	"easy": {"zombies": 0.6, "bite": 0.6},
 	"normal": {"zombies": 1.0, "bite": 1.0},
 	"hard": {"zombies": 1.5, "bite": 1.5},
 }
+## How much each level multiplies the sight distance, the reach of a noise and the time spent searching.
+const SENSE := {
+	"sight": {"low": 0.7, "normal": 1.0, "high": 1.3},
+	"hearing": {"low": 0.7, "normal": 1.0, "high": 1.3},
+	"memory": {"low": 0.5, "normal": 1.0, "high": 2.0},
+}
+## The settings that are one of a few words; the rest are switches.
+const CHOICES := {"difficulty": ["easy", "normal", "hard"], "sight": ["low", "normal", "high"],
+	"hearing": ["low", "normal", "high"], "memory": ["low", "normal", "high"]}
 
 
 ## true or false for a switch written as a bool, "on"/"off" or "true"/"false"; null for anything else.
@@ -28,8 +39,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 	var out := DEFAULTS.duplicate()
 	for key in DEFAULTS:
 		var v: Variant = raw.get(key)
-		if key == "difficulty":
-			if v is String and DIFFICULTY.has(v.strip_edges().to_lower()):
+		if CHOICES.has(key):
+			if v is String and CHOICES[key].has(v.strip_edges().to_lower()):
 				out[key] = v.strip_edges().to_lower()
 		else:
 			var b: Variant = on_off(v)
@@ -50,7 +61,8 @@ static func merge(file: Dictionary, saved: Dictionary, saved_file: Dictionary) -
 
 ## A sentence about one setting, for players.
 static func text(key: String, rules: Dictionary) -> String:
-	if key == "difficulty":
-		return "Difficulty is %s." % rules[key]
+	if CHOICES.has(key):
+		var label := "Difficulty" if key == "difficulty" else "Zombie %s" % key
+		return "%s is %s." % [label, rules[key]]
 	var names := {"respawn": "Respawn", "keep_inventory": "Keep inventory", "pvp": "PvP", "whitelist": "The whitelist"}
 	return "%s is %s." % [names[key], "on" if rules[key] else "off"]

@@ -26,6 +26,7 @@ const STAMINA_DELAY := 0.8  # seconds after sprinting before stamina comes back
 const STAMINA_RECOVER := 25.0  # once exhausted, sprint again only above this
 const SPRINT_NOISE_EVERY := 0.8
 const SPRINT_NOISE_RADIUS := 10.0
+const WALK_NOISE_RADIUS := 4.0  # crouching is silent
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const INTERACT_RANGE := 2.1
@@ -214,7 +215,9 @@ var _light: OmniLight3D
 var _applied_look := ""
 var _stealth_t := 0.0
 var _stamina_wait := 0.0
-var _sprint_noise_t := 0.0
+var _sprint_noise_t := 0.0  # until the next footstep noise
+var _step_radius := 0.0  # of the last footstep noise, 0 when silent
+var notice := 0.0  # 0..1, how much a zombie has noticed this player; the host tells the owner
 var _recoil := 0.0
 var _moving := false
 var _c_was := false
@@ -566,20 +569,39 @@ func _tick_stance(delta: float) -> void:
 		_spend_stamina(SPRINT_DRAIN * delta)
 		if exhausted:
 			sprinting = false
-		_sprint_noise_t -= delta
-		if _sprint_noise_t <= 0.0:
-			_sprint_noise_t = SPRINT_NOISE_EVERY
-			_world().noise.rpc_id(1, position, SPRINT_NOISE_RADIUS * (1.0 - 0.06 * skills.lvl("stealth")) * _mod("notice"))
 	else:
-		_sprint_noise_t = 0.0
 		_stamina_wait -= delta
 		if _stamina_wait <= 0.0:
 			var regen := STAMINA_REGEN + skills.lvl("fitness")
 			if fatigue <= 0.0:
 				regen *= 0.5
 			stamina = minf(max_stamina, stamina + regen * delta)
+	_tick_steps(delta)
 	if controls:
 		controls.crouch_on = crouching
+
+
+## Footsteps zombies hear: loud sprinting, soft walking, none crouched or standing still.
+func _tick_steps(delta: float) -> void:
+	var radius := 0.0
+	if sprinting:
+		radius = SPRINT_NOISE_RADIUS
+	elif _moving and not crouching:
+		radius = WALK_NOISE_RADIUS
+	_sprint_noise_t -= delta
+	if radius > 0.0 and (_sprint_noise_t <= 0.0 or radius > _step_radius):  # breaking into a run is heard at once
+		_sprint_noise_t = SPRINT_NOISE_EVERY
+		_step_radius = radius
+		_world().noise.rpc_id(1, position, radius * (1.0 - 0.06 * skills.lvl("stealth")) * _mod("notice"))
+	elif _sprint_noise_t <= 0.0:
+		_step_radius = 0.0
+
+
+## From the host: how much a zombie has noticed this player, 0..1.
+@rpc("any_peer", "call_local", "unreliable_ordered")
+func set_notice(value: float) -> void:
+	if multiplayer.get_remote_sender_id() in [0, 1]:
+		notice = clampf(value, 0.0, 1.0)
 
 
 ## Sprinting and fighting tire: less with fitness, more under a heavy load.

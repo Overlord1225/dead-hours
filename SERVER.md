@@ -43,6 +43,9 @@ admins=""
 save_dir="server_data"
 respawn="on"
 difficulty="normal"
+sight="normal"
+hearing="normal"
+memory="normal"
 keep_inventory="off"
 pvp="off"
 password=""
@@ -60,6 +63,7 @@ whitelist="off"
 | `save_dir` | Where the world save, `server.log`, `bans.json` and `whitelist.json` go. |
 | `respawn` | `on` (default): dead players come back. `off`: a dead player is out until an admin runs `/revive`. |
 | `difficulty` | `easy`, `normal` (default) or `hard`: how many zombies there are and how hard they bite. |
+| `sight`, `hearing`, `memory` | `low`, `normal` (default) or `high`: how far zombies see and hear, and how long they search for a lost player. |
 | `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
 | `pvp` | `off` (default) or `on`: whether players can hurt each other. |
 | `password` | Players must type this to join. Empty (default) means no password. 32 characters at most. |
@@ -67,7 +71,7 @@ whitelist="off"
 
 A wrong value does not stop the server: it prints a warning and uses the default for that key. A wrong `whitelist` value turns the whitelist on, so a typo cannot open the server. The one exception: if the file cannot be read and it sets a password or whitelist, or one of them is outside the `[server]` section, the server does not start.
 
-**Changes made in game.** `respawn`, `difficulty`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
+**Changes made in game.** `respawn`, `difficulty`, `sight`, `hearing`, `memory`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
 
 **Whitelist.** The list is `whitelist.json` in `save_dir`, so it belongs to the server, not to one world. To let someone in, ask them to try to join once, then run `/whitelist add <name>`. A device id works too.
 
@@ -131,6 +135,7 @@ Type them in the server console, one per line. When the server runs as a service
 | `/revive <player or id>` | Bring back a player who died while respawn is off. |
 | `/respawn <on\|off>` | Let dead players come back, or not. |
 | `/difficulty <easy\|normal\|hard>` | Set how hard the zombies are. |
+| `/sight`, `/hearing`, `/memory <low\|normal\|high>` | Set how sharp the zombies' senses are. |
 | `/keepinventory <on\|off>` | Keep things on death, or drop them. |
 | `/pvp <on\|off>` | Let players hurt each other, or not. |
 | `/say <text>` | Message every player, at any distance. |

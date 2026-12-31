@@ -18,6 +18,7 @@ const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty 
 const MAP_IDS := ["town", "city", "suburb"]
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
+const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
 const SWITCH_HINTS := {"whitelist": "Only the players on your list can join."}
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
@@ -366,6 +367,12 @@ func _build_host() -> Control:
 	from.picked.connect(func(i): _open_host(i == 1))
 	_host_from = from
 	right.add_child(from)
+	var scroll := DragScroll.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(scroll)
+	var list := UI.vbox(4)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
 	for e in SWITCHES:
 		var row := UI.hbox(20)
 		row.custom_minimum_size = Vector2(0, 72)
@@ -375,10 +382,24 @@ func _build_host() -> Control:
 		row.add_child(l)
 		var sw := UI.Switch.new()
 		row.add_child(sw)
-		right.add_child(row)
+		list.add_child(row)
 		_host_rules[e[0]] = sw
 		if SWITCH_HINTS.has(e[0]):
-			right.add_child(UI.label(SWITCH_HINTS[e[0]], 22, UI.DIM))
+			list.add_child(UI.label(SWITCH_HINTS[e[0]], 22, UI.DIM))
+	for e in SENSES:
+		var row := UI.hbox(20)
+		row.custom_minimum_size = Vector2(0, 72)
+		var l := UI.label(e[1], 32)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(l)
+		var pick := UI.Segmented.new()
+		var words: Array = Rules.CHOICES[e[0]]
+		pick.setup(words.map(func(w): return w.capitalize()), words.find(Rules.DEFAULTS[e[0]]), 72)
+		pick.custom_minimum_size = Vector2(360, 0)
+		row.add_child(pick)
+		list.add_child(row)
+		_host_rules[e[0]] = pick
 	_go_button(s, "Start").pressed.connect(_start_host)
 	return s
 
@@ -757,8 +778,8 @@ func _open_host(continue_game: bool, world := {}) -> void:
 	var data: Dictionary = _host_save.get("data", {})
 	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
 	for key in _host_rules:
-		if key == "difficulty":
-			_host_rules[key].selected = DIFFICULTIES.find(saved[key])
+		if Rules.CHOICES.has(key):
+			_host_rules[key].selected = Rules.CHOICES[key].find(saved[key])
 		else:
 			_host_rules[key].button_pressed = saved[key]
 			_host_rules[key].queue_redraw()
@@ -786,7 +807,7 @@ func _open_host(continue_game: bool, world := {}) -> void:
 func _start_host() -> void:
 	var rules := {}
 	for key in _host_rules:
-		rules[key] = DIFFICULTIES[_host_rules[key].selected] if key == "difficulty" else _host_rules[key].button_pressed
+		rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) else _host_rules[key].button_pressed
 	var data: Dictionary = _host_save.get("data", {}) if _host_continue else {}
 	if _host_continue and data.is_empty():
 		return

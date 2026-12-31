@@ -8,7 +8,7 @@ Owner's decision (2026-12-29): these wait for the priority list that follows the
 
 ## Found earlier, not fixed
 
-- Crafting at a workbench, barricade-kit door selection and zombie bites reach through walls.
+- Crafting at a workbench, barricade-kit door selection reach through walls. (Zombie bites no longer do.)
 - Respawn beside a bed does not check for a wall.
 - Holding ATTACK still with a gun fires a round before the player can drag to aim.
 - `scripts/server.gd` logs "Loaded saved world" even when the save is discarded.
