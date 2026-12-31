@@ -115,7 +115,7 @@ func _dress() -> void:
 	var look := r.get_center()
 	cam.rotation = player.cam.rotation
 	cam.position = Vector3(look.x, 1.0, look.y) + cam.basis.z * 200.0
-	cam.size = maxf(r.size.x, r.size.y) * 0.95 + 5.0
+	cam.size = maxf(r.size.x, r.size.y) * (0.82 if s["open"] else 0.95) + (2.0 if s["open"] else 5.0)
 	cam.current = true
 	world._env.fog_enabled = false
 	player.visible = false

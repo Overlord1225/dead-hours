@@ -24,8 +24,11 @@ const SIZES := {
 	"desk": Vector3(1.0, 0.75, 0.6),
 	"bench": Vector3(1.8, 0.8, 0.5),
 	"box": Vector3(0.8, 0.7, 0.6),
+	"board": Vector3(1.8, 1.8, 0.12),
+	"drum": Vector3(0.6, 0.9, 0.6),
+	"altar": Vector3(1.4, 1.1, 0.6),
 }
-const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box"]  # only there to look at
+const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar"]  # only there to look at
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
@@ -120,7 +123,7 @@ static func _parts(kind: String, variant := 0) -> Array:
 			return [[0, 0, 0.34, 0.34, 0.0, 0.05, PALE], [0, 0, 0.05, 0.05, 0.05, 0.85, STEEL],
 				[0, 0, 0.4, 0.1, 0.8, 1.2, STEEL.darkened(0.3)], [0, 0.055, 0.3, 0.02, 0.85, 1.15, PALE],
 				[0, 0.07, 0.08, 0.02, 0.96, 1.04, Color("#2f6fa8")]]
-		"altar":  # not a container: a shelf on the wall above a sofa
+		"house_altar":  # not a container: a shelf on the wall above a sofa
 			var red := Color("#a3332a")
 			return [[0, -0.31, 0.8, 0.18, 1.3, 1.35, DARK], [0, -0.34, 0.16, 0.1, 1.35, 1.65, PALE],
 				[0, -0.34, 0.08, 0.08, 1.65, 1.74, Color("#c9a27a")], [-0.27, -0.31, 0.08, 0.08, 1.35, 1.48, red],
@@ -170,6 +173,22 @@ static func _parts(kind: String, variant := 0) -> Array:
 			var card := Color("#a98255")
 			return [[-0.14, 0, 0.5, 0.56, 0.0, 0.4, card], [0.25, 0.05, 0.3, 0.42, 0.0, 0.3, card.darkened(0.2)],
 				[-0.1, -0.02, 0.4, 0.4, 0.4, 0.7, card.lightened(0.1)], [-0.14, 0, 0.08, 0.57, 0.4, 0.41, DARK]]
+		"board":  # a blackboard on its stand
+			return [[0, 0, 1.8, 0.06, 0.85, 1.75, WOOD], [0, 0.035, 1.66, 0.02, 0.92, 1.68, Color("#24473a")],
+				[-0.85, 0, 0.07, 0.1, 0.0, 0.85, DARK], [0.85, 0, 0.07, 0.1, 0.0, 0.85, DARK],
+				[-0.3, 0.05, 0.6, 0.01, 1.45, 1.49, PALE], [0.1, 0.05, 0.9, 0.01, 1.25, 1.28, PALE],
+				[0, 0.07, 1.6, 0.1, 0.87, 0.9, DARK]]
+		"drum":  # the water drum of a kitchen or a bathroom
+			var blue := Color("#2f6fa8")
+			return [[0, 0, 0.56, 0.56, 0.0, 0.85, blue], [0, 0, 0.6, 0.6, 0.25, 0.3, blue.darkened(0.2)],
+				[0, 0, 0.6, 0.6, 0.6, 0.65, blue.darkened(0.2)], [0, 0, 0.5, 0.5, 0.85, 0.9, blue.darkened(0.3)]]
+		"altar":
+			var white := Color("#f2efe6")
+			var gold := Color("#c9a227")
+			return [[0, 0, 1.4, 0.55, 0.0, 0.9, white], [0, 0.29, 0.3, 0.02, 0.1, 0.85, Color("#a3332a")],
+				[0, 0, 1.46, 0.6, 0.9, 0.96, WOOD], [0, -0.1, 0.08, 0.08, 0.96, 1.6, gold],
+				[0, -0.1, 0.34, 0.08, 1.35, 1.43, gold], [-0.5, 0, 0.08, 0.08, 0.96, 1.25, white],
+				[0.5, 0, 0.08, 0.08, 0.96, 1.25, white]]
 		"rug":  # not a container: the flat cloth under a piece that has "rug"
 			return [[0, 0, 1.8, 1.4, 0.02, 0.03, RUGS[variant]], [0, 0, 1.5, 1.1, 0.03, 0.036, Color("#c2a36b")]]  # over the floor, whose top is 0.02
 		"pump":
@@ -215,7 +234,7 @@ func _decorate(size: Vector3, variant: int) -> void:
 				_extra("wall_cupboard")
 		"sofa":
 			if on_outer_wall and variant != 2:
-				_extra("altar")
+				_extra("house_altar")
 
 
 var id := ""

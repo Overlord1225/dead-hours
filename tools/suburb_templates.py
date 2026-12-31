@@ -11,11 +11,12 @@ left of or right of it. Walls stand where the letters change. `links` names the 
 in the middle of their shared wall, or at its west or north end ("LB<") or its east or south end ("LB>"). `doors` lists
 the outer doors as side + letter, the front one (on the south) first.
 
-`furn` is a second grid of the same size with the furniture (LEGEND; "." is empty). A symbol next to a wall is a piece
-standing against that wall, facing into the room; one away from the walls stands free on its cell. A symbol in a corner,
-and every symbol in an unbroken run along the wall from it, slides towards that corner: its cell stays off the side wall
-and "slide" (metres along the wall) draws it flush. A home's table is a dining set where one fits. Nothing is ever moved or left
-out: a mark that cannot be used stops the build, and all of them are listed.
+Each room is furnished from its list in `rooms` ({letter: "tokens"}, `up_rooms` for the upper floor). A token is a
+LEGEND symbol, "*8" after it for up to eight of them and "=" for rows standing free in the room. Where each goes is
+decided by its kind (STYLE): beds and storage into corners, a kitchen in one run, a sofa mid-wall with the TV across
+from it, chairs at the table or desk before them, counters by the way in. Nothing stands in front of a doorway, in the
+swing of a door or across a path. A searchable piece that finds no place stops the build (loot must not change); any
+other is left out. A home's table is a dining set where one fits.
 
 The engine's wall grid is one-sided, so a container's cell must not touch any wall. A piece against a wall keeps one
 cell between and is only drawn and collides against the wall ("back", see scripts/container.gd)."""
@@ -185,7 +186,8 @@ def mirror(t):
 SIZES = {"dining": (1.6, 1.4), "fridge": (0.9, 0.8), "cupboard": (1.0, 0.65), "wardrobe": (1.0, 0.7), "cabinet": (0.8, 0.5),
          "toolbox": (0.9, 0.5), "shelf": (1.2, 0.5), "bed": (1.2, 2.0), "stove": (0.9, 0.65), "sink": (0.9, 0.65),
          "pump": (0.7, 0.6), "table": (1.4, 0.8), "sofa": (1.8, 0.8), "chair": (0.5, 0.5), "toilet": (0.5, 0.7),
-         "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5), "box": (0.8, 0.6)}
+         "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5), "box": (0.8, 0.6),
+         "board": (1.8, 0.12), "drum": (0.6, 0.6), "altar": (1.4, 0.6)}
 SEARCHABLE = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf")
 MAX_SEARCHABLE = 6  # in a home, so that bigger houses do not mean much more loot
 
@@ -206,19 +208,17 @@ for _letters_, _kind in (("LXEz y", "living"), ("K", "kitchen"), ("Bbdm", "bedro
 # symbol: furniture kind. S, E and T are a sofa, a bed and a table with a rug.
 LEGEND = {"f": "fridge", "v": "stove", "k": "sink", "u": "cupboard", "w": "wardrobe", "c": "cabinet", "x": "toolbox",
           "r": "shelf", "B": "bed", "E": "bed", "t": "table", "T": "table", "h": "chair", "l": "toilet", "s": "sofa",
-          "S": "sofa", "V": "tv", "C": "counter", "d": "desk", "n": "bench", "o": "box"}
+          "S": "sofa", "V": "tv", "C": "counter", "d": "desk", "n": "bench", "o": "box", "b": "board", "q": "drum",
+          "a": "altar"}
 RUGGED = "SET"
 # Kinds that have their back to a wall, always. In a home beds and shelves do too: elsewhere they stand in rows.
-WALL_KINDS = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "stove", "sink", "toilet", "tv", "sofa")
+WALL_KINDS = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "stove", "sink", "toilet", "tv", "sofa", "board",
+              "altar")
 HOME_WALL_KINDS = WALL_KINDS + ("bed", "shelf")
 SLIDE = 0.51  # how far a piece marked in a corner moves towards it, off the middle of its cell
 FLUSH = 0.17  # from a corner's wall line to the side of the piece drawn against it
 BAD = []  # (plan, room, cell, kind, what is wrong)
 ESSENTIAL = {"bathroom": "toilet", "kitchen": "fridge", "bedroom": "bed"}  # every such room needs its mark
-
-
-# The order pieces are placed in: the ones searched for loot come first.
-RANK = ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf"]
 
 
 def _table(kind, letter, stock):
@@ -349,6 +349,9 @@ class _Room:
 
     def __init__(self, rect, walls, blocked, out, entries, flight):
         self.rect, self.walls, self.blocked, self.out = rect, walls, blocked, out
+        self.keepout = []  # where the door leaves swing
+        self.veto = lambda out: False  # True if the pieces on this floor cut something off, in the whole building
+        self.entries = entries
         x0, z0, w, d = rect
         self.cells = [(x, z) for x in range(x0, x0 + w) for z in range(z0, z0 + d)
                       if _legal(walls, (x, z)) and (x, z) not in blocked]
@@ -507,61 +510,128 @@ class _Room:
                 why = "it does not fit inside the room"
             elif any(c_ in self.blocked for c_ in cells):
                 why = "it stands in front of an opening or beside the stairs"
+            elif any(_overlap((box[0] - 0.05, box[1] - 0.05, box[2] + 0.05, box[3] + 0.05), leaf) for leaf in self.keepout):
+                why = "a door swings there"
             elif not self.free(box, cells[:2], 0.0):
                 why = "another piece is there"
             elif not self.walkable(box, cell, kind in SEARCHABLE):
                 why = "it blocks a path or cannot be reached"
             else:
+                was = set(self.used), set(self.used_cells), len(self.stored)
                 self.add(kind, table, pos, back=side, face=None if side else face, gap_cell=at, slide=flush)
-                return self.out[-1], ""
+                if not self.veto(self.out):
+                    return self.out[-1], ""
+                self.used, self.used_cells = was[0], was[1]
+                del self.stored[was[2]:]
+                self.out.pop()
+                self.taken.pop()
+                why = "it cuts off part of the building"
         return None, why
 
 
-def _furnish(room, furn, letter, stock, home, left, name):
+# How each kind picks its place (see _spots). Kinds with one group stand together.
+STYLE = {"bed": "corner", "wardrobe": "corner", "cabinet": "run", "fridge": "run", "cupboard": "run", "stove": "run",
+         "sink": "run", "toolbox": "corner", "shelf": "spread", "toilet": "corner", "drum": "corner", "box": "corner",
+         "sofa": "middle", "tv": "across", "table": "centre", "chair": "seat", "counter": "door", "desk": "spread",
+         "bench": "spread", "board": "north", "altar": "north"}
+GROUP = {"fridge": "kitchen", "cupboard": "kitchen", "stove": "kitchen", "sink": "kitchen", "cabinet": "sleep",
+         "bed": "sleep", "wardrobe": "sleep"}
+
+
+def _spots(room, style, anchor, placed):
+    """The cells to try for a piece, the best first. `anchor` is what it goes with, `placed` the cells taken so far."""
     x0, z0, w, d = room.rect
-    spots = []
-    for z in range(z0, z0 + d):
-        for x in range(x0, x0 + w):
-            ch = furn[z][x]
-            if ch in LEGEND:
-                spots.append((ch, (x, z)))
-            elif ch != ".":
-                raise ValueError("%s: unknown furniture %r" % (name, ch))
-    order = lambda s_: (RANK.index(LEGEND[s_[0]]) if LEGEND[s_[0]] in RANK else 9, s_[0] == "h")
-    spots.sort(key=order)
-    need = ESSENTIAL.get(ROOMS[letter])
-    if need and all(LEGEND[ch] != need for ch, _ in spots):
-        BAD.append((name, letter, (x0, z0), need, "the room has no mark for it"))
-    marks = {spot: LEGEND[ch] for ch, spot in spots}
-    for ch, spot in spots:
-        kind = LEGEND[ch]
-        if kind in SEARCHABLE and left[0] <= 0:
-            if home:
-                BAD.append((name, letter, spot, kind, "more searchable pieces than the home may have"))
-                continue
-            kind = "box"
-        face = None
-        if kind == "chair":  # its back away from the table or desk beside it
-            for side, (i, k) in STEP.items():
-                x, z = spot[0] - i, spot[1] - k
-                if 0 <= z < len(furn) and 0 <= x < len(furn[0]) and furn[z][x] in "tTdC":
-                    face = side
-        walls = HOME_WALL_KINDS if home else WALL_KINDS
-        made = None
-        if home and kind == "table":
-            made, why = room.place("dining", "", spot, walls, face, marks)
-        if made is None:
-            made, why = room.place(kind, _table(kind, letter, stock), spot, walls, face, marks)
-        if made is None:
-            BAD.append((name, letter, spot, kind, why))
-            continue
-        if ch in RUGGED:
-            made["rug"] = 1
-        if kind in SEARCHABLE:
-            left[0] -= 1
+    cells = [(x, z) for z in range(z0, z0 + d) for x in range(x0, x0 + w)]
+    sides = {c: [s_ for s_ in "nswe" if _wall_at(room.walls, c, s_)] for c in cells}
+    walled = [c for c in cells if sides[c]]
+    middle = (x0 + (w - 1) / 2, z0 + (d - 1) / 2)
+    off = lambda c, p: abs(c[0] - p[0]) + abs(c[1] - p[1])
+    corner = lambda c: any(a in sides[c] for a in "ns") and any(a in sides[c] for a in "we")
+    if style == "rows":  # every other row, with a way between the columns
+        inner = [c for c in cells if (c[0] - x0) % 2 == 1 and (c[1] - z0) % 2 == 1 and not sides[c]]
+        return sorted(inner, key=lambda c: (c[1], c[0]))
+    if style == "seat":
+        if anchor is None:
+            return []
+        return sorted((c for c in cells if 0.4 <= off(c, anchor) <= 2.6),
+                      key=lambda c: (round(off(c, anchor)), -c[1], abs(c[0] - anchor[0])))
+    if style == "centre":
+        return sorted(cells, key=lambda c: (bool(sides[c]), off(c, middle), c[1], c[0]))
+    if style == "middle":
+        return sorted(walled, key=lambda c: (corner(c), off(c, middle), c[1], c[0]))
+    if style == "across":
+        at = (2 * middle[0] - anchor[0], 2 * middle[1] - anchor[1]) if anchor else middle
+        return sorted(walled, key=lambda c: (off(c, at), c[1], c[0]))
+    if style == "door":
+        ways = [(at + 1, line) if axis == 0 else (line, at + 1) for axis, line, at in room.entries] or [middle]
+        return sorted(cells, key=lambda c: (min(off(c, p) for p in ways), bool(sides[c]), c[1], c[0]))
+    if style == "north":
+        return sorted((c for c in walled if "n" in sides[c]), key=lambda c: abs(c[0] - middle[0]))
+    if style == "run" and anchor:
+        return sorted(walled, key=lambda c: (off(c, anchor), not corner(c), c[1], c[0]))
+    if style == "spread" and placed:
+        return sorted(walled, key=lambda c: (-min(off(c, p) for p in placed), not corner(c), c[1], c[0]))
+    return sorted(walled, key=lambda c: (not corner(c), c[1], c[0]))
 
 
-def _storey(grid, furn, links, doors, stair_at, stock, stock_left, home, name):
+def _furnish(room, wants, letter, stock, home, left, name):
+    x0, z0 = room.rect[:2]
+    placed, groups, seats, sofa = [], {}, [], None
+    walls = HOME_WALL_KINDS if home else WALL_KINDS
+    for token in wants.split():
+        symbol, _, count = token.partition("*")
+        rows = symbol.endswith("=")
+        symbol = symbol.rstrip("=")
+        kind = LEGEND[symbol]
+        for _ in range(int(count or 1)):
+            required = kind in SEARCHABLE
+            if required and left[0] <= 0:
+                if home:
+                    BAD.append((name, letter, (x0, z0), kind, "more searchable pieces than the home may have"))
+                    continue
+                kind, required = "box", False
+            style = "rows" if rows else STYLE[kind]
+            seat = seats[0] if kind == "chair" and seats else None
+            anchor = seat if kind == "chair" else sofa if kind == "tv" else groups.get(GROUP.get(kind))
+            made = None
+            tried = _spots(room, style, anchor, placed)
+            if required and style in ("rows", "door", "north"):
+                tried += _spots(room, "spread", None, placed)
+            for spot in tried:
+                face = None
+                if seat:  # its back away from the table
+                    i, k = spot[0] - seat[0], spot[1] - seat[1]
+                    face = ("e" if i > 0 else "w") if abs(i) > abs(k) else ("s" if k > 0 else "n")
+                flat = kind in WALL_KINDS or (kind in walls + ("bed",) and not rows)
+                if kind == "table" and home:
+                    made = room.place("dining", "", spot, walls if flat else (), face)[0]
+                if made is None:
+                    made = room.place(kind, _table(kind, letter, stock), spot, walls if flat else (), face)[0]
+                if made is not None:
+                    break
+            if made is None:
+                if required:
+                    BAD.append((name, letter, (x0, z0), kind, "no place for it in the room"))
+                break
+            if symbol in RUGGED:
+                made["rug"] = 1
+            if kind in SEARCHABLE:
+                left[0] -= 1
+            placed.append(spot)
+            if kind in GROUP:
+                groups[GROUP[kind]] = spot
+            if kind in ("table", "desk"):
+                at = tuple(math.floor(p) for p in made["pos"])
+                if made["kind"] != "dining":
+                    seats.append(at)
+            if kind == "sofa":
+                sofa = spot
+            if kind == "chair" and seats:
+                seats.append(seats.pop(0))  # the next chair goes to the next table
+
+
+def _storey(grid, wants, links, doors, stair_at, stock, stock_left, home, name, leaves=(),
+            veto=None):
     """(floor dict, outer doors, stair position). `stock_left` is [searchable pieces still allowed]."""
     w, d = len(grid[0]), len(grid)
     rects, stair, owner = _letters(grid)
@@ -596,14 +666,16 @@ def _storey(grid, furn, links, doors, stair_at, stock, stock_left, home, name):
     containers = []
     def kitchens_first(r):  # so that the loot limit never takes the fridge
         x0, z0, rw, rd = r[1]
-        return not any("f" in line[x0:x0 + rw] for line in furn[z0:z0 + rd]), z0, x0
+        return "f" not in wants.get(r[0], "").split(), z0, x0
 
     for letter, rect in sorted(rects.items(), key=kitchens_first):
         mine = [o for o in openings
                 if (rect[o[0]] <= o[2] and o[2] + 2 <= rect[o[0]] + rect[o[0] + 2]
                     and o[1] in (rect[1 - o[0]], rect[1 - o[0]] + rect[3 - o[0]]))]
         room = _Room(rect, all_walls, blocked, containers, mine, flight if flight and letter == owner_of else None)
-        _furnish(room, furn, letter, stock, home, stock_left, name)
+        room.keepout = leaves
+        room.veto = veto or room.veto
+        _furnish(room, wants.get(letter, ""), letter, stock, home, stock_left, name)
     part = {"rooms": [{"rect": rects[k], "type": ROOMS[k]} for k in sorted(rects)], "walls": walls,
             "containers": containers}
     return part, outer, stair
@@ -656,6 +728,9 @@ def _cut_off(t):
                 if inside not in seen:
                     failed.append("door")
         failed += ["container" for x, z in cells if not {(x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)} & seen]
+        for rd_ in floor.get("room_doors", []):  # both sides of every door between rooms
+            (x, z), (i, k) = rd_["at"], (0, 1) if rd_["axis"] == "h" else (1, 0)
+            failed += ["room door" for c_ in ((x - i, z - k), (x + i, z + k)) if c_ not in seen]
         for r in floor["rooms"]:
             x0, z0, rw, rd = r["rect"]
             inner = [(x, z) for x in range(x0, x0 + rw) for z in range(z0, z0 + rd) if (x, z) not in solid]
@@ -693,6 +768,10 @@ def _piece_box(ct):
     if ct.get("turn") and not ct.get("back") and not ct.get("face") and ct["kind"] != "bed":
         x, z = ct["pos"]
         d, w = SIZES[ct["kind"]]
+        return (x - w / 2, z - d / 2, x + w / 2, z + d / 2)
+    if ct.get("turn") and not ct.get("back") and not ct.get("face"):  # a free bed turned once lies along z again
+        x, z = ct["pos"]
+        w, d = SIZES[ct["kind"]]
         return (x - w / 2, z - d / 2, x + w / 2, z + d / 2)
     return _box(ct["kind"], ct["pos"], ct.get("back"), ct.get("face"), ct.get("slide", 0.0))
 
@@ -804,27 +883,39 @@ HOME_KINDS = ("house", "shack", "rowhouse", "apartment", "farm")
 
 
 def add(name, kind, plan, links="", doors="", upper=None, up_links="", stock="store", tags=(), pumps=(), most=None,
-        look=None, furn=None, up_furn=None):
+        look=None, rooms=None, up_rooms=None):
     grid = _grid(plan)
     up = _grid(upper) if upper else None
     home = kind in HOME_KINDS
 
     left = most or (MAX_SEARCHABLE if home else 14)
-    ground = _grid(furn)
-    if [len(r) for r in ground] != [len(r) for r in grid]:
-        raise ValueError("%s: the furniture grid does not match the plan" % name)
+    # The doors between rooms are hung first, in the bare building, so that the furniture leaves them room to swing.
+    bare, outer, at = _storey(grid, {}, links, doors, None, stock, [0], home, name)
+    shell = dict(bare, kind=kind, size=[len(grid[0]), len(grid)], partition=None, door_x=outer[0][1],
+                 doors=[{"side": side, "at": where} for side, where in outer[1:]])
     if up:
-        _, stair, _ = _letters(grid)
+        shell["floors"] = [_storey(up, {}, up_links, "", at, stock, [0], home, name)[0]]
+        shell["stairs"] = [{"at": at, "dir": "n", "floor": 0}]
+
+    def veto(n):
+        def cuts(pieces):
+            floor = shell if n == 0 else shell["floors"][n - 1]
+            floor["containers"] = pieces
+            return any(_cut_off(rotate(shell, side))[0] for side in SIDES)
+        return cuts
+
+    add_room_doors(shell)
+    swings = [[_leaf(r["at"][0], r["at"][1], r["axis"], r["swing"], r["hinge"]) for r in f.get("room_doors", [])]
+              for f in [shell] + shell.get("floors", [])]
+    if up:
         ground_left = [left * 2 // 3 if home else left]
         kept = left - ground_left[0]
-        part, outer, stair = _storey(grid, ground, links, doors, None, stock, ground_left, home, name)
-        above = _grid(up_furn)
-        if [len(r) for r in above] != [len(r) for r in up]:
-            raise ValueError("%s: the upper furniture grid does not match the plan" % name)
+        part, outer, stair = _storey(grid, rooms, links, doors, None, stock, ground_left, home, name, swings[0], veto(0))
+        shell["containers"] = part["containers"]
         rest = [kept + ground_left[0] if home else kept or left]
-        top, _, _ = _storey(up, above, up_links, "", stair, stock, rest, home, name + " up")
+        top, _, _ = _storey(up, up_rooms, up_links, "", stair, stock, rest, home, name + " up", swings[1], veto(1))
     else:
-        part, outer, stair = _storey(grid, ground, links, doors, None, stock, [left], home, name)
+        part, outer, stair = _storey(grid, rooms, links, doors, None, stock, [left], home, name, swings[0], veto(0))
     if outer[0][0] != "s":
         raise ValueError("%s: the first door is on the south" % name)
     t = dict(part, kind=kind, size=[len(grid[0]), len(grid)], door_x=outer[0][1], partition=None,
@@ -839,6 +930,13 @@ def add(name, kind, plan, links="", doors="", upper=None, up_links="", stock="st
         t["floors"] = [top]
         t["stairs"] = [{"at": stair, "dir": "n", "floor": 0}]
     _check_reach(name, t)
+    for floor, grid_ in zip([t] + t.get("floors", []), [grid, up]):  # what every such room needs
+        for letter, rect in _letters(grid_)[0].items():
+            need = ESSENTIAL.get(ROOMS[letter])
+            x0, z0, rw, rd = rect
+            if need and not any(ct["kind"] == need and x0 <= ct["pos"][0] < x0 + rw and z0 <= ct["pos"][1] < z0 + rd
+                                for ct in floor["containers"]):
+                BAD.append((name, letter, (x0, z0), need, "the room has none"))
     left_open = add_room_doors(t)
     if left_open:
         NO_DOOR[name] = left_open
@@ -854,77 +952,81 @@ HOMES = []
 # The whole map is built from a small checked set: 8 homes and a hut (each also mirrored), 5 shops and a fuel station,
 # 7 public buildings, 3 camp shelters and the hall. Exterior colours vary by building.
 # Socialized and economic rowhouses, duplex, single detached (BP 220), townhouse, bungalow, two-storey house.
-add("rowhouse_social", "rowhouse", ["BBBBTTT*4", "XXXXXXX*6"], "XB> XT>", "sX",
-    furn=["E..w.l.", ".......", ".......", ".......", ".......", ".......", "u..t...", "k.....S", "v......", "f...V.."])
-add("rowhouse_econ", "rowhouse", ["BBBBBTTT*5", "XXXXXXXX*7"], "XB XT", "sX",
-    furn=[".E.w..l.", "........", ".......k", "........", "........", "........", "........", "f......V", "v.......", "k..t...S", "u.......", "........"])
-add("duplex", "rowhouse", ["BBBBTTTtttbbbb*5", "XXXXXXXyyyyyyy*6"], "XB> XT> yt< yb<", "sX sy",
-    furn=["E..w.l..l.w..E", "..............", "......kk......", "..............", "..............", "..............", "..............", "u..t......t..u", "k.....SS.....k", "v............v", "f...V...V....f"])
-add("single_econ", "house", ["BBBBBTTTbbbbb*5", "LLLLLLLKKKKKK*6"], "LB> LT Kb< LK>", "sL eK",
-    furn=["E...w.l.w...E", ".............", ".......k.....", ".............", "c............", "............u", ".............", "......V...t..", "S............", ".............", "..........kvf"])
+FLAT = "f v k u S V q t h*2 o n"  # the one front room of a small home: kitchen at one end, sofa and TV at the other
+add("rowhouse_social", "rowhouse", ["BBBBTTT*4", "XXXXXXX*5"], "XB> XT>", "sX",
+    rooms={"B": "E w o", "T": "l k q", "X": "f v k u S V t h*2 o"})
+add("rowhouse_econ", "rowhouse", ["BBBBBTTT*4", "XXXXXXXX*5"], "XB XT", "sX",
+    rooms={"B": "E w d h o*2", "T": "l k q", "X": FLAT})
+add("duplex", "rowhouse", ["BBBBTTTtttbbbb*4", "XXXXXXXyyyyyyy*5"], "XB> XT> yt< yb<", "sX sy",
+    rooms={"B": "E w o", "T": "l k q", "X": "f v k u t h*2 S V o", "b": "E w o", "t": "l k q",
+           "y": "f v k u t h*2 S V o"})
+add("single_econ", "house", ["BBBBBTTTbbbbb*4", "LLLLLLLKKKKKK*5"], "LB> LT Kb< LK>", "sL eK",
+    rooms={"B": "E w c o", "T": "l k q", "b": "E w o*2", "K": "f v k u t h*2 q", "L": "S V t h n o"})
 add("townhouse", "house", ["LLLLLLKKKKK*2", "SSSLLLKKKKK*5", "LLLLLLKKKKK", "LLLLLLTTTTT*4"], "LK> KT", "sL",
     upper=["HHHHHHBBBBB*4", "HHHHHHTTTTT*3", "HHHHHHbbbbb*2", "ddddddbbbbb*3"], up_links="HB> HT Hb Hd",
-    furn=["..........f", "..........v", "..........k", "..........u", "...........", "........t..", "...........", "...........", "...........", ".....V....l", "S.........k", "..........."],
-    up_furn=["......w...E", "...........", "...........", "...........", "........k..", "..........l", "...........", "..........w", "...........", "...........", "E....w.....", "......c...E"])
-add("bungalow", "house", ["KKKKKKKTTTTT*3", "KKKKKKKbbbbb*2", "LLLLLLLbbbbb*2", "LLLLLLLBBBBB*5"], "LK KT Lb LB", "sL",
-    furn=[".fvku....kl.", "............", "............", "....t.....E.", "............", "...........w", "............", "V...........", "...........E", "S...........", "...........w", "............"])
+    rooms={"K": "f v k u t h*4 q o", "L": "S V t h n*2 o*2", "T": "l k q"},
+    up_rooms={"B": "E w d h o", "b": "E w c o", "d": "E w d h o", "H": "n*2 o*3 t h*2", "T": "l k q"})
+add("bungalow", "house", ["KKKKKKTTTTT*3", "KKKKKKbbbbb*2", "LLLLLLbbbbb*2", "LLLLLLBBBBB*3"], "LK KT Lb LB", "sL",
+    rooms={"K": "f v k u t h*4 q o", "T": "k l q", "b": "E w d h o", "B": "E w d h o", "L": "S V t h*2 n o*2"})
 add("nipa_hut", "house", ["EEEEEE*6"], "", "sE",
-    furn=["E....v", ".....k", ".....u", "..t...", "......", "w....."])
+    rooms={"E": "E w u v k t h*2 n q"})
 add("house_two", "house", ["LLLLLLLKKKKK*2", "SSSLLLLKKKKK*5", "LLLLLLLKKKKK", "LLLLLLLTTTTT*4"], "LK LT", "sL nK",
     upper=["HHHHHHHBBBBB*4", "HHHHHHHTTTTT*3", "HHHHHHHbbbbb*2", "dddddddbbbbb*3"], up_links="HB HT Hb Hd",
-    furn=["............", "...........v", ".......f...k", "....t......u", "............", "............", "............", "............", ".........lk.", "S...........", "............", ".V.........."],
-    up_furn=[".........E..", "...........w", "............", "............", ".........lk.", "............", "............", "..........E.", "............", ".....E......", "w..........w", "............"])
-add("farmhouse", "farm", ["BBBBBRRRRRR*5", "LLLLLLKKKKK*6"], "LB> LK< KR", "sL eR",
-    tags=["farm"],
-    furn=["E...w..r...", "...........", "...........", "...........", "c.....x...o", "...........", "...........", "..........u", "S....V.t..k", "..........v", "..........f"])
+    rooms={"K": "f v k u t h*4 q o", "L": "S V t h*2 s n o*2", "T": "l k q"},
+    up_rooms={"B": "E w d h o", "b": "E w o*2", "d": "E w d h o", "H": "n*2 o*3 t h*2", "T": "l k q"})
+add("farmhouse", "farm", ["BBBBBRRRRRR*4", "LLLLLLKKKKK*5"], "LB> LK< KR", "sL eR", tags=["farm"],
+    rooms={"B": "E w c o*2", "R": "r x o*5 q*3", "L": "S V t h*2 n", "K": "f v k u t h*4 q"})
 # --- shops and food ----------------------------------------------------------------------------
-add("sari_sari_house", "store", ["BBBBBTTT*4", "LLLLLLLL*5", "RRRFFFFF*5"], "LB LT LF FR", "sF eL",
+add("sari_sari_house", "store", ["BBBBBTTT*4", "LLLLLLLL*4", "RRRFFFFF*5"], "LB LT LF FR", "sF eL",
     tags=["food"], most=8,
-    furn=["E...w.l.", "........", "........", "........", "...V....", "........", "S.......", "........", "c.......", ".o.....r", "........", ".....C.r", "........", ".r......"])
-add("carinderia", "store", ["KKKKKKTTT*5", "DDDDDDDDD*7"], "DK KT", "sD eD", stock="restaurant", tags=["food"],
-    furn=[".fvku....", ".........", ".........", "r.....l..", ".........", ".........", "........t", "t...t....", "h...h....", "........h", "t.......t", "..C......"])
-add("public_market", "market", ["OOOOORRRRRRRRRRRRTTTTT*5", "IIIIIIIIIIIIIIIIIIIIII*4", "MMMMMMMMMMMMMMMMMMMMMM*13"],
+    rooms={"B": "E w d h o", "T": "l k q", "L": "c S V t h*2 o", "R": "r o*4 q", "F": "C r*2 h n o*3"})
+add("carinderia", "store", ["KKKKKKTTT*5", "DDDDDDDDD*6"], "DK KT", "sD eD", stock="restaurant", tags=["food"],
+    rooms={"K": "f v k u r q t o", "T": "l k q", "D": "C t= h*2 t= h*2 t= h*2 t= h*2 n*4 q"})
+add("public_market", "market", ["OOOOORRRRRRRRRRRRTTTTT*5", "IIIIIIIIIIIIIIIIIIIIII*3", "MMMMMMMMMMMMMMMMMMMMMM*11"],
     "IO IR IT IM", "sM nO nR eM wM eI wI", stock="supermarket", tags=["food"], most=22,
-    furn=["...c...r.r..r.r...lkl.", "................r.....", "r...r.................", "......o.o.o.o.o.c.....", "...d..................", "......................", "......................", "......................", "......................", "......................", "......................", "..r...r...r...r...r...", "......................", "..C..C..C..C..C..C....", "......................", "......................", "..C..C..C..C..C..C....", "......................", "......................", "..r...r...r...r...r...", "r....................r", "......................"])
+    rooms={"O": "c r*2 d h o", "R": "r*5 c o*8 q*3", "T": "l*3 k*2 q", "I": "n*4 o*8 q*2",
+           "M": "r=*12 C=*16 o=*10 o*10 n*6 q*3"})
 add("pharmacy", "store", ["RRRRRTTT*4", "PPPPPPPP*7"], "PR PT", "sP", stock="pharmacy", tags=["medical"], most=7,
-    furn=[".ror..l.", "........", "........", "........", "........", "........", "r.r..r.r", "........", "........", "r.C....o", "........"])
-add("hardware_store", "store", ["RRRRRRRRRRRR*6", "FFFFFFFOOOOO*7"], "FR FO", "sF eR", stock="hardware",
+    rooms={"R": "r*2 o*4", "T": "l k q", "P": "C r=*2 r*3 h n*2 o*3"})
+add("hardware_store", "store", ["RRRRRRRRRRRR*5", "FFFFFFFOOOOO*6"], "FR FO", "sF eR", stock="hardware",
     tags=["hardware"],
-    furn=[".r.r.r.r.r..", "...........r", "o...........", "............", "x..........o", ".........o..", ".r..........", ".....r......", "..r.........", "..r..r.....c", "........d...", "r......h....", "............"])
+    rooms={"R": "r*6 x o=*6 o*6 q*3", "F": "C r*6 o=*4 o*4", "O": "c d h*2 o*2 n"})
 add("shophouse", "store", ["RRRRRRRR*6", "FFFFFFFF*2", "SSSFFFFF*5", "FFFFFFFF*3"], "FR", "sF", tags=["food"],
-    upper=["BBBBbbbb*5", "LLLLLLLL*11"], up_links="LB Lb",
-    furn=[".r.r.r..", ".......r", "o.......", "........", "r......r", "........", "........", "......r.", "........", ".......r", "........", "........", "......r.", "........", "........", "....C..."],
-    up_furn=[".E...E..", "...w...w", "........", "c...c...", "........", "....S...", "........", ".......V", ".......h", ".......t", "........", ".......u", "........", ".......v", "........", "....fk.."])
+    upper=["BBBBBBBB*5", "LLLLLLLL*11"], up_links="LB",
+    rooms={"R": "r*6 o=*6 o*6 q*2", "F": "C r*3 o=*4 o*6 n*2 h"},
+    up_rooms={"B": "w c w c E E o d h", "L": "f v k u t h*4 S V t h*2 n o*3 q"})
 add("gas_station", "gas", ["FFFFFRRRR*6", "FFFFFTTTT*3"], "FR FT", "sF", stock="store", pumps=((2.5, 14.5), (6.5, 14.5)),
-    most=8,
-    furn=[".ror..ro.", ".........", ".........", ".........", ".....l...", ".......k.", "r......l.", ".........", "...C....."])
+    most=8, rooms={"F": "C r*3 o*4 n h", "R": "r o*4 q*2", "T": "l k q"})
 
 # --- schools and public buildings --------------------------------------------------------------
+CLASS = "b u r d t= d=*9 h*10 n o"
 add("school_2f", "school", ["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*2", "SSSIIIIIIIIIII*5", "IIIIIIIIIIIIII*2",
     "OOOOOOOTTTTTTT*4"], "IC Ic IO IT", "sO eI",
     upper=["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*9", "OOOOOOOTTTTTTT*4"], up_links="IC Ic IO IT", most=10,
-    furn=["..u..d...u..d.", "r......r......", "...d.d....d.d.", ".d......d.....", ".d.d.d..d.d.d.", "...d......d...", "..............", "..............", "..............", "..............", ".......n...n..", "..............", ".......n...n..", "..............", "..............", "..............", ".c............", "....r..l......", "d.............", ".........l...."],
-    up_furn=["..u..d...u..d.", "r......r......", "...d.d....d.d.", ".d......d.....", ".d.d.d..d.d.d.", "...d......d...", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "....r..l......", "d.h...........", ".........l...."])
-add("health_station", "clinic", ["OOOOOPPPPPTTT*5", "IIIIIIIIIIIII*3", "qqqqqqWWWWWWW*6"], "IO IP IT Iq IW", "sq eI",
+    rooms={"C": CLASS, "c": CLASS, "I": "n=*6 n*10 o*2 q", "O": "c r d h*2 n o*2", "T": "l*3 k*2 q"},
+    up_rooms={"C": CLASS, "c": CLASS, "I": "n*10 d*3 h*3 o*3", "O": "r d h*2 d h n o*2", "T": "l*3 k*2 q"})
+add("health_station", "clinic", ["OOOOOPPPPPTTT*5", "IIIIIIIIIIIII*3", "qqqqqqWWWWWWW*5"], "IO IP IT Iq IW", "sq eI",
     stock="pharmacy", tags=["medical"], most=8,
-    furn=[".d.r..r.c..l.", ".............", ".h...r......k", ".............", ".............", ".............", ".............", ".............", ".d..c..E...c.", ".............", ".h...E...E...", "n............", ".....n.r.....", "............."])
-add("barangay_hall", "civic", ["OOOOOJJJJTTTT*5", "IIIIIIIIIIIII*3", "qqqqqQQQQQQQQ*7"], "IO IJ IT Iq IQ qQ", "sq eQ",
+    rooms={"O": "r d h*2 o", "P": "r*2 c C o", "T": "l k q", "I": "n*6 q", "q": "c d h*3 n*3", "W": "c r E*3 h*2 o"})
+add("barangay_hall", "civic", ["OOOOOJJJJTTTT*5", "IIIIIIIIIIIII*3", "qqqqqQQQQQQQQ*6"], "IO IJ IT Iq IQ qQ", "sq eQ",
     most=7,
-    furn=[".d.r..E...ll.", ".............", ".h...........", "........k....", ".............", ".............", ".............", ".............", "...........r.", ".............", "d.C..........", ".h...........", ".............", "....n.......u", "............."])
+    rooms={"O": "r d h*2 o n", "J": "E l n", "T": "l*2 k q", "I": "n*5 o*2", "q": "C d h*2 n*2",
+           "Q": "u r b t h*2 n=*8 n*6"})
 add("covered_court", "civic", ["TTTTAAAAAAAAAAARRRR*4", "QQQQQQQQQQQQQQQQQQQ*16"], "QT QA QR", "sQ wQ eQ", most=4,
-    furn=[".lk..u...C.........", "..................r", "...........h......h", "...................", "...................", "...................", "..n.............n..", "...................", "..n.............n..", "...................", "...................", "...................", "...................", "...................", "..n.............n..", "...................", "..n.............n..", "...................", "u..................", "..................."])
-add("police_station", "police", ["JJJJTTTTZZZZOOO*5", "IIIIIIIIIIIIIII*3", "qqqqqqqoooooooo*6"], "IJ IT IZ IO Iq Io", "sq eI", tags=["police"],
-    most=8,
-    furn=[".E...ll..rc..c.", "...............", "..............c", "...............", "...............", "...............", "...............", "...............", ".d..cd...d..cd.", ".......h.......", ".h........h....", "...............", "C.....n........", "..............."])
+    rooms={"T": "l k q", "A": "u C h*3 o", "R": "r o*3 q", "Q": "u n*18 o*2 q*2"})
+add("police_station", "police", ["JJJJTTTTZZZZOOO*5", "IIIIIIIIIIIIIII*3", "qqqqqqqoooooooo*5"], "IJ IT IZ IO Iq Io",
+    "sq eI", tags=["police"], most=8,
+    rooms={"J": "E l", "T": "l*2 k q", "Z": "r c o*3", "O": "c*2 d h o", "I": "n*5 q", "q": "c C d h*3 n*2",
+           "o": "c d h*2 d h n o"})
 add("chapel", "church", ["AAAAAAA*4", "NNNNNNN*9"], "NA", "sN", most=3,
-    furn=[".u...c.", ".......", ".t...t.", ".......", ".......", "n...n.n", "..n....", ".n...n.", ".......", ".n...n.", ".......", ".n...n.", "......."])
+    rooms={"A": "a u c h", "N": "n=*9 n*10 t"})
 
 
 # --- camps -------------------------------------------------------------------------------------
 # Survivor shelters on open land, placed by the converter's camps(). Kind "shed": no yard fence, no windows.
-add("camp_hut", "shed", ["EEEEE*5"], "", "sE", look="camp_hut", most=1, furn=[".E.c.", ".....", ".....", ".....", "....."])
-add("tarp_tent", "shed", ["EEEE*4"], "", "sE", look="tarp_tent", most=1, furn=["..x.", "E...", "....", "...."])
-add("tarp_tent2", "shed", ["EEEEE*4"], "", "sE", look="tarp_tent", most=1, furn=[".E.E.", ".....", ".....", "....."])
+add("camp_hut", "shed", ["EEEEE*5"], "", "sE", look="camp_hut", most=1, rooms={"E": "E c o q t h"})
+add("tarp_tent", "shed", ["EEEE*4"], "", "sE", look="tarp_tent", most=1, rooms={"E": "E x o"})
+add("tarp_tent2", "shed", ["EEEEE*4"], "", "sE", look="tarp_tent", most=1, rooms={"E": "E*2 o q"})
 
 
 # --- finishing ---------------------------------------------------------------------------------
@@ -947,8 +1049,10 @@ def hall(w, d):
     for z in range(4, d - 4, 3):  # crates along both side walls
         shelves.append({"pos": [1.5, z + 0.5], "kind": "box", "table": "", "back": "w"})
         shelves.append({"pos": [w - 2.5, z + 0.5], "kind": "box", "table": "", "back": "e"})
+    stacks = [{"pos": [x + 0.5, z + 0.5], "kind": "box", "table": ""}  # crates between the rows, the middle left clear
+              for z in range(5, d - 4, 3) if z % 6 != 2 for x in range(4, w - 4, 2) if abs(x - w // 2) > 1]
     return {"kind": "warehouse", "look": "warehouse", "size": [w, d], "door_x": w // 2, "partition": None,
-            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:18] + [c for c in shelves[18:] if c["kind"] == "box"]}
+            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:18] + [c for c in shelves[18:] if c["kind"] == "box"] + stacks}
 
 
 # --- showroom ----------------------------------------------------------------------------------

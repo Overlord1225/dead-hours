@@ -11,8 +11,7 @@ import suburb_templates as S
 
 # id: (w, d, storeys)
 # The whole set the map is built from. id: (w, d, storeys)
-NEW = {"nipa_hut": (6, 6, 1), "bungalow": (12, 12, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2),
-       "health_station": (13, 14, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 11, 1)}
+NEW = {"nipa_hut": (6, 6, 1), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2), "health_station": (13, 13, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 9, 1)}
 SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
        "nipa_hut", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
        "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
