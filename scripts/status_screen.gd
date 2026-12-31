@@ -1,10 +1,9 @@
 extends VBoxContainer
-## The Status tab: the needs and effects on top, the body with its wounds below, and on the right what is wrong with
-## the picked part and how to treat it. A part is picked by tapping or clicking the body or its label.
+## The Status tab: the needs and effects on top and the body with its wounds below. Tapping or clicking a part (on the
+## body or its label) or an effect opens a small popup beside it that says what is wrong and treats it.
 
 const UI := preload("res://scripts/ui.gd")
 const BodyView := preload("res://scripts/body_view.gd")
-const DragScroll := preload("res://scripts/drag_scroll.gd")
 
 const PART_NAMES := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"}
 # state -> [word, colour of the body]; every state also has its own icon
@@ -23,6 +22,9 @@ const WORST := ["infected", "bleeding", "fracture", "scratched", "bandaged"]  # 
 # where each label sits: [on the left, height as a share of the body]
 const TAGS := {"head": [true, 0.02], "arms": [true, 0.45], "torso": [false, 0.22], "legs": [false, 0.68]}
 const TAG_H := 96.0
+const TAG_W := 300.0
+const POPUP_W := 420.0
+const POPUP_GAP := 80.0  # from the middle of the part to the popup
 const NEEDS := [["Health", "health", "heart", UI.HEALTH], ["Food", "hunger", "food", Color("#e8b04a")],
 	["Water", "thirst", "water", Color("#6fbcf0")], ["Rest", "fatigue", "moon", Color("#bfa3e6")]]
 const EFFECT_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
@@ -30,7 +32,8 @@ const EFFECT_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood
 
 var hud
 var player
-var picked := ""  # the part shown on the right, "" none
+var picked := ""  # the part the popup is about, "" none
+var effect := ""  # the status effect it is about instead, "" none
 
 var _bars: Array[ProgressBar] = []
 var _nums: Array[Label] = []
@@ -40,7 +43,9 @@ var _stage: Control
 var _body: BodyView
 var _tags := {}  # part -> button
 var _legend: GridContainer
-var _side: VBoxContainer
+var _popup: PanelContainer
+var _side: VBoxContainer  # what is in the popup
+var _chip_btns := {}  # effect id -> button
 var _shown := ""  # what is drawn now; a change redraws
 
 
@@ -79,23 +84,21 @@ func setup(h) -> void:
 		words.add_child(bar)
 		_bars.append(bar)
 	var line := UI.hbox(12)
-	line.custom_minimum_size = Vector2(0, 48)
+	line.custom_minimum_size = Vector2(0, 88)
 	add_child(line)
 	_chips = HFlowContainer.new()
 	_chips.add_theme_constant_override("h_separation", 10)
+	_chips.add_theme_constant_override("v_separation", 8)
 	_chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(_chips)
 	_weather = UI.label("", 26)
 	line.add_child(_weather)
 
-	var below := UI.hbox(16)
-	below.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(below)
 	_stage = Panel.new()
 	_stage.add_theme_stylebox_override("panel", UI.box(UI.GLASS))
-	_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.clip_contents = true
-	below.add_child(_stage)
+	add_child(_stage)
 	_body = BodyView.new(true)
 	_body.tapped.connect(pick)
 	_stage.add_child(_body)
@@ -123,29 +126,58 @@ func setup(h) -> void:
 		_legend.add_child(row)
 	_stage.resized.connect(_place)
 
-	var right := PanelContainer.new()
-	right.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.45), 0, 14))
-	right.custom_minimum_size = Vector2(480, 0)
-	below.add_child(right)
-	var scroll := DragScroll.new()
-	right.add_child(scroll)
-	_side = UI.vbox(10)
-	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_side)
+	_popup = PanelContainer.new()
+	_popup.name = "Popup"
+	_popup.top_level = true  # placed on the screen, not by this box
+	_popup.visible = false
+	_popup.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.97), 0, 14, 3, UI.YELLOW))
+	add_child(_popup)
+	_side = UI.vbox(8)
+	_side.custom_minimum_size = Vector2(POPUP_W - 28.0, 0)
+	_popup.add_child(_side)
 
 
-## Opening the tab shows the part that needs help most.
+## The tab opens with nothing on top of the body.
 func open() -> void:
 	picked = ""
-	for state in WORST:
-		for part in PART_NAMES:
-			if picked == "" and state != "bandaged" and part_state(part) == state:
-				picked = part
+	effect = ""
 	_shown = ""
+
+
+func close() -> void:
+	picked = ""
+	effect = ""
+	refresh()
+
+
+## A press anywhere else closes the popup. What was pressed then gets the press, so another part moves it there.
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _popup.visible \
+			and is_visible_in_tree() and not _popup.get_global_rect().has_point(e.position):
+		close()
 
 
 func pick(part: String) -> void:
 	picked = part
+	effect = ""
+	refresh()
+
+
+## An effect chip was tapped. What is about a part of the body opens that part.
+func pick_effect(id: String) -> void:
+	var part := ""
+	match id:
+		"infected":
+			part = player.infected_part
+		"bleeding", "fracture":
+			for w in player.wounds:
+				if part == "" and (w["type"] == "fracture" if id == "fracture" else player.wound_bleed(w) > 0.0):
+					part = w["part"]
+	if part != "":
+		pick(part)
+		return
+	picked = ""
+	effect = id
 	refresh()
 
 
@@ -221,7 +253,7 @@ func _process(_delta: float) -> void:
 
 
 func _signature() -> String:
-	var out := [picked, player.infected, player.infected_part, player.infection_doses, player.infection_serious()]
+	var out := [picked, effect, player.infected, player.infected_part, player.infection_doses, player.infection_serious()]
 	for part in PART_NAMES:
 		out.append(_word(part))
 	for w in player.wounds:
@@ -237,18 +269,7 @@ func refresh() -> void:
 	_shown = _signature()
 	_weather.text = "%d C, %s%s" % [int(GameState.temperature()), GameState.weather,
 		", heat makes you thirsty" if player.heat > 1.0 else ""]
-	_clear(_chips)
-	for e in player.status_effects():
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.box(UI.BONE, 0, 8))
-		card.custom_minimum_size = Vector2(0, 48)
-		var h := UI.hbox(8)
-		h.add_child(UI.icon_rect(UI.icon(EFFECT_ICONS.get(e["id"], "hp"), 30), UI.INK))
-		var l := UI.label(str(e["name"]), 26, UI.INK)
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		h.add_child(l)
-		card.add_child(h)
-		_chips.add_child(card)
+	_draw_chips()
 	var colors := {}
 	var pulsing: Array = []
 	var bandaged: Array = []
@@ -262,8 +283,34 @@ func refresh() -> void:
 			bandaged.append(part)
 		_draw_tag(part, state)
 	_body.paint(colors, pulsing, bandaged, picked)
-	_draw_side()
+	_draw_popup()
 	_stage.get_node("Lines").queue_redraw()
+
+
+## The buttons stay while the effects do, so that a press that closes the popup still reaches the chip under it.
+func _draw_chips() -> void:
+	var found: Array = player.status_effects()
+	var ids: Array = found.map(func(e): return e["id"])
+	if ids != _chip_btns.keys():
+		_clear(_chips)
+		_chip_btns = {}
+		for id in ids:
+			var b := Button.new()
+			b.name = "Chip_" + id
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(88, 88)
+			b.icon = UI.icon(EFFECT_ICONS.get(id, "hp"), 30)
+			b.add_theme_font_size_override("font_size", 26)
+			for s in ["normal", "hover", "pressed", "hover_pressed"]:
+				b.add_theme_stylebox_override(s, UI.box(UI.BONE, 0, 12))
+			for s in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color",
+					"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+				b.add_theme_color_override(s, UI.INK)
+			b.pressed.connect(pick_effect.bind(id))
+			_chips.add_child(b)
+			_chip_btns[id] = b
+	for e in found:
+		_chip_btns[e["id"]].text = str(e["name"])
 
 
 func _draw_tag(part: String, state: String) -> void:
@@ -298,7 +345,7 @@ func _place() -> void:
 	var body_w := minf(360.0, wide)
 	_body.position = Vector2((wide - body_w) * 0.5, 4)
 	_body.size = Vector2(body_w, high)
-	var tag_w := clampf((wide - 160.0) * 0.5 - 8.0, 192.0, 260.0)
+	var tag_w := clampf((wide - 160.0) * 0.5 - 8.0, 192.0, TAG_W)
 	for part in TAGS:
 		var b: Button = _tags[part]
 		b.size = Vector2(tag_w, TAG_H)
@@ -306,6 +353,7 @@ func _place() -> void:
 	_legend.reset_size()
 	_legend.position = Vector2(maxf(12.0, (wide - _legend.size.x) * 0.5), _stage.size.y - legend_h - 8.0)
 	_stage.get_node("Lines").queue_redraw()
+	_place_popup.call_deferred()
 
 
 func _draw_lines(on: Control) -> void:
@@ -324,33 +372,31 @@ static func _clear(box: Node) -> void:
 		c.queue_free()
 
 
-func _say(text: String, color := UI.TEXT, size := 26) -> void:
-	_side.add_child(UI.wrapped(text, size, color))
+func _say(text: String, color := UI.TEXT, size := 28) -> void:
+	var l := UI.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(POPUP_W - 28.0, 0)
+	_side.add_child(l)
 
 
-## A thing that treats: its picture, how many there are, and Use.
-func _item_row(id: String, call: Callable) -> void:
+func _title(mark: Control, text: String) -> void:
+	var head := UI.hbox(12)
+	head.add_child(mark)
+	head.add_child(UI.label(text, 34, UI.TEXT, true))
+	_side.add_child(head)
+
+
+## A thing they carry that treats this: its picture, name and how many, all one button.
+func _item_button(id: String, call: Callable) -> void:
 	var have: int = player.inv.count_of(id)
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.62), 0, 8))
-	card.name = "Use_" + id
-	var row := UI.hbox(10)
-	card.add_child(row)
-	var pic := UI.icon_rect(UI.item_icon(id, 56), UI.BONE)
-	pic.custom_minimum_size = Vector2(64, 64)
-	row.add_child(pic)
-	var words := UI.vbox(0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(UI.wrapped(ItemDB.item_name(id), 26, UI.TEXT))
-	words.add_child(UI.label("You have %d" % have, 24, UI.TEXT if have > 0 else UI.HOT))
-	row.add_child(words)
-	var b := UI.button("Use", 128, 88, "Primary", "", 28)
+	if have <= 0:
+		return
+	var b := UI.button("%s (%d)" % [ItemDB.item_name(id), have], 0, 92, "Primary", "", 28)
+	b.name = "Use_" + id
+	b.icon = UI.item_icon(id, 56)
 	b.focus_mode = Control.FOCUS_NONE
-	b.disabled = have <= 0
 	b.pressed.connect(call)
-	row.add_child(b)
-	_side.add_child(card)
+	_side.add_child(b)
 
 
 func _craft_button(id: String) -> void:
@@ -361,73 +407,104 @@ func _craft_button(id: String) -> void:
 
 
 func _use(id: String) -> void:
-	for s in player.inv.stacks:
-		if s["id"] == id:
-			player.use_stack(s)
+	for st in player.inv.stacks:
+		if st["id"] == id:
+			player.use_stack(st)
 			break
-	refresh()
+	_after_treating()
 
 
 func _treat(w: Dictionary) -> void:
 	player.treat_wound(w)
+	_after_treating()
+
+
+## With nothing left to press, the popup goes.
+func _after_treating() -> void:
 	refresh()
+	if _side.find_children("*", "Button", true, false).is_empty():
+		close()
 
 
-func _draw_side() -> void:
+func _draw_popup() -> void:
 	_clear(_side)
+	if effect != "":
+		_effect_popup()
+	elif picked != "":
+		_part_popup()
+	_popup.visible = picked != "" or effect != ""
+	if _popup.visible:
+		_place_popup()
+		_place_popup.call_deferred()  # again once the labels know their height
+
+
+func _part_popup() -> void:
 	var infected_here: bool = player.infected and player.infected_part == picked
 	var open_wounds: Array = []
 	var broken: Array = []
-	if picked == "":
-		_say("No wounds." if player.wounds.is_empty() else "Tap a body part.", UI.TEXT, 34)
-		if player.wounds.is_empty():
-			_say("Tap a part of the body to look at it.", UI.DIM)
+	var bleeds := false
+	for w in _wounds_of(picked):
+		if not w["treated"]:
+			(broken if w["type"] == "fracture" else open_wounds).append(w)
+			bleeds = bleeds or _wound_state(w) == "bleeding"
+	_title(chip_mark(part_state(picked), 48), PART_NAMES[picked])
+	if infected_here:
+		_say("Infected: use antibiotics", UI.HOT, 30)
+		if player.inv.count_of("antibiotics") <= 0:
+			_say("No antibiotics", UI.HOT)
+	elif not open_wounds.is_empty() and not broken.is_empty():
+		_say("Broken bone and an open wound")
+	elif not broken.is_empty():
+		_say("Broken bone")
+	elif not open_wounds.is_empty():
+		_say("Bleeding" if bleeds else "Scratched")
+	elif not _wounds_of(picked).is_empty():
+		_say("%s, healing" % _word(picked))
 	else:
-		var head := UI.hbox(12)
-		head.add_child(chip_mark(part_state(picked), 48))
-		head.add_child(UI.label("%s: %s" % [PART_NAMES[picked], _word(picked).to_lower()], 34, UI.TEXT, true))
-		_side.add_child(head)
-		for w in _wounds_of(picked):
-			var state := _wound_state(w)
-			var how: String = {"bandaged": "splinted" if w["type"] == "fracture" else "bandaged", "fracture": "not splinted",
-				"bleeding": "bleeding", "scratched": "not bleeding"}[state]
-			_say("%s: %s" % ["Broken bone" if w["type"] == "fracture" else str(w["type"]).capitalize(), how])
-			if not w["treated"]:
-				(broken if w["type"] == "fracture" else open_wounds).append(w)
-		if _wounds_of(picked).is_empty() and not infected_here:
-			_say("Nothing wrong here.", UI.DIM)
-	# The infection is in the whole body: say so wherever they look, and offer the cure on its part.
-	if player.infected:
-		var doses := 2 if player.infection_serious() and player.infection_doses == 0 else 1
-		var have: int = player.inv.count_of("antibiotics")
-		if infected_here:
-			_say("Infected: use antibiotics.", UI.HOT, 30)
-			_say("Two doses are needed." if doses == 2 else ("One more dose cures it." if player.infection_doses > 0 else "One dose cures it."))
-			if have <= 0:
-				_say("You have no antibiotics. Search for some.", UI.HOT)
-			_item_row("antibiotics", _use.bind("antibiotics"))
-		else:
-			_say("Your %s is infected. Tap it and use antibiotics." % PART_NAMES[player.infected_part].to_lower(), UI.HOT)
-	# with none of what it takes, the button that makes it stands in its place
+		_say("Healthy")
+	if infected_here:
+		_item_button("antibiotics", _use.bind("antibiotics"))
+	# with nothing carried for it, the button that makes it stands in its place
+	var kit: bool = player.inv.count_of("first_aid_kit") > 0
 	if not open_wounds.is_empty():
 		if player.inv.count_of("bandage") > 0:
-			_item_row("bandage", _treat.bind(open_wounds[0]))
-		else:
+			_item_button("bandage", _treat.bind(open_wounds[0]))
+		elif not kit:
 			_craft_button("bandage")
 	if not broken.is_empty():
 		if player.inv.count_of("splint") > 0:
-			_item_row("splint", _treat.bind(broken[0]))
-		else:
+			_item_button("splint", _treat.bind(broken[0]))
+		elif not kit:
 			_craft_button("splint")
 	if not open_wounds.is_empty() or not broken.is_empty():
-		if player.inv.count_of("first_aid_kit") > 0:
-			_item_row("first_aid_kit", _use.bind("first_aid_kit"))
-		else:
-			_say("No first aid kit (treats all).", UI.DIM, 24)
+		_item_button("first_aid_kit", _use.bind("first_aid_kit"))
+
+
+func _effect_popup() -> void:
 	for e in player.status_effects():
-		if e["id"] in ["bleeding", "fracture", "infected"]:
+		if e["id"] != effect:
 			continue
-		_say(str(e["name"]), (e["color"] as Color).lightened(0.3), 30)
-		_say("%s %s" % [e["cause"], e["cure"]], UI.TEXT, 24)
-		if e["id"] == "sick":
-			_item_row("rehydration_salts", _use.bind("rehydration_salts"))
+		_title(UI.icon_rect(UI.icon(EFFECT_ICONS.get(effect, "hp"), 40), (e["color"] as Color).lightened(0.3)), str(e["name"]))
+		_say(str(e["cure"]))
+		if effect == "sick":
+			_item_button("rehydration_salts", _use.bind("rehydration_salts"))
+		return
+	effect = ""  # it has passed
+
+
+## Beside the part or under the chip, and always whole on the screen.
+func _place_popup() -> void:
+	if not _popup.visible or not is_visible_in_tree():
+		return
+	_popup.reset_size()
+	var screen := get_viewport_rect().size
+	var box := _popup.size
+	var at := Vector2.ZERO
+	if picked != "":
+		var point: Vector2 = _body.get_global_position() + _body.part_point(picked)
+		var left: bool = TAGS[picked][0]
+		at = Vector2(point.x - POPUP_GAP - box.x if left else point.x + POPUP_GAP, point.y - box.y * 0.5)
+	elif _chip_btns.has(effect):
+		var chip: Rect2 = _chip_btns[effect].get_global_rect()
+		at = Vector2(chip.position.x, chip.end.y + 8.0)
+	_popup.position = at.clamp(Vector2(8, 8), (screen - box - Vector2(8, 8)).max(Vector2(8, 8)))

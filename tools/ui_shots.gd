@@ -107,6 +107,9 @@ func _run() -> void:
 	await frames(10)
 	hud._toast_t = 0.0
 	await shot("status")
+	hud.status_screen.pick("arms")
+	hud._toast_t = 0.0
+	await shot("status_popup")
 	p.inv.remove("antibiotics", 1)
 	p.inv.remove("bandage", 3)
 	hud.status_screen.pick("arms")
