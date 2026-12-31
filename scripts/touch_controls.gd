@@ -18,7 +18,7 @@ const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
 ## name -> [from the right edge, from the bottom, radius], mirrored when left handed. RUN's first number is from the
 ## edge on the stick's side, so that it stays by the stick on a screen of any width.
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [442.0, 292.0, 64.0], "reload": [335.0, 130.0, 54.0], "sneak": [130.0, 335.0, 54.0],
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [422.0, 290.0, 64.0], "reload": [335.0, 130.0, 54.0], "sneak": [130.0, 335.0, 54.0],
 	"weapon": [275.0, 275.0, 60.0], "run": [110.0, 400.0, 54.0]}
 ## Driving: name -> [from its side's edge, from the bottom]. "up" and "down" are on the pedal side, the rest on the
 ## other; the two sides are the left and the right, or the other way round with Settings.drive_swapped.

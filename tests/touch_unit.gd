@@ -324,7 +324,7 @@ func _run() -> void:
 ## ring, and nothing on a place the HUD keeps, at any button size, right or left handed.
 func _check_places() -> void:
 	var view: Vector2 = c.get_viewport_rect().size
-	var want := {"attack": Vector2(130, 130), "use": Vector2(442, 292), "reload": Vector2(335, 130),
+	var want := {"attack": Vector2(130, 130), "use": Vector2(422, 290), "reload": Vector2(335, 130),
 		"weapon": Vector2(275, 275), "sneak": Vector2(130, 335)}
 	for name in want:
 		check("%s is in its default place" % name, c.button_at(name, view)["pos"] == view - want[name], str(c.button_at(name, view)))
@@ -350,7 +350,7 @@ func _check_places() -> void:
 							bad.append("%s on %s" % [name, r])
 				var gap: float = c.button_at("use", screen)["pos"].distance_to(c.button_at("weapon", screen)["pos"]) \
 					- c.button_at("use", screen)["r"] - c.button_at("weapon", screen)["r"]
-				if gap < 36.5:
+				if gap < 12.0:  # the owner wants USE close to WEAPON
 					bad.append("USE %.0f from WEAPON" % gap)
 				check("places are clear on %s, left handed %s, size %s" % [screen, left, size], bad.is_empty(), str(bad))
 	settings.left_handed = false
