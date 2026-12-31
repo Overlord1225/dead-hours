@@ -281,6 +281,7 @@ func interact(player: Node) -> void:
 			player.toast("The door is locked")
 	match how:
 		"open":
+			player.show_emote("door")
 			get_tree().current_scene.request_door.rpc_id(1, id)
 		"":
 			player.toast("Boarded up. Use a hammer or a crowbar, or bash it with a weapon." if barricade > 0

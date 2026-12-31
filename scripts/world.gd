@@ -24,6 +24,7 @@ const CHAT_NET := preload("res://scripts/chat_net.gd")
 const Rules := preload("res://scripts/server_rules.gd")
 const Senses := preload("res://scripts/senses.gd")
 const Combat := preload("res://scripts/combat.gd")
+const Fx := preload("res://scripts/fx.gd")
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
@@ -168,6 +169,7 @@ var my_bag := 0  # the loot bag of the local player's last death, 0 none. The mi
 var _sun: DirectionalLight3D
 var _env: Environment
 var _rain: CPUParticles3D
+var _splashes: CPUParticles3D
 var _indoors := false  # the local player is under a roof
 var _rain_weather := ""  # the weather the rain is set up for
 var _bolt_timer := 8.0  # seconds until the next flash of lightning (storm only, drawn on every client)
@@ -306,6 +308,7 @@ func _build_environment() -> void:
 	_rain.mesh = drop
 	_rain.emitting = false
 	add_child(_rain)
+	_build_splashes()
 	_update_lighting()
 
 
@@ -1205,6 +1208,29 @@ func play_fx(sound: String, pos: Vector3) -> void:
 	Sfx.play(sound, pos)
 
 
+## A weapon hit, to be seen: on the body standing at `feet`, `high` m up, by something flying along `dir`. Looks only:
+## like play_fx it changes nothing in the game, whoever sends it.
+@rpc("any_peer", "call_local", "unreliable")
+func fx_hit(feet: Vector3, high: float, dir: Vector3, head: bool) -> void:
+	if _worth_showing(feet, dir) and is_finite(high):
+		Fx.hit(self, feet + Vector3(0, clampf(high, 0.0, 2.0), 0), dir.normalized(), head, feet.y)
+
+
+## A shot into a wall, to be seen.
+@rpc("any_peer", "call_local", "unreliable")
+func fx_impact(at: Vector3, dir: Vector3) -> void:
+	if _worth_showing(at, dir):
+		Fx.impact(self, at, dir.normalized())
+
+
+## Close enough to the local player to be drawn at all.
+func _worth_showing(at: Vector3, dir: Vector3) -> bool:
+	if Net.dedicated or not at.is_finite() or not dir.is_finite() or dir.length() < 0.01:
+		return false
+	var lp := local_player()
+	return lp != null and lp.position.distance_to(at) < Combat.PVP_MAX_DIST
+
+
 # ---------------------------------------------------------------- doors, bashing, noise
 
 func _find_door(id: String) -> Node:
@@ -1520,13 +1546,14 @@ func _repaint_windows() -> void:
 # ---------------------------------------------------------------- corpses
 
 ## Host only. Makes room first: the oldest body goes.
-func add_corpse(zombie_name: String, pos: Vector3, rot: float) -> void:
+func add_corpse(zombie_name: String, pos: Vector3, rot: float, crawler: bool = false) -> void:
 	if not multiplayer.is_server():
 		return
 	while corpses.size() >= CORPSE.MAX:
 		_remove_corpse.rpc(corpses.keys().reduce(func(a, b): return a if corpses[a]["born"] <= corpses[b]["born"] else b))
 	_next_id += 1
-	_add_corpse.rpc(_next_id - 1, {"name": zombie_name, "pos": pos, "rot": rot, "born": GameState.abs_hours()})
+	_add_corpse.rpc(_next_id - 1, {"name": zombie_name, "pos": pos, "rot": rot, "born": GameState.abs_hours(),
+		"crawler": crawler})
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1550,6 +1577,7 @@ func _make_corpse_node(cid: int) -> void:
 	c.cid = cid
 	c.zombie_name = body["name"]
 	c.born = body["born"]
+	c.crawler = body.get("crawler", false)
 	c.position = body["pos"]
 	c.rotation.y = body["rot"]
 	add_child(c)
@@ -2810,7 +2838,8 @@ func _save_data() -> Dictionary:
 	var bodies := {}
 	for cid in corpses:
 		var body: Dictionary = corpses[cid]
-		bodies[cid] = {"name": body["name"], "pos": _vec_to_arr(body["pos"]), "rot": body["rot"], "born": body["born"]}
+		bodies[cid] = {"name": body["name"], "pos": _vec_to_arr(body["pos"]), "rot": body["rot"], "born": body["born"],
+			"crawler": body.get("crawler", false)}
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
@@ -2878,7 +2907,8 @@ func _load_save(data: Dictionary) -> void:
 	corpses = {}
 	for k in data.get("corpses", {}):
 		var e: Dictionary = data["corpses"][k]
-		corpses[int(k)] = {"name": str(e["name"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "born": float(e["born"])}
+		corpses[int(k)] = {"name": str(e["name"]), "pos": _arr_to_vec(e["pos"]), "rot": float(e["rot"]), "born": float(e["born"]),
+			"crawler": bool(e.get("crawler", false))}
 	bag_owners = take_bag_owners(built)  # saves from before 0.7 keep the owner on the object
 	for k in data.get("bag_owners", {}):
 		bag_owners[int(k)] = str(data["bag_owners"][k])
@@ -2943,6 +2973,37 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- game loop
 
+## Rings where the drops land, around the local player.
+func _build_splashes() -> void:
+	_splashes = CPUParticles3D.new()
+	_splashes.amount = 140
+	_splashes.lifetime = 0.45
+	_splashes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_splashes.emission_box_extents = Vector3(9, 0.0, 9)
+	_splashes.gravity = Vector3.ZERO
+	_splashes.local_coords = false
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.2))
+	grow.add_point(Vector2(1.0, 1.0))
+	_splashes.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(0.75, 0.84, 0.9, 0.7), Color(0.75, 0.84, 0.9, 0.0)])
+	_splashes.color_ramp = fade
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.09
+	ring.outer_radius = 0.105
+	ring.rings = 10
+	ring.ring_segments = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	ring.material = mat
+	_splashes.mesh = ring
+	_splashes.emitting = false
+	add_child(_splashes)
+
+
 ## Only on a change: setting the amount restarts every drop, so none would fall far.
 func _update_rain() -> void:
 	if GameState.weather == _rain_weather:
@@ -2952,6 +3013,7 @@ func _update_rain() -> void:
 	if wet:
 		_rain.amount = 350 if _rain_weather == "rain" else 700
 	_rain.emitting = wet
+	_splashes.emitting = wet
 
 func _process(delta: float) -> void:
 	_tick_lightning(delta)
@@ -2973,6 +3035,8 @@ func _process(delta: float) -> void:
 		_rain.global_position = lp.position + Vector3(0, 10, 0)
 		_indoors = is_indoors(lp.position)
 		_rain.visible = not _indoors  # no drops under a roof; the sound stays, quieter
+		_splashes.global_position = lp.position + Vector3(0, 0.03, 0)
+		_splashes.visible = not _indoors
 	_update_rain()
 	_fx_timer -= delta
 	if _fx_timer <= 0.0:

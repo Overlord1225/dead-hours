@@ -470,4 +470,5 @@ func interact(player: Node) -> void:
 		"pump":
 			world.use_pump(id, player)
 		_:
+			player.show_emote("search")
 			world.open_container.rpc_id(1, id, table)

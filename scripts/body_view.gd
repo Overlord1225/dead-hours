@@ -66,6 +66,8 @@ func _ready() -> void:
 	_model = ModelScript.new()
 	_port.add_child(_model)
 	_model.setup(Color("#3d5a80"), Color("#2f4a7a"))
+	_model.set_process(false)  # a still figure
+	_model.whole()
 	if plain:
 		_model.dress(CharData.sanitize(PLAIN))
 	else:

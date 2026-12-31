@@ -17,6 +17,9 @@ const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const UI := preload("res://scripts/ui.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const Anim := preload("res://scripts/anim.gd")
+const LIMP_HEALTH := 0.35  # of full health: below it one walks with a limp
+const BED_REACH := 2.5  # m to the bed a sleeper is drawn on
 
 const SPEED := 4.0  # m/s walking; a zombie does 2.2
 const SPRINT_MULT := 1.6
@@ -124,6 +127,23 @@ var action := 0:  # replicated: counts fighting moves, the last two bits say whi
 		action = v
 		_heard_action = true
 var _heard_action := false  # another peer's first value is history, not a move to show
+# Replicated, looks only: nothing in the game reads them, so a changed client can only move its own body about.
+var emote := 0:  # counts things done once, the last four bits say which (Anim.EMOTES)
+	set(v):
+		if v != emote and _heard_emote and _model:
+			_model.play(Anim.EMOTES[clampi(posmod(v, 16), 0, Anim.EMOTES.size() - 1)])
+		emote = v
+		_heard_emote = true
+var _heard_emote := false
+var pose_state := 0:  # what goes on (Anim.STATES)
+	set(v):
+		pose_state = clampi(v, 0, Anim.STATES.size() - 1)
+var limping := false
+var _was_in_car := false
+var _stood_at := Vector3.ZERO  # where it was before getting into a car
+var _car_t := 0.0  # s of getting in that are left
+var _dead_t := 0.0  # s since death
+var _headshot := false  # the last hit rolled was one to the head
 
 # Owner only.
 var hunger := 100.0
@@ -239,6 +259,7 @@ func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	_build_body()
 	_heard_action = is_multiplayer_authority()
+	_heard_emote = _heard_action
 
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
@@ -246,7 +267,7 @@ func _ready() -> void:
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
 			^".:look_beard_color", ^".:look_extra", ^".:look_held",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
-			^".:stance", ^".:action"]:
+			^".:stance", ^".:action", ^".:emote", ^".:pose_state", ^".:limping"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -426,10 +447,14 @@ func _process(_delta: float) -> void:
 		_save_view(_delta)
 		_ease_view(_delta)
 		_update_camera()
-	var show_body := not dead and (not in_car or seated_open)
+	if is_multiplayer_authority():
+		pose_state = Anim.STATES.find(_state_now())
+		limping = health < max_health * LIMP_HEALTH or wounds.any(func(w): return w["type"] == "fracture")
+	_animate(_delta)
+	# A death is seen out before the body goes, and so is getting into a car.
+	var show_body := (not dead or _dead_t < Anim.seconds("death")) and (not in_car or seated_open or _car_t > 0.0)
 	_model.visible = show_body
-	_model.stance = stance
-	_model.scale.y = 0.78 if (crouching or (in_car and seated_open)) else 1.0
+	_model.scale.y = 0.78 if (in_car and seated_open) else 1.0
 	_label.visible = not dead and not is_multiplayer_authority()  # their own name and health are on the HUD
 	_tick_bubble(_delta)
 	# Someone more than half a storey above the local player is not drawn, name and light included.
@@ -448,6 +473,71 @@ func _process(_delta: float) -> void:
 			look_held += ":%d" % mods
 	_model.hold("" if dead or in_car else look_held)
 	_model.lamp(GameState.daylight() < 0.5)
+
+
+## What goes on at the moment, one of Anim.STATES. Owner only.
+func _state_now() -> String:
+	if dead:
+		return ""
+	if asleep or _resting > 0.0:
+		return "sleep"
+	if not _window_task.is_empty():
+		return "climb" if _window_task["how"] == "climb" else "pry"
+	if _break_door != null and _break_how != "bash":
+		return "pry"
+	if reloading:
+		return "reload"
+	return "work" if _body != null or _task_car != null else ""
+
+
+## Hands the model what it needs to move, on every peer.
+func _animate(delta: float) -> void:
+	_model.stance = stance
+	_model.crouching = crouching
+	_model.running = sprinting
+	_model.limping = limping
+	_model.set_dead(dead)
+	_dead_t = _dead_t + delta if dead else 0.0
+	var state: String = Anim.STATES[pose_state]
+	if state == "sleep" and _model.held != "sleep":
+		_model.bed = _bed_near()
+	_model.held = state
+	match state:
+		"climb":
+			_model.held_seconds = Windows.CLIMB_SECONDS
+		"reload":
+			var info: Dictionary = ItemDB.info(look_held.get_slice(":", 0))
+			_model.held_seconds = maxf(0.5, float(info.get("reload", 2.0)))
+		_:
+			_model.held_seconds = 2.6
+	# Getting into a closed car: seen from where one stood, slipping into the seat.
+	if in_car and not _was_in_car and not seated_open:
+		_car_t = Anim.seconds("car")
+		_model.play("car")
+	elif not in_car:
+		_stood_at = position
+		_car_t = 0.0
+	_was_in_car = in_car
+	_car_t = maxf(0.0, _car_t - delta)
+	_model.shift = (_stood_at - position).limit_length(3.0) * (_car_t / Anim.seconds("car")) if _car_t > 0.0 else Vector3.ZERO
+
+
+func _bed_near() -> Node3D:
+	var best: Node3D = null
+	var best_d := BED_REACH
+	for n in get_tree().get_nodes_in_group("interactables"):
+		if n.get("kind") == "bed" and n.global_position.distance_to(global_position) < best_d:
+			best = n
+			best_d = n.global_position.distance_to(global_position)
+	return best
+
+
+## Shows a thing done once on every peer (Anim.EMOTES).
+func show_emote(what: String) -> void:
+	if not is_multiplayer_authority():
+		return
+	@warning_ignore("integer_division")
+	emote = (emote / 16 + 1) * 16 + Anim.EMOTES.find(what)
 
 
 func _physics_process(delta: float) -> void:
@@ -958,6 +1048,7 @@ func _can_gather() -> bool:
 func _gather_stones() -> void:
 	if inv.add("stone", STONES_AT_ONCE) > 0:
 		Sfx.play("craft", position)
+		show_emote("search")
 		toast("Picked up stones")
 
 
@@ -980,6 +1071,7 @@ func attach_stack(s: Dictionary, info: Dictionary) -> void:
 	gun["dur"] = ItemDB.with_mods(int(gun["dur"]), mods | bit)
 	toast("Fitted the %s to the %s" % [str(info["name"]).to_lower(), on["name"]])
 	Sfx.play("craft")
+	show_emote("craft")
 	inv.remove_ref(s, 1)
 
 
@@ -1457,6 +1549,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	hud.hide_sleep()
 	Sfx.play("hurt", position)
 	if bite:
+		show_emote("grab")
 		if randf() >= prot:
 			var r := randf()
 			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
@@ -1482,6 +1575,7 @@ func treat_wound(wd: Dictionary) -> void:
 			return
 		health = minf(max_health, health + float(ItemDB.info("bandage")["heal"]) + 2.0 * skills.lvl("survival"))
 	wd["treated"] = true
+	show_emote("bandage")
 	skills.add_xp("survival", 6.0)
 	inv.changed.emit()
 
@@ -1857,12 +1951,18 @@ var sure_wear := false
 ## `amount`, or more if this hit on a zombie takes it in the head.
 func _headed(target: Node3D, amount: float, chance: float) -> float:
 	if headshots and target.is_in_group("zombies") and randf() < chance:
+		_headshot = true
 		return amount * Combat.HEADSHOT_MULT
 	return amount
 
 
 ## One weapon hit on a target.
 func _hit(target: Node3D, amount: int, chance: float) -> void:
+	var low: bool = _is_down(target) or target.get("crawler") == true
+	var away := _flat_to(target.position)
+	_world().fx_hit.rpc(target.position, 0.25 if low else (1.6 if _headshot else 1.22),
+		away.normalized() if away.length() > 0.01 else Vector3(sin(rotation.y), 0.0, cos(rotation.y)), _headshot)
+	_headshot = false
 	if target.is_in_group("players"):  # no knockdown for players
 		_world().request_player_hit.rpc_id(1, str(target.name).to_int(), float(amount))
 		return
@@ -2073,6 +2173,10 @@ func _use_weapon(dir: Vector3) -> void:
 			_hit(z, int(_headed(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), head)), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")
+		if hits.is_empty() and not dirs.is_empty():
+			var far := _wall_dist(dirs[0])
+			if far <= reach:
+				w.fx_impact.rpc(position + Vector3(0, 1.25, 0) + (dirs[0] as Vector3) * far, dirs[0])
 		_show_move(1)
 		w.play_fx.rpc("shot" if float(st["noise"]) >= 10.0 else "swing", position)
 		if float(st["lure"]) > 0.0:  # the stone clatters where it lands, and draws them there
@@ -2345,6 +2449,7 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		health = minf(max_health, health + float(info.get("heal", 0.0)))
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
+	show_emote("drink" if info.get("type", "") == "drink" else "eat")
 	inv.remove_ref(s, 1)
 	if s["id"] in ["water_bottle", "dirty_water"]:
 		inv.add("water_bottle_empty", 1)
@@ -2362,6 +2467,7 @@ func use_tap() -> void:
 		inv.add("dirty_water" if foul else "water_bottle", 1)
 		toast("The tap runs brown: dirty water. Boil it first." if foul else "You fill a bottle")
 	else:
+		show_emote("drink")
 		thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
 		if foul and randf() < TAP_SICK_CHANCE:
 			toast("Bad tap water... you feel sick.")
@@ -2385,6 +2491,7 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 			return
 		health = minf(max_health, health + float(info.get("heal", 0.0)) + 2.0 * skills.lvl("survival"))
 		skills.add_xp("survival", 10.0)
+		show_emote("bandage")
 		inv.remove_ref(s, 1)
 		toast("You treat your wounds")
 		return
@@ -2393,6 +2500,7 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 			toast("You are not sick")
 			return
 		sick = 0.0
+		show_emote("eat")
 		toast("Your stomach settles")
 		inv.remove_ref(s, 1)
 		return
@@ -2400,6 +2508,7 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		if not infected:
 			toast("You are not infected")
 			return
+		show_emote("eat")
 		inv.remove_ref(s, 1)
 		if infection_serious():
 			infection_doses += 1
@@ -2582,6 +2691,7 @@ func craft(r: Dictionary) -> void:
 	if r.has("xp"):
 		skills.add_xp(r["xp"], 8.0)
 	Sfx.play("craft")
+	show_emote("craft")
 	toast("Crafted " + ItemDB.item_name(r["out"]))
 
 
@@ -2598,6 +2708,7 @@ func repair_stack(s: Dictionary) -> void:
 	s["dur"] = ItemDB.repaired(id, int(s["dur"]), skills.lvl("crafting"))
 	skills.add_xp("crafting", 6.0)
 	Sfx.play("craft")
+	show_emote("craft")
 	toast("Repaired %s: %d / %d" % [ItemDB.item_name(id), ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	inv.changed.emit()
 
@@ -2612,6 +2723,7 @@ func cook(r: Dictionary) -> void:
 		_world().request_drop.rpc_id(1, r["out"], 1, 0, position)
 	skills.add_xp("survival", 8.0)
 	Sfx.play("craft")
+	show_emote("craft")
 	toast("Cooked " + ItemDB.item_name(r["out"]))
 
 

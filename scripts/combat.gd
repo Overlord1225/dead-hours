@@ -35,6 +35,11 @@ const STANCE_SPEED := 0.44  # of walking speed: 1.76 m/s, a zombie walks 2.2
 const TIRED_SPEED := 0.8  # movement while out of breath
 const TIRED_COOLDOWN := 1.5  # swings, stomps and shoves while out of breath
 
+# A hard enough hit that does not kill may take a zombie's leg off: it crawls from then on (zombie.gd).
+const LEG_DAMAGE_MIN := 20
+const CRAWL_SPEED := 0.35  # of a zombie's walking speed
+static var leg_chance := 0.12  # tests set it
+
 # Gun attachments, as bits.
 const SUPPRESSOR := 1
 const SCOPE := 2
@@ -257,6 +262,11 @@ static func circle_points(center: Vector3, radius: float, steps: int = 24) -> Pa
 		var a := TAU * float(i) / float(steps)
 		pts.append(center + Vector3(cos(a), 0.0, sin(a)) * radius)
 	return pts
+
+
+## Whether a hit of `amount` damage takes the leg, `roll` being 0 to 1.
+static func takes_leg(amount: int, roll: float) -> bool:
+	return amount >= LEG_DAMAGE_MIN and roll < leg_chance
 
 
 static func pvp_damage(amount: float) -> float:

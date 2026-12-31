@@ -188,6 +188,7 @@ func interact(player: Node) -> void:
 		"workbench":
 			player.hud.show_craft()
 		"crate", "locker", "lootbag":
+			player.show_emote("search")
 			world.open_container.rpc_id(1, "s_%d" % bid, "")
 		"barrel":
 			world.request_barrel.rpc_id(1, bid)

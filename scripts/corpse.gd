@@ -3,6 +3,8 @@ extends Node3D
 ## nothing to hit, and it never moves. Bodies rot, and staying by them makes a player sick (player.gd).
 
 const ModelScript := preload("res://scripts/character_model.gd")
+const Anim := preload("res://scripts/anim.gd")
+const JUST_NOW := 0.03  # game hours within which a new body is still falling
 const GEOM := preload("res://scripts/building_geometry.gd")
 
 const FRESH_HOURS := 24.0  # game hours until a body rots
@@ -25,9 +27,11 @@ const BURY_WEAR := 4  # durability off the shovel
 var cid := 0
 var zombie_name := ""  # the clothes are chosen by the zombie's name
 var born := 0.0  # GameState.abs_hours() of the death
+var crawler := false  # it had lost a leg
 
 var _model: Node3D
 var _rotten := false
+var _falling := 0.0  # s of the fall left to show
 
 
 func _ready() -> void:
@@ -36,10 +40,21 @@ func _ready() -> void:
 	_model = ModelScript.new()
 	add_child(_model)
 	_model.setup_dead(zombie_name, false)  # not posed as a zombie: the arms lie by its sides
-	_model.set_process(false)
-	_model.rotation.x = -PI * 0.5
-	_model.position.y = 0.2
+	_model.set_crawler(crawler)
+	if not crawler and GameState.abs_hours() - born < JUST_NOW:
+		_falling = Anim.seconds("death")
+		_model.set_dead(true, true)
+	else:
+		_settle()
 	_process(0.0)
+
+
+## Lies still for good: nothing more to work out.
+func _settle() -> void:
+	_falling = 0.0
+	_model.set_process(false)
+	_model.whole()
+	_model.lie()
 
 
 ## False while the player has nothing to use on it, so it never takes the USE button from a door.
@@ -76,7 +91,11 @@ func is_rotten() -> bool:
 	return GameState.abs_hours() - born >= FRESH_HOURS
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _falling > 0.0:
+		_falling -= delta
+		if _falling <= 0.0:
+			_settle()
 	if not _rotten and is_rotten():
 		_rotten = true
 		_model.tint(ROT_TINT, 0.7)

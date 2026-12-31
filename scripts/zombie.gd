@@ -6,6 +6,9 @@ extends CharacterBody3D
 const ModelScript := preload("res://scripts/character_model.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
+const Anim := preload("res://scripts/anim.gd")
+const Combat := preload("res://scripts/combat.gd")
+const MOVES := ["", "lunge", "stagger", "flinch"]  # seen once, see `moves`
 
 const SPEED := 2.2
 const Senses := preload("res://scripts/senses.gd")
@@ -28,6 +31,15 @@ const MAX_HP := 100
 
 var hp := MAX_HP
 var downed := false  # replicated: lying on the ground, set on the host
+var crawler := false  # replicated: lost a leg and crawls, set on the host
+var moves := 0:  # replicated: counts moves seen once, the last two bits say which (MOVES). Looks only.
+	set(v):
+		if v != moves and _heard_move and _model:
+			_model.play(MOVES[posmod(v, 4)])
+		moves = v
+		_heard_move = true
+var _heard_move := false  # the first value heard is history
+var _rise_t := 0.0  # s left of getting up
 
 var _down_t := 0.0
 var _stagger_t := 0.0
@@ -61,9 +73,10 @@ var _groan_t := randf_range(4.0, 12.0)
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	_build_body()
+	_heard_move = multiplayer.is_server()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:downed"]:
+	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -90,10 +103,8 @@ func _build_body() -> void:
 
 
 func _process(delta: float) -> void:
-	# A downed zombie lies on its back, on every peer.
-	var w := 1.0 - exp(-12.0 * delta)
-	_model.rotation.x = lerpf(_model.rotation.x, -PI * 0.5 if downed else 0.0, w)
-	_model.position.y = lerpf(_model.position.y, 0.2 if downed else 0.0, w)
+	# The model shows it on every peer: down on its back, up again, or crawling.
+	_model.set_crawler(crawler)
 	_model.set_downed(downed)
 	var lp := get_tree().get_first_node_in_group("local_player")
 	if lp == null:
@@ -119,7 +130,7 @@ func _process(delta: float) -> void:
 
 ## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
 func _arm_room() -> float:
-	if downed:
+	if downed or crawler:
 		return INF
 	var space := get_world_3d().direct_space_state
 	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
@@ -213,7 +224,7 @@ func _physics_process(delta: float) -> void:
 	var world := get_tree().current_scene
 
 	# Before the search for players: a fallen zombie gets up even with nobody alive near.
-	if downed or _stagger_t > 0.0:
+	if downed or _stagger_t > 0.0 or _rise_t > 0.0:
 		_noticed.clear()
 		_target = null
 		_sense_t = 0.0
@@ -332,10 +343,11 @@ func _physics_process(delta: float) -> void:
 		# A fresh look before the bite: the last one may be from before a wall came between.
 		if best < REACH and _bite_cd <= 0.0 and _sees_past(target):
 			_bite_cd = 1.0
+			_show("lunge")
 			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
 			target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
 
-	velocity = dir * SPEED
+	velocity = dir * SPEED * (Combat.CRAWL_SPEED if crawler else 1.0)
 	move_and_slide()
 	position.y = world.height_at(position)
 	if dir.length() > 0.05:
@@ -359,6 +371,7 @@ func _reel(delta: float, world: Node) -> void:
 		move_and_slide()
 		position.y = world.height_at(position)
 	_stagger_t = maxf(0.0, _stagger_t - delta)
+	_rise_t = maxf(0.0, _rise_t - delta)
 	if downed:
 		_down_t -= delta
 		if _down_t <= 0.0:
@@ -367,9 +380,10 @@ func _reel(delta: float, world: Node) -> void:
 
 ## Host only. A zombie already down is left alone, so more hits do not keep it there.
 func knock_down() -> void:
-	if not multiplayer.is_server() or downed:
+	if not multiplayer.is_server() or downed or crawler:
 		return
 	downed = true
+	_rise_t = 0.0
 	_down_t = randf_range(DOWN_MIN, DOWN_MAX)
 
 
@@ -379,6 +393,23 @@ func get_up() -> void:
 	downed = false
 	_down_t = 0.0
 	_bite_cd = 0.5
+	_rise_t = Anim.seconds("getup")
+
+
+## Shows a move on every peer.
+func _show(move: String) -> void:
+	@warning_ignore("integer_division")
+	moves = (moves / 4 + 1) * 4 + MOVES.find(move)
+
+
+## Host only.
+func lose_leg() -> void:
+	if not multiplayer.is_server() or crawler or hp <= 0:
+		return
+	downed = false
+	_down_t = 0.0
+	_rise_t = 0.0
+	crawler = true
 
 
 ## False if a floor or the side of a flight may be between here and `goal`, however near it is.
@@ -411,7 +442,7 @@ func damage(amount: int) -> void:
 	if hp <= 0:
 		var world := get_tree().current_scene
 		if world != null and world.has_method("add_corpse"):
-			world.add_corpse(String(name), position, rotation.y)
+			world.add_corpse(String(name), position, rotation.y, crawler)
 		queue_free()
 
 
@@ -421,8 +452,14 @@ func strike(amount: int, chance: float) -> void:
 	if not multiplayer.is_server():
 		return
 	damage(amount)
-	if hp > 0 and randf() < clampf(chance, 0.0, 1.0):
+	if hp <= 0:
+		return
+	if Combat.takes_leg(amount, randf()):
+		lose_leg()
+	elif randf() < clampf(chance, 0.0, 1.0):
 		knock_down()
+	if not downed:
+		_show("flinch")
 
 
 ## Pushed back and dazed by a player, without harm.
@@ -433,5 +470,6 @@ func shove(push: Vector3, chance: float) -> void:
 	_push = Vector3(push.x, 0.0, push.z).limit_length(2.0)
 	_push_t = PUSH_SECONDS
 	_stagger_t = STAGGER
+	_show("stagger")
 	if randf() < clampf(chance, 0.0, 1.0):
 		knock_down()

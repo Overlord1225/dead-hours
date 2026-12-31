@@ -1,7 +1,9 @@
 extends Node3D
-## Rounded low-poly humanoid with a walk cycle driven by how fast the parent moves.
+## Rounded low-poly humanoid, animated by how fast the parent moves and what it is doing (anim.gd has the poses).
 ## Works for players and zombies. Emits `step` once per stride for footstep sounds.
-## Every part is one mesh with its colours in the vertices, so a body is 6 draw calls whatever it wears.
+## Every part is one mesh with its colours in the vertices. Near by, arms and legs are cut at elbow and knee, so a
+## body is 10 draw calls; far away it is 6 again and moves less often.
+## The model moves itself: its position and its rotation about x and z belong to the animation, its yaw does not.
 ## Meshes are cached by look and shared between bodies: zombie looks come from a small set (ZOMBIE_LOOKS).
 
 signal step
@@ -10,11 +12,19 @@ const CharData := preload("res://scripts/character_data.gd")
 const Extras := preload("res://scripts/character_extras.gd")
 const Grit := preload("res://scripts/grit.gd")
 const WeaponModels := preload("res://scripts/weapon_models.gd")
+const Anim := preload("res://scripts/anim.gd")
+const Fx := preload("res://scripts/fx.gd")
 
 const SKIN := Color(0.87, 0.7, 0.55)
 const ZOMBIE_SKIN := Color(0.55, 0.68, 0.45)
-const POSE_BLEND := 0.1  # s into and out of a pose
-const ACT_SECONDS := [0.2, 0.15, 0.3, 0.25]  # swing, shot, stomp, shove
+const ELBOW := 0.30  # m below the shoulder
+const KNEE := 0.43  # m below the hip
+const BLEND := 20.0  # per second, how fast a body takes up another pose
+const NEAR := 12.0  # m from the local player: every frame, jointed
+const MID := 22.0  # further off than this it is drawn unjointed
+const MID_EVERY := 3  # frames between poses
+const FAR_EVERY := 6
+const POSE_KEYS := {"el": -0.15, "er": -0.15, "ol": 0.04, "or": 0.04}  # defaults that are not 0
 const DOWN_TINT := Color(0.85, 0.18, 0.14)
 const DOWN_SHARE := 0.65
 const JERK := 0.35  # rad the limbs of a downed body jerk
@@ -84,6 +94,7 @@ const GAITS := {
 
 static var _mats := {}
 static var _meshes := {}
+static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
 
 var variant := 0  # which clothes and tears a zombie has, an index into ZOMBIE_LOOKS
@@ -105,12 +116,37 @@ var _speed := 0.0
 var _prev_sin := 0.0
 
 var stance := 0  # 0 none, 1 melee, 2 gun
-var _held := Vector2.ZERO  # right and left arm of the last stance, to blend out of
-var _blend := 0.0
-var _act := -1  # the move being shown, -1 for none
-var _act_t := 0.0
-var _from := 0.0  # right arm where a swing left it
-var _recover := 0.0
+var crouching := false
+var running := false
+var limping := false
+var crawler := false  # a zombie that lost a leg
+var dead := false  # plays the fall of death and stays down
+var held := ""  # what goes on until it is changed, one of Anim.STATES
+var held_seconds := 1.0  # how long one round of it takes
+var _act := -1  # the fighting move being shown, -1 for none
+var _clip := ""  # the move being played once
+var _clip_t := 0.0  # s into it
+var _held_t := 0.0
+var _was_held := ""
+var _rising := false
+var _age := 0.0
+var _clock := randf() * 6.0  # so that bodies do not breathe in step
+var _cur := {}  # the pose as it is now
+var _skipped := 0  # frames since the pose was last set
+var _owed := 0.0  # s of them
+var _far := false  # drawn unjointed
+var _lowers: Array = []  # forearms left and right, then shins
+var _joints: Array = []
+var _whole := {}  # limb mesh instance -> its mesh in one piece
+var _base: Array = []  # where torso, head, arms and legs stand at rest
+var _ring: MultiMeshInstance3D
+var shift := Vector3.ZERO  # m the body is drawn away from where it stands, set by player.gd
+var bed: Node3D  # lain on while asleep, set by player.gd
+var _turned := false  # turned to lie along a bed
+var _marks := {}  # what this clip has already set off
+var _dust_t := 0.0
+var _bands: Array = []  # the slingshot's two, while drawn
+var _mag: MeshInstance3D  # the fresh magazine on its way from the belt
 var downed := false
 var arm_room := INF  # m of free space ahead of a zombie's shoulders, set by zombie.gd
 var _arm_lift := PI * 0.5  # rad the arms may be raised now
@@ -157,6 +193,13 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 	_arm_r = _pivot(_arm_meshes)
 	_leg_l = _pivot(_leg_meshes)
 	_leg_r = _pivot(_leg_meshes)
+	for limb in _arm_meshes + _leg_meshes:
+		var joint := Node3D.new()
+		limb.get_parent().add_child(joint)
+		joint.position.y = -(ELBOW if _arm_meshes.has(limb) else KNEE)
+		_joints.append(joint)
+		var lower := _part(joint, Vector3(0, -joint.position.y, 0))
+		_lowers.append(lower)
 	_refresh()
 	if zombie:
 		var gait := _gait()
@@ -164,11 +207,16 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 		_arm_r.rotation.x = gait["arms"][1]
 		_torso.rotation.x = gait["lean"]
 		_head.position.z = 0.06
-		_head.rotation = Vector3(0.12, 0.0, float(gait.get("tilt", [0.12, -0.16, 0.2, -0.08, -0.2, 0.06][variant % 6])))
+		_base[1].z = 0.06
+		_head.rotation = Vector3(0.12, 0.0, _tilt())
 
 
 func _gait() -> Dictionary:
 	return GAITS.get(str(_look.get("local", "")), GAIT)
+
+
+func _tilt() -> float:
+	return float(_gait().get("tilt", [0.12, -0.16, 0.2, -0.08, -0.2, 0.06][variant % 6]))
 
 
 ## Forward lean of the torso, set only for a standing zombie.
@@ -185,6 +233,7 @@ func setup_dead(who: String, posed: bool = true) -> void:
 		for n in [_arm_l, _arm_r, _torso, _head]:
 			n.rotation = Vector3.ZERO
 		_head.position.z = 0.0
+		_base[1].z = 0.0
 
 
 ## Puts on a whole look, a sanitized character_data dictionary. Players and the editor preview.
@@ -208,14 +257,15 @@ func hold(spec: String) -> void:
 		return
 	var left := id == "tirador"  # held out in the left, drawn with the right
 	var grip := Node3D.new()
-	(_arm_l if left else _arm_r).add_child(grip)
-	grip.position = Vector3(-0.034 if left else 0.034, -0.555, 0.055)
+	(_joints[0 if left else 1] as Node3D).add_child(grip)
+	grip.position = Vector3(-0.034 if left else 0.034, -0.555 + ELBOW, 0.055)
 	grip.rotation.x = 1.0 if id == "sibat" else (1.5 if left else PI * 0.5)
 	var item := WeaponModels.build(id, spec.get_slice(":", 1).to_int())
 	if id == "sumpit":  # held near its back end, not the middle
 		item.position.z = 0.3
 	grip.add_child(item)
 	_held_node = grip
+	grip.set_meta("carry", grip.rotation.x)
 	_lamp = null
 	if spec.get_slice(":", 1).to_int() & WeaponModels.FLASHLIGHT:
 		_lamp = SpotLight3D.new()
@@ -240,8 +290,11 @@ func set_downed(on: bool) -> void:
 	if on == downed or _torso == null:
 		return
 	downed = on
+	_rising = not on
+	_clip = ""
+	_clip_t = 0.0 if _age > 0.5 else 60.0  # one already down when first seen does not fall again
 	if on:
-		for m in [_torso, _head] + _arm_meshes + _leg_meshes:
+		for m in _parts():
 			_up_mats[m] = m.material_override
 			m.material_override = _mat(m.material_override.albedo_color.lerp(DOWN_TINT, DOWN_SHARE))
 	else:
@@ -260,13 +313,13 @@ func set_silhouette(on: bool) -> void:
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
-	for m in [_torso, _head] + _arm_meshes + _leg_meshes:
+	for m in _parts():
 		m.material_overlay = _silhouette_mat if on else null
 
 
 ## Mixes `color` into the whole body, for good.
 func tint(color: Color, share: float) -> void:
-	for m in [_torso, _head] + _arm_meshes + _leg_meshes:
+	for m in _parts():
 		m.material_override = _mat(m.material_override.albedo_color.lerp(color, share))
 
 
@@ -283,84 +336,470 @@ func _twitch(delta: float) -> void:
 	_leg_r.rotation.x += a
 
 
+func _parts() -> Array:
+	return [_torso, _head] + _arm_meshes + _leg_meshes + _lowers
+
+
 ## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove.
 func act(kind: int) -> void:
 	_act = kind
-	_act_t = 0.0
+	_start(Anim.act_clip(kind, _weapon_class()))
 
 
-## Stance and moves, on top of the walk cycle already set.
-func _pose(delta: float) -> void:
-	if stance != 0:
-		_held = Vector2(-2.2, -0.9) if stance == 1 else Vector2(-1.4, -1.4)
-	_blend = move_toward(_blend, 1.0 if stance != 0 else 0.0, delta / POSE_BLEND)
-	var right := lerpf(_arm_r.rotation.x, _held.x, _blend)
-	var left := lerpf(_arm_l.rotation.x, _held.y, _blend)
-	_recover = maxf(0.0, _recover - delta / POSE_BLEND)
-	right = lerpf(right, _from, _recover)
-	if _act >= 0:
-		_act_t += delta
-		var t := minf(_act_t / float(ACT_SECONDS[_act]), 1.0)
-		var there := 1.0 - absf(2.0 * t - 1.0)  # out and back
-		match _act:
-			0:
-				right = lerpf(-2.2, -0.3, t)
-			1:
-				right = lerpf(right, -1.7, there)
-				left = lerpf(left, -1.7, there)
-			2:
-				_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -1.0, there)
-			3:
-				right = lerpf(right, -1.5, there)
-				left = lerpf(left, -1.5, there)
-		if t >= 1.0:
-			if _act == 0:
-				_from = right
-				_recover = 1.0
-			_act = -1
-	_arm_r.rotation.x = right
-	_arm_l.rotation.x = left
+## Plays a move once (anim.gd CLIPS).
+func play(clip: String) -> void:
+	if Anim.CLIPS.has(clip):
+		_act = -1
+		_start(clip)
+
+
+func _start(clip: String) -> void:
+	_clip = clip
+	_clip_t = 0.0
+	_marks.clear()
+	if clip == "recoil":
+		_cur.clear()  # the gun is up at once: its flash goes off in this same frame
+	_skipped = FAR_EVERY  # show it at once
+
+
+## True while `clip` is playing.
+func playing(clip: String) -> bool:
+	return _clip == clip
+
+
+## Dead or alive again. `fall` shows the fall even on a body that is new to the screen.
+func set_dead(on: bool, fall: bool = false) -> void:
+	if on == dead:
+		return
+	dead = on
+	_clip = ""
+	_clip_t = 0.0 if fall or _age > 0.5 else 60.0
+	_marks.clear()
+	_cur.clear()
+
+
+## Limbs in one piece, for a body that does not move: fewer draw calls, and each limb is one mesh.
+func whole() -> void:
+	_far = true
+	_set_joints()
+
+
+## Lies as the fall of death leaves a body.
+func lie() -> void:
+	dead = true
+	_put(Anim.pose("death", 1.0))
+
+
+## The class of the weapon in hand (combat.gd), "" with none.
+func _weapon_class() -> String:
+	var db: Node = get_node_or_null("/root/ItemDB") if is_inside_tree() else null
+	if db == null or _held_spec == "":
+		return ""
+	var info: Dictionary = db.info(_held_spec.get_slice(":", 0))
+	if info.get("type", "") == "firearm":
+		return str(info.get("class", "pistol"))
+	return str(info.get("class", "blunt" if info.get("type", "") == "melee" else ""))
 
 
 func _process(delta: float) -> void:
 	if delta <= 0.0 or _torso == null:
 		return
-	var gp := global_position
+	var gp := _body_pos()
 	if _have_last:
 		var d := gp - _last
 		d.y = 0.0
 		_speed = lerpf(_speed, d.length() / delta, 0.3)
 	_last = gp
 	_have_last = true
+	_age += delta
+	_clock += delta
 
 	var moving := _speed > 0.4
 	var gait := _gait() if _zombie else GAIT
+	var rate: float = Anim.RATE["crawl" if crawler else ("zombie" if _zombie else _gait_name())]
 	if moving:
-		_phase += _speed * delta * 2.4 * float(gait["cadence"])
-	var swing := sin(_phase) * 0.35 * clampf(_speed / 3.0, 0.0, 1.0) * float(gait["stride"])
+		var was := sin(_phase)
+		_phase += _speed * delta * rate * float(gait["cadence"])
+		if was * sin(_phase) < 0.0 and not crawler:
+			step.emit()
+	_advance(delta, moving)
+
+	_skipped += 1
+	_owed += delta
+	var every := _detail()
+	if _skipped < every:
+		return
+	var passed := _owed
+	_skipped = 0
+	_owed = 0.0
+	_apply(passed, moving, gait)
+
+
+func _gait_name() -> String:
+	if crouching:
+		return "sneak"
+	if limping:
+		return "limp"
+	return "run" if running else "walk"
+
+
+## Moves the clip on and drops it when it is over or walked away from.
+func _advance(delta: float, moving: bool) -> void:
+	if dead or downed or _rising:
+		_clip_t += delta
+		if _rising and _clip_t >= Anim.seconds("getup"):
+			_rising = false
+			_clip_t = 0.0
+		return
+	if held != _was_held:
+		_marks.clear()
+		_was_held = held
+		_held_t = 0.0
+		_skipped = FAR_EVERY
+		if held == "" and not _cur.is_empty():
+			_cur["z"] = 0.0  # a climb ends where the body has been put
+			_cur["y"] = 0.0
+	_held_t += delta
+	if _clip == "":
+		return
+	_clip_t += delta
+	var cancel: bool = moving and _act < 0 and _clip != "car" and not _zombie
+	if cancel or _clip_t >= Anim.seconds(_clip):
+		_clip = ""
+		_act = -1
+
+
+## How many frames pass between poses, by how far from the local player, and whether limbs are jointed.
+func _detail() -> int:
+	var every := 1
+	var far := false
+	if is_inside_tree():
+		var lp := get_tree().get_first_node_in_group("local_player") as Node3D
+		if lp != null:
+			var d := Vector2(global_position.x - lp.global_position.x, global_position.z - lp.global_position.z).length()
+			if d > MID:
+				every = FAR_EVERY
+				far = true
+			elif d > NEAR:
+				every = MID_EVERY
+	if far != _far:
+		_far = far
+		_set_joints()
+	return every if is_visible_in_tree() else FAR_EVERY
+
+
+## Near: the limbs in two halves. Far: in one piece, which is fewer draw calls.
+func _set_joints() -> void:
+	var uppers := _arm_meshes + _leg_meshes
+	for i in uppers.size():
+		var whole: Mesh = _whole[uppers[i]]
+		uppers[i].mesh = whole if _far else _halves[whole][0]
+		_lowers[i].visible = not _far and not (crawler and i == 2)
+
+
+## The pose the body should be in now: the animation's name and its values.
+func _target(moving: bool, gait: Dictionary) -> Array:
+	var cls := _weapon_class()
+	var name: String = Anim.select({"dead": dead, "downed": downed, "rising": _rising, "crawler": crawler, "zombie": _zombie,
+		"clip": _clip, "held": held, "stance": stance, "cls": cls, "speed": _speed, "crouching": crouching,
+		"running": running, "limping": limping})
+	var cycle := _phase / TAU
+	var amount := clampf(_speed / (2.0 if _zombie else 3.0), 0.0, 1.0)
+	var p: Dictionary
+	match name:
+		"zwalk":
+			p = Anim.zombie(cycle, amount, gait)
+		"crawl":
+			p = Anim.crawl(cycle)
+		"idle", "walk", "run", "sneak", "limp":
+			p = Anim.moving(name, cycle, amount, _clock)
+		"fall", "getup", "death":
+			p = Anim.pose(name, Anim.time_of(name, _clip_t / Anim.seconds(name)), _clock)
+		"climb":
+			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
+		"pry", "reload":
+			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0) if name == "pry" else clampf(_held_t / held_seconds, 0.0, 1.0))
+		"sleep", "work":
+			p = Anim.pose(name, 0.0, _held_t)
+		_:
+			var t := 0.0
+			if _clip == name:
+				t = Anim.time_of(name, _clip_t / Anim.seconds(name))
+			p = Anim.pose(name, t, _clip_t)
+	# The legs keep walking under a move of the arms.
+	if moving and Anim.UPPER.has(name):
+		var legs := Anim.zombie(cycle, amount, gait) if _zombie else Anim.moving(_gait_name(), cycle, amount, _clock)
+		p = p.duplicate()
+		for k in ["hl", "hr", "kl", "kr"]:
+			p[k] = legs[k]
+		p.erase("z")
+	return [name, p]
+
+
+func _apply(delta: float, moving: bool, gait: Dictionary) -> void:
+	var target := _target(moving, gait)
+	var name: String = target[0]
+	var want: Dictionary = target[1]
+	var k := 1.0 if _cur.is_empty() or _far else 1.0 - exp(-BLEND * delta)
+	for key in want.keys() + _cur.keys():
+		if key == "plant":
+			continue
+		var base: float = POSE_KEYS.get(key, 0.0)
+		if key == "wpn" and not want.has(key):
+			_cur.erase(key)
+			continue
+		_cur[key] = lerpf(float(_cur.get(key, want.get(key, base))), float(want.get(key, base)), k)
+	_cur["plant"] = want.get("plant", true)
 	if _zombie:
-		rotation.z = 0.0 if downed or not moving else sin(_phase) * float(gait["sway"])
-	_leg_l.rotation.x = swing
-	_leg_r.rotation.x = -swing
-	if _zombie:
-		# Arms come down far enough to stop short of a wall ahead: at once, and back up gently.
-		var most := PI * 0.5
-		var free := (arm_room - ARM_HALF - 0.02) / ARM_LENGTH
-		if free < 1.0:
-			most = asin(maxf(free, 0.0))
-		_arm_lift = minf(most, _arm_lift + ARM_EASE * delta)
-		_arm_l.rotation.x = maxf(gait["arms"][0] + swing * 0.15, -_arm_lift)
-		_arm_r.rotation.x = maxf(gait["arms"][1] - swing * 0.15, -_arm_lift)
-	else:
-		_arm_l.rotation.x = -swing * 0.8
-		_arm_r.rotation.x = swing * 0.8
-		_pose(delta)
+		_lift(delta)
+	_put(_cur)
 	if downed:
 		_twitch(delta)
-	var s := sin(_phase)
-	if moving and s * _prev_sin < 0.0:
-		step.emit()
-	_prev_sin = s
+	_effects(name, delta)
+
+
+## Sets the body to pose `p` (see anim.gd).
+func _put(p: Dictionary) -> void:
+	var hl: float = p.get("hl", 0.0)
+	var hr: float = p.get("hr", 0.0)
+	var kl: float = p.get("kl", 0.0)
+	var kr: float = p.get("kr", 0.0)
+	var drop := 0.0
+	if p.get("plant", true):
+		var low_l := KNEE * cos(hl) + (HIP - KNEE) * cos(hl + kl)
+		var low_r := KNEE * cos(hr) + (HIP - KNEE) * cos(hr + kr)
+		drop = HIP - maxf(low_l, low_r)
+	var moved := Vector3(p.get("x", 0.0), p.get("y", 0.0), p.get("z", 0.0))
+	rotation.x = p.get("pitch", 0.0)
+	rotation.z = p.get("tip", 0.0)
+	var frame := get_parent() as Node3D
+	if held == "sleep" and is_instance_valid(bed) and is_inside_tree():
+		# Along the mattress, the head on the pillow, whichever way the body itself faces.
+		global_rotation = Vector3(rotation.x, bed.global_rotation.y, 0.0)
+		global_position = bed.to_global(Vector3(0.0, 0.5 + moved.y, 0.75))
+		_turned = true
+	else:
+		if _turned:
+			rotation.y = 0.0
+			_turned = false
+		if shift != Vector3.ZERO and frame != null and is_inside_tree():
+			moved += frame.global_basis.inverse() * shift
+		position = moved
+	var al: float = p.get("al", 0.0)
+	var ar: float = p.get("ar", 0.0)
+	var el: float = p.get("el", -0.15)
+	var er: float = p.get("er", -0.15)
+	if _zombie and not dead and not downed and not crawler:
+		# Arms come down far enough to stop short of a wall ahead, straight.
+		if al < -_arm_lift:
+			al = -_arm_lift
+			el = 0.0
+		if ar < -_arm_lift:
+			ar = -_arm_lift
+			er = 0.0
+	var lean: float = p.get("lean", 0.0)
+	var twist: float = p.get("twist", 0.0)
+	var up := Basis(Vector3.UP, twist) * Basis(Vector3.RIGHT, lean)
+	var pivot := Vector3(0, HIP, 0)
+	var sink := Vector3(0, -drop, 0)
+	var turns := [Vector3.ZERO, Vector3(p.get("head", 0.0), p.get("look", 0.0), p.get("roll", 0.0)),
+		Vector3(al, 0.0, -float(p.get("ol", 0.04))), Vector3(ar, 0.0, p.get("or", 0.04))]
+	var nodes := [_torso, _head, _arm_l, _arm_r]
+	for i in 4:
+		var n: Node3D = nodes[i]
+		n.position = pivot + up * (_base[i] - pivot) + sink
+		if lean == 0.0 and twist == 0.0:
+			n.rotation = turns[i]
+		else:
+			var size := n.scale
+			n.basis = (up * Basis.from_euler(turns[i])).scaled_local(size)
+	_leg_l.position = _base[4] + sink
+	_leg_r.position = _base[5] + sink
+	_leg_l.rotation.x = hl
+	_leg_r.rotation.x = hr
+	_joints[0].rotation.x = el
+	_joints[1].rotation = Vector3(er, 0.0, p.get("erz", 0.0))  # erz brings the hand in toward the face
+	_joints[2].rotation.x = kl
+	_joints[3].rotation.x = kr
+	if _held_node != null:
+		var left: bool = _held_node.get_parent() == _joints[0]
+		if p.has("wpn"):
+			_held_node.rotation.x = float(p["wpn"]) - ((al + el) if left else (ar + er)) - lean
+		else:
+			_held_node.rotation.x = _held_node.get_meta("carry")
+
+
+## Zombies: arms may be raised this far, short of a wall ahead. At once down, and back up gently.
+func _lift(delta: float) -> void:
+	var most := PI
+	var free := (arm_room - ARM_HALF - 0.02) / ARM_LENGTH
+	if free < 1.0:
+		most = asin(maxf(free, 0.0))
+	_arm_lift = minf(most, _arm_lift + ARM_EASE * delta)
+
+
+# ---------------------------------------------------------------- effects of a move
+
+## True once, when the clip playing has come to `at` of its own time.
+func _reached(mark: String, t: float, at: float) -> bool:
+	if t < at or _marks.has(mark):
+		return false
+	_marks[mark] = true
+	return true
+
+
+func _effects(name: String, delta: float) -> void:
+	var ring_on: bool = Anim.RING.has(name)
+	if ring_on:
+		if _ring == null:
+			_ring = Fx.ring()
+			add_child(_ring)
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		var over := global_position + Vector3(0, 1.58 if Anim.KNEELING.has(name) else 1.98, 0)
+		Fx.fill_ring(_ring, over, cam.global_basis if cam else Basis.IDENTITY, _clip_t / Anim.seconds(name))
+	if _ring != null:
+		_ring.visible = ring_on
+	_props(name)
+	if _far or not is_visible_in_tree():
+		return
+	var host: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
+	var floor_at := _body_pos()
+	var ahead := global_basis.z * Vector3(1, 0, 1)
+	ahead = ahead.normalized() if ahead.length() > 0.1 else Vector3.BACK
+	var t := 0.0
+	if Anim.CLIPS.has(name):
+		t = Anim.time_of(name, _clip_t / Anim.seconds(name))
+	match name:
+		"sling":
+			if _held_node != null and _reached("loose", t, 0.7):
+				Fx.spray(host, _held_node.to_global(Vector3(0, 0.13, 0)), ahead * 6.0, 0.0, 1, Color("#8d897d"), 0.045, 0.0, 0.18)
+		"reload":
+			# The old magazine drops.
+			if _held_node != null and _held_t / held_seconds > 0.2 and _reached("drop%d" % int(_held_t / held_seconds), 1.0, 0.0):
+				Fx.spray(host, _held_node.to_global(Vector3(0, -0.08, -0.02)), Vector3.ZERO, 0.05, 1, Color("#1c1c20"), 0.07, 6.0, 0.6)
+		"pry":
+			var round := _held_t / held_seconds
+			if fposmod(round, 1.0) > 0.62 and _reached("give%d" % int(round), 1.0, 0.0):
+				Fx.spray(host, floor_at + ahead * 0.55 + Vector3(0, 1.05, 0), Vector3(0, 0.8, 0) - ahead * 0.9, 0.7, 12,
+					Color("#a9835a"), 0.05)
+		"run":
+			_dust_t -= delta
+			if _dust_t <= 0.0 and _speed > 3.0:
+				_dust_t = 0.23
+				Fx.puff(host, floor_at - ahead * 0.2 + Vector3(0, 0.05, 0), Fx.DUST, 0.07, 0.65)
+		"recoil":
+			if _held_node != null and _weapon_class() != "blowgun" and _reached("flash", t, 0.3):
+				var muzzle := _held_node.to_global(Vector3(0, 0.047, _muzzle_length()))
+				Fx.muzzle(host, muzzle, ahead)
+		"stomp":
+			if _reached("stomp", t, 0.46):
+				Fx.puff(host, floor_at + ahead * 0.3 + Vector3(0, 0.04, 0), Fx.DUST, 0.07, 0.4)
+		"fall", "death":
+			# A body already down when it was first seen raises no dust.
+			if _clip_t < 30.0 and _reached("land", t, 0.45 if name == "fall" else 0.55):
+				var at := floor_at - ahead * 0.9
+				Fx.puff(host, at + Vector3(0, 0.05, 0), Fx.DUST, 0.1, 0.6)
+				var level := Fx.blood()
+				if name == "death" and level > 0:
+					Fx.stain(host, at, 0.28 if level == 2 else 0.14, 6 if level == 2 else 1)
+		"crawl":
+			var level := Fx.blood()
+			if level > 0 and _speed > 0.3:
+				_dust_t -= delta
+				if _dust_t <= 0.0:
+					_dust_t = 0.45 if level == 2 else 0.9
+					Fx.stain(host, floor_at - ahead * 0.6, 0.09 if level == 2 else 0.05, 2)
+		"grab":
+			if Fx.blood() > 0 and _reached("bite%d" % int(_clip_t / 0.6), _clip_t, 0.3):
+				var level := Fx.blood()
+				Fx.spray(host, floor_at + Vector3(0, 1.42, 0) + ahead * 0.1, ahead * 0.3 + Vector3(0, 0.6, 0),
+					1.0 if level == 2 else 0.5, 18 if level == 2 else 5, Fx.BLOOD, 0.035)
+
+
+## Where the body stands, not where a move has shifted the model to.
+func _body_pos() -> Vector3:
+	var parent := get_parent() as Node3D
+	return parent.global_position if parent != null else global_position
+
+
+## The slingshot's bands with the stone in them, and the magazine in the reloading hand.
+func _props(name: String) -> void:
+	var drawn := false
+	if _held_node != null and not _far and is_inside_tree():
+		if name == "drawn":
+			drawn = true
+		elif name == "sling":
+			drawn = Anim.time_of(name, _clip_t / Anim.seconds(name)) < 0.7
+	if drawn and _bands.is_empty():
+		for i in 3:
+			var piece := _box_piece(Color("#a8483f") if i < 2 else Color("#8d897d"))
+			piece.top_level = true
+			add_child(piece)
+			_bands.append(piece)
+	for i in _bands.size():
+		_bands[i].visible = drawn
+	if drawn:
+		var hand: Vector3 = _joints[1].to_global(Vector3(0, -0.28, 0.04))
+		for i in 2:
+			var fork := _held_node.to_global(Vector3(-0.04 if i == 0 else 0.04, 0.13, 0))
+			var along := fork.direction_to(hand)
+			var side := along.cross(Vector3.UP).normalized()
+			_bands[i].global_transform = Transform3D(Basis(side * 0.012, along * fork.distance_to(hand), side.cross(along) * 0.012),
+				(fork + hand) * 0.5)
+		_bands[2].global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.045), hand)
+	var part := _held_t / held_seconds
+	var carrying := name == "reload" and part > 0.36 and part < 0.7
+	if carrying and _mag == null:
+		_mag = _box_piece(Color("#3a3a40"))
+		_joints[0].add_child(_mag)
+		_mag.position = Vector3(0, -0.29, 0.04)
+		_mag.scale = Vector3(0.03, 0.11, 0.045)
+	if _mag != null:
+		_mag.visible = carrying
+
+
+func _box_piece(color: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	m.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	m.material_override = mat
+	return m
+
+
+## How far the gun in hand reaches ahead of the grip.
+func _muzzle_length() -> float:
+	var far := 0.19
+	if _held_node != null:
+		for m in _held_node.find_children("*", "MeshInstance3D", true, false):
+			var box: AABB = (m as MeshInstance3D).get_aabb()
+			far = maxf(far, (_held_node.global_transform.affine_inverse() * (m as MeshInstance3D).global_transform * box).end.z)
+	return far
+
+
+## The lost leg ends at the knee, with a stump.
+func set_crawler(on: bool) -> void:
+	if on == crawler or _torso == null:
+		return
+	crawler = on
+	_skipped = FAR_EVERY
+	_cur.clear()
+	_set_joints()
+	var stump := _joints[2].get_node_or_null("Stump") as MeshInstance3D
+	if stump == null:
+		stump = MeshInstance3D.new()
+		stump.name = "Stump"
+		var ball := SphereMesh.new()
+		ball.radius = 0.055
+		ball.height = 0.08
+		ball.radial_segments = 8
+		ball.rings = 4
+		stump.mesh = ball
+		_joints[2].add_child(stump)
+	stump.material_override = _mat(Color(0.29, 0.05, 0.04) if Fx.blood() > 0 else Color(0.17, 0.15, 0.14))
+	stump.visible = on
 
 
 # ---------------------------------------------------------------- meshes
@@ -396,6 +835,8 @@ func _refresh() -> void:
 		n.scale = Vector3(k[2], 1.0, k[2])
 	_leg_l.position.x = -lx * lerpf(1.0, k[0], 0.7)
 	_leg_r.position.x = lx * lerpf(1.0, k[0], 0.7)
+	_base = [Vector3(0, 1.15, 0), Vector3(0, HEAD_Y, _base[1].z if _base.size() > 1 else 0.0),
+		_arm_l.position, _arm_r.position, _leg_l.position, _leg_r.position]
 	if str(_look["top_style"]) == "duster":  # one piece: it covers the bottom too
 		_look["legs_style"] = "school_skirt"  # bare legs: the dress hangs over them
 		_look["legs"] = _look["top"]
@@ -411,9 +852,9 @@ func _refresh() -> void:
 		_look.get("hat", "none"), _look.get("glasses", "none"), skin, z], _build_head)
 	for side in 2:
 		var s := -1.0 if side == 0 else 1.0
-		_arm_meshes[side].mesh = _cached(["arm", side] + top, _build_arm.bind(s))
-		_leg_meshes[side].mesh = _cached(["leg", side, g, _look["legs"], _look["legs_style"], _look["shoes"],
-			_look["shoe_color"], skin, z], _build_leg.bind(s))
+		_cut(side, _arm_meshes[side], _cached(["arm", side] + top, _build_arm.bind(s)), ELBOW)
+		_cut(side + 2, _leg_meshes[side], _cached(["leg", side, g, _look["legs"], _look["legs_style"], _look["shoes"],
+			_look["shoe_color"], skin, z], _build_leg.bind(s)), KNEE)
 
 
 func _cached(key: Array, build: Callable) -> Mesh:
@@ -426,6 +867,82 @@ func _cached(key: Array, build: Callable) -> Mesh:
 		st.index()
 		_meshes[k] = st.commit()
 	return _meshes[k]
+
+
+## Gives a limb its mesh, cut across at `down` m below its pivot (limb `i` of the four).
+func _cut(i: int, upper: MeshInstance3D, whole: Mesh, down: float) -> void:
+	if not _halves.has(whole):
+		_halves[whole] = _split(whole as ArrayMesh, down)
+	_whole[upper] = whole
+	upper.mesh = whole if _far else _halves[whole][0]
+	_lowers[i].mesh = _halves[whole][1]
+
+
+## [above, below] of a mesh cut at height -down. The lower half gets a knuckle that fills the gap when bent.
+static func _split(whole: ArrayMesh, down: float) -> Array:
+	var halves := [SurfaceTool.new(), SurfaceTool.new()]
+	for st in halves:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim := Color(0, 0, 0, 0)
+	var cuts: Array[Vector3] = []
+	for surface in whole.get_surface_count():
+		var arr := whole.surface_get_arrays(surface)
+		var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var col: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size(), 3):
+			var tri := []
+			for k in 3:
+				var v := idx[i + k]
+				tri.append([pts[v], nrm[v], col[v]])
+			for half in 2:
+				var side := 1.0 if half == 0 else -1.0
+				var poly := []
+				for k in 3:
+					var p: Array = tri[k]
+					var q: Array = tri[(k + 1) % 3]
+					var dp: float = (p[0].y + down) * side
+					var dq: float = (q[0].y + down) * side
+					if dp >= 0.0:
+						poly.append(p)
+					if (dp >= 0.0) != (dq >= 0.0):
+						var f := dp / (dp - dq)
+						var cut := [p[0].lerp(q[0], f), p[1].lerp(q[1], f).normalized(), p[2].lerp(q[2], f)]
+						poly.append(cut)
+						if half == 0:
+							rim += cut[2]
+							cuts.append(cut[0])
+				for k in range(1, poly.size() - 1):
+					for p in [poly[0], poly[k], poly[k + 1]]:
+						halves[half].set_color(p[2])
+						halves[half].set_normal(p[1])
+						halves[half].add_vertex(p[0])
+	if not cuts.is_empty():
+		var low := cuts[0]
+		var high := cuts[0]
+		var mid := Vector3.ZERO
+		for c in cuts:
+			low = low.min(c)
+			high = high.max(c)
+			mid += c
+		mid /= cuts.size()
+		mid.y = -down
+		_knuckle(halves[1], mid, clampf((high.x - low.x) * 0.44, 0.025, 0.08), Color(rim / cuts.size(), 1.0))
+	return [halves[0].commit(), halves[1].commit()]
+
+
+static func _knuckle(st: SurfaceTool, at: Vector3, r: float, color: Color) -> void:
+	var point := func(i: int, j: int) -> Vector3:
+		var a := PI * j / 3.0
+		return Vector3(sin(TAU * i / 6.0) * sin(a), -cos(a), cos(TAU * i / 6.0) * sin(a))
+	for j in 3:
+		for i in 6:
+			for v in [point.call(i, j), point.call(i, j + 1), point.call(i + 1, j + 1), point.call(i, j), point.call(i + 1, j + 1),
+					point.call(i + 1, j)]:
+				st.set_color(color)
+				st.set_normal(v)
+				st.add_vertex(at + v * r)
 
 
 func _color(key: String) -> Color:

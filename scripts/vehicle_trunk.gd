@@ -16,5 +16,6 @@ func verb(_player: Node) -> String:
 	return "SEARCH"
 
 
-func interact(_player: Node) -> void:
+func interact(player: Node) -> void:
+	player.show_emote("search")
 	get_tree().current_scene.open_container.rpc_id(1, vehicle_id + "_trunk", "trunk")

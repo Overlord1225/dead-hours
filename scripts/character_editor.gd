@@ -151,6 +151,8 @@ func _build_preview(parent: Control) -> void:
 	_model = ModelScript.new()
 	_preview_root.add_child(_model)
 	_model.setup(Color(data["top"]), Color(data["legs"]))
+	_model.set_process(false)  # a still figure, turned by hand
+	_model.whole()
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = 2.3
