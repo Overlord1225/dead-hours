@@ -18,8 +18,7 @@ var _job_text: Label
 var _job_buff: Label
 var _job_debuff: Label
 var _styles := {}  # data key -> [label, style names, word after the name]
-var _pages: Array[VBoxContainer] = []  # head, face, top, bottoms, shoes, outfit: one is shown
-var _outfit: Label
+var _pages: Array[VBoxContainer] = []  # head, face, top, bottoms, shoes: one is shown
 
 
 ## top and bottom go above and below the person, header above the choices.
@@ -49,14 +48,14 @@ func setup(initial: Dictionary, header: Control = null, top: Control = null, bot
 	body.picked.connect(func(i): _choose("gender", CharData.GENDERS[i]))
 	first.add_child(body)
 	var tabs := UI.Segmented.new()
-	tabs.setup(["Head", "Face", "Top", "Bottoms", "Shoes", "Outfit"], 0, 72)
+	tabs.setup(["Head", "Face", "Top", "Bottoms", "Shoes"], 0, 72)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.picked.connect(_show_page)
 	first.add_child(tabs)
 	var holder := UI.vbox(0)
-	holder.custom_minimum_size = Vector2(0, 270)  # the job card below stays put between pages
+	holder.custom_minimum_size = Vector2(0, 290)  # as tall as the tallest page (Head), so nothing moves between pages
 	right.add_child(holder)
-	for i in 6:
+	for i in 5:
 		var page := UI.vbox(8)
 		holder.add_child(page)
 		_pages.append(page)
@@ -64,16 +63,13 @@ func setup(initial: Dictionary, header: Control = null, top: Control = null, bot
 	_swatch_row(_pages[0], "Skin", "skin", CharData.SKIN_TONES)
 	_swatch_row(_pages[0], "Hair", "hair_color", CharData.HAIR_COLORS)
 	_style_row(_pages[1], "beard", CharData.BEARDS, CharData.BEARD_LABELS)
-	_pages[1].add_child(UI.wrapped("Facial hair takes the hair colour.", 24, UI.BONE))
+	_swatch_row(_pages[1], "Colour", "beard_color", CharData.HAIR_COLORS)
 	_style_row(_pages[2], "top_style", CharData.TOP_STYLES, CharData.TOP_STYLE_LABELS)
 	_swatch_row(_pages[2], "Colour", "top", CharData.TOP_COLORS)
 	_style_row(_pages[3], "legs_style", CharData.LEG_STYLES, CharData.LEG_STYLE_LABELS)
 	_swatch_row(_pages[3], "Colour", "legs", CharData.LEG_COLORS)
 	_style_row(_pages[4], "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS)
 	_swatch_row(_pages[4], "Colour", "shoe_color", CharData.SHOE_COLORS)
-	_outfit = UI.label("", 28)
-	_pages[5].add_child(_flipper(_outfit, _flip_outfit, 72))
-	_pages[5].add_child(UI.wrapped("A whole set of clothes. Change any piece afterwards on its own page.", 24, UI.BONE))
 	_show_page(0)
 
 	var card := UI.card(UI.GLASS)
@@ -127,21 +123,6 @@ func _flipper(content: Control, turn: Callable, h: float) -> HBoxContainer:
 
 func _flip(key: String, values: Array, step: int) -> void:
 	_choose(key, values[posmod(values.find(data[key]) + step, values.size())])
-
-
-func _flip_outfit(step: int) -> void:
-	var ids: Array = CharData.OUTFITS.keys()
-	var at := ids.find(CharData.outfit_of(data))
-	var id: String = ids[posmod(at + step, ids.size()) if at >= 0 else (0 if step > 0 else ids.size() - 1)]
-	wear_outfit(id)
-
-
-func wear_outfit(id: String) -> void:
-	for key in CharData.OUTFITS[id]:
-		if key != "name":
-			data[key] = CharData.OUTFITS[id][key]
-	_refresh()
-	changed.emit()
 
 
 func _build_preview(parent: Control) -> void:
@@ -200,7 +181,7 @@ func _swatch_row(parent: Control, title: String, key: String, colors: Array) -> 
 		b.button_pressed = data[key] == c
 		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			var chosen: bool = state.contains("pressed")
-			b.add_theme_stylebox_override(state, UI.box(Color(c), 31, 0, 5 if chosen else 1, Color.WHITE if chosen else UI.INK))
+			b.add_theme_stylebox_override(state, UI.box(Color(c), 31, 0, 5 if chosen else 1, UI.YELLOW if chosen else UI.INK))
 		b.pressed.connect(_choose.bind(key, c))
 		flow.add_child(b)
 	parent.add_child(row)
@@ -218,8 +199,6 @@ func _refresh() -> void:
 	for key in _styles:
 		var row: Array = _styles[key]
 		row[0].text = "Bald" if d[key] == "bald" else str(row[1][d[key]]) + row[2]
-	var worn := CharData.outfit_of(d)
-	_outfit.text = "Your own mix" if worn == "" else CharData.OUTFITS[worn]["name"]
 	var p: Dictionary = CharData.PROFESSIONS[d["profession"]]
 	_job_name.text = p["name"]
 	_job_text.text = p["desc"] if p["skill"] == "" else "%s 1. %s" % [SkillsData.LABELS[p["skill"]], p["desc"]]

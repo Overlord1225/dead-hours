@@ -4,6 +4,7 @@ extends HBoxContainer
 
 const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
+const DragScroll := preload("res://scripts/drag_scroll.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
 const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, Q swap weapon (hold for all), wheel zoom, drag with the middle button to turn the view, Enter chat, Esc pause, H horn, L lights"
@@ -47,6 +48,9 @@ func _ready() -> void:
 	_slider("Button size", Settings.button_size, 0.8, 1.3, func(v): Settings.button_size = v)
 	_slider("Stick size", Settings.joystick_size, 0.7, 1.5, func(v): Settings.joystick_size = v)
 	_toggle("Left-handed", Settings.left_handed, func(on): Settings.left_handed = on)
+	_toggle("Lock joystick", Settings.lock_stick, func(on): Settings.lock_stick = on)
+	_toggle("Lock zoom", Settings.lock_zoom, func(on): Settings.lock_zoom = on)
+	_toggle("Swap driving sides", Settings.drive_swapped, func(on): Settings.drive_swapped = on)
 	_toggle("Always show needs", Settings.always_needs, func(on): Settings.always_needs = on)
 	var move := UI.button("Move the buttons", 360, 84)
 	move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -80,10 +84,13 @@ func _move_buttons() -> void:
 
 
 func _new_page() -> void:
+	var scroll := DragScroll.new()  # a page taller than the screen scrolls
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(scroll)
 	_page = UI.vbox(10)
 	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(_page)
-	_pages.append(_page)
+	scroll.add_child(_page)
+	_pages.append(scroll)
 
 
 func _row(text: String, control: Control) -> void:

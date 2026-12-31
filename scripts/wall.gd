@@ -3,6 +3,7 @@ extends StaticBody3D
 ## (looks only), and walls of one size and colour share a mesh.
 
 const Grit := preload("res://scripts/grit.gd")
+const CUT_H := 0.5  # m left standing of a cut wall
 
 const CODE := """
 shader_type spatial;
@@ -94,6 +95,7 @@ var size := Vector3(1.0, 2.4, 0.3)
 var color := PLAIN
 var windows := false
 var outward := Vector2.ZERO  # x, z out of the building for a wall on its outside, zero for a wall inside
+var cut := false
 var _mesh: MeshInstance3D
 
 
@@ -148,6 +150,14 @@ static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2) -
 	return mesh
 
 
+## Knee high while it would be in the way of the view. Collision never changes.
+func set_cut(on: bool) -> void:
+	cut = on
+	if _mesh != null:
+		_mesh.scale.y = CUT_H / size.y if on else 1.0
+		_mesh.position.y = (CUT_H - size.y) * 0.5 if on else 0.0
+
+
 func _ready() -> void:
 	add_to_group("barriers")  # no reaching or hitting through
 	var col := CollisionShape3D.new()
@@ -160,3 +170,4 @@ func _ready() -> void:
 	_mesh.mesh = _box(size, color, windows, outward)
 	add_child(_mesh)
 	_mesh.material_override = material()
+	set_cut(cut)

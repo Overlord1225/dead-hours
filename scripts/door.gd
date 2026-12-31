@@ -2,6 +2,8 @@ extends StaticBody3D
 ## 3D door. World state (open, barricade) lives in world.gd; this node only shows it.
 ## Body origin is at floor level, centered in the doorway. The leaf swings around its left hinge.
 
+const WALL := preload("res://scripts/wall.gd")
+
 const SIZE := Vector3(2.0, 2.4, 0.2)
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
@@ -12,6 +14,7 @@ static var _meshes := {}  # size and colour -> BoxMesh, shared by every door
 const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece of furniture
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
+const JAMB_CUT_H := 0.85  # the posts stand above a cut wall, so the doorway shows from anywhere
 const GEOM := preload("res://scripts/building_geometry.gd")
 const OUTLINE_RANGE := 6.0  # m: a shut door this near shows through what covers it
 const MARK_RANGE := 14.0  # m: a door the camera cannot see is marked this near to the player
@@ -47,6 +50,7 @@ var id := ""
 var open := false
 var barricade := 0
 var locked := false
+var cut := false
 var inner := false  # between two rooms: outlined only for someone in its building
 var hinge := -1.0  # the end of the doorway the leaf hangs on, -1 or +1 along its own x
 
@@ -58,6 +62,8 @@ var _mark: Label3D
 var _col: CollisionShape3D
 var _pivot: Node3D
 var _planks: MeshInstance3D
+var _jambs: Array[MeshInstance3D] = []
+var _lintel: MeshInstance3D
 
 
 func _ready() -> void:
@@ -83,8 +89,8 @@ func _ready() -> void:
 	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.08), Vector3(mid - hinge * (LEAF_W * 0.5 - 0.2), 1.1, 0), TRIM_COLOR)
 	# The frame: two posts, a lintel and a threshold that stays when the leaf has swung away.
 	for x in [-1.0, 1.0]:
-		_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR)
-	_part(self, Vector3(LEAF_W + JAMB_W * 2.0, 0.16, 0.42), Vector3(0, SIZE.y, 0), TRIM_COLOR)
+		_jambs.append(_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR))
+	_lintel = _part(self, Vector3(LEAF_W + JAMB_W * 2.0, 0.16, 0.42), Vector3(0, SIZE.y, 0), TRIM_COLOR)
 	_part(self, Vector3(LEAF_W, 0.08, 0.7), Vector3(0, 0.04, 0), TRIM_COLOR.darkened(0.25))
 
 	_planks = MeshInstance3D.new()
@@ -99,6 +105,7 @@ func _ready() -> void:
 	add_child(_planks)
 	_add_outline()
 	_add_mark()
+	set_cut(cut)
 	apply_state(open, barricade, true)
 
 
@@ -206,6 +213,21 @@ func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInst
 	part.position = at
 	parent.add_child(part)
 	return part
+
+
+## Cut down like the walls around it (wall.gd). Collision never changes.
+func set_cut(on: bool) -> void:
+	cut = on
+	if _pivot == null:
+		return
+	var share: float = WALL.CUT_H / SIZE.y if on else 1.0
+	_pivot.scale.y = share
+	_planks.scale.y = share
+	_planks.position.y = 1.2 * share
+	for jamb in _jambs:
+		jamb.scale.y = JAMB_CUT_H / SIZE.y if on else 1.0
+		jamb.position.y = (JAMB_CUT_H if on else SIZE.y) * 0.5
+	_lintel.visible = not on
 
 
 func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool = false) -> void:

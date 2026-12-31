@@ -12,6 +12,13 @@ const YELLOW := Color("#c59b34")
 const RED := Color("#97282b")
 const HOT := Color("#ff8a86")
 const HEALTH := Color("#c1262d")  # the health bar is this red all through, at every level
+# What a thing is about, in the same worn sign paint as the rest. Every screen, the HUD and the map take these.
+const FOOD := Color("#d29a42")
+const WATER := Color("#6f9dba")
+const REST := Color("#a391b5")
+const GOOD := Color("#93ad6a")
+const ORANGE := Color("#c9702f")
+const PURPLE := Color("#7d5a9e")
 const PAN := Color("#3b3c3b")  # a steel plate
 const LINE := Color("#77736a")
 const SURFACE := Color("#3b3c3b")

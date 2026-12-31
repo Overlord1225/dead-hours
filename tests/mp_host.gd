@@ -32,7 +32,7 @@ var order := [
 	"driven car position replicates",
 	"car released after client exit",
 	"client disconnect removes its player",
-	"client look replicates (gender, hair, skin)",
+	"client look replicates (gender, hair, skin, facial hair and its colour)",
 	"client profession replicates (the host applies its modifiers)",
 ]
 var fails := 0
@@ -163,7 +163,8 @@ func _watch() -> void:
 		client_far = maxf(client_far, client_node.position.distance_to(client_start))
 		mark(order[0], client_far > 2.0)
 		mark(order[1], str(client_node.display_name) == "MPClient")
-		mark(order[9], client_node.look_gender == "female" and client_node.look_hair == "long" and client_node.look_skin == "#5a3520")
+		mark(order[9], client_node.look_gender == "female" and client_node.look_hair == "long" and client_node.look_skin == "#5a3520" \
+			and client_node.look_beard == "goatee" and client_node.look_beard_color == "#a8321c")
 		mark(order[10], client_node.profession == "security_guard")
 	var other_door := false
 	for id in world.door_state:

@@ -97,8 +97,8 @@ func _run() -> void:
 	await _check_no_floor()
 	await _check_follow()
 	await _check_visibility()
+	await _check_fading()
 	await _check_rooms()
-	await _check_outside()
 	await _check_same_floor()
 	_finish()
 
@@ -427,26 +427,15 @@ func _check_visibility() -> void:
 		str(zed.position))
 
 
-# ---------------------------------------------------------------- walls, rooms and windows
-
-## True if every wall and door of every building stands drawn.
-func _all_stand() -> bool:
-	for chunk in world._chunks.values():
-		for e in chunk.get_meta("view"):
-			if not e["node"].visible:
-				return false
-	return true
-
+# ---------------------------------------------------------------- rooms in sight
 
 func _check_rooms() -> void:
 	_shut_doors()
 	# house2 spans x 6..18, z 8..18; upstairs a hall (x 6..13), a bedroom and a bathroom east of it, doors shut.
 	var bedroom := Vector3(15, 2.8, 10)
 	await _put(Vector3(12, 2.8, 16))
-	check("indoors every wall of the house stands", _all_stand())
 	check("the hall is in sight", world.can_see(Vector3(9, 2.8, 16)))
 	check("the room behind a shut door is not", not world.can_see(bedroom))
-	check("a room never entered is not remembered", not world._indoor_view.remembers(bedroom))
 	var door := _door_at(Vector3(13, 2.8, 10))
 	world._apply_door.rpc(door.id, true, 0)
 	await _frames(12)
@@ -454,31 +443,70 @@ func _check_rooms() -> void:
 	world._apply_door.rpc(door.id, false, 0)
 	await _frames(12)
 	check("shut again, nobody in it is in sight", not world.can_see(bedroom))
-	check("but the room is remembered", world._indoor_view.remembers(bedroom))
 
-	# A window of the north wall of the ground floor, at x 7.4.
-	var out := Vector3(7.4, 0, 5)
-	player.rotation.y = PI
-	await _put(Vector3(7.4, 0, 8.8))
-	check("outside is not in sight from indoors", not world.can_see(out))
-	player._update_near()
-	check("a window in reach offers a peek", player.near_verb == "PEEK", player.near_verb)
-	world.toggle_peek(player._window)
-	await _frames(12)
-	check("peeking out shows what is outside the window", world.can_see(out))
-	check("but not what is beside the house", not world.can_see(Vector3(20, 0, 14)))
+	# The front door of the ground floor, at (12, 18).
+	var out := Vector3(12, 0, 20)
 	await _put(Vector3(12, 0, 16))
-	check("walking away ends the peek", not world.is_peeking() and not world.can_see(out))
-	await _put(Vector3(7.4, 0, 7.2))
-	player.rotation.y = 0.0
-	player._update_near()
-	check("outside, the window offers a peek", player.near_verb == "PEEK", player.near_verb)
-	check("the roof is on", _roof(Vector2(12, 12)).visible)
-	world.toggle_peek(player._window)
+	check("outside is not in sight behind a shut front door", not world.can_see(out))
+	var front := _door_at(Vector3(12, 0, 18))
+	world._apply_door.rpc(front.id, true, 0)
 	await _frames(12)
-	check("peeking in takes the roof off", not _roof(Vector2(12, 12)).visible and world.can_see(Vector3(10, 0, 9)))
+	check("and is through the open one", world.can_see(out))
+	world._apply_door.rpc(front.id, false, 0)
+	await _frames(3)
+
+
+# ---------------------------------------------------------------- fading walls
+
+## The walls and doors faded now, as sorted "x,y,z" of their positions.
+func _faded() -> Array:
+	var out: Array = []
+	for chunk in world._chunks.values():
+		for e in chunk.get_meta("view"):
+			if e["node"].cut:
+				var p: Vector3 = e["node"].position
+				out.append(Vector3i(roundi(p.x), floori(p.y / 2.8), roundi(p.z)))
+	out.sort()
+	return out
+
+
+## True if a faded wall or door lies across the flat line from `a` to `b` on floor `f`.
+func _fades(a: Vector2, b: Vector2, f: int) -> bool:
+	for chunk in world._chunks.values():
+		for e in chunk.get_meta("view"):
+			if e["floor"] == f and e["node"].cut and e["rect"].intersects(Rect2(a, b - a).abs().grow(0.01)):
+				return true
+	return false
+
+
+func _check_fading() -> void:
+	# house2 spans x 6..18, z 8..18.
+	await _put(Vector3(14, 0, 16))
+	check("the wall south of the player is faded", _fades(Vector2(14, 17), Vector2(14, 19), 0), str(_faded()))
+	check("the wall north of the player is not", not _fades(Vector2(14, 7), Vector2(14, 9), 0), str(_faded()))
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(14, 1, 16), Vector3(14, 1, 20))
+	ray.exclude = [player.get_rid()]
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	check("a faded wall still stops a ray", not hit.is_empty() and absf(hit["position"].z - 18.0) < 0.3
+		and hit["collider"].get("cut") == true, str(hit))
+	await _put(Vector3(14, 2.8, 16))
+	check("upstairs only that floor's walls fade", not _faded().is_empty()
+		and _faded().all(func(p): return p.y == 1), str(_faded()))
 	await _put(Vector3(2, 0, 22))
-	check("away from the window the house is whole", _roof(Vector2(12, 12)).visible and _all_stand())
+	check("after leaving no wall is faded", _faded().is_empty(), str(_faded()))
+	await _put(Vector3(12, 0, 17.8))  # in the front doorway
+	var first := _faded()
+	var steady := not first.is_empty()
+	for i in 30:
+		await _frames(1)
+		steady = steady and _faded() == first
+	check("standing in the doorway never changes what is faded", steady, str(first))
+	await _check_fading_outside()
+	# hall2 spans x -10..10, z 36..48: its south wall is in two chunks.
+	await _put(Vector3(-1, 0, 46))
+	check("a building across a chunk border fades walls of both chunks",
+		_fades(Vector2(-1.5, 47), Vector2(-1.5, 49), 0) and _fades(Vector2(1, 47), Vector2(1, 49), 0), str(_faded()))
+	await _put(Vector3(2, 0, 22))
 
 
 ## The roof over `at`.
@@ -490,13 +518,13 @@ func _roof(at: Vector2) -> Node3D:
 
 
 ## Outdoors every building stays whole, also one between the camera and the player: house2 spans x 6..18, z 8..18.
-func _check_outside() -> void:
+func _check_fading_outside() -> void:
 	var house := Vector2(12, 12)
 	# north of it facing its far side, west of it, south of it, and away from every building
 	for at in [Vector3(14, 0, 6.5), Vector3(4.5, 0, 12), Vector3(14, 0, 20), Vector3(2, 0, 22)]:
 		await _put(at)
-		check("outside at %s the house is whole" % at,
-			_all_stand() and _roof(house).visible and _storey(house, 1).visible)
+		check("outside at %s no wall is cut and the house is whole" % at,
+			_faded().is_empty() and _roof(house).visible and _storey(house, 1).visible, str(_faded()))
 
 
 # ---------------------------------------------------------------- same-floor rules

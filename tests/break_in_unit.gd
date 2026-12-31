@@ -192,6 +192,7 @@ func _check_boarded() -> void:
 	check("a boarded door without a tool", door.barricade == BreakIn.BOARD_HP and door.verb(p) == "LOCKED")
 	reset(BreakIn.BOARDED, ["hammer"])
 	check("a hammer pulls planks", door.verb(p) == "PLANKS")
+	p.inv.add("crowbar", 1)  # without one the planks may split
 	door.interact(p)
 	await frames(330)
 	check("the boards come off and give 2 planks", door.barricade == 0 and not door.open and p.inv.count_of("plank") == 2,
@@ -207,12 +208,15 @@ func _check_stopping() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
 	door.interact(p)
 	await frames(120)
+	var said: String = p.hud._vehicle.text
+	check("prying says how far it is", p.hud._vehicle_card.visible and said.begins_with("Prying ") and absi(said.to_int() - 50) < 8, said)
 	p.controls.move_vector = Vector2(0, -1)
 	await frames(3)
 	p.controls.move_vector = Vector2.ZERO
 	p.position = outside
 	await frames(200)
 	check("moving stops a pry and the door stays locked", p._break_door == null and not door.open and door.locked)
+	check("and takes the words away", p.hud._vehicle.text == "")
 	p.position = door.global_position + (outside - door.global_position).normalized() * 10.0
 	world.request_break(door.id, "pry")
 	check("nothing happens from 10 m", not door.open and door.locked)

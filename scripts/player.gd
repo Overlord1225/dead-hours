@@ -13,6 +13,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 const Combat := preload("res://scripts/combat.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
+const UI := preload("res://scripts/ui.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 
@@ -106,6 +107,7 @@ var look_top_style := "tshirt"
 var look_legs_style := "trousers"
 var look_shoes := "sneakers"
 var look_beard := "none"
+var look_beard_color := "#3a2616"
 var look_shoe_color := CharData.DEFAULT_SHOES
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
@@ -186,7 +188,6 @@ var _body_how := ""
 var _body_t := 0.0
 
 var _near: Node3D
-var _window := {}  # the window in reach, when nothing else is
 var _e_was := false
 var _i_was := false
 var _h_was := false
@@ -232,6 +233,7 @@ func _ready() -> void:
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
+			^".:look_beard_color",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
 			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
@@ -341,7 +343,7 @@ func _build_body() -> void:
 
 func _look_key() -> String:
 	return "|".join([look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin,
-		look_top_style, look_legs_style, look_shoes, look_shoe_color, look_beard])
+		look_top_style, look_legs_style, look_shoes, look_shoe_color, look_beard, look_beard_color])
 
 
 func _apply_look_to_model() -> void:
@@ -354,7 +356,8 @@ func _apply_look_to_model() -> void:
 func look_data() -> Dictionary:
 	return {"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color, "skin": look_skin,
 		"top": look_top, "legs": look_legs, "top_style": look_top_style, "legs_style": look_legs_style,
-		"shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard}
+		"shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard,
+		"beard_color": look_beard_color}
 
 
 func _on_step() -> void:
@@ -510,8 +513,6 @@ func _physics_process(delta: float) -> void:
 	_update_near()
 	if interact and _near:
 		_near.interact(self)
-	elif interact and not _window.is_empty():
-		_world().toggle_peek(_window)
 
 	_attack_cd -= delta
 	_shove_cd -= delta
@@ -937,7 +938,7 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 	_resting = 0.0
 	if seat == 0:
 		driving = car
-		toast("Stick: left and right steer, up is gas, down brakes, then reverses.")
+		toast("Up is gas, down brakes, then reverses. Left and right steer.")
 	else:
 		riding = car
 		toast("You are riding. USE to get out.")
@@ -1112,11 +1113,11 @@ func _tick_body(_delta: float) -> void:
 func status_effects() -> Array:
 	var out: Array = []
 	if bleeding:
-		out.append({"id": "bleeding", "name": "Bleeding", "icon": "B", "color": Color(0.85, 0.2, 0.2),
+		out.append({"id": "bleeding", "name": "Bleeding", "icon": "B", "color": UI.HEALTH,
 			"cause": "An open wound.", "cure": "Bandage the wound."})
 	for wd in wounds:
 		if wd["type"] == "fracture":
-			out.append({"id": "fracture", "name": "Broken bone" if not wd["treated"] else "Splinted", "icon": "F", "color": Color(0.9, 0.55, 0.2),
+			out.append({"id": "fracture", "name": "Broken bone" if not wd["treated"] else "Splinted", "icon": "F", "color": UI.ORANGE,
 				"cause": "A hard fall or crash.", "cure": "Splint it and let it heal." if not wd["treated"] else "Wait for it to heal."})
 			break
 	if infected:
@@ -1128,22 +1129,22 @@ func status_effects() -> Array:
 		elif infection_serious():
 			stage = "serious"
 			cure = "Take two doses of antibiotics."
-		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": Color(0.6, 0.8, 0.2),
+		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": UI.GOOD,
 			"cause": "A zombie bite on your %s." % infected_part, "cure": cure})
 	if sick > 0.0:
-		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": Color(0.5, 0.75, 0.4),
+		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": UI.GOOD,
 			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
 	if heavy:
-		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": Color(0.7, 0.6, 0.4),
+		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": UI.LINE,
 			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
 	if hunger < 30.0:
-		out.append({"id": "hungry", "name": "Hungry", "icon": "F", "color": Color(0.9, 0.7, 0.2),
+		out.append({"id": "hungry", "name": "Hungry", "icon": "F", "color": UI.FOOD,
 			"cause": "You have not eaten.", "cure": "Eat. Cooked food feeds more."})
 	if thirst < 30.0:
-		out.append({"id": "thirsty", "name": "Thirsty", "icon": "W", "color": Color(0.3, 0.6, 0.95),
+		out.append({"id": "thirsty", "name": "Thirsty", "icon": "W", "color": UI.WATER,
 			"cause": "You have not drunk. Heat makes it worse.", "cure": "Drink clean water."})
 	if fatigue < 30.0:
-		out.append({"id": "tired", "name": "Tired", "icon": "Z", "color": Color(0.7, 0.5, 0.9),
+		out.append({"id": "tired", "name": "Tired", "icon": "Z", "color": UI.REST,
 			"cause": "You have been awake a long time.", "cure": "Rest on a bed."})
 	return out
 
@@ -1153,6 +1154,8 @@ func _update_look() -> void:
 	look_hair = look_base["hair_style"]
 	look_hair_color = look_base["hair_color"]
 	look_skin = look_base["skin"]
+	look_beard = look_base["beard"]
+	look_beard_color = look_base["beard_color"]
 	# Worn clothing covers what was chosen in the creator.
 	var torso := _worn_info("torso")
 	var legs := _worn_info("legs")
@@ -1512,7 +1515,6 @@ func _reach_of(n: Node3D) -> float:
 
 func _update_near() -> void:
 	_near = null
-	_window = {}
 	var best := INF
 	var facing := Vector2(sin(rotation.y), cos(rotation.y))
 	for n in get_tree().get_nodes_in_group("interactables"):
@@ -1531,11 +1533,6 @@ func _update_near() -> void:
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
 	near_verb = _near.verb(self) if _near else ""
-	if _near == null:  # nothing else in reach: a window will do
-		_window = _world().window_near(self)
-		if not _window.is_empty():
-			near_prompt = "Stop looking" if _world().is_peeking() else "Look through the window"
-			near_verb = "PEEK"
 
 
 func toast(text: String) -> void:

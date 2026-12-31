@@ -99,12 +99,16 @@ func _run() -> void:
 	root.get_node("/root/SaveSystem").dir = "user://touch_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	settings = root.get_node("/root/Settings")
-	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown", "view_yaw"]:
+	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown", "view_yaw",
+			"lock_stick", "lock_zoom", "drive_swapped"]:
 		kept[key] = settings.get(key)
 	settings.button_pos = {}
 	settings.button_size = 1.0
 	settings.left_handed = false
 	settings.joystick_size = 1.0
+	settings.lock_stick = false
+	settings.lock_zoom = false
+	settings.drive_swapped = false
 	settings.view_yaw = PI / 4.0  # the angles below are for the starting view, not where it was last left
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}
@@ -301,49 +305,139 @@ func _run() -> void:
 	await frames(3)
 
 	_check_places()
+	await _check_moved_attack()
+	_check_layouts()
 	await _check_turn()
 	await _check_run()
 	await _check_switcher()
 	await _check_scroll()
 	await _check_world()
 	_check_look()
+	await _check_locks()
+	await _check_driving()
+	_check_reset()
 	_restore_settings()
 	_end()
 
 
-## SNEAK and RUN are one size, side by side at one height, and touch no other button or HUD place, right or left
-## handed, at every button size and on both screens.
+## The default places: USE near WEAPON but apart, RUN by the stick on a screen of any width and clear of the stick's
+## ring, and nothing on a place the HUD keeps, at any button size, right or left handed.
 func _check_places() -> void:
 	var view: Vector2 = c.get_viewport_rect().size
-	var run: Dictionary = c.button_at("run", view)
-	var sneak: Dictionary = c.button_at("sneak", view)
-	check("RUN is 110 from the right and 375 from the bottom", run["pos"] == view - Vector2(110, 375), str(run["pos"]))
+	var want := {"attack": Vector2(130, 130), "use": Vector2(442, 292), "reload": Vector2(335, 130),
+		"weapon": Vector2(275, 275), "sneak": Vector2(130, 335)}
+	for name in want:
+		check("%s is in its default place" % name, c.button_at(name, view)["pos"] == view - want[name], str(c.button_at(name, view)))
 	var editor = load("res://scripts/layout_editor.gd")
-	for screen in [Vector2(1600, 720), Vector2(1280, 720)]:
+	for screen in [Vector2(1600, 720), Vector2(1280, 720), Vector2(1680, 720)]:
 		for left in [false, true]:
 			for size in [0.8, 1.0, 1.15, 1.3]:
 				settings.left_handed = left
 				settings.button_size = size
-				run = c.button_at("run", screen)
-				sneak = c.button_at("sneak", screen)
+				var run: Dictionary = c.button_at("run", screen)
+				var at := Vector2(screen.x - 110.0 if left else 110.0, screen.y - 400.0)
 				var bad: Array = []
-				var apart: float = absf(run["pos"].x - sneak["pos"].x) - run["r"] - sneak["r"]
-				if run["r"] != sneak["r"] or run["pos"].y != sneak["pos"].y or apart < 0.0 or apart > 90.0:
-					bad.append("not a pair: %s %s" % [run, sneak])
-				if (sneak["pos"].x < run["pos"].x) == left:
-					bad.append("swapped")
+				if run["pos"] != at:
+					bad.append("RUN at %s" % run["pos"])
+				if run["pos"].distance_to(Vector2(screen.x - 200.0 if left else 200.0, screen.y - 200.0)) < run["r"] + 100.0:
+					bad.append("RUN on the stick")
 				var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(screen.x, 0), r.size))
 				taken.append_array([editor.CHAT_AT, editor.BARS_AT])
-				for name in ["run", "sneak"]:
+				for name in c.BUTTONS:
 					var b: Dictionary = c.button_at(name, screen)
-					for other in ["attack", "use", "reload", "weapon", "run", "sneak"]:
-						var o: Dictionary = c.button_at(other, screen)
-						if other != name and b["pos"].distance_to(o["pos"]) < b["r"] + o["r"]:
-							bad.append("%s on %s" % [name, other])
 					for r: Rect2 in taken:
 						if b["pos"].distance_to(b["pos"].clamp(r.position, r.end)) < b["r"]:
 							bad.append("%s on %s" % [name, r])
-				check("SNEAK and RUN are clear on %s, left handed %s, size %s" % [screen, left, size], bad.is_empty(), str(bad))
+				var gap: float = c.button_at("use", screen)["pos"].distance_to(c.button_at("weapon", screen)["pos"]) \
+					- c.button_at("use", screen)["r"] - c.button_at("weapon", screen)["r"]
+				if gap < 36.5:
+					bad.append("USE %.0f from WEAPON" % gap)
+				check("places are clear on %s, left handed %s, size %s" % [screen, left, size], bad.is_empty(), str(bad))
+	settings.left_handed = false
+	settings.button_size = 1.0
+
+
+## A moved or resized ATTACK still aims when dragged, wherever it was put: on USE's place, on the stick's half.
+func _check_moved_attack() -> void:
+	var view: Vector2 = c.get_viewport_rect().size
+	p.inv.clear()
+	p.inv.add("pipe", 1)
+	p.inv.add("pistol", 1)
+	for weapon in [0, 1]:
+		p.inv.equipped = p.inv.stacks[weapon]
+		for put in [["where USE was", [470.0, 130.0], 1.0, false], ["on the stick's half", [view.x * 0.6, 200.0], 1.0, false],
+				["left handed, past the middle", [view.x * 0.6, 200.0], 1.0, true], ["large", [], 1.3, false], ["small", [], 0.8, false]]:
+			settings.button_size = put[2]
+			settings.left_handed = put[3]
+			settings.button_pos = {} if put[1].is_empty() else {"attack": put[1]}
+			await calm()
+			var at: Vector2 = c._attack_pos()
+			touch(0, at, true)
+			await frames(1)
+			drag(0, at + Vector2(0, -85), Vector2(0, -85))
+			await frames(20)
+			check("%s: ATTACK %s aims when dragged" % [_held(), put[0]], c.aiming and p.aiming and off_by(p.aim_dir, 90.0) < 5.0
+				and c.move_vector == Vector2.ZERO, "aiming %s move %s at %s" % [c.aiming, c.move_vector, at])
+			touch(0, at + Vector2(0, -85), false)
+			await frames(3)
+	# A release lost by the phone does not leave ATTACK dead.
+	settings.button_pos = {}
+	settings.left_handed = false
+	settings.button_size = 1.0
+	await calm()
+	touch(0, c._attack_pos(), true)
+	await frames(2)
+	touch(0, c._attack_pos(), true)
+	await frames(1)
+	drag(0, c._attack_pos() + Vector2(0, -85), Vector2(0, -85))
+	await frames(3)
+	check("a second press of the same finger starts over", c.aiming)
+	touch(0, c._attack_pos(), false)
+	p.inv.clear()
+	await frames(3)
+
+
+## At every button size, on both hands and common phone shapes, no button lies on another, on a place the HUD keeps
+## or off the screen; a button the player moved stays where it was put when there is room for it.
+func _check_layouts() -> void:
+	var editor = load("res://scripts/layout_editor.gd")
+	var views := [Vector2(1280, 720), Vector2(1440, 720), Vector2(1560, 720), Vector2(1600, 720), Vector2(1680, 720), Vector2(1280, 960)]
+	var moves := [{}, {"attack": [470.0, 130.0]}, {"use": [130.0, 130.0]}, {"attack": [300.0, 300.0], "reload": [130.0, 130.0]},
+		{"weapon": [10.0, 10.0], "run": [60.0, 700.0], "sneak": [130.0, 130.0]}, {"reload": [700.0, 300.0]}]
+	var bad: Array = []
+	var lost: Array = []
+	for view: Vector2 in views:
+		var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(view.x, 0), r.size))
+		taken.append_array([editor.CHAT_AT, editor.BARS_AT])
+		for left in [false, true]:
+			for size in [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]:
+				for moved: Dictionary in moves:
+					settings.left_handed = left
+					settings.button_size = size
+					settings.button_pos = moved.duplicate()
+					var all := {}
+					for name in c.BUTTONS:
+						all[name] = c.button_at(name, view)
+					var tag := "%s %s %s %s" % [view, "left" if left else "right", size, moved.keys()]
+					for name in all:
+						var b: Dictionary = all[name]
+						if not Rect2(Vector2.ZERO, view).grow(-b["r"] + 0.5).has_point(b["pos"]):
+							bad.append("%s: %s off screen %s" % [tag, name, b])
+						for other in all:
+							if other > name and b["pos"].distance_to(all[other]["pos"]) < b["r"] + all[other]["r"]:
+								bad.append("%s: %s on %s" % [tag, name, other])
+						for r: Rect2 in taken:
+							if b["pos"].distance_to(b["pos"].clamp(r.position, r.end)) < b["r"] - 0.5:
+								bad.append("%s: %s on %s" % [tag, name, r])
+					# One moved button with room for it is exactly where it was put.
+					if moved.size() == 1 and moved.has("reload"):
+						var x: float = moved["reload"][0] if left else view.x - moved["reload"][0]
+						var want := Vector2(x, view.y - moved["reload"][1])
+						if all["reload"]["pos"].distance_to(want) > 0.5:
+							lost.append("%s: %s not %s" % [tag, all["reload"]["pos"], want])
+	check("no button overlaps or leaves the screen at any size, hand or shape", bad.is_empty(), "%d: %s" % [bad.size(), str(bad.slice(0, 8))])
+	check("a moved button stays where it was put", lost.is_empty(), str(lost.slice(0, 4)))
+	settings.button_pos = {}
 	settings.left_handed = false
 	settings.button_size = 1.0
 
@@ -570,6 +664,145 @@ func _check_look() -> void:
 	p.load_save(state)
 	check("the look is kept through save and load", p.look_base == look, str(p.look_base))
 	p.look_base = saved
+
+
+## A locked stick stays where it rests; a locked zoom does not answer a pinch.
+func _check_locks() -> void:
+	await calm()
+	for left in [false, true]:
+		settings.left_handed = left
+		settings.button_size = 1.3
+		settings.joystick_size = 1.5
+		var view: Vector2 = c.get_viewport_rect().size
+		var run: Dictionary = c.button_at("run", view)
+		check("the largest stick ring stays off the largest RUN, left handed %s" % left,
+			run["pos"].distance_to(c._stick_rest()) >= c._radius() + run["r"] - 1.0, str(run))
+	settings.left_handed = false
+	settings.button_size = 1.0
+	settings.joystick_size = 1.0
+	settings.lock_stick = true
+	var rest := Vector2(200, c.get_viewport_rect().size.y - 200)
+	touch(0, rest + Vector2(0, -80), true)
+	await frames(3)
+	check("a locked stick pushes at once, from its own middle", c.move_vector.y < -0.7 and absf(c.move_vector.x) < 0.05, str(c.move_vector))
+	drag(0, rest + Vector2(80, 0), Vector2(80, 80))
+	await frames(3)
+	check("and stays there", c._origin == rest and c.move_vector.x > 0.7, "%s %s" % [c._origin, c.move_vector])
+	touch(0, rest + Vector2(80, 0), false)
+	await frames(2)
+	touch(0, Vector2(600, 300), true)
+	await frames(3)
+	drag(0, Vector2(600, 200), Vector2(0, -100))
+	await frames(3)
+	check("far from it a thumb does not walk", c.move_vector == Vector2.ZERO, str(c.move_vector))
+	touch(0, Vector2(600, 200), false)
+	await frames(2)
+	settings.lock_stick = false
+	settings.lock_zoom = true
+	var at := Vector2(900, 300)
+	var zoom: float = p._cam_size
+	touch(5, at, true)
+	touch(6, at + Vector2(200, 0), true)
+	await frames(2)
+	drag(6, at + Vector2(400, 0), Vector2(200, 0))
+	await frames(3)
+	touch(6, at + Vector2(400, 0), false)
+	touch(5, at, false)
+	await frames(3)
+	check("a locked zoom ignores a pinch", is_equal_approx(p._cam_size, zoom), "%s %s" % [zoom, p._cam_size])
+	settings.lock_zoom = false
+	p.cam_yaw = p.CAM_YAW
+
+
+## Driving: arrows instead of the stick, held together, a thumb sliding between left and right, both sides swappable.
+func _check_driving() -> void:
+	await calm()
+	var car: CharacterBody3D = load("res://scripts/vehicle.gd").new()
+	car.id = "test_drive"
+	car.position = home
+	w.add_child(car)
+	await frames(2)
+	p.enter_vehicle(car, 0)
+	await frames(10)
+	check("driving shows the driving controls", c.vehicle_mode)
+	var view: Vector2 = c.get_viewport_rect().size
+	for swapped in [false, true]:
+		settings.drive_swapped = swapped
+		var side := "swapped" if swapped else "default"
+		check("%s: gas is on its side, left stays left of right" % side,
+			(c.drive_at("up").x < view.x * 0.5) != swapped and (c.drive_at("left").x > view.x * 0.5) != swapped
+			and c.drive_at("left").x < c.drive_at("right").x and c.drive_at("up").y < c.drive_at("down").y)
+		touch(0, c.drive_at("up"), true)
+		await frames(2)
+		check("%s: UP is gas" % side, c.move_vector == Vector2(0, -1), str(c.move_vector))
+		touch(1, c.drive_at("left"), true)
+		await frames(30)
+		check("%s: gas and LEFT together" % side, c.move_vector == Vector2(-1, -1) and car.speed > 0.5, "%s %s" % [c.move_vector, car.speed])
+		drag(1, c.drive_at("right"), c.drive_at("right") - c.drive_at("left"))
+		await frames(3)
+		check("%s: the thumb slides to RIGHT, gas held" % side, c.move_vector == Vector2(1, -1), str(c.move_vector))
+		touch(1, c.drive_at("right"), false)
+		await frames(2)
+		check("%s: letting go of RIGHT keeps the gas" % side, c.move_vector == Vector2(0, -1), str(c.move_vector))
+		touch(0, c.drive_at("up"), false)
+		touch(0, c.drive_at("down"), true)
+		await frames(2)
+		check("%s: DOWN brakes" % side, c.move_vector == Vector2(0, 1), str(c.move_vector))
+		touch(0, c.drive_at("down"), false)
+		await frames(2)
+		check("%s: nothing held, nothing pressed" % side, c.move_vector == Vector2.ZERO)
+		var lit: bool = car.lights
+		await _tap(c.drive_at("lights"))
+		check("%s: LIGHTS switches the lamps" % side, car.lights != lit)
+		touch(0, c.drive_at("horn"), true)
+		check("%s: HORN is not a stick" % side, c.move_vector == Vector2.ZERO)
+		touch(0, c.drive_at("horn"), false)
+		await frames(2)
+		var bad: Array = []
+		for size in [0.8, 1.0, 1.3]:
+			settings.button_size = size
+			var all := {}
+			for name in ["up", "down", "left", "right", "horn", "lights", "exit"]:
+				all[name] = [c.drive_at(name), c._r("use") if name == "exit" else (c.HORN_R if name in ["horn", "lights"] else c.ARROW * 0.5) * size]
+			for a in all:
+				for b in all:
+					if a < b and all[a][0].distance_to(all[b][0]) < all[a][1] + all[b][1]:
+						bad.append("%s %s on %s" % [size, a, b])
+		settings.button_size = 1.0
+		check("%s: driving controls are apart at every size" % side, bad.is_empty(), str(bad))
+		car.speed = 0.0
+	settings.drive_swapped = false
+	touch(0, c.drive_at("up"), true)
+	await frames(2)
+	await _tap_finger(1, c._interact_pos())
+	await frames(5)
+	check("EXIT leaves the car and lets go of the gas", p.driving == null and not c.vehicle_mode and c.move_vector == Vector2.ZERO,
+		"%s %s %s" % [p.driving, c.vehicle_mode, c.move_vector])
+	touch(0, Vector2.ZERO, false)
+	car.free()
+	await frames(3)
+
+
+func _tap_finger(i: int, at: Vector2) -> void:
+	touch(i, at, true)
+	await frames(2)
+	touch(i, at, false)
+
+
+## Places saved before the new layout are dropped once; places saved since are kept.
+func _check_reset() -> void:
+	var was: Dictionary = settings.button_pos.duplicate()
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls", "button_pos", {"attack": [300.0, 300.0]})
+	cfg.save("user://settings.cfg")
+	settings.load_settings()
+	check("places saved before the new layout are dropped", settings.button_pos.is_empty(), str(settings.button_pos))
+	settings.button_pos = {"attack": [300.0, 300.0]}
+	settings.save_settings()
+	settings.button_pos = {}
+	settings.load_settings()
+	check("places saved since are kept", settings.button_pos.has("attack"), str(settings.button_pos))
+	settings.button_pos = was
 
 
 func _restore_settings() -> void:

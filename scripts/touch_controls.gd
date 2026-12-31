@@ -1,12 +1,14 @@
 extends Control
-## On-screen controls: a floating move stick on the left half; ATTACK, USE (beside it, under the thumb), RELOAD,
-## SNEAK, RUN (on or off) and the WEAPON switcher on the right half. WEAPON: a tap swaps to the
+## On-screen controls: a move stick on the left half (floating, or locked in its place) with RUN (on or off) above it;
+## ATTACK, RELOAD, WEAPON, SNEAK and USE in an arc on the right. WEAPON: a tap swaps to the
 ## last weapon, a hold opens a wheel to slide over and let go (Q on a keyboard). ATTACK is an aim stick: hold it and drag to aim,
 ## and the player attacks by itself. A tap, or a finger held still, does nothing. RELOAD shows while a gun is
-## in hand. USE stands apart from the others and is greyed with nothing in reach. Driving, HORN, EXIT and LIGHTS take the places of ATTACK, USE
-## and SNEAK. The buttons can be resized and moved in Settings. Colours come from ui.gd.
+## in hand. USE stands apart from the others and is greyed with nothing in reach. Driving, there is no stick: gas and
+## brake arrows on one side, steering arrows, HORN, LIGHTS and EXIT on the other (Settings swaps the sides). The arrows
+## set move_vector. The buttons can be resized, and those on foot moved, in Settings. Colours come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
+const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const STICK_R := 100.0  # the ring: full walking speed
 const DRAG_PIXELS := 24.0  # a thumb this near to where it went down is not aiming
 const AIM_TRAVEL := 130.0  # pixels of drag for full reach: ATTACK is this far from the screen edges
@@ -14,13 +16,24 @@ const ATTACK_SLACK := 15.0  # a thumb this far outside the ATTACK circle still c
 const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one this soon after are a pinch
 const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
-## name -> [from the right edge, from the bottom, radius]
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [470.0, 130.0, 62.0], "reload": [400.0, 270.0, 52.0], "sneak": [225.0, 375.0, 52.0],
-	"weapon": [290.0, 110.0, 60.0], "run": [110.0, 375.0, 52.0]}
-const PAIR_GROWS_TO := 1.15  # SNEAK and RUN grow no further: larger, they no longer fit between USE and the menu button
+## name -> [from the right edge, from the bottom, radius], mirrored when left handed. RUN's first number is from the
+## edge on the stick's side, so that it stays by the stick on a screen of any width.
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [442.0, 292.0, 64.0], "reload": [335.0, 130.0, 54.0], "sneak": [130.0, 335.0, 54.0],
+	"weapon": [275.0, 275.0, 60.0], "run": [110.0, 400.0, 54.0]}
+## Driving: name -> [from its side's edge, from the bottom]. "up" and "down" are on the pedal side, the rest on the
+## other; the two sides are the left and the right, or the other way round with Settings.drive_swapped.
+const DRIVE := {"up": [130.0, 280.0], "down": [130.0, 130.0], "left": [280.0, 130.0], "right": [130.0, 130.0],
+	"horn": [130.0, 280.0], "lights": [280.0, 280.0], "exit": [430.0, 280.0]}
+const ARROW := 100.0  # an arrow's plate
+const HORN_R := 54.0  # HORN and LIGHTS
+const PAD_SLACK := 15.0  # a thumb this far outside a pair of arrows still counts
+const LOCKED_REACH := 1.6  # a locked stick answers a thumb this many rings from its middle
 const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
 	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
 	"REFUEL": "fuel", "SIPHON": "fuel"}
+
+static var _placed := {}  # button -> where it is, for the screen and settings in _placed_for
+static var _placed_for := []
 
 var move_vector := Vector2.ZERO
 var aim_vector := Vector2.ZERO  # screen axes, length 0..1, zero while not aiming
@@ -29,11 +42,11 @@ var sprint_held := false:  # RUN is on
 		if v != sprint_held:
 			sprint_held = v
 			queue_redraw()
-var vehicle_mode := false:  # driving: HORN, EXIT and LIGHTS
+var vehicle_mode := false:  # driving: arrows, HORN, LIGHTS and EXIT
 	set(v):
 		if v != vehicle_mode:
 			vehicle_mode = v
-			queue_redraw()
+			_reset()  # a finger held on the stick or an arrow does not carry over
 var lights_on := false
 var crouch_on := false  # shown highlighted; the player owns the real state
 var gun_mode := false:  # a gun is in hand: the RELOAD button shows
@@ -68,6 +81,8 @@ var blocked: Array = []
 var _stick_id := -1
 var _origin := Vector2.ZERO
 var _pos := Vector2.ZERO
+var _stick_down := Vector2.ZERO  # where the stick finger landed; a locked stick's _origin is elsewhere
+var _pads := {}  # finger id -> ["steer" or "pedal", position], for fingers on the arrows
 var _aim_id := -1
 var _aim_origin := Vector2.ZERO
 var _aim_pos := Vector2.ZERO
@@ -113,35 +128,76 @@ func _radius() -> float:
 
 ## Where a button sits and how large it is, on a screen of `view`. Also used by the layout editor.
 static func button_at(button: String, view: Vector2) -> Dictionary:
+	var key := [view, Settings.left_handed, Settings.button_size, Settings.joystick_size, Settings.button_pos.hash()]
+	if key != _placed_for:
+		_placed_for = key
+		_placed = _place(view)
+	return {"pos": _placed[button], "r": _size_of(button)}
+
+
+## Every button's place. One the player moved stays where it was put, and the others at their own places; a button
+## that would lie on another, on a place the HUD keeps or off the screen goes to the nearest free spot. The one
+## moved last is placed first, so it is the others that make way.
+static func _place(view: Vector2) -> Dictionary:
+	var order: Array = Settings.button_pos.keys().filter(func(k): return BUTTONS.has(k))
+	order.reverse()
+	for button in BUTTONS:
+		if not button in order:
+			order.append(button)
+	var out := {}
+	for button in order:
+		out[button] = _free_spot(button, _wanted(button, view), view, out)
+	return out
+
+
+## Where a button would stand if it had the screen to itself.
+static func _wanted(button: String, view: Vector2) -> Vector2:
 	var d: Array = BUTTONS[button]
 	var moved: Array = Settings.button_pos.get(button, [])
-	var spread := 1.0 + (Settings.button_size - 1.0) * 0.6  # larger buttons stand further apart
+	var spread := _spread()
 	var from := Vector2(moved[0], moved[1]) if moved.size() == 2 else Vector2(d[0], d[1]) * spread
-	if moved.size() != 2 and button in ["run", "sneak"]:
-		from = _pair_at(button, view, spread)
+	if moved.size() != 2 and button == "run":
+		# A larger stick ring pushes RUN up, as far as the menu button allows.
+		var r := _size_of(button)
+		var clear := 200.0 + STICK_R * Settings.joystick_size + r
+		from = Vector2(view.x - float(d[0]), minf(maxf(d[1], clear), view.y - 232.0 - r))
 	var x := view.x - from.x
 	if Settings.left_handed:
 		x = view.x - x
-	return {"pos": Vector2(x, view.y - from.y), "r": _size_of(button)}
+	return Vector2(x, view.y - from.y)
 
 
-## SNEAK and RUN stand side by side under the minimap. Larger than usual, they also have to get past the menu button
-## above RUN (left handed, the chat button) and past USE below SNEAK, so both move inwards together.
-static func _pair_at(button: String, view: Vector2, spread: float) -> Vector2:
-	var r := _size_of("run")
-	var y := minf(float(BUTTONS["run"][1]) * spread, view.y - 228.0 - r)  # 224 is the foot of the minimap
-	var run_x: float = float(BUTTONS["run"][0]) * spread
-	var under := 330.0 if Settings.left_handed else 282.0  # the foot of the chat or the menu button, 128 wide
-	if y + r > view.y - under:
-		run_x = maxf(run_x, 132.0 + r)
-	var apart := maxf((float(BUTTONS["sneak"][0]) - float(BUTTONS["run"][0])) * spread, r * 2.0 + 4.0)
-	var sneak_x := run_x + apart
-	var use: Array = BUTTONS["use"]
-	var need: float = float(use[2]) * Settings.button_size + r + 4.0
-	var high := y - float(use[1]) * spread
-	if need > absf(high):
-		sneak_x = maxf(sneak_x, float(use[0]) * spread + sqrt(need * need - high * high))
-	return Vector2(sneak_x - apart if button == "run" else sneak_x, y)
+## Larger buttons stand further apart.
+static func _spread() -> float:
+	return 1.0 + (Settings.button_size - 1.0) * 0.6
+
+
+## The spot nearest to `at` where `button` is wholly on the screen and clear of `placed` and of the HUD.
+static func _free_spot(button: String, at: Vector2, view: Vector2, placed: Dictionary) -> Vector2:
+	var r := _size_of(button)
+	var edge := Vector2.ONE * r
+	var start := at.clamp(edge, view - edge)
+	if _is_free(start, r, view, placed):
+		return start
+	for ring in range(1, 200):
+		var best := Vector2.INF
+		for i in 64:
+			var p := (at + Vector2.from_angle(TAU * i / 64) * ring * 6.0).clamp(edge, view - edge)
+			if p.distance_squared_to(at) < best.distance_squared_to(at) and _is_free(p, r, view, placed):
+				best = p
+		if best != Vector2.INF:
+			return best
+	return start
+
+
+static func _is_free(at: Vector2, r: float, view: Vector2, placed: Dictionary) -> bool:
+	for other in placed:
+		if at.distance_to(placed[other]) < r + _size_of(other) + 2.0:
+			return false
+	for kept: Rect2 in LayoutEditor.taken(view):
+		if at.distance_to(at.clamp(kept.position, kept.end)) < r:
+			return false
+	return true
 
 
 func _at(button: String) -> Vector2:
@@ -153,10 +209,43 @@ func _r(button: String) -> float:
 
 
 static func _size_of(button: String) -> float:
-	var grow: float = Settings.button_size
-	if button in ["run", "sneak"]:
-		grow = minf(grow, PAIR_GROWS_TO)
-	return float(BUTTONS[button][2]) * grow
+	return float(BUTTONS[button][2]) * Settings.button_size
+
+
+## Where a driving control sits on a screen of `view`. The arrows keep left on the left when the sides are swapped.
+func drive_at(control: String) -> Vector2:
+	var view := get_viewport_rect().size
+	var on_left := (control in ["up", "down"]) != Settings.drive_swapped
+	var name := control
+	if on_left and control in ["left", "right"]:
+		name = "right" if control == "left" else "left"
+	var from := Vector2(DRIVE[name][0], DRIVE[name][1]) * _spread()
+	return Vector2(from.x if on_left else view.x - from.x, view.y - from.y)
+
+
+## The ground a thumb can use for a pair of arrows, sliding from one to the other.
+func _pad_rect(a: String, b: String) -> Rect2:
+	var half := Vector2.ONE * (ARROW * Settings.button_size * 0.5 + PAD_SLACK)
+	return Rect2(drive_at(a) - half, half * 2.0).merge(Rect2(drive_at(b) - half, half * 2.0))
+
+
+## move_vector from the fingers on the arrows: x steers, y is -1 for gas and 1 for brake.
+func _update_drive() -> void:
+	var v := Vector2.ZERO
+	var steer := _pad_rect("left", "right").get_center()
+	var pedal := _pad_rect("up", "down").get_center()
+	for pad: Array in _pads.values():
+		if pad[0] == "steer":
+			v.x += signf(pad[1].x - steer.x)
+		else:
+			v.y += signf(pad[1].y - pedal.y)
+	move_vector = v.clamp(-Vector2.ONE, Vector2.ONE)
+
+
+## Where the stick rests, and stays when locked.
+func _stick_rest() -> Vector2:
+	var view := get_viewport_rect().size
+	return Vector2(view.x - 200.0 if Settings.left_handed else 200.0, view.y - 200.0)
 
 
 func _attack_pos() -> Vector2:
@@ -164,7 +253,7 @@ func _attack_pos() -> Vector2:
 
 
 func _interact_pos() -> Vector2:
-	return _at("use")
+	return drive_at("exit") if vehicle_mode else _at("use")  # driving, USE is EXIT, with a place of its own
 
 
 func _crouch_pos() -> Vector2:
@@ -296,7 +385,7 @@ func _pinch_down(id: int, at: Vector2, on_stick_side: bool) -> bool:
 		return false
 	# A stick finger that has not moved yet and only just landed was the first finger of a pinch.
 	if _free.is_empty() and _stick_id != -1 and Time.get_ticks_msec() - _stick_at < PINCH_TOGETHER \
-			and _pos.distance_to(_origin) < DRAG_PIXELS:
+			and _pos.distance_to(_stick_down) < DRAG_PIXELS:
 		_free[_stick_id] = _pos
 		_stick_id = -1
 		move_vector = Vector2.ZERO
@@ -318,7 +407,7 @@ func _pinch_drag(id: int, at: Vector2) -> void:
 	var before := _pinch_span()
 	_free[id] = at
 	var after := _pinch_span()
-	if before > DRAG_PIXELS and after > DRAG_PIXELS:
+	if before > DRAG_PIXELS and after > DRAG_PIXELS and not Settings.lock_zoom:
 		_zoom *= before / after
 
 
@@ -337,6 +426,7 @@ func _reset() -> void:
 	_stick_id = -1
 	_aim_id = -1
 	_free.clear()
+	_pads.clear()
 	_spin_id = -1
 	_turn = 0.0
 	_holder = -3
@@ -359,7 +449,7 @@ func _process(delta: float) -> void:
 	if _holder != -3 and not wheel_open and Time.get_ticks_msec() - _held_at >= HOLD:
 		wheel_open = true
 		queue_redraw()
-	if not Settings.stick_shown and move_vector.length() > 0.5:
+	if not Settings.stick_shown and not vehicle_mode and move_vector.length() > 0.5:
 		Settings.stick_shown = true
 		Settings.save_settings()
 	if not Settings.attack_shown and aiming:
@@ -372,7 +462,7 @@ func _process(delta: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if not enabled:
-		if _stick_id != -1 or _aim_id != -1 or _holder != -3 or not _free.is_empty():
+		if _stick_id != -1 or _aim_id != -1 or _holder != -3 or not _free.is_empty() or not _pads.is_empty():
 			_reset()
 		return
 	# A real mouse (a PC) can use WEAPON too.
@@ -394,52 +484,24 @@ func _input(e: InputEvent) -> void:
 			for r in blocked:
 				if r.has_point(e.position):
 					return
-			var right := not on_stick_side
-			if right and not vehicle_mode and _holder == -3 and e.position.distance_to(_at("weapon")) < _r("weapon"):
-				_hold_weapon(e.index, e.position)
-			elif on_stick_side and _stick_id == -1 and not _pinch_down(e.index, e.position, true):
-				_stick_id = e.index
-				_stick_at = Time.get_ticks_msec()
-				_origin = e.position
-				_pos = e.position
-			elif right and e.position.distance_to(_interact_pos()) < _r("use"):
-				_interact_flag = use_active  # greyed, it takes the touch and does nothing
-			elif right and gun_mode and not vehicle_mode and e.position.distance_to(_reload_pos()) < _r("reload"):
-				_reload_flag = true
-			elif right and not vehicle_mode and e.position.distance_to(_at("run")) < _r("run"):
-				sprint_held = not sprint_held
-			elif right and e.position.distance_to(_crouch_pos()) < _r("sneak"):
-				if vehicle_mode:
-					_lights_flag = true
-				else:
-					_crouch_flag = true
-			elif right and vehicle_mode and e.position.distance_to(_attack_pos()) < _r("attack"):
-				_horn_flag = true
-			elif right and _aim_id == -1 and not vehicle_mode \
-					and e.position.distance_to(_attack_pos()) < _r("attack") + ATTACK_SLACK:
-				_aim_id = e.index
-				_aim_origin = e.position
-				_aim_pos = e.position
-			elif not _free.has(e.index) and _stick_id != e.index:
-				_pinch_down(e.index, e.position, on_stick_side)
+			_forget(e.index)  # a phone may lose a release: a new press of that finger starts over
+			if vehicle_mode:
+				_press_driving(e.index, e.position)
+			else:
+				_press_on_foot(e.index, e.position, on_stick_side)
 		else:
 			if e.index == _holder:
 				_release_weapon()
-			_free.erase(e.index)
-			if e.index == _spin_id:
-				_spin_id = -1
-			if e.index == _stick_id:
-				_stick_id = -1
-				move_vector = Vector2.ZERO
-			elif e.index == _aim_id:
-				_aim_id = -1
-				aim_vector = Vector2.ZERO
+			_forget(e.index)
 		queue_redraw()
 	elif e is InputEventScreenDrag:
 		if e.index == _holder:
 			_move_weapon(e.position)
 		elif _free.has(e.index):
 			_pinch_drag(e.index, e.position)
+		elif _pads.has(e.index):
+			_pads[e.index][1] = e.position
+			_update_drive()
 		elif e.index == _stick_id:
 			_pos = e.position
 			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
@@ -451,6 +513,69 @@ func _input(e: InputEvent) -> void:
 			aim_vector = Vector2.ZERO if pixels <= DRAG_PIXELS \
 				else off / pixels * clampf((pixels - DRAG_PIXELS) / (AIM_TRAVEL - DRAG_PIXELS), 0.05, 1.0)
 		queue_redraw()
+
+
+## The buttons come before the stick: one may stand on the stick's half, moved there or on a narrow screen.
+func _press_on_foot(id: int, at: Vector2, on_stick_side: bool) -> void:
+	if _holder == -3 and at.distance_to(_at("weapon")) < _r("weapon"):
+		_hold_weapon(id, at)
+	elif at.distance_to(_interact_pos()) < _r("use"):
+		_interact_flag = use_active  # greyed, it takes the touch and does nothing
+	elif gun_mode and at.distance_to(_reload_pos()) < _r("reload"):
+		_reload_flag = true
+	elif at.distance_to(_at("run")) < _r("run"):
+		sprint_held = not sprint_held
+	elif at.distance_to(_crouch_pos()) < _r("sneak"):
+		_crouch_flag = true
+	elif _aim_id == -1 and at.distance_to(_attack_pos()) < _r("attack") + ATTACK_SLACK:
+		_aim_id = id
+		_aim_origin = at
+		_aim_pos = at
+	else:
+		var stick := on_stick_side and _stick_id == -1 \
+			and (not Settings.lock_stick or at.distance_to(_stick_rest()) < _radius() * LOCKED_REACH)
+		if stick and not _pinch_down(id, at, true):
+			_stick_id = id
+			_stick_at = Time.get_ticks_msec()
+			_stick_down = at
+			_origin = _stick_rest() if Settings.lock_stick else at
+			_pos = at
+			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
+		elif not _free.has(id) and _stick_id != id:
+			_pinch_down(id, at, stick)
+
+
+func _press_driving(id: int, at: Vector2) -> void:
+	var horn := HORN_R * Settings.button_size
+	if at.distance_to(_interact_pos()) < _r("use"):
+		_interact_flag = use_active
+	elif at.distance_to(drive_at("horn")) < horn:
+		_horn_flag = true
+	elif at.distance_to(drive_at("lights")) < horn:
+		_lights_flag = true
+	elif _pad_rect("left", "right").has_point(at):
+		_pads[id] = ["steer", at]
+		_update_drive()
+	elif _pad_rect("up", "down").has_point(at):
+		_pads[id] = ["pedal", at]
+		_update_drive()
+	else:
+		_pinch_down(id, at, false)
+
+
+## Lets go of whatever finger `id` was on, WEAPON aside.
+func _forget(id: int) -> void:
+	_free.erase(id)
+	if _pads.erase(id):
+		_update_drive()
+	if id == _spin_id:
+		_spin_id = -1
+	if id == _stick_id:
+		_stick_id = -1
+		move_vector = Vector2.ZERO
+	elif id == _aim_id:
+		_aim_id = -1
+		aim_vector = Vector2.ZERO
 
 
 # ---------------------------------------------------------------- drawing
@@ -486,25 +611,17 @@ func _round(at: Vector2, r: float, icon_name: String, word: String, on := false)
 
 
 func _draw() -> void:
-	var view := get_viewport_rect().size
-	var rest := Vector2(view.x - 200.0 if Settings.left_handed else 200.0, view.y - 200.0)
-	var center := _origin if _stick_id != -1 else rest
+	if vehicle_mode:
+		_draw_driving()
+		return
+	var center := _origin if _stick_id != -1 else _stick_rest()
 	var ring := _radius()
 	draw_circle(center, ring, Color(UI.INK, 0.36))
 	draw_arc(center, ring - 4.0, 0.0, TAU, 64, UI.BONE, 8.0, true)
 	var knob := center if _stick_id == -1 else center + (_pos - _origin).limit_length(ring)
 	_sign(knob, 84.0 * Settings.joystick_size, "white", Color.TRANSPARENT, "octagon")
 
-	var verb := use_label.capitalize()
-	var u := _r("use")
-	var ink := UI.INK if use_active else Color(UI.BONE, 0.45)
-	_sign(_interact_pos(), u * 2.25, "yellow" if use_active else "steel", ink, "diamond", use_active)
-	_icon(VERB_ICONS.get(use_label, "hand"), _interact_pos() - Vector2(0, u * 0.24), u * 0.64, ink)
-	_text(verb, _interact_pos() + Vector2(0, u * 0.34), 28 if verb.length() < 7 else 22, ink)
-	if vehicle_mode:
-		_round(_attack_pos(), _r("attack"), "horn", "Horn")
-		_round(_crouch_pos(), _r("sneak"), "light", "", lights_on)
-		return
+	_draw_use()
 	_round(_crouch_pos(), _r("sneak"), "sneak", "", crouch_on)
 	_round(_at("run"), _r("run"), "run", "", sprint_held)
 	if gun_mode:
@@ -531,6 +648,32 @@ func _draw() -> void:
 	_draw_hint(center)
 	if wheel_open:
 		_draw_wheel()
+
+
+## USE, or EXIT while driving.
+func _draw_use() -> void:
+	var verb := use_label.capitalize()
+	var u := _r("use")
+	var ink := UI.INK if use_active else Color(UI.BONE, 0.45)
+	_sign(_interact_pos(), u * 2.25, "yellow" if use_active else "steel", ink, "diamond", use_active)
+	_icon(VERB_ICONS.get(use_label, "hand"), _interact_pos() - Vector2(0, u * 0.24), u * 0.64, ink)
+	_text(verb, _interact_pos() + Vector2(0, u * 0.34), 22 if verb.length() < 7 else 20, ink)
+
+
+func _draw_driving() -> void:
+	_draw_use()
+	var horn := HORN_R * Settings.button_size
+	_round(drive_at("horn"), horn, "horn", "")
+	_round(drive_at("lights"), horn, "light", "", lights_on)
+	var grow: float = Settings.button_size
+	for arrow in [["up", Vector2.UP], ["down", Vector2.DOWN], ["left", Vector2.LEFT], ["right", Vector2.RIGHT]]:
+		var at := drive_at(arrow[0])
+		var dir: Vector2 = arrow[1]
+		_sign(at, ARROW * grow, "yellow" if move_vector.dot(dir) > 0.5 else "white", UI.INK)
+		var shape := PackedVector2Array()
+		for q in [Vector2(0, -32), Vector2(30, 0), Vector2(12, 0), Vector2(12, 30), Vector2(-12, 30), Vector2(-12, 0), Vector2(-30, 0)]:
+			shape.append(at + (q * grow).rotated(Vector2.UP.angle_to(dir)))
+		draw_colored_polygon(shape, UI.INK)
 
 
 func _weapon_picture(id: String, at: Vector2, side: float, color: Color) -> void:
@@ -574,5 +717,5 @@ func _draw_hint(stick: Vector2) -> void:
 		from = stick
 		push = Vector2(0, -130)
 	var at := from + push * smoothstep(0.0, 1.0, fmod(_hint_t, 1.8) / 1.2)
-	draw_line(from, at, Color(1, 1, 1, 0.35), 10.0, true)
-	_icon("hand", at + Vector2(12, 34), 84.0, Color.WHITE)
+	draw_line(from, at, Color(UI.BONE, 0.35), 10.0, true)
+	_icon("hand", at + Vector2(12, 34), 84.0, UI.BONE)

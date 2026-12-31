@@ -123,6 +123,10 @@ func _dress() -> void:
 	for node in get_nodes_in_group("roofs") + get_nodes_in_group("storeys"):
 		if world._footprint(node) == r:
 			node.visible = false
+	for chunk in world._chunks.values():
+		for e in chunk.get_meta("view"):
+			if e["full"] == r and is_instance_valid(e["node"]):
+				e["node"].set_cut(true)
 
 
 func _save() -> void:

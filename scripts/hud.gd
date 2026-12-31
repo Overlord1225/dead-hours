@@ -22,7 +22,7 @@ const TABS := [["Bag", "bag"], ["Status", "hp"], ["Gear", "torso"], ["Skills", "
 enum Tab { BAG, STATUS, GEAR, SKILLS, CRAFT }
 const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
-const NEEDS := [["hunger", "food", Color("#e8b04a")], ["thirst", "water", Color("#6fbcf0")], ["fatigue", "moon", Color("#bfa3e6")]]
+const NEEDS := [["hunger", "food", UI.FOOD], ["thirst", "water", UI.WATER], ["fatigue", "moon", UI.REST]]
 const WEATHER_ICONS := {"clear": "sun", "overcast": "cloud", "rain": "rain", "storm": "storm"}
 
 var player
@@ -72,6 +72,7 @@ var _sort := 0  # index into SORTS
 var _filter_row: HBoxContainer
 
 var _pause_menu: Control
+var _pause_map: Label  # which map this is
 var _pause_settings: Control
 
 var _death: Control
@@ -408,7 +409,13 @@ func _build_pause_menu() -> void:
 	var paused := UI.label("Paused" if Net.solo else "Menu", 80, UI.INK, true)
 	paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	paused.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sign_card.add_child(paused)
+	var heading := UI.vbox(0)
+	heading.alignment = BoxContainer.ALIGNMENT_CENTER
+	sign_card.add_child(heading)
+	heading.add_child(paused)
+	_pause_map = UI.label("", 28, UI.INK)
+	_pause_map.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_child(_pause_map)
 	box.add_child(sign_card)
 	box.add_child(UI.tape(22))
 	var resume := _button("Resume", 0, 84, "Primary", "play", 36)
@@ -671,6 +678,7 @@ func toggle_pause(force = null) -> void:
 	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
 	if want:
 		toggle_panel(false)
+		_pause_map.text = str(UI.MAPS.get(GameState.map_name, [GameState.map_name])[0])
 	_pause_menu.visible = want
 	_pause_settings.visible = false
 	get_tree().paused = want and Net.solo  # with others in the world nobody can stop it

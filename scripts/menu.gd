@@ -643,7 +643,7 @@ func _show_info(parts: Dictionary, info: Dictionary) -> void:
 	parts["players"].text = "%d / %d" % [info["players"], info["max_players"]]
 	parts["ping"].text = "Needs %s" % info["version"] if mismatch else ("Wi-Fi" if parts["wifi"] else "%d ms" % info["ping"])
 	parts["lock"].modulate.a = 1.0 if info["locked"] else 0.0
-	row.modulate = Color(1, 0.7, 0.5) if mismatch else Color.WHITE
+	row.modulate = UI.HOT if mismatch else Color.WHITE
 
 
 func _on_add_server() -> void:

@@ -29,21 +29,6 @@ const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6
 	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0"]
 const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
 	"#a89674", "#5a7fa8"]
-## Whole sets of clothes, named after the jobs. Picking one sets these keys; nothing else changes.
-const OUTFITS := {
-	"unemployed": {"name": "Around the house", "top_style": "tank", "top": "#d6d6d6", "legs_style": "shorts",
-		"legs": "#35384f", "shoes": "slippers", "shoe_color": "#2f4a7a"},
-	"security_guard": {"name": "Security guard", "top_style": "uniform", "top": "#2a3f6b", "legs_style": "trousers",
-		"legs": "#1c1c24", "shoes": "boots", "shoe_color": "#211f1f"},
-	"athlete": {"name": "Athlete", "top_style": "polo", "top": "#c24a4a", "legs_style": "joggers",
-		"legs": "#1c1c24", "shoes": "high_tops", "shoe_color": "#eeeeee"},
-	"burglar": {"name": "Burglar", "top_style": "hoodie", "top": "#3a3a3a", "legs_style": "joggers",
-		"legs": "#1c1c24", "shoes": "sneakers", "shoe_color": "#211f1f"},
-	"park_ranger": {"name": "Park ranger", "top_style": "uniform", "top": "#2e6f40", "legs_style": "cargo",
-		"legs": "#a89674", "shoes": "boots", "shoe_color": "#4a3320"},
-	"carpenter": {"name": "Carpenter", "top_style": "vest", "top": "#e07a2a", "legs_style": "work",
-		"legs": "#2f4a7a", "shoes": "boots", "shoe_color": "#8a6a48"},
-}
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 const DEFAULT_SHOES := "#211f1f"
@@ -108,19 +93,7 @@ static func perks_text(profession: String) -> String:
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
-		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "profession": "unemployed"}
-
-
-## The outfit a look is wearing, "" for a mix of the player's own.
-static func outfit_of(d: Dictionary) -> String:
-	for id in OUTFITS:
-		var same := true
-		for key in OUTFITS[id]:
-			if key != "name" and str(d.get(key, "")) != OUTFITS[id][key]:
-				same = false
-		if same:
-			return id
-	return ""
+		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed"}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -133,10 +106,12 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			["beard", BEARDS]]:
 		if pair[1].has(str(d.get(pair[0], ""))):
 			out[pair[0]] = str(d[pair[0]])
-	for key in ["hair_color", "skin", "top", "legs", "shoe_color"]:
+	for key in ["hair_color", "skin", "top", "legs", "shoe_color", "beard_color"]:
 		var c := str(d.get(key, ""))
 		if c.length() == 7 and c.begins_with("#") and Color.html_is_valid(c):
 			out[key] = c.to_lower()
+		elif key == "beard_color":
+			out[key] = out["hair_color"]  # saved before facial hair had a colour of its own
 	if PROFESSIONS.has(str(d.get("profession", ""))):
 		out["profession"] = str(d["profession"])
 	return out

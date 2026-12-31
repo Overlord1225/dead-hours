@@ -109,7 +109,8 @@ func _process(_delta: float) -> bool:
 					_check_locks()
 					check("a late joiner gets the bodies", world.corpses.values().any(func(b): return b["name"] == "EarlyBody")
 						and get_nodes_in_group("corpses").size() > 0)
-					player.create_character({"profession": "security_guard", "gender": "female", "hair_style": "long", "skin": "#5a3520"})
+					player.create_character({"profession": "security_guard", "gender": "female", "hair_style": "long", "skin": "#5a3520",
+					"hair_color": "#1b1410", "beard": "goatee", "beard_color": "#a8321c"})
 					player.invulnerable = true
 					check("client character created", player.created)
 		1:

@@ -7,9 +7,9 @@ const BodyView := preload("res://scripts/body_view.gd")
 
 const PART_NAMES := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"}
 # state -> [word, colour of the body]; every state also has its own icon
-const STATE := {"healthy": ["Healthy", Color("#8d8a83")], "scratched": ["Scratched", Color("#e6c62f")],
-	"bleeding": ["Bleeding", Color("#e8761f")], "infected": ["Infected", Color("#c4232b")],
-	"fracture": ["Broken", Color("#8b52c4")], "bandaged": ["Bandaged", Color("#f4f1e8")]}
+const STATE := {"healthy": ["Healthy", UI.LINE], "scratched": ["Scratched", UI.YELLOW],
+	"bleeding": ["Bleeding", UI.ORANGE], "infected": ["Infected", UI.HEALTH],
+	"fracture": ["Broken", UI.PURPLE], "bandaged": ["Bandaged", UI.BONE]}
 const MARKS := {
 	"healthy": "M4 13l5 5L20 6",
 	"scratched": "M8 4L5 20M14 4l-3 16M20 4l-3 16",
@@ -25,8 +25,8 @@ const TAG_H := 96.0
 const TAG_W := 300.0
 const POPUP_W := 420.0
 const POPUP_GAP := 80.0  # from the middle of the part to the popup
-const NEEDS := [["Health", "health", "heart", UI.HEALTH], ["Food", "hunger", "food", Color("#e8b04a")],
-	["Water", "thirst", "water", Color("#6fbcf0")], ["Rest", "fatigue", "moon", Color("#bfa3e6")]]
+const NEEDS := [["Health", "health", "heart", UI.HEALTH], ["Food", "hunger", "food", UI.FOOD],
+	["Water", "thirst", "water", UI.WATER], ["Rest", "fatigue", "moon", UI.REST]]
 const EFFECT_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood", "sick": "hp", "heavy": "bag",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
 
@@ -232,7 +232,7 @@ static func chip_mark(state: String, side: float) -> Control:
 	face.position = Vector2(3, 3)
 	face.size = Vector2(side - 6, side - 6)
 	back.add_child(face)
-	var mark := _mark(state, int(side * 0.66), Color.WHITE if state in ["infected", "fracture"] else UI.INK)
+	var mark := _mark(state, int(side * 0.66), UI.BONE if state in ["infected", "fracture"] else UI.INK)
 	mark.size = Vector2(side, side)
 	back.add_child(mark)
 	return back

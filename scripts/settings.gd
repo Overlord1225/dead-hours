@@ -6,6 +6,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const VIEW_RADII := [1, 2, 3]  # chunk radius loaded around the player for near / medium / far
+const BUTTON_LAYOUT := 2  # raise when the default button places change: moved ones are then put back, once
 
 var master := 1.0
 var music := 0.7
@@ -15,6 +16,9 @@ var view_distance := 1  # index into VIEW_RADII
 var render_scale := 1.0
 var joystick_size := 1.0
 var left_handed := false
+var lock_stick := false  # the move stick stays in its place
+var lock_zoom := false  # pinching does not zoom
+var drive_swapped := false  # driving: gas and brake on the right, steering on the left
 var chat_enabled := true
 var button_size := 1.0
 var always_needs := false  # food, water and rest on screen all the time, not only when low
@@ -62,6 +66,11 @@ func load_settings() -> void:
 	always_needs = bool(cfg.get_value("controls", "always_needs", always_needs))
 	less_motion = bool(cfg.get_value("graphics", "less_motion", less_motion))
 	button_pos = cfg.get_value("controls", "button_pos", {})
+	if int(cfg.get_value("controls", "layout", 1)) < BUTTON_LAYOUT:
+		button_pos = {}
+	lock_stick = bool(cfg.get_value("controls", "lock_stick", lock_stick))
+	lock_zoom = bool(cfg.get_value("controls", "lock_zoom", lock_zoom))
+	drive_swapped = bool(cfg.get_value("controls", "drive_swapped", drive_swapped))
 	last_map = str(cfg.get_value("game", "last_map", last_map))
 	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
 	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
@@ -83,6 +92,10 @@ func save_settings() -> void:
 	cfg.set_value("controls", "always_needs", always_needs)
 	cfg.set_value("graphics", "less_motion", less_motion)
 	cfg.set_value("controls", "button_pos", button_pos)
+	cfg.set_value("controls", "layout", BUTTON_LAYOUT)
+	cfg.set_value("controls", "lock_stick", lock_stick)
+	cfg.set_value("controls", "lock_zoom", lock_zoom)
+	cfg.set_value("controls", "drive_swapped", drive_swapped)
 	cfg.set_value("game", "last_map", last_map)
 	cfg.set_value("controls", "stick_shown", stick_shown)
 	cfg.set_value("controls", "attack_shown", attack_shown)

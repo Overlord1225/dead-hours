@@ -315,7 +315,7 @@ class View extends Control:
 			match m[0]:
 				"mate":
 					draw_circle(at, 9.0, UI.INK)
-					draw_circle(at, 6.0, Color("#7ee08a"))
+					draw_circle(at, 6.0, UI.GOOD)
 					if full:
 						draw_string_outline(font, at + Vector2(-100, -14), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, 6, UI.INK)
 						draw_string(font, at + Vector2(-100, -14), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
@@ -330,7 +330,7 @@ class View extends Control:
 					var arrow := PackedVector2Array([at + f * 16.0, at - f * 11.0 + side * 11.0, at - f * 5.0, at - f * 11.0 - side * 11.0])
 					draw_colored_polygon(arrow, UI.HEALTH)
 					arrow.append(arrow[0])
-					draw_polyline(arrow, Color.WHITE, 2.5, true)
+					draw_polyline(arrow, UI.BONE, 2.5, true)
 		if not full:  # where the map's up is on the screen
 			var north := Vector2.UP.rotated(owner_map.turn())
 			var n := size * 0.5 + north * (size.x * 0.5 - 16.0) * 1.25
@@ -357,10 +357,10 @@ class View extends Control:
 	## A car seen: a light car shape on a dark plate.
 	func _car(at: Vector2) -> void:
 		draw_rect(Rect2(at - Vector2(14, 11), Vector2(28, 22)), UI.INK)
-		draw_rect(Rect2(at - Vector2(10, 2), Vector2(20, 7)), Color("#6fd3ff"))
-		draw_rect(Rect2(at - Vector2(6, 7), Vector2(12, 6)), Color("#6fd3ff"))
+		draw_rect(Rect2(at - Vector2(10, 2), Vector2(20, 7)), UI.WATER)
+		draw_rect(Rect2(at - Vector2(6, 7), Vector2(12, 6)), UI.WATER)
 		for x in [-6.0, 6.0]:
-			draw_circle(at + Vector2(x, 6), 3.0, Color.WHITE)
+			draw_circle(at + Vector2(x, 6), 3.0, UI.BONE)
 
 	## The bag sign; off the minimap it waits at the edge with a point towards where the bag is.
 	func _bag(at: Vector2) -> void:
@@ -368,7 +368,7 @@ class View extends Control:
 		if shown != at:
 			var way := (at - size * 0.5).normalized()
 			var side := way.orthogonal()
-			draw_colored_polygon(PackedVector2Array([shown + way * 30.0, shown + way * 12.0 + side * 13.0, shown + way * 12.0 - side * 13.0]), Color.WHITE)
-		draw_rect(Rect2(shown - Vector2(15, 15), Vector2(30, 30)), Color.WHITE)
+			draw_colored_polygon(PackedVector2Array([shown + way * 30.0, shown + way * 12.0 + side * 13.0, shown + way * 12.0 - side * 13.0]), UI.BONE)
+		draw_rect(Rect2(shown - Vector2(15, 15), Vector2(30, 30)), UI.BONE)
 		draw_rect(Rect2(shown - Vector2(13, 13), Vector2(26, 26)), UI.RED)
-		draw_texture_rect(UI.icon("bag", 48), Rect2(shown - Vector2(11, 11), Vector2(22, 22)), false, Color.WHITE)
+		draw_texture_rect(UI.icon("bag", 48), Rect2(shown - Vector2(11, 11), Vector2(22, 22)), false, UI.BONE)

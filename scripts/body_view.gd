@@ -5,14 +5,15 @@ extends Control
 signal tapped(part: String)
 
 const CharData := preload("res://scripts/character_data.gd")
+const UI := preload("res://scripts/ui.gd")
 const ModelScript := preload("res://scripts/character_model.gd")
 
 const PLAIN := {"gender": "male", "hair_style": "bald", "top_style": "tshirt", "legs_style": "trousers", "shoes": "shoes"}
 const PARTS := ["head", "torso", "arms", "legs"]
 const TAP_SLACK := 12.0  # pixels a finger may move and still be a tap
 const PICK_REACH := 40.0  # a tap this near a part counts for it
-const PICKED_LINE := Color("#ffe27a")
-const BANDAGE := Color("#f4f1e8")
+const PICKED_LINE := UI.YELLOW
+const BANDAGE := UI.BONE
 
 var turnable := false
 var plain := false

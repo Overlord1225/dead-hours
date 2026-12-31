@@ -6,8 +6,8 @@ const Touch := preload("res://scripts/touch_controls.gd")
 const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "sneak", "weapon": "pistol", "run": "run"}
 ## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, minimap, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
-const BAG_AT := Rect2(-128, 182, 96, 96)  # x from the right edge
-const CHAT_AT := Rect2(32, 230, 96, 96)
+const BAG_AT := Rect2(-128, 135, 96, 96)  # x from the right edge
+const CHAT_AT := Rect2(396, 24, 96, 96)  # beside the bars: RUN stands where it was
 const BARS_AT := Rect2(0, 0, 380, 200)
 const MAP_AT := Rect2(-352, 24, 200, 200)  # x from the right edge
 
@@ -34,15 +34,15 @@ func _ready() -> void:
 	bar.add_child(done)
 
 
-## A button cannot be left on any of these.
-func _taken() -> Array:
-	var right := Vector2(size.x, 0)
+## A button cannot be left on any of these, on a screen of `view`.
+static func taken(view: Vector2) -> Array:
+	var right := Vector2(view.x, 0)
 	return [Rect2(PAUSE_AT.position + right, PAUSE_AT.size), Rect2(BAG_AT.position + right, BAG_AT.size), Rect2(MAP_AT.position + right, MAP_AT.size), CHAT_AT, BARS_AT]
 
 
 func _draw() -> void:
 	draw_style_box(UI.plate("steel", Color.TRANSPARENT, 0, false), Rect2(Vector2.ZERO, size))
-	for r in _taken():
+	for r in taken(size):
 		draw_style_box(UI.box(Color(UI.INK, 0.6), 0, 0, 3, Color(UI.BONE, 0.3)), r)
 	for button in Touch.BUTTONS:
 		var b: Dictionary = Touch.button_at(button, size)
@@ -64,9 +64,10 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and _held != "":
 		var r: float = Touch.button_at(_held, size)["r"]
 		var at: Vector2 = e.position.clamp(Vector2(r, r), size - Vector2(r, r))
-		for taken: Rect2 in _taken():
-			if at.distance_to(at.clamp(taken.position, taken.end)) < r:
+		for kept: Rect2 in taken(size):
+			if at.distance_to(at.clamp(kept.position, kept.end)) < r:
 				return
 		var x := at.x if Settings.left_handed else size.x - at.x
+		Settings.button_pos.erase(_held)  # the last moved goes last: the others make way for it
 		Settings.button_pos[_held] = [x, size.y - at.y]
 		queue_redraw()

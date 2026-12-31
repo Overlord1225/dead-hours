@@ -7,6 +7,7 @@ extends Control
 ## A gun aimed by touch also has a ring where the crosshair is, red and on the target once it is locked.
 
 const Combat := preload("res://scripts/combat.gd")
+const UI := preload("res://scripts/ui.gd")
 
 var player
 
@@ -57,7 +58,7 @@ func _draw() -> void:
 	var dir: Vector3 = player.aim_dir
 	var o: Vector3 = player.global_position
 	var cls: String = st["class"]
-	var red := Color(1.0, 0.35, 0.3)
+	var red := UI.HOT
 	var by_touch: bool = player.readying and not player.mouse_aim
 	if not Combat.is_ranged(cls):
 		var shade := 0.45 if by_touch and not player.on_target else 1.0  # nothing in reach
@@ -76,7 +77,7 @@ func _draw() -> void:
 	var dist := to.length()
 	_shot_shape(cls, o, dir, reach, dist, 0.5)
 	var radius := 0.6 if on_it else 0.45
-	var color := Color(red, 1.0) if on_it else Color(1, 1, 1, 0.8)
+	var color := Color(red, 1.0) if on_it else Color(UI.BONE, 0.8)
 	var width := 3.5 if on_it else 2.0
 	_line(Combat.circle_points(at, radius), color, width)
 	for i in 4:
@@ -84,12 +85,12 @@ func _draw() -> void:
 		_line(PackedVector3Array([at + side * radius * 0.7, at + side * radius * 1.4]), color, width)
 	if dist > radius:
 		var line := _clipped(PackedVector3Array([o, o + to / dist * (dist - radius)]))
-		_line(line, Color(red, 0.6) if on_it else Color(1, 1, 1, 0.25), 2.0)
+		_line(line, Color(red, 0.6) if on_it else Color(UI.BONE, 0.25), 2.0)
 
 
 ## Where a shot would go: the pistol's circle `at` m out, or the cone of a long gun.
 func _shot_shape(cls: String, o: Vector3, dir: Vector3, reach: float, at: float, alpha: float) -> void:
-	var red := Color(1.0, 0.35, 0.3)
+	var red := UI.HOT
 	var spread: float = player.current_spread()
 	if cls == "pistol":
 		var dist: float = player.wall_reach(dir, at)

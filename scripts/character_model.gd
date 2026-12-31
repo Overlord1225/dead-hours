@@ -113,6 +113,7 @@ func setup(top: Color, legs: Color, skin: Color = SKIN, zombie: bool = false) ->
 	if zombie:
 		_look.merge(ZOMBIE_LOOKS[variant], true)
 		_look["hair_color"] = "#1b1410"
+		_look["beard_color"] = "#1b1410"
 		_look["shoe_color"] = "#3a2f28"
 	_torso = _part(self, Vector3(0, 1.15, 0))
 	_head = _part(self, Vector3(0, HEAD_Y, 0))
@@ -303,7 +304,7 @@ func _refresh() -> void:
 	var skin: String = _look["skin"]
 	var top: Array = [g, _look["top"], _look["top_style"], skin, z]
 	_torso.mesh = _cached(["torso", _look["legs"]] + top, _build_torso)
-	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], _look["beard"], skin, z], _build_head)
+	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], _look["beard"], _look.get("beard_color", ""), skin, z], _build_head)
 	for side in 2:
 		var s := -1.0 if side == 0 else 1.0
 		_arm_meshes[side].mesh = _cached(["arm", side] + top, _build_arm.bind(s))
@@ -665,7 +666,7 @@ func _build_beard(st: SurfaceTool, xf: Transform3D) -> void:
 	var kind: String = _look["beard"]
 	if kind == "none":
 		return
-	var c := _color("hair_color")
+	var c := Color(str(_look.get("beard_color", _look["hair_color"])))
 	if kind == "stubble":
 		_jaw(st, xf, c.lerp(_color("skin"), 0.55), 0.004, 1.35, -0.048)
 		return

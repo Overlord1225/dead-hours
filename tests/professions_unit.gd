@@ -464,16 +464,26 @@ func _check_infection() -> void:
 	p.health = 100.0
 
 
-## Facial hair and the outfits, and a body that builds in every style.
+## Facial hair and its colour, the clothes the old outfits used, and a body that builds in every style.
 func _check_looks() -> void:
 	var data = p.CharData
 	check("facial hair is kept and junk is not", data.sanitize({"beard": "goatee"})["beard"] == "goatee"
 		and data.sanitize({"beard": "wig"})["beard"] == "none" and data.sanitize({})["beard"] == "none")
-	for id in data.OUTFITS:
-		var look: Dictionary = data.defaults()
-		look.merge(data.OUTFITS[id], true)
-		var clean: Dictionary = data.sanitize(look)
-		check("%s: the outfit is made of known clothes" % id, data.outfit_of(clean) == id, str(clean))
+	check("facial hair colour is kept", data.sanitize({"hair_color": "#1b1410", "beard_color": "#a8321c"})["beard_color"] == "#a8321c")
+	check("an old save's facial hair keeps the hair colour", data.sanitize({"hair_color": "#d8b45c"})["beard_color"] == "#d8b45c")
+	# What the removed outfits wore: [style key, style, colour key, colour], each still an ordinary choice.
+	var styles := {"top_style": data.TOP_STYLES, "legs_style": data.LEG_STYLES, "shoes": data.SHOE_STYLES}
+	var colors := {"top": data.TOP_COLORS, "legs": data.LEG_COLORS, "shoe_color": data.SHOE_COLORS}
+	var gone := ""
+	for piece in [["top_style", "tank", "top", "#d6d6d6"], ["top_style", "uniform", "top", "#2a3f6b"], ["top_style", "polo", "top", "#c24a4a"],
+			["top_style", "hoodie", "top", "#3a3a3a"], ["top_style", "uniform", "top", "#2e6f40"], ["top_style", "vest", "top", "#e07a2a"],
+			["legs_style", "shorts", "legs", "#35384f"], ["legs_style", "trousers", "legs", "#1c1c24"], ["legs_style", "joggers", "legs", "#1c1c24"],
+			["legs_style", "cargo", "legs", "#a89674"], ["legs_style", "work", "legs", "#2f4a7a"], ["shoes", "slippers", "shoe_color", "#2f4a7a"],
+			["shoes", "boots", "shoe_color", "#211f1f"], ["shoes", "high_tops", "shoe_color", "#eeeeee"], ["shoes", "sneakers", "shoe_color", "#211f1f"],
+			["shoes", "boots", "shoe_color", "#4a3320"], ["shoes", "boots", "shoe_color", "#8a6a48"]]:
+		if not styles[piece[0]].has(piece[1]) or not colors[piece[2]].has(piece[3]):
+			gone += str(piece)
+	check("every piece of the old outfits can be chosen", gone == "", gone)
 	var model = load("res://scripts/character_model.gd").new()
 	root.add_child(model)
 	model.setup(Color.RED, Color.BLUE)

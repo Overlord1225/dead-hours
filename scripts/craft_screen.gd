@@ -10,7 +10,7 @@ const CATEGORIES := ["All", "Medical", "Building", "Storage", "Camp", "Repair", 
 const CATEGORY_OF := {"bandage": "Medical", "splint": "Medical", "first_aid_kit": "Medical", "campfire_kit": "Camp",
 	"rain_barrel_kit": "Camp", "barricade_kit": "Building", "wall_kit": "Building", "workbench_kit": "Building",
 	"crate_kit": "Storage", "locker_kit": "Storage", "repair_kit": "Repair"}
-const GOOD := Color("#8fd47f")
+const GOOD := UI.GOOD
 const MARKS := {true: "M4 13l5 5L20 6", false: "M5 5l14 14M19 5L5 19"}
 const ROW_H := 96.0
 const TWO_COLUMNS := 620.0  # the list is narrower than this: one column
