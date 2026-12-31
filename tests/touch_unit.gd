@@ -294,31 +294,39 @@ func _run() -> void:
 	_end()
 
 
-## RUN sits where SNEAK was, SNEAK right beside it, and neither touches another button, right or left handed and
-## at every button size.
+## SNEAK and RUN are one size, side by side at one height, and touch no other button or HUD place, right or left
+## handed, at every button size and on both screens.
 func _check_places() -> void:
 	var view: Vector2 = c.get_viewport_rect().size
 	var run: Dictionary = c.button_at("run", view)
 	var sneak: Dictionary = c.button_at("sneak", view)
-	check("RUN is 110 from the right and 312 from the bottom", run["pos"] == view - Vector2(110, 312), str(run["pos"]))
-	check("SNEAK is right beside RUN", run["pos"].distance_to(sneak["pos"]) - run["r"] - sneak["r"] < 30.0)
+	check("RUN is 110 from the right and 375 from the bottom", run["pos"] == view - Vector2(110, 375), str(run["pos"]))
 	var editor = load("res://scripts/layout_editor.gd")
-	for case in [[false, 1.0], [true, 1.0], [false, 1.3], [false, 0.8]]:
-		settings.left_handed = case[0]
-		settings.button_size = case[1]
-		var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(view.x, 0), r.size))
-		taken.append_array([editor.CHAT_AT, editor.BARS_AT])
-		var bad: Array = []
-		for name in ["run", "sneak"]:
-			var b: Dictionary = c.button_at(name, view)
-			for other in ["attack", "use", "reload", "weapon", "run", "sneak"]:
-				var o: Dictionary = c.button_at(other, view)
-				if other != name and b["pos"].distance_to(o["pos"]) < b["r"] + o["r"]:
-					bad.append("%s on %s" % [name, other])
-			for r: Rect2 in taken:
-				if b["pos"].distance_to(b["pos"].clamp(r.position, r.end)) < b["r"]:
-					bad.append("%s on %s" % [name, r])
-		check("RUN and SNEAK are clear, left handed %s, size %s" % case, bad.is_empty(), str(bad))
+	for screen in [Vector2(1600, 720), Vector2(1280, 720)]:
+		for left in [false, true]:
+			for size in [0.8, 1.0, 1.15, 1.3]:
+				settings.left_handed = left
+				settings.button_size = size
+				run = c.button_at("run", screen)
+				sneak = c.button_at("sneak", screen)
+				var bad: Array = []
+				var apart: float = absf(run["pos"].x - sneak["pos"].x) - run["r"] - sneak["r"]
+				if run["r"] != sneak["r"] or run["pos"].y != sneak["pos"].y or apart < 0.0 or apart > 90.0:
+					bad.append("not a pair: %s %s" % [run, sneak])
+				if (sneak["pos"].x < run["pos"].x) == left:
+					bad.append("swapped")
+				var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(screen.x, 0), r.size))
+				taken.append_array([editor.CHAT_AT, editor.BARS_AT])
+				for name in ["run", "sneak"]:
+					var b: Dictionary = c.button_at(name, screen)
+					for other in ["attack", "use", "reload", "weapon", "run", "sneak"]:
+						var o: Dictionary = c.button_at(other, screen)
+						if other != name and b["pos"].distance_to(o["pos"]) < b["r"] + o["r"]:
+							bad.append("%s on %s" % [name, other])
+					for r: Rect2 in taken:
+						if b["pos"].distance_to(b["pos"].clamp(r.position, r.end)) < b["r"]:
+							bad.append("%s on %s" % [name, r])
+				check("SNEAK and RUN are clear on %s, left handed %s, size %s" % [screen, left, size], bad.is_empty(), str(bad))
 	settings.left_handed = false
 	settings.button_size = 1.0
 

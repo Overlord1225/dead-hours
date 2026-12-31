@@ -15,8 +15,9 @@ const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one t
 const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
 ## name -> [from the right edge, from the bottom, radius]
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [250.0, 250.0, 62.0], "reload": [400.0, 230.0, 52.0], "sneak": [216.0, 367.0, 48.0],
-	"weapon": [290.0, 110.0, 60.0], "run": [110.0, 312.0, 52.0]}
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [250.0, 250.0, 62.0], "reload": [400.0, 230.0, 52.0], "sneak": [225.0, 375.0, 52.0],
+	"weapon": [290.0, 110.0, 60.0], "run": [110.0, 375.0, 52.0]}
+const PAIR_GROWS_TO := 1.15  # SNEAK and RUN grow no further: larger, they no longer fit between USE and the menu button
 const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
 	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
 	"REFUEL": "fuel", "SIPHON": "fuel"}
@@ -112,10 +113,31 @@ static func button_at(button: String, view: Vector2) -> Dictionary:
 	var moved: Array = Settings.button_pos.get(button, [])
 	var spread := 1.0 + (Settings.button_size - 1.0) * 0.6  # larger buttons stand further apart
 	var from := Vector2(moved[0], moved[1]) if moved.size() == 2 else Vector2(d[0], d[1]) * spread
+	if moved.size() != 2 and button in ["run", "sneak"]:
+		from = _pair_at(button, view, spread)
 	var x := view.x - from.x
 	if Settings.left_handed:
 		x = view.x - x
-	return {"pos": Vector2(x, view.y - from.y), "r": float(d[2]) * Settings.button_size}
+	return {"pos": Vector2(x, view.y - from.y), "r": _size_of(button)}
+
+
+## SNEAK and RUN stand side by side under the minimap. Larger than usual, they also have to get past the menu button
+## above RUN (left handed, the chat button) and past USE below SNEAK, so both move inwards together.
+static func _pair_at(button: String, view: Vector2, spread: float) -> Vector2:
+	var r := _size_of("run")
+	var y := minf(float(BUTTONS["run"][1]) * spread, view.y - 228.0 - r)  # 224 is the foot of the minimap
+	var run_x: float = float(BUTTONS["run"][0]) * spread
+	var under := 330.0 if Settings.left_handed else 282.0  # the foot of the chat or the menu button, 128 wide
+	if y + r > view.y - under:
+		run_x = maxf(run_x, 132.0 + r)
+	var apart := maxf((float(BUTTONS["sneak"][0]) - float(BUTTONS["run"][0])) * spread, r * 2.0 + 4.0)
+	var sneak_x := run_x + apart
+	var use: Array = BUTTONS["use"]
+	var need: float = float(use[2]) * Settings.button_size + r + 4.0
+	var high := y - float(use[1]) * spread
+	if need > absf(high):
+		sneak_x = maxf(sneak_x, float(use[0]) * spread + sqrt(need * need - high * high))
+	return Vector2(sneak_x - apart if button == "run" else sneak_x, y)
 
 
 func _at(button: String) -> Vector2:
@@ -123,7 +145,14 @@ func _at(button: String) -> Vector2:
 
 
 func _r(button: String) -> float:
-	return float(BUTTONS[button][2]) * Settings.button_size
+	return _size_of(button)
+
+
+static func _size_of(button: String) -> float:
+	var grow: float = Settings.button_size
+	if button in ["run", "sneak"]:
+		grow = minf(grow, PAIR_GROWS_TO)
+	return float(BUTTONS[button][2]) * grow
 
 
 func _attack_pos() -> Vector2:
