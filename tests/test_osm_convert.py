@@ -465,6 +465,28 @@ class PlaceNames(unittest.TestCase):
                 self.assertIn(b"OpenStreetMap", f.read())
 
 
+class FuelAndPlaces(unittest.TestCase):
+    ROADS = [way(i, [(-400, z), (400, z)], highway="residential") for i, z in enumerate((-300, 0, 300))]
+
+    def test_the_count_is_a_setting_and_they_are_spread(self):
+        land = O.terrain(self.ROADS, 1024)
+        for count in (2, 6):
+            spots = O.fuel_stations(self.ROADS, land, [("gas_station@s", -500, -500)], 1024, count)
+            self.assertEqual(len(spots), count)
+            self.assertTrue(all(name.startswith("gas_station@") for name, _, _ in spots))
+            apart = min(((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5 for a in spots for b in spots if a != b)
+            self.assertGreater(apart, 100)
+
+    def test_a_cluster_gets_a_made_up_name(self):
+        spots = [("nipa_hut@s", 1000 + 8 * (i % 10), 8 * (i // 10)) for i in range(100)]
+        spots += [("nipa_hut@s", 8 * (i % 10), 8 * (i // 10)) for i in range(70)]
+        spots += [("nipa_hut@s", -1500 + 8 * i, 0) for i in range(5)]
+        places = O.place_names(spots, 6016)
+        self.assertEqual([p["name"] for p in places], list(O.PLACE_NAMES[:2]))
+        self.assertLess(abs(places[0]["x"] - 36), 10)  # the most central first
+        self.assertLess(abs(places[1]["x"] - 1036), 10)
+
+
 class Suburb(unittest.TestCase):
     """The committed map, maps/suburb."""
 
@@ -485,10 +507,17 @@ class Suburb(unittest.TestCase):
             large.update((e["id"], e) for e in region["large"])
         cls.names = [e["template"].split("@")[0] for e in entries + list(large.values())]
         cls.kinds = {name.split("@")[0]: t["kind"] for name, t in templates.items()}
+        cls.meta = read("map.json")
         cls.rects = []  # (x0, z0, x1, z1)
         for e in entries + list(large.values()):
             w, d = templates[e["template"]]["size"]
             cls.rects.append((e["x"], e["z"], e["x"] + w, e["z"] + d))
+
+    def test_fuel_stations_and_names(self):
+        self.assertEqual(sum(self.kinds[n] == "gas" for n in self.names), O.FUEL_STATIONS)
+        places = self.meta["places"]
+        self.assertGreaterEqual(len(places), 8)
+        self.assertTrue(all(p["name"] in O.PLACE_NAMES for p in places))
 
     def test_buildings_stand_apart(self):
         apart = 2 * O.LOT_MAIN  # the smallest lots, along the main roads

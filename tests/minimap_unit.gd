@@ -127,6 +127,22 @@ func _run() -> void:
 	map.zoom(4.0)
 	map.pan(Vector2(120, 0))
 	check("the big map zooms and pans", map._big_view.centre != centre)
+	# Place names: at every zoom none lies over another, and zooming in shows more.
+	var villa = load("res://scripts/map_data.gd").load_map("suburb")
+	check("the suburb names its places", villa.places.size() >= 8, str(villa.places.size()))
+	var zoom_was: float = map._big_view.ppm
+	var counts: Array = []
+	var clear := true
+	for ppm in [0.09, 0.2, 0.5, 2.0, 6.0]:
+		map._big_view.ppm = ppm
+		var labels: Array = map._big_view.place_labels(villa, load("res://scripts/ui.gd").font(true))
+		counts.append(labels.size())
+		for a in labels.size():
+			for b in a:
+				clear = clear and not labels[a][1].intersects(labels[b][1])
+	map._big_view.ppm = zoom_was
+	check("no place name lies over another", clear)
+	check("zoomed in, every name has room", counts[-1] == villa.places.size() and counts[0] >= 3, str(counts))
 	touch(Vector2(700, 400), true)
 	await frames(2)
 	touch(Vector2(700, 400), false)

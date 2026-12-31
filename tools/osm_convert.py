@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 14  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 15  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -471,7 +471,7 @@ KIND_TYPES = {"school": ("school_2f",), "clinic": ("health_station",), "hospital
 MIX = (("rowhouse_social", 90), ("rowhouse_econ", 100), ("duplex", 70), ("single_econ", 170), ("townhouse", 90),
        ("bungalow", 150), ("house_two", 110), ("farmhouse", 40), ("nipa_hut", 30), ("shophouse", 15), ("sari_sari_house", 80), ("carinderia", 25),
        ("pharmacy", 10), ("hardware_store", 10), ("chapel", 6), ("health_station", 5), ("covered_court", 4),
-       ("barangay_hall", 4), ("gas_station", 3), ("school_2f", 3), ("police_station", 2), ("public_market", 1))
+       ("barangay_hall", 4), ("school_2f", 3), ("police_station", 2), ("public_market", 1))
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
 SMALL_HOMES = ("rowhouse_social", "rowhouse_econ", "single_econ")  # where the pick does not fit
 HALL_OVER = 600  # m2
@@ -1327,6 +1327,121 @@ def open_up(land, spots, stats, size=6016):
     return land, kept
 
 
+# ---------------------------------------------------------------- fuel stations and place names
+
+FUEL_STATIONS = 18  # on a map, spread evenly over its streets (--fuel changes it)
+FUEL_APART = 500  # m, the least between two of them
+FUEL_REAL = 300  # m: a station in the data this near its share of the streets is where it goes
+# Made up for the game, the most central place first. No real place is named (the owner's rule).
+PLACE_NAMES = ("Poblacion Sampaguita", "Malinawen", "Dalisay Heights", "Talahiban", "Kawayanihan", "Bituinan",
+               "Amihanan Village", "Luntiang Lambak", "Silayan Homes", "Alapaapan", "Hinigawan", "Tanglawan",
+               "Masiglahan", "Bukangliway")
+PLACE_APART = 900  # m, the least between two names
+PLACE_HOMES = 60  # buildings within PLACE_REACH that make a place worth a name
+PLACE_REACH = 400
+
+
+def _shares(points, count):
+    """`count` middles that split `points` into even shares (k-means, started from points far from each other)."""
+    middles = [min(points, key=lambda p: (p[0] * p[0] + p[1] * p[1], p))]
+    far = [math.dist(p, middles[0]) for p in points]
+    while len(middles) < min(count, len(points)):
+        i = max(range(len(points)), key=lambda i: (far[i], points[i]))
+        middles.append(points[i])
+        far = [min(f, math.dist(p, points[i])) for f, p in zip(far, points)]
+    for _ in range(12):
+        sums = [[0.0, 0.0, 0] for _ in middles]
+        for x, z in points:
+            s = sums[min(range(len(middles)), key=lambda i: (x - middles[i][0]) ** 2 + (z - middles[i][1]) ** 2)]
+            s[0] += x
+            s[1] += z
+            s[2] += 1
+        middles = [(s[0] / s[2], s[1] / s[2]) if s[2] else m for s, m in zip(sums, middles)]
+    return middles
+
+
+def fuel_stations(elements, land, spots, size, count=FUEL_STATIONS, real=()):
+    """`spots` with exactly `count` fuel stations (fewer only if the map has no room), each beside a street, its pumps
+    towards it, spread evenly over the streets. `real` are (x, z) of stations in the data."""
+    catalog = Catalog()
+    spots = [s for s in spots if catalog.template(s[0])["kind"] != "gas"]
+    ground = _Ground(land, size, lambda x, z: 1, verge=1)
+    for name, x, z in spots:
+        ground.add(catalog.shape(name), x, z)
+    half = size // 2
+    edge = min(100, size // 8)
+    streets = [(x, z, heading, width) for x, z, heading, width
+               in _road_points(elements, 20, lambda tag: tag in MAIN_ROADS + STREETS)
+               if abs(x) < half - edge and abs(z) < half - edge]
+    if not streets or count <= 0:
+        return spots
+    looks = sorted(n for n, t in TEMPLATES.items() if t["kind"] == "gas")
+    built = []
+
+    def stand(px, pz, heading, width):
+        if any(math.dist((px, pz), b) < min(FUEL_APART, size / 8) for b in built):
+            return False
+        for sign in (1, -1):
+            nx, nz = math.cos(heading) * sign, -math.sin(heading) * sign
+            name = looks[0] + "@" + _facing(-nx, -nz)
+            shape = catalog.shape(name)
+            w, d = shape["size"]
+            deep = d if abs(nz) >= abs(nx) else w
+            for extra in (0, 2, 4, 6, 8, 12):
+                reach = width / 2 + 1 + deep / 2 + extra
+                x, z = math.floor(px + nx * reach - w / 2 + 0.5), math.floor(pz + nz * reach - d / 2 + 0.5)
+                if ground.fits(shape, x, z, ground.around(x - 40, z - 40, x + w + 40, z + d + 40)) is None:
+                    ground.add(shape, x, z)
+                    spots.append((name, x, z))
+                    built.append((px, pz))
+                    return True
+        return False
+
+    for cx, cz in sorted(_shares([(x, z) for x, z, _, _ in streets], count)):
+        near = lambda s: (math.dist((s[0], s[1]), (cx, cz)), s[0], s[1])
+        here = sorted(streets, key=near)
+        for rx, rz in sorted(real, key=lambda r: math.dist(r, (cx, cz))):
+            if math.dist((rx, rz), (cx, cz)) <= FUEL_REAL:  # the street nearest the real one first
+                here = sorted(streets, key=lambda s: math.dist((s[0], s[1]), (rx, rz)))[:12] + here
+                break
+        any(stand(*s) for s in here)
+    # Shares with no room at all get theirs on whatever street is farthest from the stations so far.
+    left = sorted(streets, key=lambda s: -min((math.dist((s[0], s[1]), b) for b in built), default=0.0))
+    for s in left:
+        if len(built) >= count:
+            break
+        stand(*s)
+    return spots
+
+
+def place_names(spots, size):
+    """[{name, x, z}]: a made up name on every cluster of buildings, the most central first. map.json "places", which
+    the big map shows."""
+    homes = [(x, z) for name, x, z in spots if not is_camp(name)]
+    buckets = {}
+    for x, z in homes:
+        buckets.setdefault((x // PLACE_REACH, z // PLACE_REACH), []).append((x, z))
+
+    def around(p):
+        bx, bz = int(p[0] // PLACE_REACH), int(p[1] // PLACE_REACH)
+        return [q for i in (-1, 0, 1) for k in (-1, 0, 1) for q in buckets.get((bx + i, bz + k), ())
+                if math.dist(p, q) <= PLACE_REACH]
+
+    peaks = []  # (buildings around, x, z), the middle of each 200 m cell that has enough
+    cells = sorted({(x // 200, z // 200) for x, z in homes})
+    for cx, cz in cells:
+        p = (cx * 200 + 100, cz * 200 + 100)
+        near = around(p)
+        if len(near) >= PLACE_HOMES:
+            peaks.append((len(near), sum(q[0] for q in near) / len(near), sum(q[1] for q in near) / len(near)))
+    chosen = []
+    for _, x, z in sorted(peaks, reverse=True):
+        if len(chosen) < len(PLACE_NAMES) and all(math.dist((x, z), c) >= PLACE_APART for c in chosen):
+            chosen.append((x, z))
+    chosen.sort(key=lambda c: (math.hypot(*c), c))
+    return [{"name": name, "x": round(x), "z": round(z)} for name, (x, z) in zip(PLACE_NAMES, chosen)]
+
+
 # ---------------------------------------------------------------- vehicles, zones, spawns
 
 VEHICLES_PER_KM2 = 40
@@ -1505,7 +1620,7 @@ def _split(rect):
             for b in [z] + list(range((z // CHUNK + 1) * CHUNK, z + d, CHUNK))]
 
 
-def build(elements, size, out_dir):
+def build(elements, size, out_dir, fuel=FUEL_STATIONS):
     """Writes the whole map and returns the building stats."""
     started = time.time()
 
@@ -1521,9 +1636,14 @@ def build(elements, size, out_dir):
     print("terrain: %s" % {key: len(value) for key, value in land.items()})
     done("terrain")
     # The real schools, churches and halls stay where they are; homes and shops are laid out by patch.
-    found = [f for f in footprints(elements, size) if f["kind"] and f["kind"] != "mall"]
+    marked = footprints(elements, size)
+    real_fuel = [(f["x"], f["z"]) for f in marked if f["kind"] == "fuel"]
+    found = [f for f in marked if f["kind"] and f["kind"] not in ("mall", "fuel")]
     spots, stats = place(found, land, size, lambda x, z: villa_settle.LOT, verge=1, wide=True)
     done("placed %d of %d buildings with a use" % (len(spots), len(found)))
+    public = len(spots)
+    spots = fuel_stations(elements, land, spots, size, fuel, real_fuel)
+    done("%d fuel stations" % (len(spots) - public))
     patch_cells = villa_patches._cells(lines)
     filled, planted, fields = villa_settle.settle(sys.modules[__name__], elements, land, spots, size, lanes)
     land["soil"] = land["soil"] + [r for f in fields for r in _split(f)]
@@ -1563,13 +1683,16 @@ def build(elements, size, out_dir):
 
     half = size // 2
     meta = {"name": os.path.basename(os.path.normpath(out_dir)), "chunk_min": [-half // CHUNK] * 2,
-            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": spawns, "zones": _zones(districts), "rev": REV}
+            "chunk_max": [half // CHUNK - 1] * 2, "spawn_points": spawns, "zones": _zones(districts), "rev": REV,
+            "places": place_names(spots, size)}
     os.makedirs(out_dir, exist_ok=True)
     write_map(out_dir, chunks, large, meta, {name: catalog.template(name) for name, _, _ in spots}, districts)
     with open(os.path.join(out_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(LICENSE)
     done("wrote " + out_dir)
     stats["large"] = len(large)
+    stats["fuel"] = sum(catalog.template(name)["kind"] == "gas" for name, _, _ in spots)
+    stats["places"] = [p["name"] for p in meta["places"]]
     return stats
 
 
@@ -1592,6 +1715,7 @@ def main():
     parser.add_argument("--size", type=int, default=6016, help="side of the map in metres, a multiple of 64")
     parser.add_argument("--centre", type=float, nargs=2, default=CENTRE, metavar=("LAT", "LON"))
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "osm"))
+    parser.add_argument("--fuel", type=int, default=FUEL_STATIONS, help="fuel stations on the map")
     parser.add_argument("--out", default=os.path.join(ROOT, "maps", "suburb"), help="the map folder to write")
     args = parser.parse_args()
     if args.size <= 0 or args.size % (2 * CHUNK):
@@ -1610,7 +1734,8 @@ def main():
                 counts[key] = counts.get(key, 0) + 1
     print("%d elements in %.1f s: %s" % (len(elements), time.time() - started, sorted(counts.items())))
 
-    stats = build(elements, args.size, args.out)
+    stats = build(elements, args.size, args.out, args.fuel)
+    print("fuel stations %(fuel)d, places %(places)s" % stats)
     print("buildings: %(kept)d of %(total)d kept, %(large)d large entries, dropped %(dropped_by_reason)s" % stats)
     print("kept share %.3f" % (stats["kept"] / max(stats["total"], 1)))
     print("yards %(yards)d, closed areas %(closed)d, houses without a yard %(no_yard)s" % stats)

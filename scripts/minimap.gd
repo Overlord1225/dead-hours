@@ -276,6 +276,7 @@ func _process(delta: float) -> void:
 
 ## The map picture around `centre` (world x, z) at `ppm` pixels per meter, with the marks on it.
 class View extends Control:
+	const PLACE_PX := 28  # the size of a place name, the same at every zoom
 	var owner_map
 	var picture: Texture2D
 	var centre := Vector2.ZERO
@@ -298,6 +299,8 @@ class View extends Control:
 			draw_texture_rect(picture, Rect2(Vector2.ZERO, picture.get_size() / MapRenderer.mini_scale(map)), false)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		var font: Font = UI.font(true)
+		if full:
+			_places(map, font)
 		for m in owner_map.marks():
 			var at := to_screen(m[1])
 			match m[0]:
@@ -324,6 +327,23 @@ class View extends Control:
 			var n := size * 0.5 + north * (size.x * 0.5 - 16.0) * 1.25
 			draw_string_outline(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, 6, UI.INK)
 			draw_string(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, UI.BONE)
+
+	## The villages and districts whose name fits: the more important first, none over another. Zoomed in, more fit.
+	func place_labels(map, font: Font) -> Array:
+		var shown: Array = []  # [name, Rect2]
+		for p in map.places:
+			var box := font.get_string_size(p["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, PLACE_PX) + Vector2(16, 0)
+			var rect := Rect2(to_screen(p["at"]) - box * 0.5, box)
+			if not shown.any(func(s): return s[1].grow(6.0).intersects(rect)):
+				shown.append([p["name"], rect])
+		return shown
+
+	func _places(map, font: Font) -> void:
+		for s in place_labels(map, font):
+			var rect: Rect2 = s[1]
+			var base := rect.position + Vector2(0, font.get_ascent(PLACE_PX))
+			draw_string_outline(font, base, s[0], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, PLACE_PX, 8, UI.INK)
+			draw_string(font, base, s[0], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, PLACE_PX, UI.YELLOW)
 
 	## A car seen: a light car shape on a dark plate.
 	func _car(at: Vector2) -> void:

@@ -21,8 +21,7 @@ ONCE = {
 }
 # What stands along the street besides houses, in parts of a hundred.
 SHOPS = {
-    "highway": (("carinderia", 12), ("sari_sari_house", 16), ("hardware_store", 8), ("pharmacy", 6),
-                ("gas_station", 4)),
+    "highway": (("carinderia", 12), ("sari_sari_house", 16), ("hardware_store", 8), ("pharmacy", 6)),
     "town": (("sari_sari_house", 14), ("carinderia", 10), ("pharmacy", 4), ("hardware_store", 4)),
     "subdivision": (("sari_sari_house", 5),),
     "civic": (("sari_sari_house", 3),),

@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
 ##   optional rev: int (0); raise it when a rebuilt map no longer fits old saves (they start a new world)
+##   optional places: [{name, x, z}] villages and districts named on the big map, the most important first
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
@@ -62,6 +63,7 @@ var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of t
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
 var spawn_points: Array[Vector3] = []
+var places: Array[Dictionary] = []  # {name, at: Vector2}, the most important first
 var zones: Array[Dictionary] = []  # {id, rects: Array[Rect2i], density, day, night}
 var templates := {}  # id -> Dictionary
 var data_hash := ""
@@ -790,6 +792,11 @@ func _load(name: String, base: String) -> void:
 					_hash_ctx.update(FileAccess.get_file_as_bytes(path))
 					_chunk_paths[Vector2i(c, z)] = path
 		_load_large(meta.get("large", []))
+	for p in _list(meta.get("places", [])):
+		if p is Dictionary and p.get("name") is String and _is_number(p.get("x")) and _is_number(p.get("z")):
+			places.append({"name": p["name"], "at": Vector2(p["x"], p["z"])})
+		else:
+			_fail("map.json: place %s needs a name, x and z" % str(p))
 	var sp = meta.get("spawn_points", [])
 	if not sp is Array or sp.is_empty():
 		_fail("map.json needs at least one spawn point")
