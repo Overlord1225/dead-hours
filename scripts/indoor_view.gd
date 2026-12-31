@@ -20,6 +20,7 @@ const SIGHT_EYE := 1.4  # m above the floor
 const MAX_RAYS := 128  # per update
 const MAX_LIT := 32  # rooms, as many as the shader takes
 const MAX_DARK := 64
+const MAX_DOORS := 8  # open outer doors, as many as the shader takes
 
 var _bins := PackedFloat32Array()
 var _mat: ShaderMaterial
@@ -116,6 +117,7 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 ## The room behind the window, and nothing else of that building: the street stays as it is.
 func _show_peek(player: Node3D) -> void:
 	var world := get_tree().current_scene
+	_mat.set_shader_parameter("open_door_count", 0)
 	var out: Vector2 = _peek["out"]
 	var behind: Vector3 = _peek["at"] - Vector3(out.x, 0.0, out.y) * 0.6
 	_peeked = world.building_at(behind)
@@ -182,10 +184,15 @@ func _look(player: Node3D) -> void:
 	_eye = Vector2(player.position.x, player.position.z)
 	_reach_rect = _building
 	_find_rooms(player)
+	var near := PackedVector3Array()
 	if _floor == 0:  # upstairs there is no view out
 		var doors: Array = get_tree().get_nodes_in_group("doors").filter(func(d): return d.open and _outer(d.global_position))
 		doors.sort_custom(func(a, b): return a.global_position.distance_squared_to(player.position) \
 			< b.global_position.distance_squared_to(player.position))
+		for door in doors:
+			var at := Vector2(door.global_position.x, door.global_position.z)
+			if near.size() < MAX_DOORS and _in(_lit, at):
+				near.append(Vector3(at.x, at.y, 1.0 - smoothstep(3.0, 7.0, at.distance_to(_eye))))
 		var space := get_world_3d().direct_space_state
 		var from := Vector3(_eye.x, player.position.y + SIGHT_EYE, _eye.y)
 		var rays := 0
@@ -208,6 +215,9 @@ func _look(player: Node3D) -> void:
 				var dir := Vector2.from_angle((i + 0.5) * TAU / SIGHT_BINS)
 				_bins[i] = _reach(space, from, Vector3(dir.x, 0.0, dir.y))
 				_reach_rect = _reach_rect.expand(_eye + dir * _bins[i])
+	_mat.set_shader_parameter("open_door_count", near.size())
+	near.resize(MAX_DOORS)
+	_mat.set_shader_parameter("open_doors", near)
 	_texture.update(_image())
 	_mat.set_shader_parameter("eye", _eye)
 

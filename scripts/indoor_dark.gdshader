@@ -15,6 +15,11 @@ uniform vec4 lit_rooms[32];  // the rooms in sight
 uniform int lit_count = 0;
 uniform vec4 dark_rooms[64];  // the other rooms of that floor
 uniform int dark_count = 0;
+uniform vec3 open_doors[8];  // open outer doors of the rooms in sight: x, z, and how near the player is, 0 to 1
+uniform int open_door_count = 0;
+
+const float DOOR_LIT = 3.5;  // m around an open outer door that stay lit
+const float DOOR_FADE = 8.0;  // m from it where only the sight lines count
 
 varying vec2 ground;
 
@@ -58,6 +63,10 @@ void fragment() {
 			texelFetch(sight, ivec2((i + bins + 1) % bins, 0), 0).r, fract(u));
 		if (far > 0.0) {
 			open = 1.0 - smoothstep(far - 0.5, far + 0.2, length(d));
+		}
+		// No hard edge of the sight lines close to an open door: it cut a black wedge into the ground and the leaf.
+		for (int k = 0; k < open_door_count; k++) {
+			open = max(open, open_doors[k].z * (1.0 - smoothstep(DOOR_LIT, DOOR_FADE, distance(ground, open_doors[k].xy))));
 		}
 	}
 	if (!found) {
