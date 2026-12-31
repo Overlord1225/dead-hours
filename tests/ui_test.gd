@@ -165,7 +165,7 @@ func _chat_ui() -> void:
 func _bag_screen(p: Node) -> void:
 	var hud = p.hud
 	root.size = Vector2i(1600, 720)
-	check("the bag carries 40 kg before skills", is_equal_approx(load("res://scripts/inventory.gd").new().max_weight, 40.0))
+	check("the bag carries 45 kg before skills", is_equal_approx(load("res://scripts/inventory.gd").new().max_weight, 45.0))
 	p.inv.clear()
 	for id in ["water_bottle", "bandage", "pipe", "cloth", "beanie", "ammo_9mm", "nails", "crackers"]:
 		p.inv.add(id, 1)

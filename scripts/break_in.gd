@@ -14,6 +14,13 @@ const BOARD_HP := 16
 const PLANKS := 2  # got back from pulling boards off; a carpenter's kit costs no less
 const REACH := 3.5
 
+## Prying or pulling planks without a crowbar (with a hammer): the chance of hurting yourself, what it takes, and
+## the chance that the planks split and none come back.
+const ROUGH_HURT := 0.1
+const ROUGH_DAMAGE := 5.0
+const ROUGH_LOSE := 0.25
+const ROUGH := "_rough"  # added to "pry" and "planks" when asked of the host
+
 const SECONDS := {"pry": 4.0, "planks": 5.0}
 const NOISE := {"pry": 10.0, "planks": 8.0, "bash": 30.0}
 const BASH_PERIOD := 1.2

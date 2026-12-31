@@ -614,7 +614,7 @@ func _check_melee_stance() -> void:
 	c.sprint_held = true  # RUN is on
 	await frames(40)
 	var walk: float = p.SPEED * (1.0 + 0.06 * p.skills.lvl("fitness")) * p._mod("run_speed")
-	check("in the stance you walk at 0.35 speed", absf(p.velocity.length() - walk * 0.35) < 0.01, str(p.velocity.length()))
+	check("in the stance you walk at the stance speed", absf(p.velocity.length() - walk * load("res://scripts/combat.gd").STANCE_SPEED) < 0.01, str(p.velocity.length()))
 	check("and keep facing the aim while walking away", absf(angle_difference(p.rotation.y, PI * 0.5)) < 0.05, str(p.rotation.y))
 	check("RUN does not run in the stance", c.sprint_held and not p.sprinting and p.stamina == 100.0, str(p.stamina))
 	c.sprint_held = false

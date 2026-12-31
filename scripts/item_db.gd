@@ -9,18 +9,18 @@ const VehicleDB := preload("res://scripts/vehicle_db.gd")
 var _key_info := {}  # key item id -> item data (keys are made up per vehicle)
 const ITEMS := {
 	# --- food and drink
-	"canned_beans": {"name": "Canned beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 35.0, "color": "#c98a2b"},
-	"crackers": {"name": "Crackers", "type": "food", "weight": 0.2, "stack": 8, "hunger": 18.0, "color": "#d8b46a"},
-	"bread": {"name": "Bread", "type": "food", "weight": 0.4, "stack": 8, "hunger": 25.0, "spoil": 96.0, "color": "#c9a063"},
+	"canned_beans": {"name": "Canned beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 35.0, "heal": 4.0, "color": "#c98a2b"},
+	"crackers": {"name": "Crackers", "type": "food", "weight": 0.2, "stack": 8, "hunger": 18.0, "heal": 4.0, "color": "#d8b46a"},
+	"bread": {"name": "Bread", "type": "food", "weight": 0.4, "stack": 8, "hunger": 25.0, "heal": 4.0, "spoil": 96.0, "color": "#c9a063"},
 	"raw_chicken": {"name": "Raw chicken", "type": "food", "weight": 0.6, "stack": 8, "hunger": 12.0, "spoil": 24.0, "raw": true, "color": "#e8b4a0"},
-	"cooked_chicken": {"name": "Cooked chicken", "type": "food", "weight": 0.5, "stack": 8, "hunger": 50.0, "spoil": 36.0, "color": "#b5651d"},
+	"cooked_chicken": {"name": "Cooked chicken", "type": "food", "weight": 0.5, "stack": 8, "hunger": 50.0, "heal": 10.0, "spoil": 36.0, "color": "#b5651d"},
 	"raw_potato": {"name": "Potato", "type": "food", "weight": 0.3, "stack": 8, "hunger": 6.0, "spoil": 120.0, "color": "#b58b4c"},
-	"baked_potato": {"name": "Baked potato", "type": "food", "weight": 0.3, "stack": 8, "hunger": 30.0, "spoil": 72.0, "color": "#d9a441"},
-	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 42.0, "thirst": 5.0, "spoil": 24.0, "color": "#a35a1b"},
+	"baked_potato": {"name": "Baked potato", "type": "food", "weight": 0.3, "stack": 8, "hunger": 30.0, "heal": 10.0, "spoil": 72.0, "color": "#d9a441"},
+	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 42.0, "heal": 10.0, "thirst": 5.0, "spoil": 24.0, "color": "#a35a1b"},
 	"water_bottle": {"name": "Water bottle", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "color": "#5aa9e6"},
 	"soda": {"name": "Soda", "type": "drink", "weight": 0.4, "stack": 6, "thirst": 22.0, "hunger": 5.0, "color": "#c0392b"},
 	# --- medical
-	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 24, "heal": 3.0, "treat": "wound", "color": "#eeeeee"},
+	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 24, "heal": 8.0, "treat": "wound", "color": "#eeeeee"},
 	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 9, "treat": "fracture", "color": "#c8b08a"},
 	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "color": "#e9a8d0"},
 	"rehydration_salts": {"name": "Rehydration salts", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "color": "#9ad0e9"},

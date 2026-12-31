@@ -131,7 +131,7 @@ func _run() -> void:
 	var attack: Vector2 = c._attack_pos() if c.has_method("_attack_pos") else size - Vector2(130, 130)
 	var use: Vector2 = c._interact_pos()
 	var gap: float = attack.distance_to(use) - c._r("attack") - c._r("use")
-	check("USE sits beside ATTACK without touching it", gap >= 10.0 and gap <= 40.0, "gap %.0f" % gap)
+	check("USE stands well apart from ATTACK", gap >= 100.0, "gap %.0f" % gap)
 
 	# Walking only: no aim, no attack.
 	await calm()

@@ -5,7 +5,7 @@ extends RefCounted
 
 signal changed
 
-var max_weight := 40.0
+var max_weight := 45.0
 var stacks: Array = []
 var equipped: Dictionary = {}
 var worn: Dictionary = {}

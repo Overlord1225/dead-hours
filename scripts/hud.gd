@@ -9,6 +9,7 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
 const SORTS := ["type", "name", "weight"]
 const BAG_SLOT := 104.0  # four rows of these show at once on a 720 high screen
+const ACTION_W := 340.0  # the card of the tapped item
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
 const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
@@ -57,6 +58,7 @@ var _tabs: Array[Control] = []
 var _inv_box: VBoxContainer
 var _cont_box: VBoxContainer
 var _action: PanelContainer
+var _chosen: Control  # the square of the picked item
 var status_screen: StatusScreen
 var gear_screen: GearScreen
 var craft_screen: CraftScreen
@@ -348,9 +350,6 @@ func _build_panel() -> void:
 	left.add_child(pair)
 	_inv_box = _column(pair, "")
 	_cont_box = _column(pair, "")
-	_action = UI.card(UI.PAN, 20, "white")
-	_action.custom_minimum_size = Vector2(0, 112)
-	left.add_child(_action)
 
 	status_screen = StatusScreen.new()
 	_add_screen(content, status_screen)
@@ -362,6 +361,10 @@ func _build_panel() -> void:
 
 	craft_screen = CraftScreen.new()
 	_add_screen(content, craft_screen)
+	# What can be done with the tapped item floats by its square, so that it takes no room from the lists.
+	_action = UI.card(UI.PAN, 12, "white")
+	_action.visible = false
+	_panel.add_child(_action)
 	_set_tab(Tab.BAG)
 
 
@@ -752,8 +755,11 @@ func _cell(id: String, count: int, dur: int, selected: bool, tap: Callable, mark
 	return b
 
 
+## A second tap on the picked square puts it down again.
 func _select(sel: Dictionary) -> void:
-	_sel = sel
+	var again: bool = is_same(sel["stack"], _sel.get("stack")) if sel.has("stack") \
+		else sel["cont"] == _sel.get("cont", -1) and sel["id"] == _sel.get("id", "")
+	_sel = {} if again else sel
 	_refresh()
 
 
@@ -776,6 +782,7 @@ func _refresh_bag() -> void:
 	_inv_box.add_child(head)
 	var cells: Array = []
 	var held: Dictionary = {}
+	_chosen = null
 	for i in _shown(player.inv.stacks):
 		var s: Dictionary = player.inv.stacks[i]
 		var chosen: bool = _sel.has("stack") and is_same(_sel["stack"], s)
@@ -783,6 +790,8 @@ func _refresh_bag() -> void:
 			held = s
 		var mark := "IN HAND" if player.inv.is_equipped(s) else ("WORN" if player.inv.is_worn(s) else "")
 		cells.append(_cell(str(s["id"]), int(s["count"]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark, BAG_SLOT))
+		if chosen:
+			_chosen = cells.back()
 	_grid(_inv_box, cells, 4, BAG_SLOT)
 
 	_clear(_cont_box)
@@ -793,6 +802,8 @@ func _refresh_bag() -> void:
 			var s: Dictionary = _cont_items[i]
 			var chosen: bool = _sel.get("cont", -1) == i and _sel.get("id", "") == s["id"]
 			shown.append(_cell(str(s["id"]), int(s["count"]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]}), "", BAG_SLOT))
+			if chosen:
+				_chosen = shown.back()
 		_grid(_cont_box, shown, 2, BAG_SLOT)
 	_refresh_action(held)
 
@@ -822,10 +833,7 @@ func _build_filters() -> void:
 		chip.button_pressed = _cont_filter == cat
 		chip.pressed.connect(_set_filter.bind(cat))
 		_filter_row.add_child(chip)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filter_row.add_child(gap)
-	var sort := _button("Sort: %s" % SORTS[_sort], 220, 56, "", "", 24)
+	var sort := _button("Sort: %s" % SORTS[_sort], 200, 56, "", "", 24)
 	sort.pressed.connect(func():
 		_sort = (_sort + 1) % SORTS.size()
 		_refresh())
@@ -861,6 +869,8 @@ func _describe(id: String) -> String:
 				parts.append("+%d food" % int(info["hunger"]))
 			if info.get("thirst", 0.0) > 0.0:
 				parts.append("+%d water" % int(info["thirst"]))
+			if info.get("heal", 0.0) > 0.0:
+				parts.append("+%d health" % int(info["heal"]))
 			if info.get("raw", false) or info.get("dirty", false):
 				parts.append("cook it first")
 		"medical":
@@ -905,7 +915,7 @@ func _facts(s: Dictionary) -> String:
 	return ", ".join(parts.filter(func(t): return t != ""))
 
 
-## The bar under the bag: the picked item and what can be done with it.
+## The card by the picked square: the item and what can be done with it.
 func _refresh_action(held: Dictionary) -> void:
 	_clear(_action)
 	var from_cont: int = _sel.get("cont", -1)
@@ -914,21 +924,21 @@ func _refresh_action(held: Dictionary) -> void:
 		s = _cont_items[from_cont]
 	else:
 		from_cont = -1
-	var row := UI.hbox(14)
-	_action.add_child(row)
 	if s.is_empty():
-		var hint := UI.label("Tap an item.", 28, UI.INK)
-		row.add_child(hint)
+		_chosen = null
+		_action.visible = false
 		return
 	var id := str(s["id"])
 	var t := str(ItemDB.info(id).get("type", ""))
-	row.add_child(UI.icon_rect(UI.item_icon(id, 80), UI.INK))
-	var words := UI.vbox(2)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 34, UI.INK, true))
-	words.add_child(UI.wrapped(_facts(s), 24, UI.INK))
-	row.add_child(words)
+	var card := UI.vbox(6)
+	card.custom_minimum_size = Vector2(ACTION_W, 0)
+	_action.add_child(card)
+	card.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 26, UI.INK, true))
+	var facts := UI.wrapped(_facts(s), 20, UI.INK)
+	facts.custom_minimum_size = Vector2(ACTION_W, 0)
+	card.add_child(facts)
+	var row := UI.hbox(8)
+	card.add_child(row)
 	var acts: Array = []  # [text, call]
 	if from_cont >= 0:
 		acts.append(["Take", _take.bind(from_cont)])
@@ -943,10 +953,29 @@ func _refresh_action(held: Dictionary) -> void:
 			acts.append(["Store", _store.bind(s)])
 		acts.append(["Drop", player.drop_stack.bind(s)])
 	for i in acts.size():
-		var b := _button(acts[i][0], 150, 84, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var b := _button(acts[i][0], 0, 68, "Primary" if i == 0 else "", "", 26)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(acts[i][1])
 		row.add_child(b)
+
+
+## Keeps the card by its square, below it or above where there is no room, while the square is in view.
+func _place_action() -> void:
+	if not is_instance_valid(_chosen) or not _panel.visible or _tab != Tab.BAG:
+		_action.visible = false
+		return
+	var cell := _chosen.get_global_rect()
+	var view := _chosen.get_parent_control()
+	while view != null and not view is ScrollContainer:
+		view = view.get_parent_control()
+	var size := _action.get_combined_minimum_size()
+	var at := Vector2(cell.position.x, cell.end.y + 6.0)
+	if at.y + size.y > _panel.size.y - 8.0:
+		at.y = cell.position.y - size.y - 6.0
+	at.x = clampf(at.x, 144.0, _panel.size.x - size.x - 8.0)
+	_action.size = size
+	_action.global_position = at
+	_action.visible = view == null or view.get_global_rect().has_point(cell.get_center())
 
 
 # ---------------------------------------------------------------- skills
@@ -1141,5 +1170,6 @@ func _process(delta: float) -> void:
 		_fuel.value = car.fuel
 	_vehicle_card.visible = car == null and _vehicle.text != ""
 	_chat_btn.visible = not Net.solo and Settings.chat_enabled
+	_place_action()
 	_tick_controls()
 	_respawn_btn.disabled = player.respawning

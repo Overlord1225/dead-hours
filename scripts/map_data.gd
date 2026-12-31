@@ -494,7 +494,7 @@ func _add_piece(out: Dictionary, e: Vector4i, c: Vector2i) -> void:
 	var stairs: Array = b["stairs"].filter(func(s): return s["rect"].intersects(area))
 	var piece := b.duplicate()
 	piece.merge({"rect": rect, "segments": segments, "doors": doors, "rooms": _clip_rooms(b["rooms"], area),
-		"upper": upper, "stairs": stairs, "room_doors": room_doors}, true)
+		"upper": upper, "stairs": stairs, "room_doors": room_doors, "whole": b}, true)
 	out["buildings"].append(piece)
 
 

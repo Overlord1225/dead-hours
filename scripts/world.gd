@@ -27,6 +27,7 @@ const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
+const Medicine := preload("res://scripts/medicine.gd")
 const CORPSE := preload("res://scripts/corpse.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
@@ -106,11 +107,11 @@ var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
 var _built_nodes := {}
-var _cut := {}  # instance id -> the wall or door cut down for the local player
-const CUT_COVER := 3.0  # an inner wall is cut if something this tall there would hide the player
+var _hidden := {}  # instance id -> a wall or door of another building, out of the way of the view from indoors
 const CUT_SLACK := 0.25  # m
 const SILHOUETTE_EVERY := 0.1  # s
-const SIDE_ON := 0.35  # a wall seen nearer to edge-on than this (about 15 degrees) is not cut
+const WINDOW_REACH := 1.3  # m from the middle of a window to peek through it
+const SIDE_ON := 0.35  # a building seen nearer to edge-on than this (about 15 degrees) is looked for on both sides
 var _toward := Vector2.ONE  # GEOM.toward() of the local player's view
 var loading := false  # the start of this world is still hidden; the local player takes no input
 var _loading_screen: CanvasLayer
@@ -550,34 +551,35 @@ func _unload_chunk(c: Vector2i) -> void:
 	map.drop_plan(c)
 
 
-## Indoors, the roof and the storeys above the local player go, their walls towards the camera are cut down,
-## and buildings in front of what is lit are opened up in the same way. Outdoors every building stays whole.
+## Indoors, the roof and the storeys above the local player go, and buildings in front of what is lit go whole.
+## Walls of the building they are in always stand. Outdoors every building stays, but one peeked into loses its roof.
 func _update_roofs(delta: float) -> void:
 	var lp := local_player()
 	var here := local_floor()
 	var floor_y := here * GEOM.STOREY
 	_toward = GEOM.toward(lp.cam_yaw) if lp else Vector2.ONE
-	for decor in get_tree().get_nodes_in_group("wall_decor"):  # nothing may hang over a wall that is cut down
-		decor.visible = _toward.dot(decor.get_meta("out")) <= SIDE_ON
 	_building = building_at(lp.position) if lp else Rect2()
 	if _indoor_view != null:
 		_indoor_view.update(delta, lp, _building, here)
 	var gone := {}  # footprint -> true for every building opened up
 	if _building.has_area():
 		gone[_building] = true
-		var lit: Rect2 = _building if _indoor_view == null else _building.merge(_indoor_view.lit_rect())
+		var lit: Rect2 = _building
 		for roof in get_tree().get_nodes_in_group("roofs"):
 			var r := _footprint(roof)
 			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, lit, not roof.visible):
 				gone[r] = true
+	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
+		gone[_indoor_view.peeked_building()] = true
 	for roof in get_tree().get_nodes_in_group("roofs"):
 		roof.visible = not gone.has(_footprint(roof))
 	for storey in get_tree().get_nodes_in_group("storeys"):
 		var r := _footprint(storey)
 		storey.visible = not gone.has(r) or r == _building and storey.get_meta("floor") <= here
 	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
-		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5 and can_see(node.position)
-	_cut_walls(Vector2(lp.position.x, lp.position.z) if lp else Vector2.ZERO, here, gone)
+		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5 \
+			and (can_see(node.position) or _indoor_view.remembers(node.position))
+	_hide_walls(gone if _building.has_area() else {})
 
 
 ## The whole footprint a roof or storey belongs to.
@@ -598,11 +600,89 @@ func building_at(pos: Vector3) -> Rect2:
 	return Rect2()
 
 
-## Whether the local player can see what is at `pos`: always while outdoors.
+## The plan of the whole building around `pos` (map_data.gd), empty outdoors.
+func building_plan(pos: Vector3) -> Dictionary:
+	var p := Vector2(pos.x, pos.z)
+	for b in map.plan(MAP.chunk_of(pos))["buildings"]:
+		if Rect2(b["full"]).has_point(p):
+			return b.get("whole", b)
+	return {}
+
+
+## Whether the local player can see someone at `pos`: indoors, only in the rooms in sight.
 func can_see(pos: Vector3) -> bool:
-	if _indoor_view == null or not _building.has_area() or _building.has_point(Vector2(pos.x, pos.z)):
-		return true
-	return _indoor_view.sees(pos)
+	return _indoor_view == null or _indoor_view.sees(pos)
+
+
+## True if a wall, a shut door or a roof stands between `from` and the camera. `own` is not in its own way.
+func camera_hides(from: Vector3, own: Object = null) -> bool:
+	var lp := local_player()
+	if lp == null or lp.cam == null:
+		return false
+	var to: Vector3 = from + lp.cam.global_basis.z * 14.0
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var skip: Array[RID] = []
+	for i in 6:
+		query.exclude = skip
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			break
+		if hit["collider"] != own and hit["collider"].is_in_group("barriers"):
+			return true
+		skip.append(hit["rid"])
+	for roof in get_tree().get_nodes_in_group("roofs"):
+		if not roof.visible:
+			continue
+		var r := _footprint(roof)
+		var box := AABB(Vector3(r.position.x, 0.0, r.position.y), Vector3(r.size.x, roof.position.y, r.size.y))
+		if box.has_point(from) or box.intersects_segment(from, to) != null:
+			return true
+	return false
+
+
+## The window within reach of `p` on their floor, {at: Vector3, out: Vector2, floor}, or {}. The same places as
+## wall.gd paints them.
+func window_near(p: Node3D) -> Dictionary:
+	var at := Vector2(p.position.x, p.position.z)
+	var floor_no := GEOM.floor_of(p.position.y)
+	var facing := Vector2(sin(p.rotation.y), cos(p.rotation.y))
+	var best := WINDOW_REACH
+	var out := {}
+	var c := MAP.chunk_of(p.position)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var chunk: Node3D = _chunks.get(c + Vector2i(x, z))
+			if chunk == null:
+				continue
+			for e in chunk.get_meta("view"):
+				if e["floor"] != floor_no or not Rect2(e["rect"]).grow(WINDOW_REACH).has_point(at):
+					continue
+				var w: Node3D = e["node"]
+				if w.get("windows") != true:
+					continue
+				var along_x: bool = w.size.x >= w.size.z
+				var length := maxf(w.size.x, w.size.z)
+				if length < 2.0:
+					continue
+				var count := maxi(1, floori(length / 2.6))
+				for k in count:
+					var u := length / count * (k + 0.5) - length * 0.5
+					var spot := Vector2(w.position.x + (u if along_x else 0.0), w.position.z + (0.0 if along_x else u))
+					var d := spot.distance_to(at)
+					if d < best and (d < 0.8 or facing.dot((spot - at).normalized()) > 0.25):
+						best = d
+						out = {"at": Vector3(spot.x, floor_no * GEOM.STOREY, spot.y), "out": w.outward, "floor": floor_no}
+	return out
+
+
+## Looks through a window, or stops.
+func toggle_peek(window: Dictionary) -> void:
+	if _indoor_view != null:
+		_indoor_view.toggle_peek(window)
+
+
+func is_peeking() -> bool:
+	return _indoor_view != null and _indoor_view.is_peeking()
 
 
 ## True if a building on `rect`, `height` above the floor, stands between the camera and part of `lit`. One already
@@ -612,13 +692,12 @@ func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
 	return GEOM.covers(r, lit, height, _toward)
 
 
-## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on the
-## sides facing the camera, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
-## other opened buildings it is every ground floor wall. Only changes are applied.
-func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
+## Takes away the walls and doors of the other buildings opened up (`gone`): they would stand in front of the room.
+func _hide_walls(gone: Dictionary) -> void:
 	var wanted := {}
-	var room := _room_at(at, here) if _building.has_area() else Rect2()
 	for rect: Rect2 in gone:
+		if rect == _building:
+			continue
 		var lo := Vector2i(((rect.position - Vector2.ONE) / MAP.CHUNK).floor())
 		var hi := Vector2i(((rect.end + Vector2.ONE) / MAP.CHUNK).floor())
 		for x in range(lo.x, hi.x + 1):
@@ -627,55 +706,21 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 				if chunk == null:
 					continue
 				for e in chunk.get_meta("view"):
-					if e["full"] != rect:
-						continue
-					var id: int = e["node"].get_instance_id()
-					if rect != _building:
-						if e["floor"] == 0:
-							wanted[id] = e["node"]
-						continue
-					if e["floor"] != here:
-						continue
-					if _near_side(e["rect"], rect) or _near_side(e["rect"], room) \
-							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER, _toward):
-						wanted[id] = e["node"]
-	for id in _cut.keys():
+					if e["full"] == rect:
+						wanted[e["node"].get_instance_id()] = e["node"]
+	for id in _hidden.keys():
 		if not wanted.has(id):
-			if is_instance_valid(_cut[id]):  # its chunk may have unloaded
-				_cut[id].set_cut(false)
-			_cut.erase(id)
+			if is_instance_valid(_hidden[id]):  # its chunk may have unloaded
+				_hidden[id].visible = true
+			_hidden.erase(id)
 	for id in wanted:
-		if not _cut.has(id):
-			wanted[id].set_cut(true)
-			_cut[id] = wanted[id]
+		if not _hidden.has(id):
+			wanted[id].visible = false
+			_hidden[id] = wanted[id]
 
 
-## The room around `at` on floor `here`, empty if there is none. Of a large building, the part in that chunk.
-func _room_at(at: Vector2, here: int) -> Rect2:
-	for b in map.plan(MAP.chunk_of(Vector3(at.x, 0.0, at.y)))["buildings"]:
-		var rooms: Array = b["rooms"] if here == 0 else []
-		for u in b["upper"]:
-			if u["floor"] == here:
-				rooms = u["rooms"]
-		for room in rooms:
-			if Rect2(room["rect"]).has_point(at):
-				return Rect2(room["rect"])
-	return Rect2()
-
-
-## True if the wall or door box `r` runs along a side of `room` that lies between it and the camera.
-func _near_side(r: Rect2, room: Rect2) -> bool:
-	var mid := r.get_center()
-	var across := 0 if r.size.x < r.size.y else 1  # the axis the wall is thin along
-	var along := 1 - across
-	if absf(_toward[across]) <= SIDE_ON:
-		return false
-	var side: float = room.end[across] if _toward[across] > 0.0 else room.position[across]
-	return absf(mid[across] - side) < 0.1 and minf(r.end[along], room.end[along]) - maxf(r.position[along], room.position[along]) > 0.5
-
-
-## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:
-## anything else would give an interior away.
+## Characters behind a wall or building show as a silhouette. Outdoors only those out of doors, or in a room peeked
+## into; anything else would give an interior away. Indoors those in sight: the others are not drawn at all.
 func _update_silhouettes(delta: float) -> void:
 	_silhouette_timer -= delta
 	if _silhouette_timer > 0.0:
@@ -683,7 +728,13 @@ func _update_silhouettes(delta: float) -> void:
 	_silhouette_timer = SILHOUETTE_EVERY
 	var outdoors := local_player() != null and not _building.has_area()
 	for n in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("zombies"):
-		n._model.set_silhouette(outdoors and n.visible and _behind_building(n.position))
+		var on: bool = n.visible
+		if on and outdoors and building_at(n.position).has_area():
+			on = _indoor_view != null and _indoor_view.peeked_building().has_point(Vector2(n.position.x, n.position.z)) \
+				and camera_hides(n.position + Vector3.UP)
+		elif on:
+			on = _behind_building(n.position) if outdoors else camera_hides(n.position + Vector3.UP)
+		n._model.set_silhouette(on)
 
 
 func _behind_building(pos: Vector3) -> bool:
@@ -1146,6 +1197,8 @@ func door_info(id: String) -> Dictionary:
 ## Host. A player pried, pulled planks off or struck a door ("pry", "planks", "bash").
 @rpc("any_peer", "call_local", "reliable")
 func request_break(id: String, how: String) -> void:
+	var rough := how.ends_with(BreakIn.ROUGH)
+	how = how.trim_suffix(BreakIn.ROUGH)
 	if not multiplayer.is_server() or not BreakIn.NOISE.has(how):
 		return
 	var p := entities.get_node_or_null(str(_sender()))
@@ -1164,7 +1217,10 @@ func request_break(id: String, how: String) -> void:
 			_apply_door.rpc(id, true, 0)
 		"planks":
 			_apply_door.rpc(id, false, 0)
-			_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS, 0)
+			if rough and randf() < BreakIn.ROUGH_LOSE:
+				_toast.rpc_id(_sender(), "The planks split: nothing to keep")
+			else:
+				_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS, 0)
 		"bash":
 			bash("d:" + id, 1)
 
@@ -1362,6 +1418,9 @@ func open_container(cid: String, table: String) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = absi(GameState.world_seed ^ cid.hash()) + 1
 		var items: Array = ItemDB.roll_loot(table, rng, _scarcity(), meta.get("tags", []))
+		if not meta.is_empty():
+			var at: Vector2 = meta["pos"]
+			Medicine.apply(map, GameState.world_seed, cid, Vector3(at.x, int(meta["floor"]) * GEOM.STOREY, at.y), items)
 		for kid in key_slots.get(cid, []):
 			items.append(ItemDB.make_stack(str(kid), 1))  # a vehicle key hidden here
 		key_slots.erase(cid)

@@ -10,6 +10,7 @@ const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const FROM_RIGHT := -LayoutEditor.MAP_AT.position.x  # the screen edge to the minimap's left side
 const SPAN := 150.0  # meters across the minimap
 const ZOOM_MAX := 4.0  # pixels per meter on the big map
+const OPEN_PPM := 2.0  # the big map opens this close, on the player
 const TAP := 14.0  # pixels a finger may move and still be a tap
 const SEE_CAR := 30.0  # meters: a car this near has been seen, and stays on the big map
 
@@ -153,7 +154,7 @@ func open() -> void:
 	big.visible = true
 	_fingers.clear()
 	hud.controls.enabled = false
-	_big_view.ppm = _fit()
+	_big_view.ppm = minf(ZOOM_MAX, maxf(OPEN_PPM, _fit() * 2.0))
 	_centre()
 
 
@@ -193,10 +194,10 @@ func pan(pixels: Vector2) -> void:
 	_big_view.queue_redraw()
 
 
-## The whole map in the middle when it all fits, else the player.
+## The player in the middle.
 func _centre() -> void:
 	var at: Vector3 = hud.player.position
-	_big_view.centre = world.map.world_rect().get_center() if _big_view.ppm <= _fit() * 1.01 else Vector2(at.x, at.z)
+	_big_view.centre = Vector2(at.x, at.z)
 	_big_view.queue_redraw()
 
 

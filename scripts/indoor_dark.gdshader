@@ -1,4 +1,4 @@
-// Darkens everything but the building the player is in and what its open doors let them see (indoor_view.gd).
+// Blacks out everything but the building the player is in and what a peek out of a window shows (indoor_view.gd).
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, fog_disabled, cull_disabled, shadows_disabled;
 

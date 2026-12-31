@@ -16,9 +16,9 @@ const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 
-const SPEED := 5.0
-const SPRINT_MULT := 1.55
-const CROUCH_MULT := 0.55
+const SPEED := 4.0  # m/s walking; a zombie does 2.2
+const SPRINT_MULT := 1.6
+const CROUCH_MULT := 0.6
 const SPRINT_DRAIN := 20.0  # stamina per second while sprinting
 const STAMINA_REGEN := 14.0
 const STAMINA_DELAY := 0.8  # seconds after sprinting before stamina comes back
@@ -49,6 +49,9 @@ const THIRST_RATE := 0.10
 const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
+const SLEEP_HEAL := 60.0
+const SLEEP_HUNGER := 25.0  # what a sleep costs
+const SLEEP_THIRST := 25.0
 
 const TAP_SAFE := 6  # drinks and fills from taps in a game day before the water turns bad
 const TAP_SICK_CHANCE := 0.6  # per drink past that, the chance of dirty water
@@ -183,6 +186,7 @@ var _body_how := ""
 var _body_t := 0.0
 
 var _near: Node3D
+var _window := {}  # the window in reach, when nothing else is
 var _e_was := false
 var _i_was := false
 var _h_was := false
@@ -198,6 +202,7 @@ var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, 
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
+var _sleeping := false  # this rest heals at its end
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var _bubble: Label3D
@@ -476,6 +481,8 @@ func _physics_process(delta: float) -> void:
 		fatigue = minf(100.0, fatigue + REST_RATE * delta)
 		if input.length() > 0.3:
 			_resting = 0.0
+		elif _resting <= 0.0 and _sleeping:
+			_slept()
 		velocity = Vector3.ZERO
 		_stand_down()
 		return
@@ -503,6 +510,8 @@ func _physics_process(delta: float) -> void:
 	_update_near()
 	if interact and _near:
 		_near.interact(self)
+	elif interact and not _window.is_empty():
+		_world().toggle_peek(_window)
 
 	_attack_cd -= delta
 	_shove_cd -= delta
@@ -905,7 +914,7 @@ func _move_speed() -> float:
 		s *= HEAVY_SPEED
 	for w in wounds:
 		if w["type"] == "fracture":
-			s *= 0.8 if w["treated"] else 0.5
+			s *= 0.8 if w["treated"] else 0.6
 			break
 	return s
 
@@ -1232,7 +1241,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	if drain > 0.0:
 		health -= drain * delta
 	elif hunger > 50.0 and thirst > 50.0 and health < max_health:
-		health = minf(max_health, health + 0.2 * delta)
+		health = minf(max_health, health + 0.3 * delta)
 	if _mod("random_heal") > 1.0 and health > 0.0:
 		_tick_luck(delta)
 
@@ -1308,7 +1317,19 @@ func _add_wound(part: String, type: String) -> void:
 
 func rest() -> void:
 	_resting = REST_SECONDS
-	toast("Resting... move to stop")
+	_sleeping = GameState.is_night() or GameState.is_wet_weather()
+	toast("Sleeping... move to stop" if _sleeping else "Resting... move to stop. Sleep heals only at night or in rain")
+
+
+## A sleep not broken off: health back, for food and water.
+func _slept() -> void:
+	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
+		toast("Too hungry or thirsty to sleep well")
+		return
+	hunger -= SLEEP_HUNGER
+	thirst -= SLEEP_THIRST
+	health = minf(max_health, health + SLEEP_HEAL)
+	toast("You slept well: health restored, but you wake hungry")
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1347,7 +1368,7 @@ func treat_wound(wd: Dictionary) -> void:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
 			return
-		health = minf(max_health, health + 3.0 + 2.0 * skills.lvl("survival"))
+		health = minf(max_health, health + float(ItemDB.info("bandage")["heal"]) + 2.0 * skills.lvl("survival"))
 	wd["treated"] = true
 	skills.add_xp("survival", 6.0)
 	inv.changed.emit()
@@ -1453,7 +1474,7 @@ func create_character(choice: Dictionary) -> void:
 
 
 func _apply_modifiers() -> void:
-	inv.max_weight = (40.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
+	inv.max_weight = (45.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
 	stealth_level = skills.lvl("stealth")
 	skills.xp_mult = _mod("xp")
 	max_health = 100.0 * _mod("max_health")
@@ -1491,6 +1512,7 @@ func _reach_of(n: Node3D) -> float:
 
 func _update_near() -> void:
 	_near = null
+	_window = {}
 	var best := INF
 	var facing := Vector2(sin(rotation.y), cos(rotation.y))
 	for n in get_tree().get_nodes_in_group("interactables"):
@@ -1509,6 +1531,11 @@ func _update_near() -> void:
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
 	near_verb = _near.verb(self) if _near else ""
+	if _near == null:  # nothing else in reach: a window will do
+		_window = _world().window_near(self)
+		if not _window.is_empty():
+			near_prompt = "Stop looking" if _world().is_peeking() else "Look through the window"
+			near_verb = "PEEK"
 
 
 func toast(text: String) -> void:
@@ -1866,8 +1893,22 @@ func _tick_break(delta: float, input: Vector2) -> void:
 	var total: float = BreakIn.SECONDS[_break_how]
 	hud.set_vehicle_text("%s %d%%" % ["Prying" if _break_how == "pry" else "Pulling planks", int(minf(_break_t / total, 1.0) * 100.0)])
 	if _break_t >= total:
-		w.request_break.rpc_id(1, _break_door.id, _break_how)
+		var how := _break_how
+		if inv.count_of("crowbar") <= 0:
+			how += BreakIn.ROUGH
+			if randf() < BreakIn.ROUGH_HURT:
+				_hurt_prying()
+		w.request_break.rpc_id(1, _break_door.id, how)
 		_stop_break()
+
+
+## The hammer slipped.
+func _hurt_prying() -> void:
+	if invulnerable:
+		return
+	health -= BreakIn.ROUGH_DAMAGE
+	Sfx.play("hurt", position)
+	_add_wound("arms", "scratch")
 
 
 ## Distance from `from` to the first wall or shut door on the way to `to`, INF if there is none. Furniture,
@@ -1968,6 +2009,8 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 			sick = maxf(sick, SICK_RISKY)
 		else:
 			toast("Dirty water. You got away with it. Boil it first.")
+	if fresh != "rotten" and not info.get("raw", false):
+		health = minf(max_health, health + float(info.get("heal", 0.0)))
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)

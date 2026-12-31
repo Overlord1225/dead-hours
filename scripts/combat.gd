@@ -30,7 +30,7 @@ const SHOVE_COOLDOWN := 2.5  # until the next shove
 const SHOVE_RECOVER := 0.5  # until the next attack
 const SHOVE_NOISE := 3.0
 
-const STANCE_SPEED := 0.35  # of walking speed: 1.75 m/s, a zombie walks 2.2
+const STANCE_SPEED := 0.44  # of walking speed: 1.76 m/s, a zombie walks 2.2
 const TIRED_SPEED := 0.8  # movement while out of breath
 const TIRED_COOLDOWN := 1.5  # swings, stomps and shoves while out of breath
 

@@ -3,7 +3,7 @@ extends Control
 ## SNEAK, RUN (on or off) and the WEAPON switcher on the right half. WEAPON: a tap swaps to the
 ## last weapon, a hold opens a wheel to slide over and let go (Q on a keyboard). ATTACK is an aim stick: hold it and drag to aim,
 ## and the player attacks by itself. A tap, or a finger held still, does nothing. RELOAD shows while a gun is
-## in hand, USE only with something in reach. Driving, HORN, EXIT and LIGHTS take the places of ATTACK, USE
+## in hand. USE stands apart from the others and is greyed with nothing in reach. Driving, HORN, EXIT and LIGHTS take the places of ATTACK, USE
 ## and SNEAK. The buttons can be resized and moved in Settings. Colours come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
@@ -15,7 +15,7 @@ const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one t
 const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
 ## name -> [from the right edge, from the bottom, radius]
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [250.0, 250.0, 62.0], "reload": [400.0, 230.0, 52.0], "sneak": [225.0, 375.0, 52.0],
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [470.0, 130.0, 62.0], "reload": [400.0, 270.0, 52.0], "sneak": [225.0, 375.0, 52.0],
 	"weapon": [290.0, 110.0, 60.0], "run": [110.0, 375.0, 52.0]}
 const PAIR_GROWS_TO := 1.15  # SNEAK and RUN grow no further: larger, they no longer fit between USE and the menu button
 const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
@@ -402,8 +402,8 @@ func _input(e: InputEvent) -> void:
 				_stick_at = Time.get_ticks_msec()
 				_origin = e.position
 				_pos = e.position
-			elif right and use_active and e.position.distance_to(_interact_pos()) < _r("use"):
-				_interact_flag = true
+			elif right and e.position.distance_to(_interact_pos()) < _r("use"):
+				_interact_flag = use_active  # greyed, it takes the touch and does nothing
 			elif right and gun_mode and not vehicle_mode and e.position.distance_to(_reload_pos()) < _r("reload"):
 				_reload_flag = true
 			elif right and not vehicle_mode and e.position.distance_to(_at("run")) < _r("run"):
@@ -468,10 +468,10 @@ func _text(text: String, at: Vector2, size_px: int, color: Color = UI.TEXT) -> v
 
 
 ## A road sign of `side` pixels centred on `at`. Plates are kept so their wear does not crawl between frames.
-func _sign(at: Vector2, side: float, paint: String, line: Color, shape := "") -> void:
+func _sign(at: Vector2, side: float, paint: String, line: Color, shape := "", worn := true) -> void:
 	var key := paint + shape
 	if not _plates.has(key):
-		_plates[key] = UI.plate(paint, line, 0, true, shape)
+		_plates[key] = UI.plate(paint, line, 0, worn, shape)
 	draw_style_box(_plates[key], Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side))
 
 
@@ -495,12 +495,12 @@ func _draw() -> void:
 	var knob := center if _stick_id == -1 else center + (_pos - _origin).limit_length(ring)
 	_sign(knob, 84.0 * Settings.joystick_size, "white", Color.TRANSPARENT, "octagon")
 
-	if use_active:
-		var verb := use_label.capitalize()
-		var u := _r("use")
-		_sign(_interact_pos(), u * 2.25, "yellow", UI.INK, "diamond")
-		_icon(VERB_ICONS.get(use_label, "hand"), _interact_pos() - Vector2(0, u * 0.24), u * 0.64, UI.INK)
-		_text(verb, _interact_pos() + Vector2(0, u * 0.34), 28 if verb.length() < 7 else 22, UI.INK)
+	var verb := use_label.capitalize()
+	var u := _r("use")
+	var ink := UI.INK if use_active else Color(UI.BONE, 0.45)
+	_sign(_interact_pos(), u * 2.25, "yellow" if use_active else "steel", ink, "diamond", use_active)
+	_icon(VERB_ICONS.get(use_label, "hand"), _interact_pos() - Vector2(0, u * 0.24), u * 0.64, ink)
+	_text(verb, _interact_pos() + Vector2(0, u * 0.34), 28 if verb.length() < 7 else 22, ink)
 	if vehicle_mode:
 		_round(_attack_pos(), _r("attack"), "horn", "Horn")
 		_round(_crouch_pos(), _r("sneak"), "light", "", lights_on)
