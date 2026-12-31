@@ -287,6 +287,34 @@ func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs:
 		(parent.get_child(-1) as MeshInstance3D).material_override = _floor_mat(finish)
 
 
+## The painted basketball court of a covered court, with a hoop at each end. Only drawn.
+func _add_court(parent: Node3D, room: Rect2) -> void:
+	var s := Exterior.Shape.new()
+	var court := room.grow(-1.6)
+	var along_x := court.size.x >= court.size.y
+	var paint := Color(0.16, 0.36, 0.42)
+	var white := Color(0.9, 0.9, 0.85)
+	s.box(court, 0.02, 0.03, paint)
+	var mid := court.get_center()
+	var long := court.size.x if along_x else court.size.y
+	var wide := court.size.y if along_x else court.size.x
+	# A rect given as (along the court, across it) from its middle.
+	var at := func(u: float, v: float, du: float, dv: float) -> Rect2:
+		return Rect2(mid + (Vector2(u, v) if along_x else Vector2(v, u)), Vector2(du, dv) if along_x else Vector2(dv, du))
+	for v: float in [-wide * 0.5, wide * 0.5 - 0.12]:
+		s.box(at.call(-long * 0.5, v, long, 0.12), 0.03, 0.04, white)
+	for u: float in [-long * 0.5, -0.06, long * 0.5 - 0.12]:
+		s.box(at.call(u, -wide * 0.5, 0.12, wide), 0.03, 0.04, white)
+	s.box(at.call(-1.2, -1.2, 2.4, 2.4), 0.031, 0.039, Color(0.75, 0.3, 0.2))
+	for end: float in [-1.0, 1.0]:
+		var back: float = end * (long * 0.5 + 0.5)
+		s.box(at.call(minf(back - end * 3.6, back), -1.8, 3.6, 3.6), 0.03, 0.035, Color(0.75, 0.3, 0.2))  # the key
+		s.box(at.call(back - 0.08, -0.08, 0.16, 0.16), 0.0, 2.7, Color(0.3, 0.3, 0.32))
+		s.box(at.call(back - end * 0.2 - 0.05, -0.9, 0.1, 1.8), 2.3, 3.3, white)
+		s.box(at.call(minf(back - end * 0.75, back - end * 0.2), -0.25, 0.55, 0.5), 2.55, 2.62, Color(0.9, 0.4, 0.1))
+	parent.add_child(s.node("Court"))
+
+
 static func _floor_mat(finish: String) -> ShaderMaterial:
 	if not _floors.has(finish):
 		if _floor_shader == null:
@@ -355,6 +383,8 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
 		_add_floor(chunk, room["rect"], room["type"], b["kind"], false)
+		if b.get("look", "") == "covered_court" and room["type"] == "hall" and room["rect"].get_area() > 200 and r == b["full"]:
+			_add_court(chunk, Rect2(room["rect"]))
 	for seg in GEOM.wall_segments(b):
 		var w := _seg(chunk, seg[0], seg[1], solid, b)
 		if w != null:

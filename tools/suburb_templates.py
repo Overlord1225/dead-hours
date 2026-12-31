@@ -26,7 +26,7 @@ import os
 
 OUT = "build/showroom_suburb"
 CHUNK = 32
-PLOT = 80  # showroom spacing: the biggest building and the pumps in front of it fit
+PLOT = 96  # showroom spacing: the biggest building and the pumps in front of it fit
 
 SIDES = ["s", "e", "n", "w"]  # each is one quarter turn on from the one before
 STEP = {"n": (0, -1), "s": (0, 1), "w": (-1, 0), "e": (1, 0)}
@@ -903,7 +903,7 @@ add("gas_station", "gas", ["FFFFFRRRR*6", "FFFFFTTTT*3"], "FR FT", "sF", stock="
 add("school_2f", "school", ["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*2", "SSSIIIIIIIIIII*5", "IIIIIIIIIIIIII*2",
     "OOOOOOOTTTTTTT*4"], "IC Ic IO IT", "sO eI",
     upper=["CCCCCCCccccccc*7", "IIIIIIIIIIIIII*9", "OOOOOOOTTTTTTT*4"], up_links="IC Ic IO IT", most=10,
-    furn=["..u..d...u..d.", "r......r......", "...d.d....d.d.", ".d......d.....", ".d.d.d..d.d.d.", "...d......d...", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", ".c............", "....r..l......", "d.............", ".........l...."],
+    furn=["..u..d...u..d.", "r......r......", "...d.d....d.d.", ".d......d.....", ".d.d.d..d.d.d.", "...d......d...", "..............", "..............", "..............", "..............", ".......n...n..", "..............", ".......n...n..", "..............", "..............", "..............", ".c............", "....r..l......", "d.............", ".........l...."],
     up_furn=["..u..d...u..d.", "r......r......", "...d.d....d.d.", ".d......d.....", ".d.d.d..d.d.d.", "...d......d...", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "....r..l......", "d.h...........", ".........l...."])
 add("health_station", "clinic", ["OOOOOPPPPPTTT*5", "IIIIIIIIIIIII*3", "qqqqqqWWWWWWW*6"], "IO IP IT Iq IW", "sq eI",
     stock="pharmacy", tags=["medical"], most=8,
@@ -912,7 +912,7 @@ add("barangay_hall", "civic", ["OOOOOJJJJTTTT*5", "IIIIIIIIIIIII*3", "qqqqqQQQQQ
     most=7,
     furn=[".d.r..E...ll.", ".............", ".h...........", "........k....", ".............", ".............", ".............", ".............", "...........r.", ".............", "d.C..........", ".h...........", ".............", "....n.......u", "............."])
 add("covered_court", "civic", ["TTTTAAAAAAAAAAARRRR*4", "QQQQQQQQQQQQQQQQQQQ*16"], "QT QA QR", "sQ wQ eQ", most=4,
-    furn=[".lk..u...C.........", "..................r", "...........h......h", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "...................", "u..................", "..................."])
+    furn=[".lk..u...C.........", "..................r", "...........h......h", "...................", "...................", "...................", "..n.............n..", "...................", "..n.............n..", "...................", "...................", "...................", "...................", "...................", "..n.............n..", "...................", "..n.............n..", "...................", "u..................", "..................."])
 add("police_station", "police", ["JJJJTTTTZZZZOOO*5", "IIIIIIIIIIIIIII*3", "qqqqqqqoooooooo*6"], "IJ IT IZ IO Iq Io", "sq eI", tags=["police"],
     most=8,
     furn=[".E...ll..rc..c.", "...............", "..............c", "...............", "...............", "...............", "...............", "...............", ".d..cd...d..cd.", ".......h.......", ".h........h....", "...............", "C.....n........", "..............."])
@@ -944,8 +944,11 @@ def hall(w, d):
         shelves += row("shelf", "warehouse", [x + 0.5 for x in range(2, w - 2, 4)], z + 0.5)
     for x in (2, w - 3):  # stacked boxes along the back wall
         shelves = shelves[:14] + [{"pos": [x + 0.5, 1.5], "kind": "box", "table": "", "back": "n"}] + shelves[14:]
+    for z in range(4, d - 4, 3):  # crates along both side walls
+        shelves.append({"pos": [1.5, z + 0.5], "kind": "box", "table": "", "back": "w"})
+        shelves.append({"pos": [w - 2.5, z + 0.5], "kind": "box", "table": "", "back": "e"})
     return {"kind": "warehouse", "look": "warehouse", "size": [w, d], "door_x": w // 2, "partition": None,
-            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:18]}
+            "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": shelves[:18] + [c for c in shelves[18:] if c["kind"] == "box"]}
 
 
 # --- showroom ----------------------------------------------------------------------------------
@@ -954,7 +957,7 @@ def write_showroom():
     shown = {"%s_%s" % (name, side): rotate(t, side) for name, t in TEMPLATES.items() for side in SIDES}
     shown["hall_20x16"] = hall(20, 16)
     columns = math.ceil(math.sqrt(len(shown)))
-    large = [{"template": name, "x": (i % columns) * PLOT + 16, "z": (i // columns) * PLOT + 16}
+    large = [{"template": name, "x": (i % columns) * PLOT + 4, "z": (i // columns) * PLOT + 4}  # inside one chunk, so whole
              for i, name in enumerate(sorted(shown))]
     chunks = columns * PLOT // CHUNK + 1
     os.makedirs(OUT, exist_ok=True)
