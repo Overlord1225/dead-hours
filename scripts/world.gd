@@ -28,6 +28,7 @@ const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
+const Windows := preload("res://scripts/windows.gd")
 const Medicine := preload("res://scripts/medicine.gd")
 const CORPSE := preload("res://scripts/corpse.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
@@ -71,6 +72,8 @@ var dynamic_root: Node3D  # ground items, built objects, vehicles
 # Shared world state. Host is authoritative; clients hold copies of doors/ground/built/vehicles.
 var door_state := {}  # door id -> bool open
 var door_barricade := {}  # door id -> int barricade hp
+var window_broken := {}  # window id (windows.gd) -> bool, only for windows someone changed
+var window_bars := {}  # window id -> int hp of the boards
 var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
@@ -575,6 +578,8 @@ func _update_roofs(delta: float) -> void:
 			var r := _footprint(roof)
 			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, lit, not roof.visible):
 				gone[r] = true
+	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
+		gone[_indoor_view.peeked_building()] = true
 	for roof in get_tree().get_nodes_in_group("roofs"):
 		roof.visible = not gone.has(_footprint(roof))
 	for storey in get_tree().get_nodes_in_group("storeys"):
@@ -1010,6 +1015,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state, corpses)
+	_window_state.rpc_id(id, window_broken, window_bars)
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
@@ -1316,6 +1322,117 @@ func _notice_tick() -> void:
 		else:
 			continue
 		_notice_sent[who] = v
+
+
+# ---------------------------------------------------------------- windows
+
+## {broken, barricade, placed}
+func window_info(id: String) -> Dictionary:
+	return Windows.info(window_broken, window_bars, GameState.world_seed, id)
+
+
+## What the wall of `size` around `pos` paints for each of its windows.
+func window_looks(pos: Vector3, size: Vector3) -> Array:
+	var floor_no := GEOM.floor_of(pos.y - size.y * 0.5 + 0.1)
+	return Windows.spots(pos, size).map(func(at): return Windows.look(window_info(Windows.id_of(at, floor_no))))
+
+
+## The ground floor window within `reach` of `p`, or {}: {id, at: Vector3, out: Vector2, outside: bool}.
+func window_near(p: Node3D, reach: float = Windows.REACH) -> Dictionary:
+	if GEOM.floor_of(p.position.y) != 0:
+		return {}
+	var at := Vector2(p.position.x, p.position.z)
+	var facing := Vector2(sin(p.rotation.y), cos(p.rotation.y))
+	var best := reach
+	var out := {}
+	for w in get_tree().get_nodes_in_group("windowed_walls"):
+		if w.global_position.y > GEOM.STOREY or Vector2(w.position.x, w.position.z).distance_to(at) > w.size.x + w.size.z + reach:
+			continue
+		for spot: Vector2 in Windows.spots(w.global_position, w.size):
+			var d := spot.distance_to(at)
+			if d < best and (d < 0.8 or facing.dot((spot - at).normalized()) > 0.25):
+				best = d
+				out = {"id": Windows.id_of(spot, 0), "at": Vector3(spot.x, 0.0, spot.y), "out": w.outward,
+					"outside": w.outward.dot(at - spot) > 0.0}
+	return out
+
+
+func toggle_peek(window: Dictionary) -> void:
+	if _indoor_view != null:
+		_indoor_view.toggle_peek(window)
+
+
+func is_peeking() -> bool:
+	return _indoor_view != null and _indoor_view.is_peeking()
+
+
+## The player within reach of the window `id`, or null.
+func _at_window(id: String) -> Node3D:
+	var p: Node3D = entities.get_node_or_null(str(_sender()))
+	var at := Windows.pos_of(id)
+	if p == null or p.dead or not at.is_finite() or p.position.distance_to(at) > BreakIn.REACH + 1.0:
+		return null
+	return p
+
+
+## Host. A player broke the glass, or pulled the boards off ("planks", with BreakIn.ROUGH without a crowbar).
+@rpc("any_peer", "call_local", "reliable")
+func request_window(id: String, how: String) -> void:
+	if not multiplayer.is_server() or _at_window(id) == null:
+		return
+	var info := window_info(id)
+	var at := Windows.pos_of(id)
+	if how == "break":
+		if info["broken"] or info["barricade"] > 0:
+			return
+		noise(at, BreakIn.NOISE["bash"])
+		play_fx.rpc("glass", at)
+		_apply_window.rpc(id, true, 0)
+		if randf() < Windows.CUT_CHANCE:
+			_window_cut.rpc_id(_sender())
+	elif how.begins_with("planks") and info["barricade"] > 0:
+		noise(at, BreakIn.NOISE["planks"])
+		_apply_window.rpc(id, info["broken"], 0)
+		if how.ends_with(BreakIn.ROUGH) and randf() < BreakIn.ROUGH_LOSE:
+			_toast.rpc_id(_sender(), "The planks split: nothing to keep")
+		else:
+			_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS if info["placed"] else Windows.SEED_PLANKS, 0)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_board_window(id: String, hp: int) -> void:
+	if not multiplayer.is_server() or _at_window(id) == null:
+		return
+	var info := window_info(id)
+	if info["barricade"] > 0:
+		return
+	_apply_window.rpc(id, info["broken"], _built_hp(clampi(hp, 1, 80)))
+
+
+@rpc("authority", "call_local", "reliable")
+func _window_cut() -> void:
+	var p := local_player()
+	if p != null:
+		p.cut_on_glass()
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_window(id: String, broken: bool, barricade: int) -> void:
+	window_broken[id] = broken
+	window_bars[id] = barricade
+	_repaint_windows()
+
+
+@rpc("authority", "reliable")
+func _window_state(broken: Dictionary, bars: Dictionary) -> void:
+	window_broken = broken
+	window_bars = bars
+	_repaint_windows()
+
+
+func _repaint_windows() -> void:
+	for w in get_tree().get_nodes_in_group("windowed_walls"):
+		w.set_states(window_looks(w.position, w.size))
 
 
 # ---------------------------------------------------------------- corpses
@@ -2621,7 +2738,8 @@ func _save_data() -> Dictionary:
 		"game": Net.GAME_VERSION, "name": Net.player_name, "played": roundi(played),
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
-		"doors": door_state, "barricades": door_barricade, "containers": container_state,
+		"doors": door_state, "barricades": door_barricade, "windows": window_broken, "window_bars": window_bars,
+		"containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {},
@@ -2657,6 +2775,10 @@ func _load_save(data: Dictionary) -> void:
 	door_barricade = {}
 	for k in data.get("barricades", {}):
 		door_barricade[k] = int(data["barricades"][k])
+	window_broken = data.get("windows", {})
+	window_bars = {}
+	for k in data.get("window_bars", {}):
+		window_bars[k] = int(data["window_bars"][k])
 	container_state = {}
 	for k in data.get("containers", {}):
 		container_state[k] = _norm_container(data["containers"][k])

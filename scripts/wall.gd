@@ -1,8 +1,10 @@
 extends StaticBody3D
-## Wall segment: a solid box. Body origin is the box center. All walls share one material, which paints the windows
-## (looks only), and walls of one size and colour share a mesh.
+## Wall segment: a solid box. Body origin is the box center. All walls share one material, which paints the windows,
+## and walls of one size, colour and window states share a mesh. A window is no hole in the box: windows.gd says what
+## each one is like.
 
 const Grit := preload("res://scripts/grit.gd")
+const Windows := preload("res://scripts/windows.gd")
 const CUT_H := 0.5  # m left standing of a cut wall
 
 const CODE := """
@@ -16,6 +18,7 @@ varying vec2 world_at;
 varying vec2 face_at;  // along the wall, and up
 varying float weather;  // 1 on the faces that look out of the building
 varying flat vec2 origin_at;
+varying flat int states;  // 2 bits a window (windows.gd), the first window lowest
 
 float rnd(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -29,6 +32,7 @@ void vertex() {
 	origin_at = MODEL_MATRIX[3].xz * 0.137;
 	face_at = vec2(world_at.x + world_at.y, (MODEL_MATRIX * vec4(VERTEX, 1.0)).y);
 	weather = UV2.y;
+	states = int(UV.y + 0.5);
 }
 
 void fragment() {
@@ -54,11 +58,22 @@ void fragment() {
 		if (d < 0.66 && height > 0.82 && height < 2.02) {
 			bool glass = d < 0.56 && height > 0.92 && height < 1.92 && d > 0.035;
 			color = glass ? vec3(0.025, 0.045, 0.055) + vec3(0.02, 0.035, 0.04) * step(1.45, height + d * 0.5) : vec3(0.3, 0.28, 0.24);
-			// Every window has its own fate, the same for everyone: the wall's place and the window's number.
-			float fate = rnd(origin_at + vec2(floor(UV.x / slot) * 7.0, 1.0));
+			// What this window is like now: 0 whole, 1 boarded, 2 broken.
+			int state = (states >> (2 * int(floor(UV.x / slot)))) & 3;
 			float x = mod(UV.x, slot) - slot * 0.5;
-			if (fate < 0.35) {  // boarded: three crooked planks, a little wider than the frame
-				float tilt = x * (fate - 0.17) * 0.8;
+			bool pane = d < 0.56 && height > 0.92 && height < 1.92;
+			if (glass && state == 0) {  // glass, paler towards the top
+				color = vec3(0.09, 0.16, 0.19) + vec3(0.05, 0.07, 0.08) * step(1.45, height + d * 0.5);
+			}
+			if (pane && state != 0) {  // no glass: a black hole, with shards left in the frame
+				float tooth = abs(fract(x * 4.3 + height) - 0.5);
+				float shard = min(min(height - 0.92, 1.92 - height), 0.56 - d);
+				color = shard < 0.02 + 0.22 * tooth * rnd(origin_at + vec2(floor(x * 4.3 + height), 2.0))
+					? vec3(0.09, 0.16, 0.19) : vec3(0.004);
+			}
+			if (state == 1) {  // boarded: three crooked planks, a little wider than the frame
+				float fate = rnd(origin_at + vec2(floor(UV.x / slot) * 7.0, 1.0));
+				float tilt = x * (fate - 0.5) * 0.28;
 				float board = fract((height - 0.82 + tilt) / 0.4);
 				if (board < 0.7) {
 					color = vec3(0.23, 0.13, 0.055) * (0.75 + 0.5 * rnd(vec2(floor((height - 0.82 + tilt) / 0.4), fate)));
@@ -66,13 +81,13 @@ void fragment() {
 						color = vec3(0.02);  // nails
 					}
 				}
-			} else if (fate < 0.7 && glass) {  // broken: a black hole with shards left in the frame
-				float a = atan(height - 1.42, x);
-				float edge = 0.28 + 0.2 * rnd(vec2(floor(a * 2.6), fate));
-				if (length(vec2(x, height - 1.42)) < edge + 0.12 * abs(fract(a * 2.6) - 0.5)) {
-					color = vec3(0.004);
-				}
 			}
+			// as worn as the wall: grain, old stains, streaks and the dust of the sill
+			color *= 0.75 + 0.5 * fine;
+			color = mix(color, color * vec3(0.5, 0.39, 0.24), smoothstep(0.5, 0.72, mid.b * 0.6 + big.r * 0.4) * 0.8);
+			color *= 1.0 - 0.25 * step(0.75, rnd(vec2(floor(run * 11.0), 5.0)));
+			color = mix(color, vec3(0.09, 0.068, 0.042),
+					(1.0 - smoothstep(0.92, 1.22, height + (mid.g - 0.5) * 0.4)) * 0.5 * step(0.02, color.g));
 		}
 	}
 	// inside faces: skirting, dirt creeping up from the floor, and now and then old blood
@@ -89,13 +104,14 @@ const PLAIN := Color(0.66, 0.61, 0.54)
 
 static var _mat: ShaderMaterial
 static var _unit: Array  # the mesh arrays of a 1 m cube
-static var _meshes := {}  # [size, colour, windows, outward] -> ArrayMesh
+static var _meshes := {}  # [size, colour, windows, outward, window states] -> ArrayMesh
 
 var size := Vector3(1.0, 2.4, 0.3)
 var color := PLAIN
 var windows := false
 var outward := Vector2.ZERO  # x, z out of the building for a wall on its outside, zero for a wall inside
 var cut := false
+var states := 0  # of its windows, 2 bits each (set_states)
 var _mesh: MeshInstance3D
 
 
@@ -112,8 +128,8 @@ static func material() -> ShaderMaterial:
 ## A box of `size` with the colour in its vertices and, on its two long faces, where along them a vertex is.
 ## `color` goes on the faces that show outside (`outward` and the two ends, which close the corners); the faces
 ## indoors are plain. A wall inside is drawn a hair short of its box, so it never flickers through another wall.
-static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2) -> ArrayMesh:
-	var key := [size, color, windows, outward]
+static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2, states: int = 0) -> ArrayMesh:
+	var key := [size, color, windows, outward, states]
 	if _meshes.has(key):
 		return _meshes[key]
 	if _unit.is_empty():
@@ -137,7 +153,7 @@ static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2) -
 		var outside := not inner and (normals[i].dot(out) > 0.5 or end_face)
 		var long_face := absf(normals[i].z if along_x else normals[i].x) > 0.5
 		colors.append(color if outside else PLAIN)
-		uv.append(Vector2((verts[i].x if along_x else verts[i].z) + length * 0.5, 0.0))
+		uv.append(Vector2((verts[i].x if along_x else verts[i].z) + length * 0.5, states))
 		uv2.append(Vector2(length if windows and long_face else 0.0, 1.0 if outside else 0.0))
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_TANGENT] = null
@@ -148,6 +164,16 @@ static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2) -
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_meshes[key] = mesh
 	return mesh
+
+
+## Paints its windows again. `looks` has windows.gd's state of each, in the order of Windows.spots().
+func set_states(looks: Array) -> void:
+	var packed := 0
+	for k in looks.size():
+		packed |= int(looks[k]) << (2 * k)
+	states = packed
+	if _mesh != null:
+		_mesh.mesh = _box(size, color, windows, outward, states)
 
 
 ## Knee high while it would be in the way of the view. Collision never changes.
@@ -165,9 +191,31 @@ func _ready() -> void:
 	shape.size = size
 	col.shape = shape
 	add_child(col)
+	if windows:
+		add_to_group("windowed_walls")
+		add_to_group("windowed")  # senses.gd asks it whether a ray goes through glass
 
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = _box(size, color, windows, outward)
+	_mesh.mesh = _box(size, color, windows, outward, states)
 	add_child(_mesh)
 	_mesh.material_override = material()
 	set_cut(cut)
+
+
+## Whether `point` on this wall is in the opening of a window that lets through sight, or with `noise` sound.
+func lets_through(point: Vector3, noise: bool) -> bool:
+	if not windows:
+		return false
+	var floor_y := position.y - size.y * 0.5
+	var up := point.y - floor_y
+	if up < Windows.SILL or up > Windows.HEAD:
+		return false
+	var along := 0 if size.x >= size.z else 1
+	var at := Vector2(point.x, point.z)
+	var spots := Windows.spots(global_position, size)
+	for k in spots.size():
+		if absf(at[along] - spots[k][along]) > Windows.HALF_GLASS:
+			continue
+		var state := (states >> (2 * k)) & 3
+		return state == Windows.BROKEN or not noise and state == Windows.WHOLE
+	return false

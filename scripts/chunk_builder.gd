@@ -3,6 +3,7 @@ extends RefCounted
 ## the shared materials, scripts and door state.
 
 const BreakIn := preload("res://scripts/break_in.gd")
+const Windows := preload("res://scripts/windows.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const Exterior := preload("res://scripts/exterior.gd")
@@ -312,6 +313,8 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
 	var mid := Vector2(a + b) * 0.5
 	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
+	if w.windows:
+		w.set_states(world.window_looks(w.position, size))
 	parent.add_child(w)
 	solid.append_array(GEOM.segment_cells(a, b))
 	return w

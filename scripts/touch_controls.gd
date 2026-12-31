@@ -94,6 +94,10 @@ var _turn := 0.0  # pixels dragged sideways, not yet taken
 var _stick_at := 0  # ms, when the stick finger went down
 var _zoom := 1.0
 var _interact_flag := false
+var _use_id := -9  # the finger on USE, -9 when none
+var use_held: bool:
+	get:
+		return _use_id != -9
 var use_label := "USE"  # the action for what is in reach
 var use_active := false  # something is in reach
 var _crouch_flag := false
@@ -524,6 +528,7 @@ func _press_on_foot(id: int, at: Vector2, on_stick_side: bool) -> void:
 		_hold_weapon(id, at)
 	elif at.distance_to(_interact_pos()) < _r("use"):
 		_interact_flag = use_active  # greyed, it takes the touch and does nothing
+		_use_id = id
 	elif gun_mode and at.distance_to(_reload_pos()) < _r("reload"):
 		_reload_flag = true
 	elif at.distance_to(_at("run")) < _r("run"):
@@ -568,6 +573,8 @@ func _press_driving(id: int, at: Vector2) -> void:
 
 ## Lets go of whatever finger `id` was on, WEAPON aside.
 func _forget(id: int) -> void:
+	if id == _use_id:
+		_use_id = -9
 	_free.erase(id)
 	if _pads.erase(id):
 		_update_drive()

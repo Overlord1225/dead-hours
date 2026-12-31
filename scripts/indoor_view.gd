@@ -5,11 +5,13 @@ extends Node3D
 
 const SHADER := preload("res://scripts/indoor_dark.gdshader")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const Windows := preload("res://scripts/windows.gd")
 const Exterior := preload("res://scripts/exterior.gd")
 const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
 const DIM_ALPHA := 0.6
+const PEEK_ALPHA := 0.93  # over the rooms a window does not show
 const DARK_FADE := 0.2  # s
 const SIGHT_BINS := 256
 const SIGHT_RANGE := 25.0  # m
@@ -31,6 +33,8 @@ var _lit: Array[Rect2] = []  # rooms in sight now
 var _dark: Array[Rect2] = []  # rooms of this floor that are not
 var _timer := 0.0
 var _amount := 0.0
+var _peek := {}  # the window looked through from outside (world.window_near), empty when not peeking
+var _peeked := Rect2()  # its building
 
 
 func _ready() -> void:
@@ -56,11 +60,33 @@ func dirty() -> void:
 	_timer = 0.0
 
 
+## Starts looking through `window` from outside, or stops if already at it.
+func toggle_peek(window: Dictionary) -> void:
+	_peek = {} if _peek.get("id", "") == window["id"] else window
+	_peeked = Rect2()
+	_timer = 0.0
+
+
+func is_peeking() -> bool:
+	return not _peek.is_empty()
+
+
+## The building looked into from outside, empty when not doing that.
+func peeked_building() -> Rect2:
+	return _peeked
+
+
 ## `building` is the footprint around the player, empty outdoors.
 func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> void:
 	var inside := player != null and building.has_area()
-	_amount = move_toward(_amount, 1.0 if inside else 0.0, delta / DARK_FADE)
-	if inside:
+	if not _peek.is_empty() and (inside or player == null or player.dead or player.in_car
+			or player.position.distance_to(_peek["at"]) > Windows.PEEK_KEEP):
+		_peek = {}
+		_peeked = Rect2()
+	_amount = move_toward(_amount, 1.0 if inside or not _peek.is_empty() else 0.0, delta / DARK_FADE)
+	if not _peek.is_empty():
+		_show_peek(player)
+	elif inside:
 		if building != _building or floor_no != _floor:
 			_timer = 0.0
 		_building = building
@@ -80,14 +106,42 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 		_building = Rect2()
 		_lit.clear()
 		_dark.clear()
+	_mat.set_shader_parameter("outside_open", 0.0 if _peek.is_empty() else 1.0)
 	_plane.visible = _amount > 0.0
 	if player != null:
 		_plane.position = Vector3(player.position.x, 0.0, player.position.z)
-	_mat.set_shader_parameter("amount", _amount * DIM_ALPHA)
+	_mat.set_shader_parameter("amount", _amount * (DIM_ALPHA if _peek.is_empty() else PEEK_ALPHA))
+
+
+## The room behind the window, and nothing else of that building: the street stays as it is.
+func _show_peek(player: Node3D) -> void:
+	var world := get_tree().current_scene
+	var out: Vector2 = _peek["out"]
+	var behind: Vector3 = _peek["at"] - Vector3(out.x, 0.0, out.y) * 0.6
+	_peeked = world.building_at(behind)
+	var room: Rect2 = world._room_at(Vector2(behind.x, behind.z), 0)
+	_lit.clear()
+	_dark.clear()
+	var whole: Dictionary = world.building_plan(behind)
+	for r in whole.get("rooms", []):
+		(_lit if Rect2(r["rect"]).has_point(Vector2(behind.x, behind.z)) else _dark).append(Rect2(r["rect"]))
+	if _lit.is_empty() and room.has_area():
+		_lit.append(room)
+	_eye = Vector2(behind.x, behind.z)
+	_reach_rect = _peeked
+	_tell_rooms(0)
+	_bins.fill(0.0)
+	_texture.update(_image())
+	_mat.set_shader_parameter("eye", _eye)
+	_mat.set_shader_parameter("lit", Vector4())
+	_mat.set_shader_parameter("lift", WALL_H)
+	_mat.set_shader_parameter("toward", GEOM.toward(player.cam_yaw))
 
 
 ## True if someone at `pos` is in sight.
 func sees(pos: Vector3) -> bool:
+	if _peeked.has_area() and _peeked.has_point(Vector2(pos.x, pos.z)):
+		return GEOM.floor_of(pos.y) == 0 and _in(_lit, Vector2(pos.x, pos.z))
 	if not _building.has_area():
 		return true
 	var p := Vector2(pos.x, pos.z)
@@ -180,6 +234,11 @@ func _find_rooms(player: Node3D) -> void:
 					_lit.append(Rect2(rect))
 				else:
 					_dark.append(Rect2(rect))
+	_tell_rooms(_floor)
+
+
+## Hands the lit and the dark rooms to the shader.
+func _tell_rooms(floor_no: int) -> void:
 	# The nearest first, should a building have more rooms than the shader takes.
 	_dark.sort_custom(func(a, b): return a.get_center().distance_squared_to(_eye) < b.get_center().distance_squared_to(_eye))
 	for list in [["lit_rooms", "lit_count", _lit, MAX_LIT], ["dark_rooms", "dark_count", _dark, MAX_DARK]]:
@@ -189,7 +248,7 @@ func _find_rooms(player: Node3D) -> void:
 		_mat.set_shader_parameter(list[1], out.size())
 		out.resize(list[3])
 		_mat.set_shader_parameter(list[0], out)
-	_mat.set_shader_parameter("base", _floor * STOREY)
+	_mat.set_shader_parameter("base", floor_no * STOREY)
 
 
 ## True if rooms `a` and `b` share a metre of edge with neither a wall nor a shut door on it.

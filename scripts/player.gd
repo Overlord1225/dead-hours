@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const CORPSE := preload("res://scripts/corpse.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
+const Windows := preload("res://scripts/windows.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
 const SkillsScript := preload("res://scripts/skills.gd")
 const CharData := preload("res://scripts/character_data.gd")
@@ -190,6 +191,10 @@ var _body_how := ""
 var _body_t := 0.0
 
 var _near: Node3D
+var _window := {}  # the window in reach, when nothing else is (world.window_near)
+var _window_press := {}  # the window USE is being held at: a tap looks, a hold forces the way
+var _window_hold := 0.0
+var _window_task := {}  # {how: "climb" or "planks", window, t, to}, standing still until done
 var _e_was := false
 var _i_was := false
 var _h_was := false
@@ -469,6 +474,11 @@ func _physics_process(delta: float) -> void:
 
 	_tick_break(delta, input)
 	_tick_dispose(delta, input)
+	if not _window_task.is_empty():
+		_tick_window_task(delta, input)
+		velocity = Vector3.ZERO
+		_stand_down()
+		return
 	if driving:
 		sprinting = false
 		crouching = false
@@ -517,6 +527,7 @@ func _physics_process(delta: float) -> void:
 	_update_near()
 	if interact and _near:
 		_near.interact(self)
+	_tick_window_use(delta, interact and _near == null, e_down or controls != null and controls.use_held)
 
 	_attack_cd -= delta
 	_shove_cd -= delta
@@ -1386,6 +1397,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	var prot := _protection(part)
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
+	stop_window_task("You stopped")
 	Sfx.play("hurt", position)
 	if bite:
 		if randf() >= prot:
@@ -1422,6 +1434,7 @@ func _die() -> void:
 		exit_vehicle()
 	dead = true
 	_stop_break()
+	stop_window_task()
 	_stop_dispose()
 	_stand_down()
 	health = 0.0
@@ -1555,6 +1568,7 @@ func _reach_of(n: Node3D) -> float:
 
 func _update_near() -> void:
 	_near = null
+	_window = {}
 	var best := INF
 	var facing := Vector2(sin(rotation.y), cos(rotation.y))
 	for n in get_tree().get_nodes_in_group("interactables"):
@@ -1573,6 +1587,162 @@ func _update_near() -> void:
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
 	near_verb = _near.verb(self) if _near else ""
+	if _near == null:  # nothing else in reach: a window will do
+		_window = _world().window_near(self)
+		if not _window.is_empty():
+			var words := _window_words(_window)
+			near_verb = words[0]
+			near_prompt = words[1]
+
+
+# ---------------------------------------------------------------- windows
+
+func _has_pry_tool() -> bool:
+	return inv.count_of("hammer") > 0 or inv.count_of("crowbar") > 0
+
+
+## [USE button word, prompt] for a window.
+func _window_words(w: Dictionary) -> Array:
+	var info: Dictionary = _world().window_info(w["id"])
+	if info["barricade"] > 0:
+		return ["PLANKS", "Pull the boards off the window"] if _has_pry_tool() else ["LOCKED", "Boarded window"]
+	if not w["outside"]:
+		return ["CLIMB", "Climb through the window"] if info["broken"] else ["BREAK", "Hold to break the window"]
+	var hold := "climb through" if info["broken"] else "break it"
+	if _world().is_peeking():
+		return ["STOP", "Stop looking (hold: %s)" % hold]
+	return ["PEEK", "Look through the window (hold: %s)" % hold]
+
+
+## `pressed` is this frame's USE at a window, `held` whether it is still down.
+func _tick_window_use(delta: float, pressed: bool, held: bool) -> void:
+	if _window_press.is_empty():
+		if pressed and not _window.is_empty():
+			_window_press = _window
+			_window_hold = 0.0
+		return
+	if _window.get("id", "") != _window_press["id"]:
+		_window_press = {}
+		return
+	if held:
+		_window_hold += delta
+		if _window_hold < Windows.HOLD:
+			return
+		var w := _window_press
+		_window_press = {}
+		window_force(w)
+		return
+	var w := _window_press
+	_window_press = {}
+	window_tap(w)
+
+
+func window_tap(w: Dictionary) -> void:
+	var info: Dictionary = _world().window_info(w["id"])
+	if info["barricade"] > 0:
+		if _has_pry_tool():
+			window_force(w)
+		else:
+			toast("Boarded up. Use a hammer or a crowbar.")
+	elif w["outside"]:
+		_world().toggle_peek(w)
+	elif info["broken"]:
+		window_force(w)
+	else:
+		toast("Hold USE to break the window")
+
+
+## Breaks a whole window, climbs through a broken one, or pulls the boards off.
+func window_force(w: Dictionary) -> void:
+	var info: Dictionary = _world().window_info(w["id"])
+	if info["barricade"] > 0:
+		if not _has_pry_tool():
+			toast("Boarded up. Use a hammer or a crowbar.")
+			return
+		_window_task = {"how": "planks", "window": w, "t": 0.0, "from": position}
+		toast("Pulling the planks off... stand still")
+	elif not info["broken"]:
+		_show_move(0)
+		_world().request_window.rpc_id(1, w["id"], "break")
+	else:
+		var to := _climb_to(w)
+		if not to.is_finite():
+			toast("Something is in the way on the other side")
+			return
+		_window_task = {"how": "climb", "window": w, "t": 0.0, "from": position, "to": to}
+		sprinting = false
+		toast("Climbing through...")
+
+
+## Where the climber lands on the other side of the window, or Vector3.INF if there is no room.
+func _climb_to(w: Dictionary) -> Vector3:
+	var out := Vector3(w["out"].x, 0.0, w["out"].y)
+	var far := -out if w["outside"] else out
+	var along := Vector3(out.z, 0.0, out.x)
+	var shape := SphereShape3D.new()
+	shape.radius = 0.3
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.exclude = [get_rid()]
+	for depth in [0.7, 1.0]:
+		for side in [0.0, 0.4, -0.4]:
+			var to: Vector3 = w["at"] + far * depth + along * side
+			query.transform = Transform3D(Basis.IDENTITY, to + Vector3(0, 0.6, 0))
+			var hits := get_world_3d().direct_space_state.intersect_shape(query)
+			if not hits.any(func(h): return h["collider"] is StaticBody3D):
+				return to
+	return Vector3.INF
+
+
+func stop_window_task(said: String = "") -> void:
+	if _window_task.is_empty():
+		return
+	_window_task = {}
+	if hud:
+		hud.set_vehicle_text("")
+	if said != "":
+		toast(said)
+
+
+func _tick_window_task(delta: float, input: Vector2) -> void:
+	var how: String = _window_task["how"]
+	var w: Dictionary = _window_task["window"]
+	var info: Dictionary = _world().window_info(w["id"])
+	if input.length() > 0.3 or position.distance_to(_window_task["from"]) > 0.5:
+		stop_window_task("You stopped")
+		return
+	if (info["barricade"] > 0) != (how == "planks"):
+		stop_window_task()  # someone else got there first
+		return
+	_window_task["t"] += delta
+	var total: float = Windows.CLIMB_SECONDS if how == "climb" else BreakIn.SECONDS["planks"]
+	var t: float = _window_task["t"]
+	rotation.y = atan2(w["at"].x - position.x, w["at"].z - position.z)
+	hud.set_vehicle_text("%s %d%%" % ["Climbing" if how == "climb" else "Pulling planks", int(minf(t / total, 1.0) * 100.0)])
+	if t < total:
+		return
+	if how == "climb":
+		position = _window_task["to"]
+		position.y = _world().height_at(position)
+		report_state()
+	else:
+		var ask := "planks"
+		if inv.count_of("crowbar") <= 0:
+			ask += BreakIn.ROUGH
+			if randf() < BreakIn.ROUGH_HURT:
+				_hurt_prying()
+		_world().request_window.rpc_id(1, w["id"], ask)
+	stop_window_task()
+
+
+## One break in ten leaves a cut.
+func cut_on_glass() -> void:
+	if invulnerable or dead:
+		return
+	Sfx.play("hurt", position)
+	_add_wound("arms", "scratch")
+
+
 
 
 func toast(text: String) -> void:
@@ -2193,12 +2363,18 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 				if dist < best and d.barricade == 0 and not d.locked and GEOM.same_level(d.global_position.y, global_position.y):
 					best = dist
 					door = d
-			if door == null:
-				toast("Stand next to a door")
+			var window: Dictionary = w.window_near(self, 2.0)
+			if not window.is_empty() and w.window_info(window["id"])["barricade"] == 0 \
+					and (door == null or position.distance_to(window["at"]) < best):
+				w.request_board_window.rpc_id(1, window["id"], BARRICADE_HP + 8 * carp)
+				toast("Window boarded up")
+			elif door != null:
+				w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 8 * carp)
+				toast("Door barricaded")
+			else:
+				toast("Stand next to a door or a window")
 				return
-			w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 8 * carp)
 			skills.add_xp("crafting", 12.0)
-			toast("Door barricaded")
 		"wall":
 			var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 			var rot := PI * 0.5 if absf(forward.x) > absf(forward.z) else 0.0

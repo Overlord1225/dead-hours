@@ -14,6 +14,7 @@ const EDGE_LEVEL := 0.6  # the most it half notices
 const SEARCH_LEVEL := 0.75  # how noticed a player is while still being looked for
 const EYE := 1.6  # m, a zombie's eyes and a standing player's head
 const LOW_HEAD := 1.2  # m, a crouched or seated player's head
+const LOW_WINDOW_HEAD := 1.25  # m: a head lower than this is below a window sill
 
 
 ## How far a zombie sees. `daylight` is 0 at night and 1 by day, `stealth` the player's own factor, `mult` the server's.
@@ -39,7 +40,8 @@ static func hears(d: float, radius: float, mult: float, walled: bool) -> bool:
 
 
 ## Whether something stands in the line. For sight every solid thing does (walls, shut doors, furniture, as high as
-## they are); with `walls_only` just the barriers do, which is what muffles noise.
+## they are); with `walls_only` just the barriers do, which is what muffles noise. Sight goes through a window with no
+## boards on it, noise only through a broken one; a head below the sill is hidden by it.
 static func blocked(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, walls_only := false) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	var skip: Array[RID] = []
@@ -50,6 +52,8 @@ static func blocked(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3
 			return false
 		var body: Node = hit["collider"]
 		if body.is_in_group("barriers") if walls_only else (body is StaticBody3D and not body.is_in_group("see_through")):
-			return true
+			if not (body.is_in_group("windowed") and (walls_only or fposmod(minf(from.y, to.y), 2.8) >= LOW_WINDOW_HEAD)
+					and body.lets_through(hit["position"], walls_only)):
+				return true
 		skip.append(hit["rid"])
 	return false

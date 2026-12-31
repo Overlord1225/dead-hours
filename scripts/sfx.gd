@@ -32,6 +32,7 @@ func _ready() -> void:
 	_streams["thunder"] = _noise(1.8, 2.2, 0.85, 0.9)
 	_streams["reload"] = _noise(0.12, 16.0, 0.7, 0.5)  # new sounds go last: each is generated from the same random run
 	_streams["locked"] = _thud(0.18, 180.0, 9.0)
+	_streams["glass"] = _noise(0.45, 9.0, 1.0, 0.8)
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
