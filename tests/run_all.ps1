@@ -86,6 +86,14 @@ if (-not $pfi.WaitForExit(90000)) { Stop-Process -Id $pfi.Id -Force; Write-Outpu
 Get-Content $fi | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $fi | Select-String "fight unit done: 0 failure").Count -eq 0) { $failed++ }
 
+Write-Output "== animation unit test =="
+$an = Join-Path $env:TEMP "dh_anim.txt"
+$pan = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $an -RedirectStandardError "$an.err" `
+	-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/anim_unit.gd"
+if (-not $pan.WaitForExit(90000)) { Stop-Process -Id $pan.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+Get-Content $an | Where-Object { $_ -match "FAIL|done" }
+if ((Get-Content $an | Select-String "anim done: 0 failure").Count -eq 0) { $failed++ }
+
 Write-Output "== detection test =="
 $de = Join-Path $env:TEMP "dh_detect.txt"
 $pde = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $de -RedirectStandardError "$de.err" `

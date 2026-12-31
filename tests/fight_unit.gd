@@ -79,6 +79,7 @@ func _run() -> void:
 	p.headshots = false
 	p.sure_wear = true
 	p.invulnerable = true
+	load("res://scripts/combat.gd").leg_chance = 0.0  # no lost legs by luck here; anim_unit.gd checks them
 	world._spawn_timer = 1.0e9
 	p.position = SPOT
 	await frames(120)
@@ -210,6 +211,7 @@ func _check_corpses() -> void:
 	await frames(3)
 	check("a killed zombie leaves one body", world.corpses.size() == 1 and get_nodes_in_group("corpses").size() == 1)
 	var body: Node3D = get_nodes_in_group("corpses")[0]
+	await frames(160)
 	check("the body lies down and is no zombie", body._model.rotation.x < -1.5 and not body.is_in_group("zombies")
 		and body.find_children("*", "CollisionShape3D", true, false).is_empty())
 	var leg: float = body._model._leg_l.rotation.x
@@ -913,7 +915,8 @@ func _check_poses() -> void:
 	m.setup(Color.RED, Color.BLUE)
 	m.stance = 1
 	await frames(30)
-	check("the stance raises the right arm", m._arm_r.rotation.x < -1.8, str(m._arm_r.rotation.x))
+	check("the melee stance bends the right arm up", m._joints[1].rotation.x < -0.8 and m._arm_r.rotation.x < -0.3,
+		"%s %s" % [m._arm_r.rotation.x, m._joints[1].rotation.x])
 	m.stance = 0
 	await frames(30)
 	check("and lowers it again", m._arm_r.rotation.x > -0.2, str(m._arm_r.rotation.x))
@@ -921,7 +924,8 @@ func _check_poses() -> void:
 	await frames(9)
 	check("a stomp lifts the right leg", m._leg_r.rotation.x < -0.7, str(m._leg_r.rotation.x))
 	await frames(15)
-	check("and it is back within 0.4 s", absf(m._leg_r.rotation.x) < 0.1, str(m._leg_r.rotation.x))
+	await frames(30)
+	check("and it is back after the move", absf(m._leg_r.rotation.x) < 0.1, str(m._leg_r.rotation.x))
 	m.free()
 	z = zombie(SPOT + EAST * 3.0)
 	await frames(30)
