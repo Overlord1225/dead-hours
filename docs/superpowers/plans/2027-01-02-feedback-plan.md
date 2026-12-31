@@ -28,7 +28,7 @@ Task-level plan. Nothing here is built yet. "Now" notes come from reading the co
 - **Corpse sickness "gone":** the code runs but costs about 1 health. Reproduce, then make it noticeable (status chip, longer sickness).
 - **Seeing inside nearby houses:** a house that blocks the view loses its roof and every ground-floor wall (`world.gd` `_cut_walls`). Cut only what blocks the view and keep its inside dark.
 - **Too much fading of walls and doors:** same code. Review which walls and doors need cutting.
-- **Graphical issues in some houses:** the owner does not remember which. Walk through every building type in game with screenshots, then fix.
+- **Graphical issues in some houses:** the owner does not remember which. The owner will send in-game screenshots on 2027-01-02; start from those. Then walk through every building type, rotating the camera to see each one from all sides, and fix.
 
 ## Batch 2: menu and controls
 - Remove the Character entry from the main menu (the editor stays in new-game creation; check that joining a server still reaches it).
