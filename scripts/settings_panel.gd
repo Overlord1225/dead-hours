@@ -26,9 +26,9 @@ func _ready() -> void:
 		_tabs.append(b)
 
 	_new_page()
-	_slider("Master volume", Settings.master, 0.0, 1.0, func(v): Settings.master = v)
-	_slider("Music volume", Settings.music, 0.0, 1.0, func(v): Settings.music = v)
-	_slider("Effects volume", Settings.sfx, 0.0, 1.0, func(v): Settings.sfx = v)
+	_slider("Master", Settings.master, 0.0, 1.0, func(v): Settings.master = v)
+	_slider("SFX", Settings.sfx, 0.0, 1.0, func(v): Settings.sfx = v)
+	_slider("Music", Settings.music, 0.0, 1.0, func(v): Settings.music = v)
 
 	_new_page()
 	_toggle("Shadows", Settings.shadows, func(on): Settings.shadows = on)
@@ -38,7 +38,9 @@ func _ready() -> void:
 		Settings.view_distance = i
 		Settings.apply())
 	_row("View distance", view)
-	_slider("Render scale", Settings.render_scale, 0.5, 1.0, func(v): Settings.render_scale = v)
+	_hint("How much of the map loads around you. Near is fastest.")
+	_slider("3D resolution", Settings.render_scale, 0.5, 1.0, func(v): Settings.render_scale = v)
+	_hint("Lower is faster and blurrier.")
 	_toggle("Less motion", Settings.less_motion, func(on): Settings.less_motion = on)
 
 	_new_page()
@@ -107,10 +109,24 @@ func _slider(text: String, value: float, lo: float, hi: float, setter: Callable)
 	s.step = 0.05
 	s.value = value
 	s.custom_minimum_size = Vector2(0, 48)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var number := UI.label("%d%%" % roundi(value * 100.0), 30)
+	number.custom_minimum_size = Vector2(100, 0)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	s.value_changed.connect(func(v: float):
+		number.text = "%d%%" % roundi(v * 100.0)
 		setter.call(v)
 		Settings.apply())
-	_row(text, s)
+	var both := UI.hbox(12)
+	both.add_child(s)
+	both.add_child(number)
+	_row(text, both)
+
+
+## One line under a row that says what it does.
+func _hint(text: String) -> void:
+	_page.add_child(UI.label(text, 22, UI.DIM))
 
 
 func _toggle(text: String, value: bool, setter: Callable) -> void:

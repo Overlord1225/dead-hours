@@ -58,7 +58,8 @@ func _process(_delta: float) -> bool:
 	for id in db.ITEMS:
 		if not db.CATEGORIES.has(db.category(id)):
 			check("item has a loot category: " + id, false)
-	check("bat is a weapon, bandage medical, ammo is ammo", db.category("bat") == "weapons" and db.category("bandage") == "medical" and db.category("ammo_9mm") == "ammo")
+	check("bat and ammo are weapons, bandage medical, soda food and drink", db.category("bat") == "weapons" and db.category("bandage") == "medical"
+		and db.category("ammo_9mm") == "weapons" and db.category("soda") == "food" and db.category("nails") == "materials")
 	var mk := func(id: String, n: int) -> Dictionary: return {"id": id, "count": n, "dur": 0, "t": 0.0}
 	var items: Array = [mk.call("canned_beans", 4), mk.call("pistol", 1), mk.call("bandage", 3)]
 	var r: Dictionary = db.take_fitting(items, 100.0, "")
@@ -73,13 +74,13 @@ func _process(_delta: float) -> bool:
 	check("take_fitting leaves an item that is too heavy", r["taken"].is_empty() and r["left"] == 1 and items.size() == 1)
 	# Stack helpers used by storage.
 	var pile: Array = []
-	db.add_to_stacks(pile, "bandage", 8, 0)  # stack size 6
-	check("add_to_stacks splits at the stack size", pile.size() == 2 and pile[0]["count"] == 6 and pile[1]["count"] == 2)
+	db.add_to_stacks(pile, "bandage", 26, 0)  # stack size 24
+	check("add_to_stacks splits at the stack size", pile.size() == 2 and pile[0]["count"] == 24 and pile[1]["count"] == 2)
 	db.add_to_stacks(pile, "bandage", 3, 0)
-	check("add_to_stacks tops up existing stacks", pile.size() == 3 and pile[1]["count"] == 5 and pile[2]["count"] == 0 or pile.size() == 2 and pile[1]["count"] == 5)
+	check("add_to_stacks tops up existing stacks", pile.size() == 2 and pile[1]["count"] == 5)
 	db.add_to_stacks(pile, "pipe", 1, 33)
 	db.add_to_stacks(pile, "pipe", 1, 20)
-	check("weapons never stack and keep their durability", pile.size() >= 4 and pile[pile.size() - 2]["dur"] == 33 and pile[pile.size() - 1]["dur"] == 20)
+	check("weapons never stack and keep their durability", pile.size() == 4 and pile[pile.size() - 2]["dur"] == 33 and pile[pile.size() - 1]["dur"] == 20)
 	check("stacks_weight adds item weights", is_equal_approx(db.stacks_weight([{"id": "plank", "count": 3}, {"id": "bandage", "count": 2}]), 3.2))
 	check("storage capacities are set", db.STORAGE_CAP["crate"] == 40.0 and db.STORAGE_CAP["locker"] == 100.0)
 	# Repair math (packed durability: wear * 1000 + durability left).

@@ -1367,7 +1367,7 @@ func create_character(choice: Dictionary) -> void:
 
 
 func _apply_modifiers() -> void:
-	inv.max_weight = (25.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
+	inv.max_weight = (40.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
 	stealth_level = skills.lvl("stealth")
 	skills.xp_mult = _mod("xp")
 

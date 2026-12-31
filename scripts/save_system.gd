@@ -23,6 +23,22 @@ func delete_world(world_seed: int) -> void:
 		DirAccess.remove_absolute(p)
 
 
+## Every save of this folder, the most recently written first.
+func all() -> Array:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return []
+	var found: Array = []  # [time, data]
+	for fn in d.get_files():
+		if fn.begins_with("world_") and fn.ends_with(".json"):
+			var p := dir + "/" + fn
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(p))
+			if parsed is Dictionary and parsed.has("seed"):
+				found.append([FileAccess.get_modified_time(p), parsed])
+	found.sort_custom(func(a, b): return a[0] > b[0])
+	return found.map(func(f): return f[1])
+
+
 ## Most recently written save, or {} when there is none.
 func latest() -> Dictionary:
 	var d := DirAccess.open(dir)

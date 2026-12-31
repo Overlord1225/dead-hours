@@ -7,6 +7,8 @@ const UI := preload("res://scripts/ui.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
 const SkillsData := preload("res://scripts/skills.gd")
+const SORTS := ["type", "name", "weight"]
+const BAG_SLOT := 104.0  # four rows of these show at once on a 720 high screen
 const SLOTS := ["head", "torso", "legs", "feet"]
 const SLOT_NAMES := {"head": "Head", "torso": "Body", "legs": "Legs", "feet": "Feet"}
 const SettingsPanelScript := preload("res://scripts/settings_panel.gd")
@@ -65,7 +67,9 @@ var _cook_source := ""
 var _cont_id := ""
 var _cont_items: Array = []
 var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
-var _cont_filter := ""  # "" = all, else an ItemDB category
+var _cont_filter := ""  # "" = all, else an ItemDB category; for the bag and the container alike
+var _sort := 0  # index into SORTS
+var _filter_row: HBoxContainer
 
 var _pause_menu: Control
 var _pause_settings: Control
@@ -324,22 +328,24 @@ func _build_panel() -> void:
 	var content := UI.vbox(16)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content.offset_left = 176
-	content.offset_top = 32
+	content.offset_top = 12
 	content.offset_right = -48
-	content.offset_bottom = -32
+	content.offset_bottom = -12
 	_panel.add_child(content)
 
 	var bag := _tab_root(content)
-	var left := UI.vbox(16)
+	var left := UI.vbox(8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag.add_child(left)
+	_filter_row = UI.hbox(8)
+	left.add_child(_filter_row)
 	var pair := UI.hbox(40)
 	pair.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(pair)
 	_inv_box = _column(pair, "")
 	_cont_box = _column(pair, "")
 	_action = UI.card(UI.PAN, 20, "white")
-	_action.custom_minimum_size = Vector2(0, 148)
+	_action.custom_minimum_size = Vector2(0, 112)
 	left.add_child(_action)
 
 	var status := _tab_root(content)
@@ -538,7 +544,6 @@ func toggle_panel(force = null) -> void:
 
 func show_container(cid: String, contents: Array, cap: float = 0.0) -> void:
 	if cid != _cont_id:
-		_cont_filter = ""
 		_sel = {}
 	_cont_id = cid
 	_cont_cap = cap
@@ -701,16 +706,16 @@ func _columns() -> int:
 	return clampi(int((_root.size.x - 224.0 - 40.0) * 0.5 / 122.0), 3, 5)
 
 
-func _grid(parent: Control, cells: Array, fill := 0) -> void:
+func _grid(parent: Control, cells: Array, fill := 0, side := 112.0) -> void:
 	var grid := GridContainer.new()
 	grid.columns = _columns()
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	parent.add_child(grid)
 	for cell in cells:
 		grid.add_child(cell)
 	for i in maxi(0, fill * grid.columns - cells.size()):
-		grid.add_child(UI.slot(""))
+		grid.add_child(UI.slot("", 0, -1.0, false, side))
 
 
 ## Share of a new item's durability left, -1 for things that do not wear.
@@ -719,8 +724,8 @@ func _wear_share(id: String, dur: int) -> float:
 	return -1.0 if full <= 0.0 else clampf(ItemDB.dur_now(dur) / full, 0.0, 1.0)
 
 
-func _cell(id: String, count: int, dur: int, selected: bool, tap: Callable, mark := "") -> Button:
-	var b := UI.slot(id, count, _wear_share(id, dur), selected)
+func _cell(id: String, count: int, dur: int, selected: bool, tap: Callable, mark := "", side := 112.0) -> Button:
+	var b := UI.slot(id, count, _wear_share(id, dur), selected, side)
 	b.pressed.connect(tap)
 	if mark != "":
 		var l := UI.label(mark, 18, UI.RED if selected else UI.HOT, true)
@@ -735,9 +740,10 @@ func _select(sel: Dictionary) -> void:
 
 
 func _refresh_bag() -> void:
+	_build_filters()
 	_clear(_inv_box)
 	var head := UI.hbox(20)
-	head.custom_minimum_size = Vector2(0, 72)
+	head.custom_minimum_size = Vector2(0, 56)
 	head.add_child(UI.label("Bag", 34, UI.TEXT, true))
 	var weight := ProgressBar.new()
 	weight.custom_minimum_size = Vector2(0, 14)
@@ -752,23 +758,24 @@ func _refresh_bag() -> void:
 	_inv_box.add_child(head)
 	var cells: Array = []
 	var held: Dictionary = {}
-	for s: Dictionary in player.inv.stacks:
+	for i in _shown(player.inv.stacks):
+		var s: Dictionary = player.inv.stacks[i]
 		var chosen: bool = _sel.has("stack") and is_same(_sel["stack"], s)
 		if chosen:
 			held = s
 		var mark := "IN HAND" if player.inv.is_equipped(s) else ("WORN" if player.inv.is_worn(s) else "")
-		cells.append(_cell(str(s["id"]), int(s["count"]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark))
-	_grid(_inv_box, cells, 3)
+		cells.append(_cell(str(s["id"]), int(s["count"]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark, BAG_SLOT))
+	_grid(_inv_box, cells, 4, BAG_SLOT)
 
 	_clear(_cont_box)
 	if _cont_id != "":
 		_build_container_header()
 		var shown: Array = []
-		for i in _filtered_indices():
+		for i in _shown(_cont_items):
 			var s: Dictionary = _cont_items[i]
 			var chosen: bool = _sel.get("cont", -1) == i and _sel.get("id", "") == s["id"]
-			shown.append(_cell(str(s["id"]), int(s["count"]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]})))
-		_grid(_cont_box, shown, 2)
+			shown.append(_cell(str(s["id"]), int(s["count"]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]}), "", BAG_SLOT))
+		_grid(_cont_box, shown, 2, BAG_SLOT)
 	_refresh_action(held)
 
 
@@ -782,18 +789,48 @@ func _build_container_header() -> void:
 	if _cont_cap > 0.0:
 		top.add_child(UI.label("Stored %.1f / %.0f kg" % [ItemDB.stacks_weight(_cont_items), _cont_cap], 24, UI.DIM))
 	var all := _button("Take all", 160, 72, "", "", 28)
-	all.disabled = _filtered_indices().is_empty()
+	all.disabled = _shown(_cont_items).is_empty()
 	all.pressed.connect(_take_all)
 	top.add_child(all)
 	_cont_box.add_child(top)
-	var chips := HFlowContainer.new()
+
+
+## The category chips and the sort order, over the bag and the container.
+func _build_filters() -> void:
+	_clear(_filter_row)
 	for cat in [""] + ItemDB.CATEGORIES:
-		var chip := _button("All" if cat == "" else str(ItemDB.CATEGORY_LABELS[cat]), 0, 48, "Glass", "", 24)
+		var chip := _button("All" if cat == "" else str(ItemDB.CATEGORY_LABELS[cat]), 0, 56, "Glass", "", 24)
 		chip.toggle_mode = true
 		chip.button_pressed = _cont_filter == cat
 		chip.pressed.connect(_set_filter.bind(cat))
-		chips.add_child(chip)
-	_cont_box.add_child(chips)
+		_filter_row.add_child(chip)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_filter_row.add_child(gap)
+	var sort := _button("Sort: %s" % SORTS[_sort], 220, 56, "", "", 24)
+	sort.pressed.connect(func():
+		_sort = (_sort + 1) % SORTS.size()
+		_refresh())
+	_filter_row.add_child(sort)
+
+
+## The indices of the stacks of `items` that pass the filter, in the order picked: by type, then name; by name; or
+## heaviest first. The stacks themselves stay where they are.
+func _shown(items: Array) -> Array:
+	var keys := {}
+	for i in items.size():
+		var id := str(items[i]["id"])
+		var cat := ItemDB.category(id)
+		if _cont_filter != "" and cat != _cont_filter:
+			continue
+		var called := ItemDB.item_name(id)
+		match SORTS[_sort]:
+			"type": keys[i] = [ItemDB.CATEGORIES.find(cat), called, i]
+			"name": keys[i] = [called, i]
+			"weight": keys[i] = [-float(ItemDB.info(id).get("weight", 0.1)) * int(items[i]["count"]), called, i]
+	var out: Array = keys.keys()
+	out.sort_custom(func(a, b): return keys[a] < keys[b])
+	return out
 
 
 ## What an item does, in a few words.
@@ -867,7 +904,7 @@ func _refresh_action(held: Dictionary) -> void:
 		return
 	var id := str(s["id"])
 	var t := str(ItemDB.info(id).get("type", ""))
-	row.add_child(UI.icon_rect(UI.item_icon(id, 100), UI.INK))
+	row.add_child(UI.icon_rect(UI.item_icon(id, 80), UI.INK))
 	var words := UI.vbox(2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -888,7 +925,7 @@ func _refresh_action(held: Dictionary) -> void:
 			acts.append(["Store", _store.bind(s)])
 		acts.append(["Drop", player.drop_stack.bind(s)])
 	for i in acts.size():
-		var b := _button(acts[i][0], 150, 92, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
+		var b := _button(acts[i][0], 150, 84, "Primary" if i == 0 else "", "drop" if acts[i][0] == "Drop" else "")
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(acts[i][1])
 		row.add_child(b)
@@ -1110,14 +1147,6 @@ func _refresh_recipe() -> void:
 # ---------------------------------------------------------------- containers
 
 ## Indices into _cont_items that pass the category filter.
-func _filtered_indices() -> Array:
-	var out: Array = []
-	for i in _cont_items.size():
-		if _cont_filter == "" or ItemDB.category(str(_cont_items[i]["id"])) == _cont_filter:
-			out.append(i)
-	return out
-
-
 func _free_weight() -> float:
 	return maxf(player.inv.max_weight - player.inv.weight(), 0.0)
 

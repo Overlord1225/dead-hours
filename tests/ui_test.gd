@@ -62,9 +62,9 @@ func _process(_delta: float) -> bool:
 	var screens: Dictionary = menu._screens
 	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "character", "settings"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
-	check("the main menu offers a game, multiplayer, character and settings",
-		offered.has("Multiplayer") and offered.has("Character") and offered.has("Settings")
-		and offered.any(func(t): return t == "New game" or t.begins_with("Continue")), str(offered))
+	check("the main menu offers solo, multiplayer, character and settings, and no Continue",
+		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Character") and offered.has("Settings")
+		and not offered.any(func(t): return t.begins_with("Continue")), str(offered))
 	var net = root.get_node("/root/Net")
 	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)
 	net.leave()
@@ -155,9 +155,53 @@ func _chat_ui() -> void:
 	hud.toggle_panel(true)
 	check("opening the bag closes chat", not hud.is_chat_open())
 	hud.toggle_panel(false)
+	await _bag_screen(p)
 	await _solo_death(p)
 	await _host_settings()
 	chat_done = true
+
+
+## Four rows of the bag at once, the filters and the sort orders, and the settings' numbers.
+func _bag_screen(p: Node) -> void:
+	var hud = p.hud
+	root.size = Vector2i(1600, 720)
+	check("the bag carries 40 kg before skills", is_equal_approx(load("res://scripts/inventory.gd").new().max_weight, 40.0))
+	p.inv.clear()
+	for id in ["water_bottle", "bandage", "pipe", "cloth", "beanie", "ammo_9mm", "nails", "crackers"]:
+		p.inv.add(id, 1)
+	hud.toggle_panel(true)
+	hud._set_tab(0)
+	for i in 4:
+		await process_frame
+	var list: Control = hud._inv_box.get_parent()
+	var grid: GridContainer = hud._inv_box.get_child(1)
+	var fourth: Control = grid.get_child(grid.columns * 3)
+	hud._select({"stack": p.inv.stacks[1]})  # with an item picked, the bar under the bag is at its tallest
+	for i in 4:
+		await process_frame
+	grid = hud._inv_box.get_child(1)
+	fourth = grid.get_child(grid.columns * 3)
+	check("four rows of the bag show at once", fourth.get_global_rect().end.y <= list.get_global_rect().end.y + 0.5,
+		"%s %s" % [fourth.get_global_rect(), list.get_global_rect()])
+	var ids := func() -> Array: return hud._shown(p.inv.stacks).map(func(i): return p.inv.stacks[i]["id"])
+	hud._set_filter("weapons")
+	check("the Weapons filter shows weapons and ammo", ids.call() == ["ammo_9mm", "pipe"], str(ids.call()))
+	hud._set_filter("materials")
+	check("the Materials filter", ids.call() == ["cloth", "nails"], str(ids.call()))
+	hud._set_filter("")
+	hud._sort = 1
+	check("sorted by name", ids.call().slice(0, 2) == ["ammo_9mm", "bandage"], str(ids.call()))
+	hud._sort = 2
+	check("sorted by weight, heaviest first", ids.call()[0] == "pipe", str(ids.call()))
+	hud._sort = 0
+	check("sorting leaves the bag itself as it was", p.inv.stacks[0]["id"] == "water_bottle")
+	hud.toggle_panel(false)
+	var panel: Control = load("res://scripts/settings_panel.gd").new()
+	hud.add_child(panel)
+	var words: Array = panel.find_children("*", "Label", true, false).map(func(l): return l.text)
+	check("settings name the volumes and show numbers", words.has("Master") and words.has("SFX") and words.has("Music")
+		and words.has("Stick size") and words.has("3D resolution") and words.any(func(t): return t.ends_with("%")), str(words))
+	panel.queue_free()
 
 
 func _back_to_menu() -> void:
@@ -217,7 +261,21 @@ func _host_settings() -> void:
 	await _enter_world()
 	await _back_to_menu()
 
+	menu._show("servers")
+	menu._address_fields.visible = true
+	check("the port is filled in", menu._port_edit.text == "8910", menu._port_edit.text)
+	var kept := ServerStore.load_all()
+	menu._address_edit.text = "10.1.2.3"
+	menu._port_edit.text = "9001"
+	menu._on_add_server()
+	var added: Array = ServerStore.load_all().filter(func(e): return e["host"] == "10.1.2.3")
+	check("address and port are added from their two fields", added.size() == 1 and added[0]["port"] == 9001, str(added))
+	ServerStore.save_all(kept)
+	menu._servers = kept
+
+	menu._maps["solo"] = "town"
 	menu._show("maps")
+	check("a map without a solo save offers Start only", not menu._solo_continue.visible and menu._solo_go.text == "Start")
 	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
 	menu._start_solo(false)
@@ -227,6 +285,24 @@ func _host_settings() -> void:
 		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
 	current_scene.save_now()
+	await _back_to_menu()
+	menu._maps["solo"] = "town"
+	menu._show("maps")
+	check("a map with a save offers Continue (day N) or New", menu._solo_continue.visible
+		and menu._solo_continue.text == "Continue (day 1)" and menu._solo_go.text == "New", menu._solo_continue.text)
+	menu._pick_map("solo", "city")
+	check("and another map does not", not menu._solo_continue.visible and menu._solo_go.text == "Start")
+	menu._pick_map("solo", "town")
+
+	menu._show("servers")
+	menu._open_host(true)
+	var rows: Array = menu._world_list.get_children().map(func(b): return b.text)
+	check("Continue lists every saved world, solo ones included", rows.size() == 2 and rows.any(func(t): return t.ends_with("solo")), str(rows))
+	menu._world_list.get_children().filter(func(b): return b.text.ends_with("solo"))[0].pressed.emit()
+	menu._start_host()
+	check("a solo world can be hosted, and saves where it was", not net.solo and saves.dir == "user://ui_test_saves/menu/saves_solo"
+		, saves.dir)
+	await _enter_world()
 	await _back_to_menu()
 	menu._start_solo(true)
 	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.map_name == "town")

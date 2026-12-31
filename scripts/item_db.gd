@@ -234,13 +234,11 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 
 
 ## Loot filter categories, in display order, and the item `type` values each one covers.
-const CATEGORIES := ["food", "drink", "medical", "weapons", "tools", "materials", "clothing", "ammo"]
-const CATEGORY_LABELS := {"food": "Food", "drink": "Drink", "medical": "Medical", "weapons": "Weapons",
-	"tools": "Tools", "materials": "Materials", "clothing": "Clothing", "ammo": "Ammo"}
-const TYPE_CATEGORY := {"food": "food", "drink": "drink", "medical": "medical", "melee": "weapons", "firearm": "weapons",
-	"tool": "tools", "kit": "tools", "fuel": "tools", "material": "materials", "seed": "materials",
-	"clothing": "clothing", "ammo": "ammo", "key": "tools"}
-
+const CATEGORIES := ["weapons", "food", "medical", "materials", "clothing"]
+const CATEGORY_LABELS := {"weapons": "Weapons", "food": "Food and drink", "medical": "Medical", "materials": "Materials",
+	"clothing": "Clothes"}
+const TYPE_CATEGORY := {"food": "food", "drink": "food", "medical": "medical", "melee": "weapons", "firearm": "weapons",
+	"ammo": "weapons", "clothing": "clothing"}  # everything else is a material
 
 func category(id: String) -> String:
 	return str(TYPE_CATEGORY.get(str(info(id).get("type", "")), "materials"))

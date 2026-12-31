@@ -642,9 +642,9 @@ func _check_take_all() -> void:
 	st["items"] = [mk.call("canned_beans", 2, 0), mk.call("pistol", 1, 100), mk.call("water_bottle", 1, 0)]
 	player.hud._cont_items = st["items"]
 	player.hud._cont_filter = "weapons"
-	check("filter shows only the chosen category", player.hud._filtered_indices() == [1])
+	check("filter shows only the chosen category", player.hud._shown(player.hud._cont_items) == [1])
 	player.hud._cont_filter = ""
-	check("no filter shows everything", player.hud._filtered_indices().size() == 3)
+	check("no filter shows everything", player.hud._shown(player.hud._cont_items).size() == 3)
 	world.take_from_container(cid, 0, 1, "pistol")  # stale index: slot 0 now holds beans, not a pistol
 	check("a stale take (item moved) takes nothing", st["items"].size() == 3 and int(st["items"][0]["count"]) == 2)
 	var guns: int = player.inv.count_of("pistol")
@@ -746,7 +746,7 @@ func _check_locks() -> void:
 	var kid: String = VDB.key_id(car.type, car.id)
 	var idb = root.get_node("ItemDB")
 	var info: Dictionary = idb.info(kid)
-	check("a key is an item named after its vehicle", info.get("name", "") == "%s key" % car.stats["name"] and info.get("type", "") == "key" and idb.category(kid) == "tools", str(info))
+	check("a key is an item named after its vehicle", info.get("name", "") == "%s key" % car.stats["name"] and info.get("type", "") == "key" and idb.category(kid) == "materials", str(info))
 	check("a key survives the inventory", player.inv.add(kid, 1) == 1 and player.inv.count_of(kid) == 1)
 	player.inv.remove(kid, 1)
 	world._apply_lock(car.id, true, true)
@@ -1089,7 +1089,7 @@ func _check_loop() -> void:
 		{"id": "pipe", "count": 1, "dur": 50, "t": 0.0}]
 	world._send_container(1, cid)
 	player.hud._cont_filter = "food"
-	check("loop: the filter narrows the list", player.hud._filtered_indices().size() == 1)
+	check("loop: the filter narrows the list", player.hud._shown(player.hud._cont_items).size() == 1)
 	world._do_take_all(1, cid, 100.0, "food")
 	check("loop: take all with a filter takes only food", player.inv.count_of("canned_beans") == 3 and player.inv.count_of("bandage") == 0)
 	world._do_take_all(1, cid, 100.0, "")
