@@ -12,6 +12,7 @@ static var _floor_shader: Shader
 static var _furniture: ShaderMaterial
 static var _meshes := {}  # [size, open sides] -> ArrayMesh
 static var _roof: ShaderMaterial
+static var _street: ShaderMaterial
 static var _car_shader: Shader
 
 const FLOOR_CODE := """
@@ -194,6 +195,20 @@ void fragment() {
 	SPECULAR = 0.3;
 }
 """
+
+
+## Things of the street (street.gd): worn as furniture is, with road dirt low down in place of dark edges, which their
+## mesh has no sizes for.
+static func street_material() -> ShaderMaterial:
+	if _street == null:
+		var shader := Shader.new()
+		shader.code = FURNITURE_CODE.replace("vec2 near = min(UV, UV2 - UV);", "") \
+				.replace("color *= mix(0.35, 1.0, smoothstep(0.004, 0.045 + 0.03 * mid, min(near.x, near.y)));",
+				"color = mix(color, vec3(0.055, 0.04, 0.025), (1.0 - smoothstep(0.1, 0.55 + 0.4 * mid, at.y)) * 0.6);")
+		_street = ShaderMaterial.new()
+		_street.shader = shader
+		_street.set_shader_parameter("grain", noise())
+	return _street
 
 
 static func roof_material() -> ShaderMaterial:

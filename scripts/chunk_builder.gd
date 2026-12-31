@@ -4,6 +4,7 @@ extends RefCounted
 
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
+const Street := preload("res://scripts/street.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const Exterior := preload("res://scripts/exterior.gd")
@@ -92,8 +93,27 @@ func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upp
 		Exterior.tree(trees, t)
 	chunk.add_child(trees.node("Trees", Exterior.tree_material()))
 	props.append_array(Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))))
+	var beyond: Array = []
+	for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+		beyond.append_array(world.map.ground_rects(c + off)["roads"].map(func(r): return Rect2(r)))
+	var here: String = world.map.zone_at((c.x + 0.5) * MAP.CHUNK, (c.y + 0.5) * MAP.CHUNK).get("id", "")
+	var entrances: Array = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].filter(func(e):
+		return world.map.zone_at((c.x + 0.5 + e.x) * MAP.CHUNK, (c.y + 0.5 + e.y) * MAP.CHUNK).get("id", "") != here)
+	var things := Exterior.Shape.new()
+	var street: Dictionary = Street.build(things, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)), props,
+		beyond, entrances)
+	props.append_array(street["solids"])
 	_build_props(chunk, props, solid)
 	chunk.add_child(outdoors.node("Outdoors"))
+	if not things.verts.is_empty():
+		chunk.add_child(things.node("Street", Grit.street_material()))
+	for label: Label3D in street["labels"]:
+		chunk.add_child(label)
+	var glow: MeshInstance3D = Street.glow(street["lamps"])
+	if glow != null:
+		chunk.add_child(glow)
+	for cart in street["carts"]:
+		_build_cart(chunk, cart, solid, cids)
 	MapEdge.build(chunk, world.map, c)
 
 
@@ -559,6 +579,21 @@ func _on_far_outer_wall(ct: Dictionary, pose: Dictionary, buildings: Array) -> b
 	var axis := 1 if back == "n" else 0
 	var line := floorf(p[axis] - pose["size"][axis] * 0.5)  # the wall its back is on
 	return buildings.any(func(b): return Rect2(b["full"]).has_point(p) and Rect2(b["full"]).position[axis] == line)
+
+
+## A fishball cart is a small container. Its shape is part of the chunk's outdoor mesh (street.gd).
+func _build_cart(chunk: Node3D, cart: Dictionary, solid: Array, cids: Array) -> void:
+	var p: Vector2 = cart["at"]
+	var node = world.CONTAINER_SCRIPT.new()
+	node.id = "cart_%d_%d" % [floori(p.x), floori(p.y)]
+	node.kind = "cart"
+	node.table = "cart"
+	node.position = Vector3(p.x, 0.0, p.y)
+	node.rotation.y = cart["yaw"]
+	chunk.add_child(node)
+	world.container_meta[node.id] = {"kind": "cart", "table": "cart", "tags": [], "pos": p, "floor": 0}
+	cids.append(node.id)  # the same array as the chunk's "container_ids"
+	solid.append(Vector2i(floori(p.x), floori(p.y)))
 
 
 func _build_tree(chunk: Node3D, p: Vector2, solid: Array) -> void:

@@ -761,6 +761,32 @@ func _update_building_lights() -> void:
 	var dark := GameState.daylight() < 0.55 or GameState.is_wet_weather()
 	for l in get_tree().get_nodes_in_group("bldg_lights"):
 		l.visible = dark and building_powered(l.global_position)
+	_update_street_lights()
+
+
+## Street lights run off the grid alone. The working ones glow; the few nearest the local player also light up what
+## is under them, with STREET_LIGHTS real lights moved about, which a phone can bear.
+func _update_street_lights() -> void:
+	var lit := GameState.daylight() < 0.55 and GameState.grid_power()
+	var heads: Array = []
+	for glow in get_tree().get_nodes_in_group("street_glow"):
+		glow.visible = lit
+		if lit:
+			heads.append_array(glow.get_meta("lamps"))
+	var lp := local_player()
+	if lp != null:
+		heads.sort_custom(func(a, b): return a.distance_squared_to(lp.position) < b.distance_squared_to(lp.position))
+	while _street_lamps.size() < STREET_LIGHTS and lit and lp != null:
+		var light := OmniLight3D.new()
+		light.omni_range = 7.0
+		light.light_energy = 1.8
+		light.light_color = Color(1.0, 0.82, 0.5)
+		add_child(light)
+		_street_lamps.append(light)
+	for i in _street_lamps.size():
+		_street_lamps[i].visible = lit and i < heads.size()
+		if _street_lamps[i].visible:
+			_street_lamps[i].position = heads[i] + Vector3(0, -1.4, 0)
 
 
 # ---------------------------------------------------------------- zombie path grid (host only)

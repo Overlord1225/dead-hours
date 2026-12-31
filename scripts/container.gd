@@ -4,6 +4,7 @@ extends StaticBody3D
 
 # Width (x), height and depth (z) of each kind, its back at -z.
 const SIZES := {
+	"cart": Vector3(1.4, 1.0, 0.8),
 	"dining": Vector3(1.6, 0.8, 1.4),
 	"fridge": Vector3(0.9, 1.8, 0.8),
 	"cupboard": Vector3(1.0, 1.0, 0.65),
@@ -259,6 +260,8 @@ static func _parts(kind: String, variant := 0) -> Array:
 		"lectern":
 			return [[0, 0, 0.5, 0.4, 0.0, 0.08, DARK], [0, 0, 0.3, 0.25, 0.08, 0.95, WOOD], [0, 0, 0.6, 0.5, 0.95, 1.05, WOOD.lightened(0.15)],
 				[0, 0.02, 0.4, 0.3, 1.05, 1.09, Color.WHITE]]
+		"cart":
+			return []  # street.gd draws it with the rest of the street
 		"rug":  # not a container: the flat cloth under a piece that has "rug"
 			return [[0, 0, 1.8, 1.4, 0.02, 0.03, RUGS[variant]], [0, 0, 1.5, 1.1, 0.03, 0.036, Color("#c2a36b")]]  # over the floor, whose top is 0.02
 		"pump":
