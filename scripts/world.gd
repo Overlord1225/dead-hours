@@ -302,11 +302,15 @@ func _update_lighting() -> void:
 	var dl := GameState.daylight()
 	var gloom: float = {"clear": 1.0, "overcast": 0.8, "rain": 0.65, "storm": 0.45}.get(GameState.weather, 1.0)
 	dl *= gloom
-	_sun.light_energy = lerpf(0.05, 0.75, dl)  # weak through the haze, even on a clear day
+	_sun.light_energy = lerpf(0.3, 0.75, dl)  # weak through the haze, even on a clear day; moonlight at night
 	_sun.rotation_degrees = Vector3(lerpf(-20.0, -58.0, dl), 35.0, 0.0)
 	_sun.light_color = Color(1.0, 0.95, 0.83).lerp(Color(1.0, 0.55, 0.35), clampf(1.0 - dl * 1.8, 0.0, 1.0) * 0.8)  # warm at dawn and dusk
-	_env.ambient_light_energy = lerpf(0.2, 0.82, dl)
-	_env.ambient_light_color = Color(0.35, 0.4, 0.6).lerp(Color(0.68, 0.68, 0.66), dl)
+	_sun.light_color = _sun.light_color.lerp(Color(0.55, 0.65, 1.0), clampf(1.0 - dl * 5.0, 0.0, 1.0))  # moonlight
+	var me := local_player()
+	if me:
+		me.set_night_glow(1.0 - clampf(dl * 2.0, 0.0, 1.0))
+	_env.ambient_light_energy = lerpf(0.7, 0.82, dl)  # night is blue and dim, never black
+	_env.ambient_light_color = Color(0.4, 0.48, 0.72).lerp(Color(0.68, 0.68, 0.66), dl)
 	_env.background_color = Color(0.02, 0.03, 0.05).lerp(Color(0.43, 0.43, 0.41), dl)
 	_env.fog_density = {"clear": 0.006, "overcast": 0.009, "rain": 0.017, "storm": 0.027}.get(GameState.weather, 0.006)
 	_env.fog_light_color = Color(0.09, 0.1, 0.13).lerp(Color(0.56, 0.54, 0.47), dl)

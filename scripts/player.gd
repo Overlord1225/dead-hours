@@ -27,7 +27,11 @@ const SPRINT_NOISE_EVERY := 0.8
 const SPRINT_NOISE_RADIUS := 10.0
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
-const INTERACT_RANGE := 2.4
+const INTERACT_RANGE := 2.1
+const SINK_RANGE := 1.6
+const VEHICLE_RANGE := 2.4
+const ANY_WAY_RANGE := 0.9  # m: this near, USE works whichever way one faces
+const USE_CONE := 0.25  # further off: the cosine of the widest angle from straight ahead
 const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
 const CAM_YAW := PI / 4.0  # 45 degrees: the view at the start, turned by dragging from there (cam_yaw)
 const TURN_PER_PIXEL := 0.006  # rad of view per pixel dragged
@@ -46,6 +50,8 @@ const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
 
+const TAP_SAFE := 6  # drinks and fills from taps in a game day before the water turns bad
+const TAP_SICK_CHANCE := 0.6  # per drink past that, the chance of dirty water
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
 const SICK_DRAIN := 0.05  # health per second while sick
@@ -138,6 +144,8 @@ var _settle_gun: Dictionary = {}
 var bleeding := false
 var respawning := false  # asked the host where to wake up, waiting for the answer
 var sick := 0.0  # seconds of sickness left
+var tap_day := 0  # the game day tap_uses counts
+var tap_uses := 0
 var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
@@ -154,6 +162,7 @@ var inv = InventoryScript.new()
 var hud
 var controls: Control
 var cam: Camera3D
+var _glow: OmniLight3D
 var cam_yaw := CAM_YAW  # where the camera looks from; everything that depends on the view reads this
 var _spin_held := false  # the middle mouse button
 var _yaw_save_t := 0.0  # above 0 while a turned view is not yet saved
@@ -242,6 +251,13 @@ func _ready() -> void:
 		cam.top_level = true
 		add_child(cam)
 		cam.current = true
+		# One soft light on the survivor, so that they and what is around them stay readable at night.
+		_glow = OmniLight3D.new()
+		_glow.position = Vector3(0, 2.6, 0)
+		_glow.omni_range = 9.0
+		_glow.light_color = Color(0.95, 0.9, 0.8)
+		_glow.visible = false
+		add_child(_glow)
 		cam_yaw = Settings.view_yaw
 		_update_camera()
 
@@ -1457,15 +1473,39 @@ func _on_level_up(skill: String, level: int) -> void:
 
 # ---------------------------------------------------------------- interaction
 
+## `dark` is 0 by day, 1 at night.
+func set_night_glow(dark: float) -> void:
+	if _glow != null:
+		_glow.light_energy = 1.1 * dark
+		_glow.visible = dark > 0.0
+
+
+## How far USE reaches `n`. Small fixtures and doors are used from close by, so that they are not used by accident.
+func _reach_of(n: Node3D) -> float:
+	if n.is_in_group("vehicles"):
+		return VEHICLE_RANGE
+	if n.get("kind") == "sink":
+		return SINK_RANGE
+	return INTERACT_RANGE
+
+
 func _update_near() -> void:
 	_near = null
-	var best := INTERACT_RANGE
+	var best := INF
+	var facing := Vector2(sin(rotation.y), cos(rotation.y))
 	for n in get_tree().get_nodes_in_group("interactables"):
 		if n.has_method("wants") and not n.wants(self):
 			continue
 		var d: float = n.global_position.distance_to(global_position)
-		if d < best and GEOM.same_level(n.global_position.y, global_position.y) and _line_clear(n.global_position, n):
-			best = d
+		if d >= _reach_of(n) or not GEOM.same_level(n.global_position.y, global_position.y):
+			continue
+		var to := Vector2(n.global_position.x - global_position.x, n.global_position.z - global_position.z)
+		var ahead := facing.dot(to.normalized())
+		if d > ANY_WAY_RANGE and ahead < USE_CONE:
+			continue  # not at arm's length and not in front
+		var score := d * (2.0 - ahead)  # of two in reach, the one faced
+		if score < best and _line_clear(n.global_position, n):
+			best = score
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
 	near_verb = _near.verb(self) if _near else ""
@@ -1935,14 +1975,26 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		inv.add("water_bottle_empty", 1)
 
 
-## The tap runs: an empty bottle is filled, else they drink from their hands.
+## The tap runs: an empty bottle is filled, else they drink from their hands. Past TAP_SAFE uses in a game day the
+## water comes brown: a bottle fills with dirty water, and drinking it may make you sick.
 func use_tap() -> void:
+	if tap_day != GameState.day:
+		tap_day = GameState.day
+		tap_uses = 0
+	tap_uses += 1
+	var foul := tap_uses > TAP_SAFE
 	if inv.remove("water_bottle_empty", 1):
-		inv.add("water_bottle", 1)
-		toast("You fill a bottle")
+		inv.add("dirty_water" if foul else "water_bottle", 1)
+		toast("The tap runs brown: dirty water. Boil it first." if foul else "You fill a bottle")
 	else:
 		thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
-		toast("You drink from the tap")
+		if foul and randf() < TAP_SICK_CHANCE:
+			toast("Bad tap water... you feel sick.")
+			sick = maxf(sick, SICK_RISKY)
+		else:
+			toast("The tap water tastes bad. Stop for today." if foul else "You drink from the tap")
+	if tap_uses == TAP_SAFE:
+		toast("That is enough from the tap today. More may make you sick.")
 	Sfx.play("pickup")
 
 
@@ -2182,7 +2234,7 @@ func to_save() -> Dictionary:
 			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false)})
 	return {
 		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
-		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick,
+		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick, "tap_day": tap_day, "tap_uses": tap_uses,
 		"infection_t": infection_t, "infection_doses": infection_doses, "infected_part": infected_part,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
@@ -2202,6 +2254,8 @@ func load_save(d: Dictionary) -> void:
 	infection_t = float(d.get("infection_t", 0.0)) if infected else 0.0  # an older save: early stage
 	infection_doses = int(d.get("infection_doses", 0)) if infected else 0
 	sick = float(d.get("sick", 0.0))
+	tap_day = int(d.get("tap_day", 0))
+	tap_uses = int(d.get("tap_uses", 0))
 	profession = str(d.get("profession", ""))
 	look_base = CharData.sanitize(d.get("look", {}))
 	skills.load_save(d.get("skills", {}))

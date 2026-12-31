@@ -881,7 +881,7 @@ def _check_reach(name, t):
 # --- doors between rooms -----------------------------------------------------------------------
 # Every 2 m opening between two rooms gets a door (scripts/door.gd). "swing" is the side the leaf opens to and "hinge"
 # the end of the opening it hangs on, both as compass sides, so that they turn and mirror with the building.
-LEAF_AT, LEAF_LONG, LEAF_HALF = 0.81, 1.7, 0.1  # the open leaf: off the middle of the gap, out from the wall, half thick
+LEAF_AT, LEAF_LONG, LEAF_HALF = 0.7, 1.6, 0.1  # the open leaf: off the middle of the gap, out from the wall, half thick
 
 
 def _piece_box(ct):
@@ -1136,16 +1136,16 @@ add("single_econ", "house", ["BBBBBTTTTbbbb*4", "LLLLLLLKKKKKK*5"], "LB> LT Kb< 
     rooms={"B": "E w c o", "T": toilet_room(5, 4), "b": "E w o*2", "K": "f v k u t h*2 q", "L": "S V t h n o"})
 add("townhouse", "house", ["LLLLLLKKKKK*2", "SSSLLLKKKKK*5", "LLLLLLKKKKK", "LLLLLLTTTTT*4"], "LK> KT", "sL",
     upper=["HHHHHHBBBBB*4", "HHHHHHTTTTT*3", "HHHHHHbbbbb*2", "ddddddbbbbb*3"], up_links="HB> HT Hb Hd",
-    rooms={"K": "f v k u t h*4 q o", "L": "S V t h n*2 o*2", "T": "l k q"},
-    up_rooms={"B": "E w d h o", "b": "E w c o", "d": "E w d h o", "H": "n*2 o*3 t h*2", "T": "l k q"})
+    rooms={"K": "f v k u t h*4 q", "L": "S V n o", "T": "l k q"},
+    up_rooms={"B": "E w d h o", "b": "E w c o", "d": "E w d h o", "H": "n o", "T": "l k q"})
 add("bungalow", "house", ["KKKKKKTTTTT*3", "KKKKKKbbbbb*2", "LLLLLLbbbbb*2", "LLLLLLBBBBB*3"], "LK KT Lb LB", "sL",
     rooms={"K": "f v k u t h*4 q o", "T": "k l q", "b": "E w d h o", "B": "E w d h o", "L": "S V t h*2 n o*2"})
 add("nipa_hut", "house", ["EEEEEE*6"], "", "sE",
     rooms={"E": "E w u v k t h*2 n q"})
 add("house_two", "house", ["LLLLLLLKKKKK*2", "SSSLLLLKKKKK*5", "LLLLLLLKKKKK", "LLLLLLLTTTTT*4"], "LK LT", "sL nK",
     upper=["HHHHHHHBBBBB*4", "HHHHHHHTTTTT*3", "HHHHHHHbbbbb*2", "dddddddbbbbb*3"], up_links="HB HT Hb Hd",
-    rooms={"K": "f v k u t h*4 q o", "L": "S V t h*2 s n o*2", "T": "l k q"},
-    up_rooms={"B": "E w d h o", "b": "E w o*2", "d": "E w d h o", "H": "n*2 o*3 t h*2", "T": "l k q"})
+    rooms={"K": "f v k u t h*4 q o", "L": "S V s n o", "T": "l k q"},
+    up_rooms={"B": "E w d h o", "b": "E w o*2", "d": "E w d h o", "H": "n o", "T": "l k q"})
 add("farmhouse", "farm", ["BBBBBRRRRRR*4", "LLLLLLKKKKK*5"], "LB> LK< KR", "sL eR", tags=["farm"],
     rooms={"B": "E w c o*2", "R": "r x o*5 q*3", "L": "S V t h*2 n", "K": "f v k u t h*4 q"})
 # --- shops and food ----------------------------------------------------------------------------
@@ -1154,7 +1154,7 @@ add("sari_sari_house", "store", ["BBBBTTTT*4", "LLLLLLLL*4", "RRRFFFFF*5"], "LB>
     "B": [W("bed", "n", 0.85), W("wardrobe", "n", 2.1)],
     "T": toilet_room(4, 4),
     # the kitchen is the west end of the sala: a run of fridge, stove and sink, the table by it
-    "L": [W("fridge", "w", 5.1), W("stove", "w", 6.9), W("sink", "s", 2.4), P("dining", 4.6, 6.1), W("sofa", "s", 5.2, rug=1),
+    "L": [W("fridge", "w", 5.1), W("stove", "w", 6.9), W("sink", "s", 2.4), P("table", 4.6, 6.4), W("sofa", "s", 5.2, rug=1),
           W("tv", "n", 4.6)],
     "R": [W("shelf", "s", 1.5), W("cabinet", "w", 10.6, table="living")],
     "F": [P("counter_plain", 5.25, 10.75, "n"), P("counter", 6.85, 10.75, "n"), W("shelf", "n", 3.85), W("shelf", "n", 5.05)]})
@@ -1174,7 +1174,7 @@ add("public_market", "market", ["OOOOORRRRRRRRRRRRTTTTT*5", "IIIIIIIIIIIIIIIIIII
           W("cabinet", "e", 2.5), P("pallet", 8.9, 1.2), P("pallet", 12.9, 1.2), P("pallet", 8.9, 3.8),
           P("pallet", 12.9, 3.8)],
     "T": "l*3 k*2 q", "I": "n*4 q*2",
-    "M": stalls(9.6, 11.3) + stalls(17.4, 15.6) + [W("drum", "w", 9.5), W("drum", "e", 9.5), W("drum", "w", 17.5),
+    "M": stalls(9.6, 11.7) + stalls(17.4, 15.2) + [W("drum", "w", 9.5), W("drum", "e", 9.5), W("drum", "w", 17.5),
                                                  W("drum", "e", 17.5)]})
 # 1b. Over the counter: a counter right across, medicine behind it, a few open shelves and a bench before it.
 add("pharmacy", "store", ["RRRRTTTT*4", "PPPPPPPP*7"], "PR PT", "sP", stock="pharmacy", tags=["medical"], most=7, rooms={
@@ -1193,7 +1193,7 @@ add("hardware_store", "store", ["RRRRRRRRRRRR*5", "FFFFFFFOOOOO*6"], "FR FO", "s
 # 5. Till between the door and the stairs up to the home, one gondola, goods along the free wall; stock at the back.
 SHOP_R = [W("shelf", "n", x, c) for x, c in ((1.0, 1.1), (2.2, 2.2), (3.4, 3.4), (4.6, 4.6), (5.8, 5.8), (7.0, 6.9))] \
     + block((1.15,), (3.25, 4.45)) + block((6.55,), (3.25, 4.45))
-SHOP_F = [P("counter", 3.85, 14.15, "w"), P("chair", 2.9, 14.6, "w"), P("gondola", 5.25, 10.4, "e"), W("shelf", "e", 9.25), W("shelf", "e", 10.45),
+SHOP_F = [P("counter", 5.0, 14.15, "w"), P("gondola", 5.25, 10.4, "e"), W("shelf", "e", 9.25), W("shelf", "e", 10.45),
           W("bench", "e", 12.4), P("box", 6.45, 7.25)]
 def shop_home(x=()):
     """The bedroom over a shop: two beds, the wardrobes and cabinets along the walls, a desk."""
@@ -1261,9 +1261,9 @@ add("shack", "shack", ["EEEEE*5"], "", "sE", rooms={"E": "E v k w t h"})
 add("boarding_house", "apartment", ["KKKKKKKBBBB*5", "HHHHHHHmmmm*2", "SSSHHHHmmmm*5", "HHHHHHHmmmm", "HHHHHHHTTTT*4"],
     "HK Hm KB> HT", "sH", upper=["bbbbbbbdddd*4", "HHHHHHHdddd*2", "HHHHHHHmmmm*7", "HHHHHHHtttt*4"],
     up_links="Hb Hd Hm Ht", most=10,
-    rooms={"K": "f v k u D q o", "B": "E w d", "m": "E w d o", "T": [W("toilet", "e", 15.5), W("sink", "n", 8.5)], "H": "n*3 o*2"},
+    rooms={"K": "f v k u D q o", "B": "E w d", "m": "E w d o", "T": [W("toilet", "e", 15.5), W("sink", "n", 8.5)], "H": "n o"},
     up_rooms={"b": "E w d o", "d": "E w o", "m": "E*2 w*2 d o*2", "t": [W("toilet", "e", 15.5), W("sink", "n", 8.5)],
-              "H": "n*4 o*3 D"})
+              "H": "n o"})
 
 # Small shops.
 # 1. Self-service: till by the street door, gondolas from the door to the back, goods on the back wall.
@@ -1275,8 +1275,8 @@ add("convenience_store", "store", ["RRRRRRTTTT*4", "FFFFFFFFFF*8"], "FR FT", "sF
           W("shelf", "n", 4.85), W("shelf", "n", 6.05)]})
 add("bakery", "store", ["KKKKKRRR*5", "FFFFFFFF*5"], "FK KR", "sF", stock="restaurant", tags=["food"], most=7,
     rooms={"K": "f v k D q", "R": "r o*4",
-           "F": [P("counter_plain", 2.5, 7.5, "n"), P("counter", 4.5, 7.5, "n"), P("chair", 4.5, 6.6, "n"),
-                 W("shelf", "w", 8.5), W("shelf", "e", 8.5), W("bench", "e", 6.9), W("box", "n", 6.3)]})
+           "F": [P("counter_plain", 3.0, 7.5, "n"), P("counter", 5.0, 7.5, "n"), P("chair", 5.0, 6.6, "n"),
+                 W("shelf", "w", 8.5), W("shelf", "e", 8.5), W("bench", "e", 6.9)]})
 add("water_station", "store", ["KKKKKTTT*5", "FFFFFFFF*5"], "FK FT", "sF", stock="store", most=5,
     rooms={"K": "f k u q*4", "T": "l k q",
            "F": [P("counter", 5.5, 8.3, "w"), P("chair", 6.5, 8.3, "e"), W("shelf", "w", 7.4), W("drum", "s", 1.3),
@@ -1285,7 +1285,7 @@ add("water_station", "store", ["KKKKKTTT*5", "FFFFFFFF*5"], "FK FT", "sF", stock
 add("shophouse_3f", "store", ["RRRRRRRR*6", "FFFFFFFF*2", "SSSFFFFF*5", "FFFFFFFF*3"], "FR", "sF", tags=["food"],
     upper=["BBBBBBBB*5", "LLLLLLLL*3", "LLLLLSSS*5", "LLLLLLLL*3"], up_links="LB",
     upper2=["bbbbbbbb*5", "XXXXXXXX*11"], up2_links="Xb", rooms={"R": SHOP_R, "F": SHOP_F},
-    up_rooms={"B": shop_home(), "L": [P("dining", 1.9, 6.2), W("bench", "n", 6.3), W("bench", "s", 4.05)]},
+    up_rooms={"B": shop_home(), "L": [P("dining", 6.3, 6.6), W("bench", "n", 1.5), W("bench", "s", 4.05)]},
     up2_rooms={"b": shop_home([W("wardrobe", "n", 5.1)]),
                "X": [W("fridge", "w", 6.1), W("cupboard", "w", 7.2), W("stove", "w", 8.3), W("sink", "w", 9.3),
                      P("dining", 2.9, 11.5), W("sofa", "w", 14.05), W("tv", "e", 14.8), W("bench", "n", 6.3)]})
@@ -1309,7 +1309,7 @@ add("office_3f", "store", ["OOOOOOooooTTTT*6", "IIIIIIIIIIIIII*2", "SSSIIIIIIIII
 # Warehouses.
 # 4. Steel racks back to back in one row, floor stacks in two blocks, and a clear bay from the gate to the back.
 add("warehouse", "warehouse", ["OOOOORRRRRRRRRRRRRRR*5", "rrrrrrrrrrrrrrrrrrrr*9"], "rO rR", "sr eR", most=8, rooms={
-    "O": [W("cabinet", "n", 0.75), P("desk", 3.3, 2.35, "n"), P("chair", 3.3, 1.6, "n"), P("box", 1.3, 2.6)],
+    "O": [W("cabinet", "n", 0.75), P("desk", 3.3, 2.35, "n"), P("chair", 3.3, 1.6, "n"), P("box", 1.3, 3.8)],
     "R": [W("rack", "n", 6.95), W("rack", "n", 9.35), W("rack", "n", 11.75)] + block((14.85, 16.05, 17.25), (1.15,)),
     "r": [P("rack", 3.5, 8.45, "e"), P("rack", 4.5, 8.45, "w"), P("rack", 3.5, 10.85, "e"), P("rack", 4.5, 10.85, "w")]
          + block((14.85, 16.05, 17.25), (7.15, 8.35)) + block((14.85, 16.05, 17.25), (11.25, 12.45)) + block((7.45,), (12.4,))
@@ -1339,7 +1339,7 @@ add("city_hall", "civic", ["OOOOOOoooooorrrrrrTTTT*6", "IIIIIIIIIIIIIIIIIIIIII*4
          + [P("bench", x, z, "e") for x in (13.5, 17.5, 19.05, 20.5) for z in (12.2, 14.5, 16.8)]})
 add("hospital", "hospital", ["WWWWWWWwwwwwwwPPPPPOOOOO*7", "IIIIIIIIIIIIIIIIIIIIIIII*4", "qqqqqqqqKKKKKKTTTToooooo*7"],
     "IW Iw IP IO Iq IK IT Io", "sq wI eI", stock="pharmacy", tags=["medical"], most=18, rooms={
-    "W": "E*5 c*2 r h*3 o", "w": "E*5 c*2 r h*3 o", "P": "r*4 c*2 C o*2",
+    "W": "E*5 c*2 r h*3 o", "w": "E*5 c*2 r h*3 o", "P": "r*4 c*2 o*2",
     "O": workplace(20.6, 2.4) + workplace(22.4, 4.4) + [W("shelf", "w", 4.4), W("bench", "e", 1.6)],
     "I": "n*14 o*3 q",
     "q": [P("counter", 5.9, 15.4, "w"), P("chair", 6.6, 15.4, "e")] + workplace(2.1, 14.4) + workplace(4.4, 14.4)
@@ -1407,6 +1407,131 @@ def hall(w, d):
                        "table": "warehouse", "back": side})
     return {"kind": "warehouse", "look": "warehouse", "size": [w, d], "door_x": w // 2, "partition": None,
             "rooms": [{"rect": [0, 0, w, d], "type": "storage"}], "walls": [], "containers": pieces}
+
+
+# --- passages ----------------------------------------------------------------------------------
+# The map checker works on a 1 m grid and a body can be steered through a slot by a script. A thumb on a joystick
+# needs more, so the passages are measured in metres against what really collides (scripts/container.gd).
+PASS_WIDTH = 1.1  # m, the narrowest way to any door, stair, room or thing one uses (the player is 0.7 m wide)
+WALL_HALF = 0.15  # walls are 0.3 m thick, centred on their line (scripts/chunk_builder.gd)
+USED = SEARCHABLE + ("bed", "sink", "stove")
+USE_REACH, SINK_REACH = 2.0, 1.5  # m from the body to the middle of a piece one uses, inside scripts/player.gd's
+STEP_M = 0.1
+
+
+def _solids(t, n):
+    """The boxes that stop a body on storey n."""
+    w, d = t["size"]
+    floor = storeys_of(t)[n]
+    doors = ([("s", t["door_x"])] if t["door_x"] >= 0 else []) + [(o["side"], o["at"]) for o in t.get("doors", [])]
+    walls = list(floor.get("walls", []))
+    if n == 0 and t.get("partition"):
+        walls += v(t["partition"]["x"], 0, d, [t["partition"]["gap_z"]])
+    for side, line, length in (("n", 0, w), ("s", d, w), ("w", 0, d), ("e", w, d)):
+        gaps = {u for s_, at in doors if s_ == side and n == 0 for u in (at - 1, at)}
+        walls += [[a, line, b, line] if side in "ns" else [line, a, line, b]
+                  for a, b in _runs([u for u in range(length) if u not in gaps])]
+    for st in t.get("stairs", []):
+        if n not in (st["floor"], st["floor"] + 1):
+            continue
+        (x, z), (sw, sd) = st["at"], (3, 5) if st["dir"] in "ns" else (5, 3)
+        edge = {"n": [x, z, x + sw, z], "s": [x, z + sd, x + sw, z + sd], "w": [x, z, x, z + sd],
+                "e": [x + sw, z, x + sw, z + sd]}
+        walls += [edge[k] for k in ("ew" if st["dir"] in "ns" else "ns")]
+        walls.append(edge[st["dir"] if n == st["floor"] else {"n": "s", "s": "n", "e": "w", "w": "e"}[st["dir"]]])
+    out = [(x0 - WALL_HALF, z0 - WALL_HALF, x1 + WALL_HALF, z1 + WALL_HALF) for x0, z0, x1, z1 in walls]
+    return out + [_piece_box(ct) for ct in floor["containers"]]
+
+
+def storeys_of(t):
+    return [t] + t.get("floors", [])
+
+
+def blocked_ways(t, width=PASS_WIDTH):
+    """What a body `width` metres wide cannot get to from the front door: doors, stair ends, rooms and used pieces.
+    Each entry is (storey, what)."""
+    w, d = t["size"]
+    r = width / 2
+    i_ = lambda q: int(round((q + 1) / STEP_M))  # a metre of ground round the building
+    nx, nz = i_(w + 1) + 1, i_(d + 1) + 1
+    doors = ([("s", t["door_x"])] if t["door_x"] >= 0 else []) + [(o["side"], o["at"]) for o in t.get("doors", [])]
+    out, climbed = [], True
+    for n, floor in enumerate(storeys_of(t)):
+        shut = bytearray(nx * nz)
+        for x0, z0, x1, z1 in _solids(t, n):
+            for i in range(max(0, i_(x0 - r)), min(nx, i_(x1 + r) + 1)):
+                x = i * STEP_M - 1
+                gx = max(x0 - x, 0.0, x - x1)
+                if gx >= r - 1e-6:
+                    continue
+                gz = math.sqrt(r * r - gx * gx)
+                lo, hi = math.floor((z0 - gz + 1) / STEP_M + 1e-6) + 1, math.ceil((z1 + gz + 1) / STEP_M - 1e-6)
+                for k in range(max(0, lo), min(nz, hi)):
+                    shut[i * nz + k] = 1
+        starts = []
+        ends = []  # (what, x, z): where one steps off each flight on this storey
+        for st in t.get("stairs", []):
+            if n not in (st["floor"], st["floor"] + 1):
+                continue
+            (x, z), (sw, sd) = st["at"], (3, 5) if st["dir"] in "ns" else (5, 3)
+            ux, uz = STEP[st["dir"]]
+            sign = -1 if n == st["floor"] else 1  # the foot below, the head above
+            at = (x + sw / 2 + sign * ux * 3.1, z + sd / 2 + sign * uz * 3.1)
+            (starts if n and n == st["floor"] + 1 else ends).append(at if n and n == st["floor"] + 1 else ("stairs", at))
+        if n == 0:
+            side, at = doors[0]
+            starts = [{"n": (at, -0.8), "s": (at, d + 0.8), "w": (-0.8, at), "e": (w + 0.8, at)}[side]]
+        seen = bytearray(nx * nz)
+        todo = [i_(x) * nz + i_(z) for x, z in starts if climbed and not shut[i_(x) * nz + i_(z)]]
+        for p_ in todo:
+            seen[p_] = 1
+        while todo:
+            p_ = todo.pop()
+            for q in (p_ + 1, p_ - 1, p_ + nz, p_ - nz):
+                if 0 <= q < nx * nz and not seen[q] and not shut[q] and abs(q % nz - p_ % nz) <= 1:
+                    seen[q] = 1
+                    todo.append(q)
+
+        walls_ = _solids(t, n)[:-len(floor["containers"]) or None]
+
+        def sight(px, pz, x, z):
+            """Inside the building, with no wall between: USE does not reach through one."""
+            if not (0 < px < w and 0 < pz < d):
+                return False
+            return not any(a < px + (x - px) * s / 20 < c and b < pz + (z - pz) * s / 20 < e
+                           for a, b, c, e in walls_ for s in range(21))
+
+        def near(x, z, reach, used=False):
+            return any(seen[i * nz + k] and (not used or sight(i * STEP_M - 1, k * STEP_M - 1, x, z))
+                       for i in range(max(0, i_(x - reach)), min(nx, i_(x + reach) + 1))
+                       for k in range(max(0, i_(z - reach)), min(nz, i_(z + reach) + 1))
+                       if (i * STEP_M - 1 - x) ** 2 + (k * STEP_M - 1 - z) ** 2 <= reach * reach)
+
+        if n and not (starts and any(seen)):
+            out.append((n, "stairs"))
+        for what, (x, z) in ends:
+            if not near(x, z, 0.25):
+                out.append((n, "stairs"))
+        climbed = not any(e[0] == n for e in out) and climbed
+        ways = [rd["at"] + [rd["axis"]] for rd in floor.get("room_doors", [])]
+        if n == 0:
+            ways += [[at, 0 if s_ == "n" else d, "h"] if s_ in "ns" else [0 if s_ == "w" else w, at, "v"]
+                     for s_, at in doors]
+        for x, z, axis in ways:
+            i, k = (0, 0.6) if axis == "h" else (0.6, 0)
+            if not (near(x - i, z - k, 0.45) and near(x + i, z + k, 0.45)):
+                out.append((n, "door %d,%d" % (x, z)))
+        for room in floor["rooms"]:
+            x0, z0, rw, rd = room["rect"]
+            if not any(seen[i * nz + k] for i in range(i_(x0 + 0.3), i_(x0 + rw - 0.3))
+                       for k in range(i_(z0 + 0.3), i_(z0 + rd - 0.3))):
+                out.append((n, "room %s %s" % (room["type"], room["rect"])))
+        for ct in floor["containers"]:
+            if ct["kind"] in USED:
+                x0, z0, x1, z1 = _piece_box(ct)
+                if not near((x0 + x1) / 2, (z0 + z1) / 2, SINK_REACH if ct["kind"] == "sink" else USE_REACH, True):
+                    out.append((n, "%s %s" % (ct["kind"], ct["pos"])))
+    return out
 
 
 # --- showroom ----------------------------------------------------------------------------------

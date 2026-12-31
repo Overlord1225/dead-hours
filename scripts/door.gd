@@ -6,6 +6,9 @@ const SIZE := Vector3(2.0, 2.4, 0.2)
 const WALL := preload("res://scripts/wall.gd")
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
+# m from the middle of the doorway to the hinge: open, the leaf and its knobs stand clear of the wall beside it.
+# tools/suburb_templates.py keeps furniture out of the swing from the same number (LEAF_AT).
+const HANG := 0.7
 static var _meshes := {}  # size and colour -> BoxMesh, shared by every door
 const LEAF_COLOR := Color(0.09, 0.42, 0.45)  # unlike any wall, floor or piece of furniture
 const TRIM_COLOR := Color(0.95, 0.85, 0.55)
@@ -74,13 +77,13 @@ func _ready() -> void:
 	add_child(_col)
 
 	_pivot = Node3D.new()
-	_pivot.position = Vector3(hinge * LEAF_W * 0.5, 0, 0)
+	_pivot.position = Vector3(hinge * HANG, 0, 0)
 	add_child(_pivot)
-	var mid := -hinge * LEAF_W * 0.5  # of the leaf, from its hinge
+	var mid := -hinge * HANG  # of the leaf, from its hinge
 	_part(_pivot, Vector3(LEAF_W, SIZE.y, SIZE.z), Vector3(mid, SIZE.y * 0.5, 0), LEAF_COLOR)
 	# A bright top edge and a knob on both sides: they show on a leaf that is shut, open or cut down.
 	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, SIZE.y, 0), TRIM_COLOR)
-	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.14), Vector3(-hinge * (LEAF_W - 0.2), 1.1, 0), TRIM_COLOR)
+	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.08), Vector3(mid - hinge * (LEAF_W * 0.5 - 0.2), 1.1, 0), TRIM_COLOR)
 	# The frame: two posts, a lintel and a threshold that stays when the leaf has swung away.
 	for x in [-1.0, 1.0]:
 		_jambs.append(_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR))

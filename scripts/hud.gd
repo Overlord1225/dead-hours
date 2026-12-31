@@ -184,6 +184,10 @@ func _build_overlays() -> void:
 	_top_center(clock[0], 26)
 	_clock_icon = clock[1]
 	_clock = clock[2]
+	# One width all day: a sign that resized with the digits showed its dirt somewhere new every minute.
+	_clock.custom_minimum_size.x = _clock.get_theme_font("font").get_string_size("Day 888, 00:00", HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_clock.get_theme_font_size("font_size")).x
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var toast_pill := _pill(28)
 	_top_center(toast_pill[0], 100)
 	_toast_card = toast_pill[0]
@@ -310,21 +314,20 @@ func _build_panel() -> void:
 	rail.offset_bottom = -12
 	rail.offset_right = 128
 	_panel.add_child(rail)
+	# The way out comes first: under the tabs it was pushed off a 720 high screen.
+	var close := _button("", 96, 80, "", "x")
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(func(): toggle_panel(false))
+	rail.add_child(close)
 	for i in TABS.size():
-		var b := _button(TABS[i][0], 120, 108, "Flat", TABS[i][1], 25)
+		var b := _button(TABS[i][0], 120, 104, "Flat", TABS[i][1], 22)
+		b.add_theme_constant_override("icon_max_width", 34)
 		b.toggle_mode = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.pressed.connect(_on_tab.bind(i))
 		rail.add_child(b)
 		_tab_btns.append(b)
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rail.add_child(gap)
-	var close := _button("", 96, 96, "", "x")
-	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	close.pressed.connect(func(): toggle_panel(false))
-	rail.add_child(close)
 
 	var content := UI.vbox(16)
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -411,13 +414,6 @@ func _build_pause_menu() -> void:
 	var settings := _button("Settings", 0, 84, "", "gear", 36)
 	settings.pressed.connect(func(): _pause_settings.visible = true)
 	box.add_child(settings)
-	# Alone there is no chat button, so the commands are reached from here.
-	if Net.solo and not OS.has_feature("pc"):
-		var commands := _button("Commands", 0, 84, "", "chat", 36)
-		commands.pressed.connect(func():
-			toggle_pause(false)
-			toggle_chat(true))
-		box.add_child(commands)
 	var leave := _button("Save and leave" if multiplayer.is_server() else "Leave server", 0, 84, "", "exit", 36)
 	leave.pressed.connect(func(): get_tree().current_scene.leave_game())
 	box.add_child(leave)
@@ -1133,7 +1129,7 @@ func _process(delta: float) -> void:
 		for i in NEEDS.size():
 			(_needs.get_child(i) as Button).text = str(int(player.get(NEEDS[i][0])))
 	_clock.text = GameState.clock_text().replace("  ", ", ")
-	_clock_icon.texture = UI.icon("moon" if GameState.is_night() else WEATHER_ICONS.get(GameState.weather, "sun"), 40)
+	_clock_icon.texture = UI.icon("moon" if GameState.daylight() < 0.5 else WEATHER_ICONS.get(GameState.weather, "sun"), 40)
 	_toast_t -= delta
 	_toast_card.visible = _toast_t > 0.0
 

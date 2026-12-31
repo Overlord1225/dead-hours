@@ -4,6 +4,7 @@ extends Node3D
 
 const SHADER := preload("res://scripts/indoor_dark.gdshader")
 const GEOM := preload("res://scripts/building_geometry.gd")
+const Exterior := preload("res://scripts/exterior.gd")
 const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
@@ -67,7 +68,13 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 		_mat.set_shader_parameter("lit", Vector4(grown.position.x, grown.position.y, grown.end.x, grown.end.y))
 		_mat.set_shader_parameter("lift", floor_no * STOREY + WALL_H)
 		_mat.set_shader_parameter("toward", GEOM.toward(player.cam_yaw))
+		var trees := Exterior.tree_material()
+		trees.set_shader_parameter("lit", Vector4(grown.position.x, grown.position.y, grown.end.x, grown.end.y))
+		trees.set_shader_parameter("lift", floor_no * STOREY + WALL_H)
+		trees.set_shader_parameter("toward", GEOM.toward(player.cam_yaw))
 	else:
+		if _building.has_area():
+			Exterior.tree_material().set_shader_parameter("lit", Vector4())
 		_building = Rect2()
 	_plane.visible = _amount > 0.0
 	if player != null:

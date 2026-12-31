@@ -511,7 +511,8 @@ class Plate extends StyleBox:
 	func _draw(item: RID, rect: Rect2) -> void:
 		var size := tex.get_size()
 		# every plate is cut from a different part of the sheet
-		var from := Vector2(seed_at * 113, seed_at * 71).posmodv((size - rect.size).max(Vector2.ONE))
+		# The place depends on the plate alone, not on its size: a plate that grows keeps its dirt where it was.
+		var from := Vector2(seed_at * 113, seed_at * 71).posmodv((size * 0.5).max(Vector2.ONE))
 		var points := _points(rect)
 		if shadow:
 			var cast := Transform2D(0.0, Vector2(5, 7)) * points

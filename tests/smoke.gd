@@ -671,8 +671,35 @@ func _check_take_all() -> void:
 	player.controls.set_use("")
 	check("USE button dims when nothing is in reach", player.controls.use_label == "USE" and not player.controls.use_active)
 	player.position = container.position + Vector3(0, 0, 1.2)
+	player.rotation.y = PI  # facing it
 	player._update_near()
 	check("near_verb follows the nearest interactable", player.near_verb != "" and player.near_prompt != "")
+	_tap_limit()
+
+
+## The tap gives TAP_SAFE good drinks a game day, then dirty water and a risk of sickness.
+func _tap_limit() -> void:
+	var saved := [player.tap_day, player.tap_uses, player.sick, player.thirst]
+	player.tap_day = 0
+	player.inv.add("water_bottle_empty", player.TAP_SAFE + 1)
+	var before := [player.inv.count_of("water_bottle"), player.inv.count_of("dirty_water")]
+	for i in player.TAP_SAFE + 1:
+		player.use_tap()
+	check("the tap gives a day's good water, then dirty water",
+		player.inv.count_of("water_bottle") == before[0] + player.TAP_SAFE
+		and player.inv.count_of("dirty_water") == before[1] + 1)
+	check("the tap count is saved", player.to_save()["tap_uses"] == player.TAP_SAFE + 1)
+	gs.day += 1
+	player.inv.add("water_bottle_empty", 1)
+	player.use_tap()
+	check("the tap is good again next day", player.tap_uses == 1)
+	gs.day -= 1
+	player.inv.remove("water_bottle", player.TAP_SAFE + 1)
+	player.inv.remove("dirty_water", 1)
+	player.tap_day = saved[0]
+	player.tap_uses = saved[1]
+	player.sick = saved[2]
+	player.thirst = saved[3]
 
 
 ## Container state after a take: position memory, the save round trip, and that nothing refills.

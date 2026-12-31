@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dlmiguc0uk2n1"
-path="res://.godot/imported/suburb_9a02a352.png-52155f1b563f5d7b71ab980d167b263f.ctex"
+uid="uid://3bbh2prox8n3"
+path="res://.godot/imported/suburb_dd9b74cb.png-11f2dcadab71fd0ad59a77dfbb364ae5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/map/suburb_9a02a352.png"
-dest_files=["res://.godot/imported/suburb_9a02a352.png-52155f1b563f5d7b71ab980d167b263f.ctex"]
+source_file="res://assets/map/suburb_dd9b74cb.png"
+dest_files=["res://.godot/imported/suburb_dd9b74cb.png-11f2dcadab71fd0ad59a77dfbb364ae5.ctex"]
 
 [params]
 

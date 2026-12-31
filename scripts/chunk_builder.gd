@@ -82,12 +82,14 @@ func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upp
 			_build_container(_storey_at(storeys, f, ct["pos"], chunk), ct, _upper_of(upper, f)["solid"], plan["buildings"])
 		cids.append(ct["id"])
 	chunk.set_meta("container_ids", cids)
-	# All the trees and yard things of a chunk are one mesh.
+	# All the yard things of a chunk are one mesh, and all its trees another, which opens up over the player's building.
+	var trees := Exterior.Shape.new()
 	var outdoors := Exterior.Shape.new()
 	var props := Exterior.yards(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)))
 	for t in plan["trees"]:
 		_build_tree(chunk, t, solid)
-		Exterior.tree(outdoors, t)
+		Exterior.tree(trees, t)
+	chunk.add_child(trees.node("Trees", Exterior.tree_material()))
 	props.append_array(Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))))
 	_build_props(chunk, props, solid)
 	chunk.add_child(outdoors.node("Outdoors"))

@@ -69,10 +69,11 @@ func punch(at: Vector3, dist: float) -> int:
 	return hp
 
 
-## What USE would act on with the player at `at`.
-func near(at: Vector3) -> Node3D:
+## What USE would act on with the player at `at`, facing `face`.
+func near(at: Vector3, face: Vector3) -> Node3D:
 	p.position = at
 	await frames(2)
+	p.rotation.y = atan2(face.x - at.x, face.z - at.z)
 	p._update_near()
 	return p._near
 
@@ -111,15 +112,20 @@ func _run() -> void:
 	check("the wedge is full length away from it", p.wall_reach(-EAST, 1.5) == 1.5, str(p.wall_reach(-EAST, 1.5)))
 
 	var bed := box("bed", SPOT + Vector3(2.0, 0, 0))
-	check("USE does not reach a bed behind a wall", await near(SPOT) != bed and p.near_verb != "SLEEP", p.near_verb)
-	check("USE reaches the bed from its own side", await near(SPOT + Vector3(2.0, 0, 1.5)) == bed)
+	check("USE does not reach a bed behind a wall", await near(SPOT, bed.position) != bed and p.near_verb != "SLEEP", p.near_verb)
+	check("USE reaches the bed from its own side", await near(SPOT + Vector3(2.0, 0, 1.5), bed.position) == bed)
 	w.free()
-	check("USE reaches the bed once the wall is gone", await near(SPOT) == bed)
+	check("USE reaches the bed once the wall is gone", await near(SPOT, bed.position) == bed)
+	check("USE ignores what one has turned away from", await near(SPOT, SPOT * 2.0 - bed.position) != bed)
 	bed.free()
 	var shelf := box("shelf", SPOT + Vector3(1.0, 0, 0))
-	check("USE reaches a tall container in the open", await near(SPOT) == shelf)
+	check("USE reaches a tall container in the open", await near(SPOT, shelf.position) == shelf)
 	check("a punch goes past furniture", await punch(SPOT, 1.4) < 50)
 	shelf.free()
+	var sink := box("sink", SPOT + Vector3(1.8, 0, 0))
+	check("USE reaches a sink only from close by", await near(SPOT, sink.position) != sink
+		and await near(SPOT + Vector3(0.5, 0, 0), sink.position) == sink)
+	sink.free()
 
 	# A door in a wall that runs north to south.
 	var north := wall(SPOT + Vector3(1.0, 0, -4.0))
@@ -133,17 +139,17 @@ func _run() -> void:
 		door.apply_state(is_open, 0, true)
 		await frames(3)
 		var state: String = "open" if is_open else "shut"
-		check("USE works the %s door from the west" % state, await near(SPOT) == door)
-		check("USE works the %s door from the east" % state, await near(SPOT + Vector3(3.2, 0, 0.9)) in [door, chest])
-		check("USE works the %s door from beside its wall" % state, await near(SPOT + Vector3(0.45, 0, 2.0)) == door)
+		check("USE works the %s door from the west" % state, await near(SPOT, door.position) == door)
+		check("USE works the %s door from the east" % state, await near(SPOT + Vector3(3.0, 0, 0.6), door.position) in [door, chest])
+		check("USE works the %s door from beside its wall" % state, await near(SPOT + Vector3(0.45, 0, 1.9), door.position) == door)
 	door.apply_state(false, 0, true)
 	await frames(3)
 	door.remove_from_group("interactables")  # nearer than the cupboard behind it
-	check("USE does not reach through a shut door", await near(SPOT) != chest)
+	check("USE does not reach through a shut door", await near(SPOT, chest.position) != chest)
 	check("a punch does not go through a shut door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) == 50)
 	door.apply_state(true, 0, true)
 	await frames(3)
-	check("USE reaches through an open door", await near(SPOT) == chest)
+	check("USE reaches through an open door", await near(SPOT, chest.position) == chest)
 	check("a punch goes through an open door", await punch(SPOT + Vector3(0.4, 0, 0), 1.2) < 50)
 	chest.free()
 	door.free()

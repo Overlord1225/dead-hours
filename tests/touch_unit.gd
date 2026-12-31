@@ -99,12 +99,13 @@ func _run() -> void:
 	root.get_node("/root/SaveSystem").dir = "user://touch_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	settings = root.get_node("/root/Settings")
-	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown"]:
+	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown", "view_yaw"]:
 		kept[key] = settings.get(key)
 	settings.button_pos = {}
 	settings.button_size = 1.0
 	settings.left_handed = false
 	settings.joystick_size = 1.0
+	settings.view_yaw = PI / 4.0  # the angles below are for the starting view, not where it was last left
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}
 	net.host(18981, 1, true)
@@ -167,6 +168,7 @@ func _run() -> void:
 		check("ATTACK dragged %s aims there, without attacking" % d[0],
 			p.aiming and p.readying and off_by(p.aim_dir, d[2]) < 5.0 and n == 0,
 			"aiming %s angle %.0f swings %d" % [p.aiming, angle_of(p.aim_dir), n])
+		check("ATTACK dragged %s does not turn the view" % d[0], is_equal_approx(p.cam_yaw, p.CAM_YAW), str(p.cam_yaw))
 		touch(0, attack + d[1], false)
 		await frames(3)
 
@@ -209,6 +211,20 @@ func _run() -> void:
 		check("tap on %s does not attack" % b[0], n == 0 and not was_aiming and not p.aiming, "swings %d aiming %s" % [n, was_aiming])
 		if b[0] == "SNEAK":
 			p.crouching = false
+
+	# A drag that starts on a button is that button's: the view stays.
+	for b in [["SNEAK", c._crouch_pos()], ["RUN", c._at("run")], ["WEAPON", c._at("weapon")]]:
+		await calm()
+		touch(0, b[1], true)
+		await frames(1)
+		for i in 5:
+			drag(0, b[1] - Vector2(30 * (i + 1), 0), Vector2(-30, 0))
+			await frames(1)
+		touch(0, b[1] - Vector2(150, 0), false)
+		await frames(5)
+		check("a drag from %s does not turn the view" % b[0], is_equal_approx(p.cam_yaw, p.CAM_YAW), str(p.cam_yaw))
+		p.crouching = false
+		c.sprint_held = false
 
 	# The hit lands on the side the stick points to.
 	var left: Vector3 = Vector3(-1.0, 0, 0).rotated(Vector3.UP, PI / 4.0)

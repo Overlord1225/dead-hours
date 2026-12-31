@@ -583,6 +583,8 @@ func _check_fight() -> void:
 
 func _near_item(at: Vector3, gid: int) -> bool:
 	player.position = at
+	var spot: Vector3 = world._ground_nodes[gid].position
+	player.rotation.y = atan2(spot.x - at.x, spot.z - at.z)
 	player._update_near()
 	return player._near != null and player._near == world._ground_nodes.get(gid)
 

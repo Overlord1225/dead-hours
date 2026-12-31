@@ -62,6 +62,7 @@ func _run() -> void:
 	root.get_node("/root/GameState").map_name = "lab"
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}
+	root.get_node("/root/Settings").view_yaw = PI / 4.0  # the drags below are for the starting view
 	net.host(18989, 1, true)
 	change_scene_to_file("res://scenes/world.tscn")
 	for i in 1200:
@@ -264,6 +265,7 @@ func body_at(at: Vector3, items: Array) -> Node3D:
 	for id in items:
 		p.inv.add(id, 1)
 	p.position = at + Vector3(1.0, 0, 0)
+	p.rotation.y = -PI / 2.0  # facing the body: USE only takes what is in front
 	p.stamina = 100.0
 	p.exhausted = false
 	world.add_corpse("Gone", at, 0.0)

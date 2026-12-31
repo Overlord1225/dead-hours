@@ -152,7 +152,7 @@ class Shape:
 		quad(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x0, y1, z0), color, Vector3.FORWARD)
 		quad(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), color, Vector3.LEFT)
 
-	func node(node_name: String) -> MeshInstance3D:
+	func node(node_name: String, material: Material = null) -> MeshInstance3D:
 		var m := MeshInstance3D.new()
 		m.name = node_name
 		if not verts.is_empty():
@@ -167,8 +167,49 @@ class Shape:
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			m.mesh = mesh
-		m.material_override = _shared()
+		m.material_override = material if material != null else _shared()
 		return m
+
+
+# Vertex colours as on the shared material. What would cover the inside of the building the player is in is not drawn:
+# the same test as indoor_dark.gdshader, on the ground behind the point. indoor_view.gd sets the building.
+const TREE_CODE := """
+shader_type spatial;
+
+uniform vec4 lit = vec4(0.0);  // min x, min z, max x, max z of the building; nothing outdoors
+uniform float lift = 0.0;
+uniform vec2 toward = vec2(1.0);
+
+varying vec3 at;
+
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	if (lit.z > lit.x && at.y > 0.3) {
+		vec2 step_to = mix(toward, vec2(0.0001), lessThan(abs(toward), vec2(0.0001)));
+		vec2 ground = at.xz - step_to * at.y;
+		vec2 a = (lit.xy - ground) / step_to;
+		vec2 b = (lit.zw - ground) / step_to;
+		if (max(max(min(a.x, b.x), min(a.y, b.y)), 0.0) <= min(min(max(a.x, b.x), max(a.y, b.y)), min(lift, at.y))) {
+			discard;
+		}
+	}
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ROUGHNESS = 0.9;
+}
+"""
+static var _trees: ShaderMaterial
+
+
+static func tree_material() -> ShaderMaterial:
+	if _trees == null:
+		var shader := Shader.new()
+		shader.code = TREE_CODE
+		_trees = ShaderMaterial.new()
+		_trees.shader = shader
+	return _trees
 
 
 static func pick(key: String, salt: int, count: int) -> int:

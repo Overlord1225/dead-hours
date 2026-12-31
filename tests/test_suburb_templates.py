@@ -210,6 +210,48 @@ class SuburbTemplates(unittest.TestCase):
                         for box in [S._piece_box(c) for c in floor["containers"]] + flights:
                             self.assertFalse(S._overlap(leaf, box), (name, side, door, box))
 
+    def test_every_way_is_wide_enough_for_a_joystick(self):
+        for name, t in S.TEMPLATES.items():
+            for side in S.SIDES:
+                self.assertEqual(S.blocked_ways(S.rotate(t, side)), [], (name, side))
+
+    def test_the_passage_check_sees_a_narrow_way(self):
+        t = copy.deepcopy(S.TEMPLATES["nipa_hut"])
+        t["containers"] += [{"pos": [x + 0.5, 3.5], "kind": "dining", "table": ""} for x in (0, 2, 4)]
+        t["containers"].append({"pos": [1.0, 1.0], "kind": "shelf", "table": "living"})
+        self.assertTrue(S.blocked_ways(t))
+
+    def test_no_table_stands_in_a_home_hallway(self):
+        for name, t in S.TEMPLATES.items():
+            if t["kind"] not in S.HOME_KINDS:
+                continue
+            for floor in storeys(t):
+                for r in floor["rooms"]:
+                    if r["type"] != "hall":
+                        continue
+                    x, z, w, d = r["rect"]
+                    inside = [c["kind"] for c in floor["containers"]
+                              if x <= c["pos"][0] < x + w and z <= c["pos"][1] < z + d]
+                    self.assertFalse(set(inside) & {"table", "dining", "chair"}, (name, inside))
+
+    def test_an_open_door_stands_clear_of_the_walls(self):
+        for name, t in S.TEMPLATES.items():
+            for n, floor in enumerate(storeys(t)):
+                walls = [(x0 - S.WALL_HALF, z0 - S.WALL_HALF, x1 + S.WALL_HALF, z1 + S.WALL_HALF)
+                         for x0, z0, x1, z1 in floor.get("walls", [])]
+                for door in floor.get("room_doors", []):
+                    leaf = S._leaf(door["at"][0], door["at"][1], door["axis"], door["swing"], door["hinge"])
+                    for box in walls:
+                        # the foot of the leaf stands in its own wall's line: only what is past that counts
+                        line = door["at"][1] if door["axis"] == "h" else door["at"][0]
+                        a, b = (1, 3) if door["axis"] == "h" else (0, 2)
+                        out = list(leaf)
+                        if door["swing"] in "se":
+                            out[a] = line + 0.16
+                        else:
+                            out[b] = line - 0.16
+                        self.assertFalse(S._overlap(out, box), (name, n, door, box))
+
     def test_hall(self):
         t = S.hall(20, 16)
         self.assertEqual(t["size"], [20, 16])
