@@ -74,6 +74,9 @@ var door_state := {}  # door id -> bool open
 var door_barricade := {}  # door id -> int barricade hp
 var window_broken := {}  # window id (windows.gd) -> bool, only for windows someone changed
 var window_bars := {}  # window id -> int hp of the boards
+const STREET_LIGHTS := 3
+var _street_lamps: Array[OmniLight3D] = []
+var sleepers := {}  # host: peer id -> true while that player is in bed for the night
 var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
@@ -1324,6 +1327,59 @@ func _notice_tick() -> void:
 		_notice_sent[who] = v
 
 
+# ---------------------------------------------------------------- sleep
+
+const WAKE_HOUR := 6.0
+
+
+## Host. A player lay down, or got up again. The night passes once every living player is in bed.
+@rpc("any_peer", "call_local", "reliable")
+func request_sleep(on: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	if on:
+		sleepers[_sender()] = true
+	else:
+		sleepers.erase(_sender())
+		return
+	_check_sleep()
+	if sleepers.has(_sender()):
+		var living := _living()
+		_toast.rpc_id(_sender(), "Sleeping. Waiting for the others (%d of %d in bed). Move to get up." \
+				% [living.filter(func(id): return sleepers.has(id)).size(), living.size()])
+
+
+func _living() -> Array:
+	return get_tree().get_nodes_in_group("players").filter(func(p): return not p.dead) \
+		.map(func(p): return p.name.to_int())
+
+
+func _check_sleep() -> void:
+	for id in sleepers.keys():
+		if not _living().has(id):
+			sleepers.erase(id)
+	if sleepers.is_empty() or not _living().all(func(id): return sleepers.has(id)):
+		return
+	sleepers.clear()
+	if GameState.time >= WAKE_HOUR:
+		GameState.day += 1
+	GameState.time = WAKE_HOUR
+	for peer in _ready_peers:
+		_morning.rpc_id(peer, GameState.day, GameState.time)
+	if not Net.dedicated:
+		_morning(GameState.day, GameState.time)
+
+
+@rpc("authority", "reliable")
+func _morning(day: int, time: float) -> void:
+	GameState.day = day
+	GameState.time = time
+	_update_lighting()
+	var p := local_player()
+	if p != null:
+		p.woke()
+
+
 # ---------------------------------------------------------------- windows
 
 ## {broken, barricade, placed}
@@ -1982,6 +2038,7 @@ func request_harvest(bid: int, bonus: int) -> void:
 
 ## Host-only slow tick: barrels fill, generators burn fuel and make noise.
 func _world_tick() -> void:
+	_check_sleep()  # someone left or died while the others lay waiting
 	var rain_fill: float = {"rain": 0.5, "storm": 1.0}.get(GameState.weather, 0.0)
 	for cid in corpses.keys():
 		if GameState.abs_hours() - corpses[cid]["born"] >= CORPSE.GONE_HOURS:

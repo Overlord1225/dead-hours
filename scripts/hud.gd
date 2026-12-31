@@ -75,6 +75,8 @@ var _pause_menu: Control
 var _pause_map: Label  # which map this is
 var _pause_settings: Control
 
+var _sleep_ask: Control  # built when first asked
+var _sleep_when: Label
 var _death: Control
 var _respawn_btn: Button
 var _death_chat_btn: Button
@@ -519,7 +521,9 @@ func set_vehicle_text(text: String) -> void:
 func escape() -> void:
 	if _create.visible:
 		return
-	if minimap.is_open():
+	if _sleep_ask != null and _sleep_ask.visible:
+		hide_sleep()
+	elif minimap.is_open():
 		minimap.close()
 	elif chat_panel.visible:
 		toggle_chat(false)
@@ -534,7 +538,8 @@ func is_pause_open() -> bool:
 
 
 func is_panel_open() -> bool:
-	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible or minimap.is_open()
+	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible or minimap.is_open() \
+		or _sleep_ask != null and _sleep_ask.visible
 
 
 func toggle_panel(force = null) -> void:
@@ -600,6 +605,60 @@ func show_creation() -> void:
 func hide_creation() -> void:
 	_create.visible = false
 	controls.enabled = not _panel.visible
+
+
+## The question before sleeping until morning.
+func show_sleep() -> void:
+	toggle_chat(false)
+	toggle_panel(false)
+	if _sleep_ask == null:
+		_build_sleep()
+	var wake := GameState.day + (1 if GameState.time >= 6.0 else 0)
+	_sleep_when.text = "%s. You wake on day %d at 06:00." % [GameState.clock_text().replace("  ", ", "), wake]
+	_sleep_ask.visible = true
+	controls.enabled = false
+
+
+func hide_sleep() -> void:
+	if _sleep_ask == null or not _sleep_ask.visible:
+		return
+	_sleep_ask.visible = false
+	controls.enabled = not is_panel_open()
+
+
+func _build_sleep() -> void:
+	var made := _overlay(UI.SHADE, 860)
+	_sleep_ask = made[0]
+	var card := UI.card(UI.PAN, 40)
+	made[1].add_child(card)
+	var col := UI.vbox(16)
+	card.add_child(col)
+	var top := UI.hbox(20)
+	col.add_child(top)
+	top.add_child(UI.icon_rect(UI.icon("bed", 72), UI.BONE))
+	top.add_child(UI.label("Sleep until morning?", 50, UI.TEXT, true))
+	_sleep_when = UI.label("", 32)
+	col.add_child(_sleep_when)
+	for line in [["hp", "+%d health" % int(player.SLEEP_HEAL), UI.GOOD], ["food", "-%d food" % int(player.SLEEP_HUNGER), UI.FOOD],
+			["water", "-%d water" % int(player.SLEEP_THIRST), UI.WATER]]:
+		var row := UI.hbox(16)
+		row.add_child(UI.icon_rect(UI.icon(line[0], 40), line[2]))
+		row.add_child(UI.label(line[1], 32, line[2]))
+		col.add_child(row)
+	col.add_child(UI.label("Barricade first. Zombies can still break in.", 28, UI.HOT))
+	var buttons := UI.hbox(20)
+	col.add_child(buttons)
+	var no := _button("Not now", 370, 92)
+	no.pressed.connect(hide_sleep)
+	buttons.add_child(no)
+	var yes := _button("Sleep", 370, 92, "Primary")
+	yes.pressed.connect(func():
+		hide_sleep()
+		player.sleep())
+	buttons.add_child(yes)
+	var gap := Control.new()  # the card's own bottom margin is thin, the buttons would sit on its frame
+	gap.custom_minimum_size = Vector2(0, 8)
+	col.add_child(gap)
 
 
 func show_death(had_items: bool = true) -> void:

@@ -195,6 +195,7 @@ var _window := {}  # the window in reach, when nothing else is (world.window_nea
 var _window_press := {}  # the window USE is being held at: a tap looks, a hold forces the way
 var _window_hold := 0.0
 var _window_task := {}  # {how: "climb" or "planks", window, t, to}, standing still until done
+var asleep := false  # in bed until everyone is, see world.request_sleep
 var _e_was := false
 var _i_was := false
 var _h_was := false
@@ -474,6 +475,12 @@ func _physics_process(delta: float) -> void:
 
 	_tick_break(delta, input)
 	_tick_dispose(delta, input)
+	if asleep:
+		if input.length() > 0.3:
+			stop_sleeping("You get up")
+		velocity = Vector3.ZERO
+		_stand_down()
+		return
 	if not _window_task.is_empty():
 		_tick_window_task(delta, input)
 		velocity = Vector3.ZERO
@@ -1397,7 +1404,9 @@ func take_damage(amount: float, bite: bool) -> void:
 	var prot := _protection(part)
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
+	stop_sleeping("Something woke you!")
 	stop_window_task("You stopped")
+	hud.hide_sleep()
 	Sfx.play("hurt", position)
 	if bite:
 		if randf() >= prot:
@@ -1434,7 +1443,9 @@ func _die() -> void:
 		exit_vehicle()
 	dead = true
 	_stop_break()
+	stop_sleeping()
 	stop_window_task()
+	hud.hide_sleep()
 	_stop_dispose()
 	_stand_down()
 	health = 0.0
@@ -1743,6 +1754,34 @@ func cut_on_glass() -> void:
 	_add_wound("arms", "scratch")
 
 
+# ---------------------------------------------------------------- sleep
+
+## Confirmed in bed: ask to sleep until morning.
+func sleep() -> void:
+	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
+		toast("Too hungry or thirsty to sleep well")
+		return
+	asleep = true
+	_resting = 0.0
+	_world().request_sleep.rpc_id(1, true)
+
+
+func stop_sleeping(said: String = "") -> void:
+	if not asleep:
+		return
+	asleep = false
+	_world().request_sleep.rpc_id(1, false)
+	if said != "":
+		toast(said)
+
+
+## Morning: what the sleep gives and costs.
+func woke() -> void:
+	if not asleep:
+		return
+	asleep = false
+	fatigue = 100.0
+	_slept()
 
 
 func toast(text: String) -> void:
