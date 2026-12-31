@@ -23,8 +23,8 @@ var _refused := {}  # server only: uid -> name, oldest first
 
 func _ready() -> void:
 	if multiplayer.is_server():
-		_bans = Moderation.new(SaveSystem.dir)
-		_listed = Moderation.new(SaveSystem.dir, "whitelist.json", "whitelist")
+		_bans = Moderation.new(SaveSystem.lists_dir())
+		_listed = Moderation.new(SaveSystem.lists_dir(), "whitelist.json", "whitelist")
 		for list in [_bans, _listed]:
 			if list.warning != "":
 				push_warning(list.warning)

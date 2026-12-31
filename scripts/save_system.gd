@@ -2,6 +2,11 @@ extends Node
 ## Autoload "SaveSystem": JSON world saves in user://saves. Only the host saves.
 
 var dir := "user://saves"  # a dedicated server points this at its own save folder
+var lists := ""  # where bans and the whitelist are kept, when not with the world (the menu's save slots)
+
+
+func lists_dir() -> String:
+	return dir if lists.is_empty() else lists
 
 
 func _path(world_seed: int) -> String:

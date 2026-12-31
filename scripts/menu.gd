@@ -12,6 +12,7 @@ const CharacterEditor := preload("res://scripts/character_editor.gd")
 const Background := preload("res://scripts/menu_background.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
+const Saves := preload("res://scripts/save_slots.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
@@ -55,15 +56,15 @@ var _password_address: Label
 var _password_edit: LineEdit
 var _host_rules := {}  # rule -> its control on the Host a game screen
 var _host_password: LineEdit
-var _host_continue := false
-var _host_from: Control  # "New world / Continue", only with a saved game
-var _host_maps: Control  # the map cards, for a new world
-var _host_worlds: Control  # the saved worlds, for Continue
-var _world_list: VBoxContainer
-var _host_save := {}  # {dir, data} of the world picked to continue
-var _solo_go: Button  # "Start", or "New" beside Continue
+var _slot_boxes := {}  # "solo"/"host" -> the list of the map's save slots
+var _slot_pick := {"solo": -1, "host": -1}  # -1 = choose one when the slots are shown
+var _go := {}  # "solo"/"host" -> "Start", or "New" on a used slot
+var _continue := {}  # "solo"/"host" -> Continue, greyed out on an empty or old slot
+var _solo_go: Button
 var _solo_continue: Button
 var _solo_difficulty: Control
+var _host_filled := ""  # "map/slot" whose settings the Host a game screen shows
+var _asking: Control  # the "are you sure" box, over everything
 
 
 func _ready() -> void:
@@ -274,12 +275,13 @@ func _map_column(kind: String, h: float) -> VBoxContainer:
 
 ## The street behind changes at once with the choice.
 func _pick_map(kind: String, map: String, show := true) -> void:
+	if _maps[kind] != map:
+		_slot_pick[kind] = -1
 	_maps[kind] = map
 	for id in _map_cards[kind]:
 		_map_cards[kind][id].button_pressed = id == map
-	if kind == "solo":
-		_show_solo_buttons()
 	if show:
+		_show_slots(kind)
 		_background.set_map(map)
 		_show_credit()
 
@@ -296,7 +298,7 @@ func _difficulty_pick() -> Control:
 	return pick
 
 
-## Solo: map and difficulty on one screen, and Continue for a map with a saved world.
+## Solo: map and difficulty on the left, the map's save slots on the right.
 func _build_maps() -> Control:
 	var s := _screen_titled("Solo", _show.bind("main"))
 	var col := _map_column("solo", 128)
@@ -304,14 +306,12 @@ func _build_maps() -> Control:
 	s.add_child(col)
 	_solo_difficulty = _difficulty_pick()
 	col.add_child(_solo_difficulty)
-	_solo_go = _go_button(s, "Start")
-	_solo_go.pressed.connect(_start_solo.bind(false))
-	_solo_continue = _go_button(s, "Continue")
-	_solo_continue.custom_minimum_size = Vector2(420, 100)
-	_solo_continue.offset_left = -732
-	_solo_continue.offset_right = -312
-	_solo_continue.pressed.connect(_start_solo.bind(true))
-	_solo_continue.visible = false
+	var slots := UI.vbox(12)
+	_area(slots, s, 620, 150, 48, 160)
+	_slot_boxes["solo"] = slots
+	_start_buttons(s, "solo", _start_solo)
+	_solo_go = _go["solo"]
+	_solo_continue = _continue["solo"]
 	_credit = UI.card(UI.PAN, 14, "white")
 	_credit.add_child(UI.label(UI.CREDIT, 24, UI.INK))
 	_credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
@@ -320,22 +320,158 @@ func _build_maps() -> Control:
 	return s
 
 
-func _show_solo_buttons() -> void:
-	if _solo_continue == null:
+## New and Continue in the bottom right corner. `start` takes whether to continue.
+func _start_buttons(s: Control, kind: String, start: Callable) -> void:
+	_go[kind] = _go_button(s, "Start")
+	_go[kind].pressed.connect(start.bind(false))
+	var b := _go_button(s, "Continue")
+	b.custom_minimum_size = Vector2(420, 100)
+	b.offset_left = -732
+	b.offset_right = -312
+	b.pressed.connect(start.bind(true))
+	_continue[kind] = b
+
+
+# ---------------------------------------------------------------- save slots
+
+## Lists the slots of the picked map and sets the buttons for the chosen one.
+func _show_slots(kind: String) -> void:
+	if not _slot_boxes.has(kind):
 		return
-	var data := _solo_save(_maps["solo"])
-	_solo_continue.visible = not data.is_empty()
-	_solo_continue.text = "Continue (day %d)" % int(data.get("day", 1))
-	_solo_go.text = "Start" if data.is_empty() else "New"
+	Saves.adopt(save_root, MAP_IDS)
+	var map: String = _maps[kind]
+	var worlds: Array = []
+	for i in Saves.COUNT:
+		worlds.append(Saves.read(save_root, map, i))
+	if _slot_pick[kind] < 0:
+		_slot_pick[kind] = _first_choice(map, worlds)
+	var pick: int = _slot_pick[kind]
+	var box: VBoxContainer = _slot_boxes[kind]
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	for i in Saves.COUNT:
+		box.add_child(_slot_row(kind, i, worlds[i], i == pick))
+	var data: Dictionary = worlds[pick]
+	var usable := not data.is_empty() and not Saves.old(data)
+	_continue[kind].disabled = not usable
+	_continue[kind].text = "Continue (day %d)" % int(data.get("day", 1)) if usable else "Continue"
+	_go[kind].text = "Start" if data.is_empty() else "New"
+	if kind == "host" and _host_filled != "%s/%d" % [map, pick]:
+		_host_filled = "%s/%d" % [map, pick]
+		_fill_host(data if usable else {})
 
 
-## The newest solo save on `map`, {} when there is none.
-func _solo_save(map: String) -> Dictionary:
-	SaveSystem.dir = _save_dir(true)
-	for data: Dictionary in SaveSystem.all():
-		if str(data.get("map", "town")) == map:
-			return data
-	return {}
+## The newest world that can be continued, else the first empty slot, else slot 1.
+func _first_choice(map: String, worlds: Array) -> int:
+	var best := -1
+	var newest := 0
+	for i in worlds.size():
+		if not worlds[i].is_empty() and not Saves.old(worlds[i]) and Saves.time(save_root, map, i) > newest:
+			newest = Saves.time(save_root, map, i)
+			best = i
+	if best >= 0:
+		return best
+	return maxi(0, worlds.find({}))
+
+
+func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
+	var row := UI.hbox(12)
+	var h := 118.0 if kind == "solo" else 100.0
+	var card := UI.button("", 0, h, "Glass")
+	card.toggle_mode = true
+	card.button_pressed = on
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.pressed.connect(func():
+		_slot_pick[kind] = slot
+		_show_slots(kind))
+	row.add_child(card)
+	var line := UI.hbox(24)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line.offset_left = 24
+	line.offset_right = -24
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(line)
+	var words: Array = slot_words(data)
+	var ink: Color = UI.INK if on else (UI.DIM if data.is_empty() else UI.TEXT)
+	var number := UI.label(str(slot + 1), 56, ink, true)
+	number.custom_minimum_size.x = 50
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(number)
+	var text := UI.vbox(0)
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(text)
+	var stale := not data.is_empty() and Saves.old(data)
+	for part in [[words[0], 36, UI.HOT if stale and not on else ink, true], [words[1], 27, ink, false]]:
+		var l := UI.label(part[0], part[1], part[2], part[3])
+		l.clip_text = true
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.add_child(l)
+	if not data.is_empty():
+		var del := UI.button("", 116, h, "Glass", "x")
+		del.pressed.connect(_ask_delete.bind(kind, slot, data))
+		row.add_child(del)
+	return row
+
+
+## The two lines of a slot: [title, details].
+static func slot_words(data: Dictionary) -> Array:
+	if data.is_empty():
+		return ["Empty", "Start a new game here"]
+	var who := str(data.get("name", ""))
+	var day := int(data.get("day", 1))
+	if Saves.old(data):
+		var parts := [str(data.get("game", "")), "day %d" % day, who]
+		return ["Old version", "%s. Cannot be continued" % ", ".join(parts.filter(func(p): return p != ""))]
+	var minutes := int(data.get("played", 0.0)) / 60
+	var played := "%d h %d min" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d min" % minutes
+	return ["Day %d%s" % [day, "" if who.is_empty() else ", " + who],
+		"%s, played %s" % [str(Rules.sanitize(data.get("rules", {}))["difficulty"]).capitalize(), played]]
+
+
+func _ask_delete(kind: String, slot: int, data: Dictionary) -> void:
+	var words: Array = slot_words(data)
+	_ask("Delete slot %d?" % (slot + 1), "%s. This world is lost for good." % words[0], "Delete", func():
+		Saves.clear(save_root, _maps[kind], slot)
+		_host_filled = ""
+		_show_slots(kind))
+
+
+## A box over the screen: "Keep" closes it, `yes` does `action`.
+func _ask(title: String, body: String, yes: String, action: Callable) -> void:
+	_close_ask()
+	_asking = _screen()
+	_asking.add_child(UI.shade(Color(0.05, 0.05, 0.04, 0.7)))
+	var middle := CenterContainer.new()
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_asking.add_child(middle)
+	var card := UI.card(UI.PAN, 40)
+	card.custom_minimum_size = Vector2(760, 0)
+	middle.add_child(card)
+	var col := UI.vbox(18)
+	card.add_child(col)
+	col.add_child(UI.label(title, 48, UI.TEXT, true))
+	col.add_child(UI.wrapped(body, 32, UI.TEXT))
+	var row := UI.hbox(20)
+	col.add_child(row)
+	var keep := UI.button("Keep", 320, 92)
+	keep.pressed.connect(_close_ask)
+	row.add_child(keep)
+	var go := UI.button(yes, 320, 92, "Primary")
+	go.pressed.connect(func():
+		_close_ask()
+		action.call())
+	row.add_child(go)
+	add_child(_asking)
+
+
+func _close_ask() -> void:
+	if _asking:
+		_asking.queue_free()
+		_asking = null
 
 
 ## What a host picks before the world loads.
@@ -344,14 +480,8 @@ func _build_host() -> Control:
 	var col := UI.vbox(8)
 	col.position = Vector2(48, 150)
 	s.add_child(col)
-	_host_maps = _map_column("host", 96)
-	col.add_child(_host_maps)
-	_host_worlds = DragScroll.new()
-	_host_worlds.custom_minimum_size = Vector2(530, 3 * 96 + 2 * 8)
-	col.add_child(_host_worlds)
-	_world_list = UI.vbox(8)
-	_world_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_host_worlds.add_child(_world_list)
+	var maps := _map_column("host", 96)
+	col.add_child(maps)
 	_host_rules["difficulty"] = _difficulty_pick()
 	col.add_child(_host_rules["difficulty"])
 	_host_password = LineEdit.new()
@@ -362,17 +492,15 @@ func _build_host() -> Control:
 
 	var right := UI.vbox(4)
 	_area(right, s, 620, 142, 48, 160)
-	var from := UI.Segmented.new()
-	from.setup(["New world", "Continue"], 0, 72)
-	from.picked.connect(func(i): _open_host(i == 1))
-	_host_from = from
-	right.add_child(from)
 	var scroll := DragScroll.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(scroll)
 	var list := UI.vbox(4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
+	var slots := UI.vbox(8)
+	list.add_child(slots)
+	_slot_boxes["host"] = slots
 	for e in SWITCHES:
 		var row := UI.hbox(20)
 		row.custom_minimum_size = Vector2(0, 72)
@@ -400,14 +528,14 @@ func _build_host() -> Control:
 		row.add_child(pick)
 		list.add_child(row)
 		_host_rules[e[0]] = pick
-	_go_button(s, "Start").pressed.connect(_start_host)
+	_start_buttons(s, "host", _start_host)
 	return s
 
 
 func _build_servers() -> Control:
 	var s := _screen_titled("Multiplayer", _show.bind("main"))
 	var host := UI.button("Host a game", 280, 92, "Primary")
-	host.pressed.connect(func(): _open_host(false))
+	host.pressed.connect(_open_host)
 	host.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	host.offset_left = -328
 	host.offset_right = -48
@@ -515,15 +643,17 @@ func _build_settings() -> Control:
 
 func _show(screen: String) -> void:
 	_current = screen
+	_close_ask()
 	_status.text = "" if screen == "host" else _status.text
 	if screen == "main":
 		_fill_main()
 		_background.set_map(Settings.last_map)
 	elif screen == "maps":
 		_background.set_map(_maps["solo"])
-		_show_solo_buttons()
+		_show_slots("solo")
 	elif screen == "host":
 		_background.set_map(_maps["host"])
+		_show_slots("host")
 	for k in _screens:
 		_screens[k].visible = k == screen
 	_show_credit()
@@ -536,7 +666,9 @@ func _show(screen: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _connecting:
+		if _asking:
+			_close_ask()
+		elif _connecting:
 			Net.leave()
 			_end_connecting()
 		elif _current == "password":
@@ -749,33 +881,14 @@ func _on_rejected(reason: String) -> void:
 
 # ---------------------------------------------------------------- saves and starting
 
-func _save_dir(solo: bool) -> String:
-	return save_root.path_join("saves_solo" if solo else "saves")
+func _open_host() -> void:
+	_slot_pick["host"] = -1
+	_host_filled = ""
+	_show("host")
 
 
-## Every saved world of this device, hosted and solo, newest first: [{solo, dir, data, time}].
-func _saved_worlds() -> Array:
-	var out: Array = []
-	for solo in [false, true]:
-		SaveSystem.dir = _save_dir(solo)
-		for data: Dictionary in SaveSystem.all():
-			out.append({"solo": solo, "dir": SaveSystem.dir, "data": data,
-				"time": FileAccess.get_modified_time("%s/world_%d.json" % [SaveSystem.dir, int(data.get("seed", 0))])})
-	out.sort_custom(func(a, b): return a["time"] > b["time"])
-	return out
-
-
-## The Host a game screen: the defaults for a new world, the values of the world picked for Continue.
-func _open_host(continue_game: bool, world := {}) -> void:
-	var worlds := _saved_worlds()
-	_host_from.visible = not worlds.is_empty()
-	if continue_game and worlds.is_empty():
-		_status.text = "No saved game found."
-		return
-	_host_continue = continue_game
-	_host_from.selected = 1 if continue_game else 0
-	_host_save = (worlds[0] if world.is_empty() else world) if continue_game else {}
-	var data: Dictionary = _host_save.get("data", {})
+## The settings of the world in the chosen slot, or the defaults for a new one.
+func _fill_host(data: Dictionary) -> void:
 	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
 	for key in _host_rules:
 		if Rules.CHOICES.has(key):
@@ -784,62 +897,58 @@ func _open_host(continue_game: bool, world := {}) -> void:
 			_host_rules[key].button_pressed = saved[key]
 			_host_rules[key].queue_redraw()
 	_host_password.text = str(data.get("password", ""))
-	_host_maps.visible = not continue_game
-	_host_worlds.visible = continue_game
-	for c in _world_list.get_children():
-		_world_list.remove_child(c)
-		c.queue_free()
-	if continue_game:
-		_pick_map("host", str(data.get("map", "town")), false)
-		_background.set_map(_maps["host"])
-		for w: Dictionary in worlds:
-			var map := str(w["data"].get("map", "town"))
-			var b := UI.button("%s  -  day %d%s" % [UI.MAPS.get(map, [map])[0], int(w["data"].get("day", 1)), "  -  solo" if w["solo"] else ""],
-				500, 96, "Glass", "", 30)
-			b.toggle_mode = true
-			b.button_pressed = w["dir"] == _host_save["dir"] and int(w["data"]["seed"]) == int(data["seed"])
-			b.pressed.connect(_open_host.bind(true, w))
-			_world_list.add_child(b)
-	_show("host")
 
 
-## What is chosen here wins over what the save holds.
-func _start_host() -> void:
-	var rules := {}
-	for key in _host_rules:
-		rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) else _host_rules[key].button_pressed
-	var data: Dictionary = _host_save.get("data", {}) if _host_continue else {}
-	if _host_continue and data.is_empty():
-		return
-	# A continued world is saved back where it came from, solo ones too.
-	_start_local(false, data, Rules.sanitize(rules), _host_password.text.strip_edges(), str(_host_save.get("dir", "")))
+func _start_host(continue_game := false) -> void:
+	_start_slot("host", continue_game)
 
 
-## Solo takes only the difficulty: from the picker for a new game, from the save for Continue.
 func _start_solo(continue_game: bool) -> void:
-	var data := {}
-	var difficulty: String = DIFFICULTIES[_solo_difficulty.selected]
+	_start_slot("solo", continue_game)
+
+
+## Continue loads the chosen slot; New on a used slot asks first.
+func _start_slot(kind: String, continue_game: bool) -> void:
+	if _slot_pick[kind] < 0:
+		_show_slots(kind)
+	var slot: int = _slot_pick[kind]
+	var data := Saves.read(save_root, _maps[kind], slot)
 	if continue_game:
-		data = _solo_save(_maps["solo"])
-		if data.is_empty():
+		if data.is_empty() or Saves.old(data):
 			_status.text = "No saved game found."
 			return
-		difficulty = Rules.sanitize(data.get("rules", {}))["difficulty"]
-	_start_local(true, data, Rules.sanitize({"difficulty": difficulty}), "")
-
-
-## data is the save to continue, or {} for a new game on the picked map.
-func _start_local(solo: bool, data: Dictionary, rules: Dictionary, password: String, dir := "") -> void:
-	SaveSystem.dir = _save_dir(solo) if dir.is_empty() else dir
-	Net.pending_load = data
-	Net.rules = rules
-	Net.password = password
-	if data.is_empty():
-		GameState.map_name = _maps["solo" if solo else "host"]
+		_start_local(kind, slot, data)
+	elif data.is_empty():
+		_start_local(kind, slot, {})
 	else:
-		GameState.map_name = str(data.get("map", "town"))
+		_ask("Start over in slot %d?" % (slot + 1), "%s. This world is lost for good." % slot_words(data)[0],
+			"New game", _start_local.bind(kind, slot, {}))
+
+
+## data is the save to continue, or {} for a new game in the slot. On the host screen what is chosen there wins
+## over what the save holds. Solo takes the difficulty picker for a new game and the save's rules for Continue.
+func _start_local(kind: String, slot: int, data: Dictionary) -> void:
+	var solo := kind == "solo"
+	var rules := {}
+	var password := str(data.get("password", ""))
+	if not solo:
+		for key in _host_rules:
+			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) else _host_rules[key].button_pressed
+		password = _host_password.text.strip_edges()
+	elif data.is_empty():
+		rules["difficulty"] = DIFFICULTIES[_solo_difficulty.selected]
+	else:
+		rules = data.get("rules", {})
+	SaveSystem.dir = Saves.dir(save_root, _maps[kind], slot)
+	SaveSystem.lists = save_root.path_join("saves_solo" if solo else "saves")  # bans outlive a world
+	Net.pending_load = data
+	Net.rules = Rules.sanitize(rules)
+	Net.password = password
+	GameState.map_name = _maps[kind]
 	if Net.host(Net.GAME_PORT, 1 if solo else Net.MAX_PLAYERS, solo) != OK:
 		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
+	if data.is_empty():
+		Saves.clear(save_root, _maps[kind], slot)
 	_enter_world()

@@ -313,6 +313,7 @@ func _run() -> void:
 	await _check_scroll()
 	await _check_world()
 	_check_look()
+	_check_eye()
 	await _check_locks()
 	await _check_driving()
 	_check_reset()
@@ -652,6 +653,32 @@ func _check_world() -> void:
 	await frames(2)
 	check("the edge of the map stops a car", car.test_move(car.global_transform, Vector3(12.0, 0, 0)))
 	car.free()
+
+
+## The detection eye: hidden, filling white then yellow, red only when seen, gone a moment later.
+func _check_eye() -> void:
+	var eye = c.get_node("Eye")
+	eye.set_process(false)
+	var run := func(seconds: float, notice: float):
+		for i in roundi(seconds * 20.0):
+			eye.step(0.05, notice)
+	run.call(2.0, 0.0)
+	check("the eye is hidden while nobody notices", eye.alpha == 0.0 and eye.level == 0.0)
+	run.call(0.05, 0.3)
+	check("it fills gradually", eye.level > 0.0 and eye.level < 0.3, str(eye.level))
+	run.call(1.0, 0.3)
+	check("noticing is white and faint", eye.color() == eye.UI.BONE and eye.alpha > 0.0 and eye.alpha < 0.7, str(eye.alpha))
+	run.call(1.0, 0.75)
+	check("then yellow", eye.color() == eye.UI.YELLOW)
+	run.call(0.3, 1.0)
+	check("red once seen", eye.color() == eye.RED and eye.alpha > 0.0)
+	run.call(2.0, 1.0)
+	check("and it fades out after about a second", eye.alpha == 0.0, str(eye.alpha))
+	run.call(1.0, 0.75)
+	check("it comes back yellow while they still search", eye.alpha > 0.0 and eye.color() == eye.UI.YELLOW)
+	run.call(2.0, 0.0)
+	check("and goes when they give up", eye.alpha == 0.0)
+	eye.set_process(true)
 
 
 func _check_look() -> void:

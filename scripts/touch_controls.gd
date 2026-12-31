@@ -420,6 +420,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Settings.changed.connect(queue_redraw)
+	var eye: Control = preload("res://scripts/detect_eye.gd").new()
+	eye.name = "Eye"
+	add_child(eye)
 
 
 func _reset() -> void:

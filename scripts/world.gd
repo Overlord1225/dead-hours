@@ -152,6 +152,7 @@ const STREAM_BUDGET_USEC := 4000  # per frame
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
+var played := 0.0  # host: seconds this world has run, shown on its save slot
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
 var beds := {}  # host: player uid -> {id, x, z, floor} of the bed they respawn at
 var has_bed_claim := false  # client: the host holds a bed for me
@@ -2617,6 +2618,7 @@ func _save_data() -> Dictionary:
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
 	var placed: Array = vehicle_chunks.keys().map(func(c: Vector2i): return [c.x, c.y])
 	var out := {
+		"game": Net.GAME_VERSION, "name": Net.player_name, "played": roundi(played),
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "containers": container_state,
@@ -2636,6 +2638,7 @@ func _save_data() -> Dictionary:
 func _load_save(data: Dictionary) -> void:
 	GameState.start_new(int(data["seed"]))
 	GameState.day = int(data.get("day", 1))
+	played = float(data.get("played", 0.0))
 	GameState.time = float(data.get("time", GameState.START_TIME))
 	var w := str(data.get("weather", "clear"))
 	GameState.weather = w if GameState.WEATHERS.has(w) else "clear"  # saves from before 0.6 may say fog
@@ -2772,6 +2775,8 @@ func _process(delta: float) -> void:
 		Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight(), _indoors)
 	if not multiplayer.is_server():
 		return
+	if not loading:
+		played += delta
 	_tick_timer -= delta
 	if _tick_timer <= 0.0:
 		_tick_timer = 5.0

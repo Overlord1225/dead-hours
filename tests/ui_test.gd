@@ -227,37 +227,56 @@ func _host_settings() -> void:
 	var state = root.get_node("/root/GameState")
 	menu = current_scene
 	menu.save_root = "user://ui_test_saves/menu"  # never touch real saves
-	for dir in ["saves", "saves_solo"]:
-		var full: String = menu.save_root.path_join(dir)
-		for f in DirAccess.get_files_at(full):
-			DirAccess.remove_absolute(full.path_join(f))
+	var menu_root: String = menu.save_root
+	var slots = load("res://scripts/save_slots.gd")
+	_wipe(menu_root)
+	# saves from before there were slots move into one and cannot be continued
+	DirAccess.make_dir_recursive_absolute(menu_root.path_join("saves"))
+	var f := FileAccess.open(menu_root.path_join("saves/world_111.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"seed": 111, "map": "suburb", "day": 5}))
+	f.close()
+	menu._maps["solo"] = "suburb"
+	menu._show("maps")
+	menu._slot_pick["solo"] = 0
+	menu._show_slots("solo")
+	check("an older save shows as Old version and cannot be continued", slots.old(slots.read(menu_root, "suburb", 0))
+		and menu._continue["solo"].disabled and menu._go["solo"].text == "New", menu._go["solo"].text)
+	check("its slot says so", menu.slot_words(slots.read(menu_root, "suburb", 0))[0] == "Old version")
 
+	menu._maps["host"] = "town"
 	menu._show("servers")
-	menu._open_host(true)
-	check("Continue without a save stays on the Multiplayer screen", menu._current == "servers" and menu._status.text == "No saved game found.")
-	menu._open_host(false)
+	menu._open_host()
 	var c: Dictionary = menu._host_rules
-	check("New game opens the settings with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
+	check("Host a game opens with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
 		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
 		and not c["whitelist"].button_pressed and menu._host_password.text == "" and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	check("an empty slot offers Start and a greyed Continue", menu._go["host"].text == "Start" and menu._continue["host"].disabled)
 	c["respawn"].button_pressed = false
 	c["difficulty"].selected = 0
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()
-	check("the chosen settings are in force", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
-		and net.password == "open sesame" and saves.dir == "user://ui_test_saves/menu/saves", "%s %s" % [net.rules, saves.dir])
+	var first: String = slots.dir(menu_root, "town", 0)
+	check("the chosen settings are in force, in slot 1", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
+		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
+		"%s %s" % [net.rules, saves.dir])
 	await _enter_world()
 	current_scene.save_now()
 	await _back_to_menu()
-	menu._open_host(true)
+	menu._maps["host"] = "town"
+	menu._open_host()
 	c = menu._host_rules
-	check("Continue shows the values of the save", menu._current == "host" and not c["respawn"].button_pressed
-		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame")
+	check("the used slot shows the values of its save", not c["respawn"].button_pressed
+		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
+		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
+	var data: Dictionary = slots.read(menu_root, "town", 0)
+	check("the save records version, name and time played", data.get("game") == net.GAME_VERSION
+		and data.get("name") == net.player_name and data.has("played"), str(data.keys()))
 	menu._host_password.text = "   "
 	c["pvp"].button_pressed = false
-	menu._start_host()
-	check("what is chosen wins over the save; spaces are no password", not net.rules["pvp"] and net.password == "")
+	menu._start_host(true)
+	check("what is chosen wins over the save; spaces are no password", not net.rules["pvp"] and net.password == ""
+		and net.pending_load.get("seed") == data.get("seed"))
 	await _enter_world()
 	await _back_to_menu()
 
@@ -273,9 +292,9 @@ func _host_settings() -> void:
 	ServerStore.save_all(kept)
 	menu._servers = kept
 
-	menu._maps["solo"] = "town"
+	menu._maps["solo"] = "city"
 	menu._show("maps")
-	check("a map without a solo save offers Start only", not menu._solo_continue.visible and menu._solo_go.text == "Start")
+	check("a map without a save offers Start only", menu._continue["solo"].disabled and menu._solo_go.text == "Start")
 	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
 	menu._start_solo(false)
@@ -284,30 +303,47 @@ func _host_settings() -> void:
 	check("a new solo game on Hard has every other setting at its default", net.solo and net.rules["difficulty"] == "hard"
 		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
+	var seed_one: int = state.world_seed
 	current_scene.save_now()
 	await _back_to_menu()
-	menu._maps["solo"] = "town"
+	menu._maps["solo"] = "city"
 	menu._show("maps")
-	check("a map with a save offers Continue (day N) or New", menu._solo_continue.visible
+	check("a used slot offers Continue (day N) or New", not menu._solo_continue.disabled
 		and menu._solo_continue.text == "Continue (day 1)" and menu._solo_go.text == "New", menu._solo_continue.text)
-	menu._pick_map("solo", "city")
-	check("and another map does not", not menu._solo_continue.visible and menu._solo_go.text == "Start")
 	menu._pick_map("solo", "town")
+	check("hosted worlds use the same slots", not menu._solo_continue.disabled and menu._solo_go.text == "New")
+	menu._pick_map("solo", "city")
 
-	menu._show("servers")
-	menu._open_host(true)
-	var rows: Array = menu._world_list.get_children().map(func(b): return b.text)
-	check("Continue lists every saved world, solo ones included", rows.size() == 2 and rows.any(func(t): return t.ends_with("solo")), str(rows))
-	menu._world_list.get_children().filter(func(b): return b.text.ends_with("solo"))[0].pressed.emit()
-	menu._start_host()
-	check("a solo world can be hosted, and saves where it was", not net.solo and saves.dir == "user://ui_test_saves/menu/saves_solo"
-		, saves.dir)
-	await _enter_world()
-	await _back_to_menu()
+	menu._start_solo(false)
+	check("New on a used slot asks first", menu._asking != null and not menu._entering and not slots.read(menu_root, "city", 0).is_empty())
+	menu._close_ask()
+	menu._slot_pick["solo"] = 1
+	menu._show_slots("solo")
+	check("the next slot is empty", menu._solo_go.text == "Start" and menu._solo_continue.disabled)
+	menu._slot_pick["solo"] = 0
+	menu._show_slots("solo")
 	menu._start_solo(true)
-	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.map_name == "town")
+	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.world_seed != 0
+		and net.pending_load.get("seed") == seed_one)
 	await _enter_world()
 	await _back_to_menu()
+
+	menu._maps["solo"] = "city"
+	menu._show("maps")
+	menu._ask_delete("solo", 0, slots.read(menu_root, "city", 0))
+	var yes: Array = menu._asking.find_children("*", "Button", true, false).filter(func(b): return b.text == "Delete")
+	check("delete asks first", yes.size() == 1 and not slots.read(menu_root, "city", 0).is_empty())
+	yes[0].pressed.emit()
+	check("and then empties the slot", slots.read(menu_root, "city", 0).is_empty() and menu._solo_go.text == "Start")
+
+
+func _wipe(dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(dir):
+		return
+	for sub in DirAccess.get_directories_at(dir):
+		_wipe(dir.path_join(sub))
+	for fn in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(fn))
 
 
 ## A solo world ends with its character: the save is deleted and nothing brings it back.
