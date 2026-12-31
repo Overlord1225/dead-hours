@@ -15,8 +15,8 @@ const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one t
 const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
 ## name -> [from the right edge, from the bottom, radius]
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [250.0, 250.0, 62.0], "reload": [400.0, 230.0, 52.0], "sneak": [110.0, 312.0, 52.0],
-	"weapon": [290.0, 110.0, 60.0], "run": [420.0, 90.0, 52.0]}
+const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [250.0, 250.0, 62.0], "reload": [400.0, 230.0, 52.0], "sneak": [216.0, 367.0, 48.0],
+	"weapon": [290.0, 110.0, 60.0], "run": [110.0, 312.0, 52.0]}
 const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
 	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
 	"REFUEL": "fuel", "SIPHON": "fuel"}

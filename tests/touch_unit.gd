@@ -284,6 +284,7 @@ func _run() -> void:
 	p.hud.toggle_panel(false)
 	await frames(3)
 
+	_check_places()
 	await _check_run()
 	await _check_switcher()
 	await _check_scroll()
@@ -291,6 +292,35 @@ func _run() -> void:
 	_check_look()
 	_restore_settings()
 	_end()
+
+
+## RUN sits where SNEAK was, SNEAK right beside it, and neither touches another button, right or left handed and
+## at every button size.
+func _check_places() -> void:
+	var view: Vector2 = c.get_viewport_rect().size
+	var run: Dictionary = c.button_at("run", view)
+	var sneak: Dictionary = c.button_at("sneak", view)
+	check("RUN is 110 from the right and 312 from the bottom", run["pos"] == view - Vector2(110, 312), str(run["pos"]))
+	check("SNEAK is right beside RUN", run["pos"].distance_to(sneak["pos"]) - run["r"] - sneak["r"] < 30.0)
+	var editor = load("res://scripts/layout_editor.gd")
+	for case in [[false, 1.0], [true, 1.0], [false, 1.3], [false, 0.8]]:
+		settings.left_handed = case[0]
+		settings.button_size = case[1]
+		var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(view.x, 0), r.size))
+		taken.append_array([editor.CHAT_AT, editor.BARS_AT])
+		var bad: Array = []
+		for name in ["run", "sneak"]:
+			var b: Dictionary = c.button_at(name, view)
+			for other in ["attack", "use", "reload", "weapon", "run", "sneak"]:
+				var o: Dictionary = c.button_at(other, view)
+				if other != name and b["pos"].distance_to(o["pos"]) < b["r"] + o["r"]:
+					bad.append("%s on %s" % [name, other])
+			for r: Rect2 in taken:
+				if b["pos"].distance_to(b["pos"].clamp(r.position, r.end)) < b["r"]:
+					bad.append("%s on %s" % [name, r])
+		check("RUN and SNEAK are clear, left handed %s, size %s" % case, bad.is_empty(), str(bad))
+	settings.left_handed = false
+	settings.button_size = 1.0
 
 
 ## RUN is a button: a tap turns running on, another off. The stick alone only walks.
