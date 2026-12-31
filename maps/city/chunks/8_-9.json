@@ -1,1 +1,0 @@
-{"roads":[[256,-288,32,6],[256,-288,6,32]],"water":[],"buildings":[{"template":"house_bungalow","x":264,"z":-281},{"template":"rowhouse","x":282,"z":-281},{"template":"shack_a","x":277,"z":-266}],"trees":[[265.2,-260.5],[273.1,-262.1],[284.7,-260.4]],"vehicles":[{"x":276.5,"z":-285.0,"rot":1.5708,"fuel":0.3,"type":"tricycle","hp":52.8}]}

@@ -1,1 +1,0 @@
-{"roads":[[128,224,32,6],[128,224,6,32]],"water":[],"buildings":[{"template":"house_bungalow","x":135,"z":231},{"template":"rowhouse","x":151,"z":231},{"template":"house_concrete","x":136,"z":246},{"template":"house_concrete","x":149,"z":246}],"trees":[[149.0,236.2],[158.4,233.2]],"vehicles":[{"x":153.3,"z":227.0,"rot":1.5708,"fuel":0.2,"type":"sedan","hp":79.8}]}

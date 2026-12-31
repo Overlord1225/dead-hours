@@ -1,1 +1,0 @@
-{"roads":[[-256,256,32,6],[-256,256,6,32]],"water":[],"buildings":[{"template":"rowhouse","x":-248,"z":263},{"template":"rowhouse","x":-240,"z":263},{"template":"sari_sari","x":-232,"z":263},{"template":"sari_sari","x":-249,"z":278},{"template":"sari_sari","x":-240,"z":278}],"trees":[],"vehicles":[{"x":-235.2,"z":259.0,"rot":1.5708,"fuel":2.7,"type":"van","hp":107.8}]}

@@ -4,8 +4,9 @@ converter (tools/osm_convert.py, tools/villa_settle.py), so what the pictures sh
 Buildings that do not exist yet (NEW) are plain boxes of their planned size.
 Run: python tools/city_preview.py          draws from the trial map, making it first if it is missing (some minutes)
      python tools/city_preview.py --build  makes the trial map again
+     python tools/city_preview.py --map    makes the game's map, maps/city
 Writes build/screenshots/city_plan.png, city_plan_zoom1.png and city_plan_zoom2.png. Needs Pillow and numpy.
-Downloads and the trial map stay in build/osm_city/; maps/ is not touched.
+Downloads and the trial map stay in build/osm_city/; only --map touches maps/.
 
 Map data (c) OpenStreetMap contributors, ODbL. Real names are never shown."""
 import functools
@@ -443,18 +444,68 @@ def prepare():
     return elements, real, added
 
 
-def build(elements):
-    """The real converter with the City's patches and tables, into the trial folder."""
-    for look, (kind, w, d) in NEW.items():
-        made = dict(osm.TEMPLATES["camp_hut"]) if look == "shack" else dict(hall(w, d))
-        osm.TEMPLATES[look] = dict(made, look=look, kind=kind)
-    osm.TEMPLATES["warehouse2"] = dict(hall(28, 20), look="warehouse")
+def build(elements, out=TRIAL, fuel=None):
+    """The real converter with the City's patches and tables, into `out`."""
     here = sys.modules[__name__]
     osm.villa_patches = settle.patches = here
     osm.footprints = thinned
     settle.ONCE, settle.SHOPS, settle.BUILT, settle.HOMES = ONCE, ALONG, FILLED, HOMES
     osm.KIND_TYPES = dict(osm.KIND_TYPES, hospital=("hospital",), worship=("chapel",))
-    print(osm.build(elements, SIZE, TRIAL))
+    print(osm.build(elements, SIZE, out, *([] if fuel is None else [fuel])))
+
+
+# ---------------------------------------------------------------- the game's map
+
+FUEL = 30  # stations (the owner's number)
+REV = 17  # map.json "rev": saves of the 1.5 km City start a new world
+ZONES = {"cbd": 1.6, "port": 1.0}  # zombies per chunk, on top of what the converter gives by buildings
+NAMED_APART = 700  # m, the least between two barangay names
+# Yard fences that leave a slot too narrow to walk beside a house (tools/check_map.gd), taken out after the build.
+NARROW = ([2252, 2873, 2252, 2876],)
+
+
+def places(spots, size):
+    """map.json "places": the centres, the rivers, the main roads and the barangays. All the names are made up."""
+    out = [(name, x, z) for name, _, x, z, _ in CENTRES] + [(name, x, z) for x, z, name in RIVERS + ROADS]
+    names = iter(VILLAGE_NAMES)
+    for x, z in sorted(((s[0], s[1]) for s in SEEDS.values() if s[2] == "civic"), key=lambda p: math.hypot(*p)):
+        if on_map(x, z, 200) and all(math.dist((x, z), p[1:]) >= NAMED_APART for p in out):
+            name = next(names, None)
+            if name is None:
+                break
+            out.append((name, x, z))
+    return [{"name": name, "x": round(x), "z": round(z)} for name, x, z in out]
+
+
+def make_map(elements):
+    """Writes maps/city."""
+    cells = _cells([osm._line(e["geometry"]) for e in elements if e["type"] == "way" and e.get("geometry")
+                    and e.get("tags", {}).get("highway") in MAJOR])
+    by_buildings, write = osm.chunk_districts, osm.write_map
+
+    def written(folder, chunks, *rest):
+        for c in chunks.values():
+            if "walls" in c:
+                c["walls"] = [w for w in c["walls"] if list(w) not in NARROW]
+        write(folder, chunks, *rest)
+
+
+    def districts(spots, soil, size):
+        found = by_buildings(spots, soil, size)
+        for cx, cz in found:
+            use = use_at((cx + 0.5) * osm.CHUNK, (cz + 0.5) * osm.CHUNK, cells)
+            if use in ("downtown", "port"):
+                found[(cx, cz)] = "cbd" if use == "downtown" else "port"
+        return found
+
+    # No fuel but the FUEL stations spread by the converter.
+    for table in (ONCE, ALONG):
+        for use in table:
+            table[use] = tuple(e for e in table[use] if "gas_station" not in (e, e[0]))
+    osm.chunk_districts, osm.place_names, osm.REV, osm.write_map = districts, places, REV, written
+    osm.ZONES = dict(osm.ZONES, **ZONES)
+    osm.DISTRICT = dict(osm.DISTRICT, cbd="cbd", port="port")
+    build(elements, os.path.join(ROOT, "maps", "city"), FUEL)
 
 
 def trial():
@@ -770,6 +821,9 @@ ZOOM2 = (1300, 2690, 500)
 
 def main():
     elements, real, added = prepare()
+    if "--map" in sys.argv:
+        make_map(elements)
+        return
     if "--build" in sys.argv or not os.path.exists(os.path.join(TRIAL, "map.json")):
         build(elements)
     t = trial()

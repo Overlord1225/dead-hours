@@ -53,7 +53,7 @@ whitelist="off"
 |---|---|
 | `name` | Shown in the server list. 40 characters at most. |
 | `description` | Short text. 120 characters at most. |
-| `map` | `town` (small test map, default), `city` (Bayanihan Bay, 1.5 km, work in progress until the Phase 5.8 performance pass) or `suburb` (Villa Sampaguita, 10 km, from OpenStreetMap data). |
+| `map` | `town` (small test map, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `suburb` (Villa Sampaguita, 10 km, from OpenStreetMap data). |
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |

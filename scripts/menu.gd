@@ -285,7 +285,7 @@ func _pick_map(kind: String, map: String, show := true) -> void:
 
 func _show_credit() -> void:
 	if _credit:
-		_credit.visible = _current == "maps" and _maps["solo"] == UI.CREDIT_MAP
+		_credit.visible = _current == "maps" and _maps["solo"] in UI.CREDIT_MAPS
 
 
 func _difficulty_pick() -> Control:

@@ -34,7 +34,7 @@ var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
 
 func _init(w_: Node) -> void:
 	world = w_
-	Ground.concrete = GameState.map_name == "suburb"
+	Ground.concrete = GameState.map_name in ["city", "suburb"]
 	Ground._plain = null  # made again with this map's roads
 
 

@@ -80,6 +80,14 @@ const LOOKS := {
 	"grain_warehouse": {"sign": ["RICE MILL", RUST]},
 	"municipal_hall": {"flat": false, "hip": true, "steep": 0.45, "wall": Color(0.95, 0.92, 0.82), "roof": [MAROON],
 		"sign": ["MUNICIPAL HALL", MAROON]},
+	"city_hall": {"flat": false, "hip": true, "steep": 0.45, "wall": Color(0.95, 0.92, 0.82), "roof": [MAROON],
+		"sign": ["CITY HALL", MAROON]},
+	"hospital": {"flat": true, "wall": WHITE, "roof": [GREY], "sign": ["HOSPITAL", RED]},
+	"parish_church": {"flat": false, "hip": false, "steep": 0.6, "wall": Color(0.92, 0.89, 0.8), "roof": [RUST, RED]},
+	"warehouse": {"flat": false, "hip": false, "steep": 0.22, "wall": Color(0.66, 0.67, 0.66), "roof": [GREY, RUST]},
+	"shophouse_3f": {"flat": true, "roof": [CONCRETE], "sign": ["LENDING + PAWN", BLUE]},
+	"office_3f": {"flat": true, "wall": Color(0.78, 0.8, 0.82), "roof": [CONCRETE], "sign": ["OFFICE SPACE", TEAL]},
+	"jeepney_terminal": {"flat": false, "hip": false, "steep": 0.18, "roof": [GREEN], "sign": ["JEEPNEY TERMINAL", GREEN]},
 	"fire_station": {"flat": true, "wall": Color(0.78, 0.22, 0.18), "roof": [GREY], "sign": ["FIRE STATION", RED]},
 }
 

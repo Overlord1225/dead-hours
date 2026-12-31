@@ -21,10 +21,10 @@ const GLASS := Color(0.098, 0.094, 0.09, 0.94)  # a black plate over the picture
 const SHADE := Color(0.07, 0.067, 0.058, 0.62)  # dims what is behind a screen
 const SCREEN := Color(0.23, 0.235, 0.23, 1.0)
 const DEATH := Color(0.2, 0.02, 0.025, 0.72)
-const MAPS := {"town": ["Town", "Small. A quick start."], "city": ["Bayanihan Bay", "City, 1.5 km"],
+const MAPS := {"town": ["Town", "Small. A quick start."], "city": ["Bayanihan Bay", "City, 8 km"],
 	"suburb": ["Villa Sampaguita", "Suburb, 6 km"]}
 const CREDIT := "© OpenStreetMap contributors"
-const CREDIT_MAP := "suburb"  # the map made from OpenStreetMap data
+const CREDIT_MAPS := ["city", "suburb"]  # the maps made from OpenStreetMap data
 
 ## 24 px line icons, for the signs that have no solid drawing in STENCILS.
 const ICONS := {

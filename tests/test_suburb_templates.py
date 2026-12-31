@@ -15,7 +15,9 @@ NEW = {"nipa_hut": (6, 6, 1), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2),
 SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
        "nipa_hut", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
        "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
-       "camp_hut", "tarp_tent", "tarp_tent2"}
+       "camp_hut", "tarp_tent", "tarp_tent2",
+       "shack", "boarding_house", "bakery", "water_station", "convenience_store", "fire_station", "city_hall", "hospital",
+       "parish_church", "warehouse", "warehouse2", "shophouse_3f", "office_3f", "jeepney_terminal"}
 
 
 def storeys(t):
