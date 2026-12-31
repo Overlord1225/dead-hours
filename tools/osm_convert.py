@@ -24,12 +24,14 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from suburb_templates import TEMPLATES, hall, rotate  # noqa: E402
+import villa_patches  # noqa: E402
+import villa_settle  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 12  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 13  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -52,9 +54,10 @@ SHOP_QUERY = """[out:json][timeout:120][bbox:%s];
 nwr["shop"];
 out geom;"""
 
-ROADS = {"trunk": 14, "primary": 14, "secondary": 10, "tertiary": 8, "residential": 5, "unclassified": 5,
-         "living_street": 5, "service": 5}
+ROADS = {"trunk": 14, "primary": 14, "secondary": 10, "tertiary": 8, "residential": 8, "unclassified": 8,
+         "living_street": 8, "service": 5}
 ROADS.update({kind + "_link": 5 for kind in ("motorway", "trunk", "primary", "secondary", "tertiary")})  # ramps
+ALLEY_WIDE = 3
 WATERWAYS = {"river": 16, "canal": 6, "stream": 6}
 SOIL = ("farmland", "farmyard")
 PLANTED = ("orchard", "forest")  # landuse; natural=wood too
@@ -312,7 +315,7 @@ def _trees(planted, blocked, half):
     return out
 
 
-def terrain(elements, size):
+def terrain(elements, size, lanes=()):
     """{roads, water, soil: [[x, z, w, d]], walls: [], trees: [[x, z]]} of a size x size map, everything inside it
     and cut to chunks. `size` is a multiple of two chunks. The walls are the yard fences that open_up() adds; the
     wall lines of OpenStreetMap are left out."""
@@ -347,6 +350,9 @@ def terrain(elements, size):
     if skipped:
         print("skipped %d areas whose outline does not close" % skipped)
 
+    for lane in lanes:  # alleys off the highways
+        for rect in rasterize(lane, ALLEY_WIDE):
+            roads.paint(*rect)
     water.subtract(roads)  # a road over water is a bridge
     soil.subtract(roads)
     soil.subtract(water)
@@ -480,8 +486,12 @@ HALL_STEP = 8  # hall sides go in these steps: every size is a template that the
 MOVE = 6  # meters a building may move from its footprint, in steps of 2
 OFFSETS = sorted(((dx, dz) for dx in range(-MOVE, MOVE + 1, 2) for dz in range(-MOVE, MOVE + 1, 2)),
                  key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
+PUBLIC = ("civic", "school", "hospital", "police", "clinic", "worship", "market")  # may move as far as fuel
 FUEL_MOVE = 16  # a fuel station may move this far, to get its forecourt off the road
 FUEL_OFFSETS = sorted(((dx, dz) for dx in range(-FUEL_MOVE, FUEL_MOVE + 1, 2) for dz in range(-FUEL_MOVE, FUEL_MOVE + 1, 2)),
+                      key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
+WIDE_MOVE = 30  # meters a real school, shop or hall may move on the crowded map by patch
+WIDE_OFFSETS = sorted(((dx, dz) for dx in range(-WIDE_MOVE, WIDE_MOVE + 1, 3) for dz in range(-WIDE_MOVE, WIDE_MOVE + 1, 3)),
                       key=lambda o: (o[0] * o[0] + o[1] * o[1], o))
 # Meters of open ground a building keeps round itself; lots do not overlap, so two neighbours stand the sum apart.
 LOT_MAIN = 4  # along the main roads
@@ -492,7 +502,7 @@ EDGE = 500
 MAIN_ROADS = ("trunk", "primary", "secondary", "tertiary")
 MAIN_REACH = 2  # cells of 64 m each way from a main road
 CENTRE_USES = 6  # buildings with a use in a cell of 256 m make it and the cells round it a centre
-VERGE = 5  # meters between a building and a road or water
+VERGE = 4  # meters between a building and a road or water
 
 
 def _own_kind(tags):
@@ -705,7 +715,8 @@ def _buckets_of(x0, z0, x1, z1):
 class _Ground:
     """Where buildings may go: roads, water and what is placed already."""
 
-    def __init__(self, land, size, lot=None):
+    def __init__(self, land, size, lot=None, verge=None):
+        self.verge = VERGE if verge is None else verge  # m kept from roads and water
         self.lot = lot or (lambda x, z: LOT_TOWN)  # (x, z) -> meters of open ground there
         self.half = size // 2
         self.taken = _Cells(self.half)  # road and water cells
@@ -764,7 +775,7 @@ class _Ground:
         for r in near:
             if a < r[2] and r[0] < c and b < r[3] and r[1] < e:
                 return "no_lot"
-        if not self._clear(x0 - VERGE, z0 - VERGE, x1 - x0 + 2 * VERGE + 1, z1 - z0 + 2 * VERGE + 1):
+        if not self._clear(x0 - self.verge, z0 - self.verge, x1 - x0 + 2 * self.verge + 1, z1 - z0 + 2 * self.verge + 1):
             return "road_or_water"
         return None
 
@@ -815,19 +826,20 @@ def lot_rule(elements, footprints, size):
     return lot
 
 
-def place(footprints, terrain, size=6016, lot=None):
+def place(footprints, terrain, size=6016, lot=None, verge=None, wide=False):
     """([(template name, x, z)], {total, kept, dropped_by_reason}). Landmarks go first, then the biggest
     footprints. Each takes the nearest template that fits within MOVE of its place, at the nearest spot inside one
     chunk if there is one, since the game holds less for such a building."""
     catalog = Catalog()
-    ground = _Ground(terrain, size, lot)
+    ground = _Ground(terrain, size, lot, verge)
     spots = []
     dropped = {}
     for fp in sorted(footprints, key=lambda f: (f["kind"] is None, -f["w"] * f["d"], f["id"])):
         side = ground.side_to_road(fp["x"], fp["z"], fp["w"], fp["d"])
         names = _candidates(catalog, fp, side)
         biggest = [max(catalog.shape(n)["size"][i] for n in names) for i in (0, 1)]
-        reach = (FUEL_MOVE if fp["kind"] == "fuel" else MOVE) + 20 + LOT_EDGE  # pumps stand up to 14 m out
+        public = fp["kind"] in PUBLIC
+        reach = (WIDE_MOVE if wide else FUEL_MOVE if fp["kind"] == "fuel" or public else MOVE) + 20 + LOT_EDGE  # pumps stand up to 14 m out
         near = ground.around(int(fp["x"]) - biggest[0] // 2 - reach, int(fp["z"]) - biggest[1] // 2 - reach,
                              int(fp["x"]) + biggest[0] // 2 + reach, int(fp["z"]) + biggest[1] // 2 + reach)
         why = None
@@ -836,7 +848,7 @@ def place(footprints, terrain, size=6016, lot=None):
             w, d = shape["size"]
             x, z = math.floor(fp["x"] - w / 2 + 0.5), math.floor(fp["z"] - d / 2 + 0.5)
             far = catalog.template(name)["kind"] == "gas" and fp["kind"] == "fuel"
-            offsets = FUEL_OFFSETS if far else OFFSETS
+            offsets = WIDE_OFFSETS if wide else FUEL_OFFSETS if far or public else OFFSETS
             for dx, dz in sorted(offsets, key=lambda o: not _one_chunk(shape, x + o[0], z + o[1])):  # a stable sort
                 problem = ground.fits(shape, x + dx, z + dz, near)
                 if problem is None:
@@ -913,7 +925,7 @@ def infill(elements, land, spots, size, lot):
     return out
 
 
-def camps(land, spots, size):
+def camps(land, spots, size, where=None):
     """(new spots, new trees): loose clusters of shelters with trees between on the land that has no street and no
     building, groves on the rest of it. Farmland and water stay clear."""
     catalog = Catalog()
@@ -950,6 +962,8 @@ def camps(land, spots, size):
     for gz in range(-half + 40, half - 40 - CAMP_CELL, CAMP_CELL):
         for gx in range(-half + 40, half - 40 - CAMP_CELL, CAMP_CELL):
             rng = random.Random("camp %d %d" % (gx, gz))
+            if where and not where(gx + CAMP_CELL / 2, gz + CAMP_CELL / 2):
+                continue
             for _ in range(3):  # a few places in the cell
                 cx, cz = gx + rng.randrange(12, CAMP_CELL - 12), gz + rng.randrange(12, CAMP_CELL - 12)
                 if _free(roads, cx - 16, cz - 16, cx + 16, cz + 16) and _free(built, cx - 22, cz - 22, cx + 22, cz + 22) \
@@ -983,8 +997,8 @@ def camps(land, spots, size):
 
 POCKET = 16  # cells: a smaller closed space is left alone
 PASSES = 6
-YARD_DEPTHS = (6, 5, 4, 3)  # meters from a house to its front fence, the deepest first
-YARD_SIDE = 2  # meters round the three fences that hold nothing else
+YARD_DEPTHS = (3, 2)  # meters from a house to its front fence, the deepest first
+YARD_SIDE = 0  # meters round the three fences that hold nothing else
 YARD_ROAD = 1  # the front fence may stand this near a road
 YARD_REACH = 8  # meters: the yards this near a building that a fence shut in are taken away
 
@@ -1205,9 +1219,13 @@ def _yards(land, spots, size, catalog, refused=None):
             return "water"
         name, x, z = yard.spot
         w, d = catalog.shape(name)["size"]
-        if any(_meet(wider, r) and r != (x, z, x + w, z + d) for r in near(buildings, wider)):
+        own = (x, z, x + w, z + d)
+        reached = (around[0] - 1, around[1] - 1, around[2] + 1, around[3] + 1)  # no 1 m slot beside a fence
+        if any((_meet(wider, r) or _apart(around, r) == 1) and r != own for r in near(buildings, reached)):
             return "building"
-        if any(_meet(wider, r) for r in near(fences, wider)):
+        if any(_meet(yard.ahead, r) for r in near(buildings, yard.ahead)):  # the gate opens onto a wall
+            return "building"
+        if any(_meet(wider, r) or _apart(around, r) == 1 for r in near(fences, reached)):
             return "fence"
         return None
 
@@ -1488,6 +1506,14 @@ https://www.openstreetmap.org/copyright
 """
 
 
+def _split(rect):
+    """`rect` cut at the chunk borders, as terrain entries are."""
+    x, z, w, d = rect
+    return [[a, b, min(x + w, (a // CHUNK + 1) * CHUNK) - a, min(z + d, (b // CHUNK + 1) * CHUNK) - b]
+            for a in [x] + list(range((x // CHUNK + 1) * CHUNK, x + w, CHUNK))
+            for b in [z] + list(range((z // CHUNK + 1) * CHUNK, z + d, CHUNK))]
+
+
 def build(elements, size, out_dir):
     """Writes the whole map and returns the building stats."""
     started = time.time()
@@ -1497,19 +1523,29 @@ def build(elements, size, out_dir):
         print("%s in %.1f s" % (what, time.time() - started), flush=True)
         started = time.time()
 
-    land = terrain(elements, size)
+    lines = [_line(e["geometry"]) for e in elements if e["type"] == "way" and e.get("geometry")
+             and e.get("tags", {}).get("highway") in villa_patches.MAJOR]
+    lanes = villa_patches.alleys(lines, villa_patches._cells(lines))
+    land = terrain(elements, size, lanes)
     print("terrain: %s" % {key: len(value) for key, value in land.items()})
     done("terrain")
-    found = footprints(elements, size)
-    lot = lot_rule(elements, found, size)
-    spots, stats = place(found, land, size, lot)
-    done("placed %d of %d buildings" % (len(spots), len(found)))
-    filled = infill(elements, land, spots, size, lot)
-    shelters, groves = camps(land, spots + filled, size)
-    land["trees"] = land["trees"] + groves
+    # The real schools, churches and halls stay where they are; homes and shops are laid out by patch.
+    found = [f for f in footprints(elements, size) if f["kind"] and f["kind"] != "mall"]
+    spots, stats = place(found, land, size, lambda x, z: villa_settle.LOT, verge=1, wide=True)
+    done("placed %d of %d buildings with a use" % (len(spots), len(found)))
+    patch_cells = villa_patches._cells(lines)
+    filled, planted, fields = villa_settle.settle(sys.modules[__name__], elements, land, spots, size, lanes)
+    land["soil"] = land["soil"] + [r for f in fields for r in _split(f)]
+    shelters, groves = camps(land, spots + filled, size, lambda x, z: villa_patches.use_at(x, z, patch_cells) == "grove"
+                             or max(abs(x), abs(z)) > size / 2 - EDGE)
+    ploughed = _Cells(size // 2)
+    for f in fields:
+        ploughed.paint(*f)
+    land["trees"] = [t for t in land["trees"] + planted + groves
+                     if not ploughed.has(math.floor(t[0]), math.floor(t[1]))]
     spots = sorted(spots + filled + shelters, key=lambda s: (s[2], s[1], s[0]))
     stats["infill"], stats["shelters"] = len(filled), len(shelters)
-    done("%d houses filled in, %d camp shelters, %d more trees" % (len(filled), len(shelters), len(groves)))
+    done("%d buildings along streets, %d fields, %d camp shelters" % (len(filled), len(fields), len(shelters)))
     land, spots = open_up(land, spots, stats, size)
     done("walls and reachability")
 

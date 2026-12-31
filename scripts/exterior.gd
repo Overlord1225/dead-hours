@@ -537,6 +537,31 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 				break
 			s.box(tile, 0.0, 0.035, color if i % 2 == 0 else color.darkened(0.08))
 		taken.append(Rect2(at - across * wide, Vector2.ZERO).expand(at + out * 7.0 + across * wide))
+	# Power poles beside some gates, and wires between those of one chunk.
+	var poles: Array = []
+	for p in plan["posts"]:
+		var at := Vector2(p)
+		for q in plan["posts"]:  # away from the other end of its gate
+			if q != p and Vector2(p).distance_to(Vector2(q)) <= 2.1:
+				at += (Vector2(p) - Vector2(q)).normalized() * 0.6
+				break
+		if area.has_point(at) and at != Vector2(p) and pick("%d,%d" % [p.x, p.y], 30, 9) == 0 \
+				and not (roads + taken).any(func(r): return r.has_point(at)):
+			s.box(Rect2(at - Vector2(0.14, 0.14), Vector2(0.28, 0.28)), 0.0, 6.4, CONCRETE)
+			s.box(Rect2(at - Vector2(0.75, 0.06), Vector2(1.5, 0.12)), 6.0, 6.12, WOOD)
+			solids.append(_solid(at, Vector2(0.28, 0.28), 6.4))
+			poles.append(at)
+	poles.sort()
+	for i in poles.size() - 1:
+		var a: Vector2 = poles[i]
+		var b: Vector2 = poles[i + 1]
+		if a.distance_to(b) > 30.0:
+			continue
+		var side := (b - a).normalized().orthogonal() * 0.015
+		for high: float in [5.7, 6.1]:
+			s.quad(Vector3(a.x - side.x, high, a.y - side.y), Vector3(b.x - side.x, high, b.y - side.y),
+				Vector3(b.x + side.x, high, b.y + side.y), Vector3(a.x + side.x, high, a.y + side.y),
+				Color(0.07, 0.07, 0.07), Vector3.UP)
 	taken.append_array(roads)
 	for b in buildings:
 		if not b["kind"] in HOMES:

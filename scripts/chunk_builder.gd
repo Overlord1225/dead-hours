@@ -74,6 +74,8 @@ var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
 
 func _init(w_: Node) -> void:
 	world = w_
+	Ground.concrete = GameState.map_name == "suburb"
+	Ground._plain = null  # made again with this map's roads
 
 
 ## Returns the chunk node. Fills `solid` (ground cells blocked for pathing), `weighted` (ground cells to avoid),
@@ -81,6 +83,16 @@ func _init(w_: Node) -> void:
 ## ({floor: {open: [Rect2i] floor area, solid: [Vector2i], weighted: [Vector2i]}} for the floors above the ground).
 func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: Array, stairs: Array,
 		upper: Dictionary) -> Node3D:
+	var work := begin(c, plan, solid, weighted, rects, stairs, upper)
+	for job: Callable in work["jobs"]:
+		job.call()
+	return work["chunk"]
+
+
+## The same in parts, so that world.gd can spread a chunk over frames: {chunk, jobs: [Callable]}. The chunk is whole,
+## and its arrays filled, when every job has run in order.
+func begin(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: Array, stairs: Array,
+		upper: Dictionary) -> Dictionary:
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
 	_build_ground(chunk, c)
@@ -88,9 +100,16 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	_build_water(chunk, plan["water"], solid)
 	var storeys: Array = []
 	var view: Array = []  # the walls and doors that can fade (world.gd)
+	var jobs: Array = []
 	for b in plan["buildings"]:
-		_build_building(chunk, c, b, solid, weighted, rects, stairs, upper, storeys, view)
+		jobs.append(_build_building.bind(chunk, c, b, solid, weighted, rects, stairs, upper, storeys, view))
 	chunk.set_meta("view", view)
+	jobs.append(_build_rest.bind(chunk, c, plan, solid, upper, storeys))
+	return {"chunk": chunk, "jobs": jobs}
+
+
+## What stands around and inside the buildings.
+func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upper: Dictionary, storeys: Array) -> void:
 	_build_walls(chunk, plan["walls"], solid)
 	_add_boxes(chunk, "Posts", plan["posts"].map(func(p): return AABB(Vector3(p.x - POST.x * 0.5, 0.0, p.y - POST.z * 0.5), POST)),
 		world._mat(FENCE_COLOR))
@@ -113,7 +132,6 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	_build_props(chunk, props, solid)
 	chunk.add_child(outdoors.node("Outdoors"))
 	MapEdge.build(chunk, world.map, c)
-	return chunk
 
 
 ## The solid things drawn by Exterior (wrecks, yard things, rubbish): one body per chunk, and their cells blocked for

@@ -333,17 +333,17 @@ ROAD_SOUTH = [-64, 20, 128, 5]  # in front of a nipa_hut at (0, 0), whose front 
 class Yards(unittest.TestCase):
     def test_a_lone_house_gets_three_fences_and_a_gate(self):
         walls, posts = O.yards(land_of([ROAD_SOUTH]), [("nipa_hut@s", 0, 0)], SIZE)
-        want = {(False, x, z) for x in (0, 6) for z in range(6, 12)}  # the sides, 6 m out
-        want |= {(True, x, 12) for x in (0, 1, 4, 5)}  # the front, open in front of the door at x = 3
+        want = {(False, x, z) for x in (0, 6) for z in range(6, 9)}  # the sides, 3 m out
+        want |= {(True, x, 9) for x in (0, 1, 4, 5)}  # the front, open in front of the door at x = 3
         self.assertEqual(walls, want)
-        self.assertEqual(sorted(posts), [[2, 12], [4, 12]])
+        self.assertEqual(sorted(posts), [[2, 9], [4, 9]])
 
     def test_the_yard_faces_the_front_door_on_every_side(self):
         for side in "nsew":
             walls, posts = O.yards(land_of(), [("nipa_hut@" + side, 0, 0)], SIZE)
             mx = sum(x for x, _ in posts) / 2
             mz = sum(z for _, z in posts) / 2
-            self.assertEqual({"s": (3, 12), "n": (3, -6), "e": (12, 3), "w": (-6, 3)}[side], (mx, mz))
+            self.assertEqual({"s": (3, 9), "n": (3, -3), "e": (9, 3), "w": (-3, 3)}[side], (mx, mz))
             self.assertEqual(O._segments(walls) != [], True)
 
     def test_a_road_nearby_makes_it_shallower_then_takes_it_away(self):
@@ -351,27 +351,27 @@ class Yards(unittest.TestCase):
             _, posts = O.yards(land_of([[-64, road_z, 128, 5]]), [("nipa_hut@s", 0, 0)], SIZE)
             return posts[0][1] - 6 if posts else 0
 
-        self.assertEqual([depth(z) for z in (13, 12, 11, 10, 9)], [6, 5, 4, 3, 0])
+        self.assertEqual([depth(z) for z in (11, 10, 9, 8)], [3, 3, 2, 0])
 
     def test_no_yard_where_a_rule_is_broken(self):
         house = [("nipa_hut@s", 0, 0)]
-        self.assertEqual(O.yards(land_of([[-64, 9, 128, 5]]), house, SIZE), (set(), []))  # road too near
-        self.assertEqual(O.yards(land_of([[-4, -10, 3, 40]]), house, SIZE), (set(), []))  # road beside it
-        self.assertEqual(O.yards(land_of(water=[[-10, 10, 20, 8]]), house, SIZE), (set(), []))  # water at the gate
+        self.assertEqual(O.yards(land_of([[-64, 8, 128, 5]]), house, SIZE), (set(), []))  # road too near
+        self.assertEqual(O.yards(land_of([[-2, -10, 3, 40]]), house, SIZE), (set(), []))  # road across it
+        self.assertEqual(O.yards(land_of(water=[[-10, 7, 20, 8]]), house, SIZE), (set(), []))  # water at the gate
         # A house 1 m beside it leaves neither room: the fences would stand 1 m from the other's wall.
         walls, posts = O.yards(land_of(), [("nipa_hut@s", 0, 0), ("nipa_hut@s", 7, 0)], SIZE)
         self.assertEqual(posts, [])
-        # Two houses apart get one each, but not where the second would stand in the first one's yard.
+        # Two houses apart get one each, but not where a gate would open onto the other's wall.
         self.assertEqual(len(O.yards(land_of(), [("nipa_hut@s", 0, 0), ("nipa_hut@s", 20, 0)], SIZE)[1]), 4)
-        self.assertEqual(len(O.yards(land_of(), [("nipa_hut@s", 0, 0), ("nipa_hut@n", 0, 16)], SIZE)[1]), 2)
+        self.assertEqual(O.yards(land_of(), [("nipa_hut@s", 0, 0), ("nipa_hut@n", 0, 7)], SIZE)[1], [])
 
     def test_open_up_removes_trees_at_the_fences_and_adds_posts(self):
-        land = land_of([ROAD_SOUTH], trees=[[-0.5, 10.5], [3.5, 13.5], [30.5, 30.5]])
+        land = land_of([ROAD_SOUTH], trees=[[-0.5, 8.5], [3.5, 10.5], [30.5, 30.5]])
         stats = {"dropped_by_reason": {}, "kept": 1}
         land, spots = O.open_up(land, [("nipa_hut@s", 0, 0)], stats, SIZE)
         self.assertEqual(land["trees"], [[30.5, 30.5]])
         self.assertEqual((stats["yards"], stats["closed"]), (1, 0))
-        self.assertEqual(sorted(land["posts"]), [[2, 12], [4, 12]])
+        self.assertEqual(sorted(land["posts"]), [[2, 9], [4, 9]])
 
     def test_houses_ringing_a_court_lose_one(self):
         # Eight houses side by side round a court, their doors facing outwards, so nothing gets into it.
@@ -477,7 +477,7 @@ class Suburb(unittest.TestCase):
         for r in self.rects:
             keys = O._buckets_of(r[0] - apart, r[1] - apart, r[2] + apart, r[3] + apart)
             for other in {o for key in keys for o in buckets.get(key, ())}:
-                if gap(r, other) < 3:  # houses filled in along streets and camp shelters stand closer than lots
+                if gap(r, other) < 2:  # houses filled in along streets and camp shelters stand closer than lots
                     close.append((other, r))
             for key in keys:
                 buckets.setdefault(key, []).append(r)

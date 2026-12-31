@@ -139,6 +139,8 @@ var _rng := RandomNumberGenerator.new()
 var chunk_stats := {"built": 0, "total_ms": 0.0, "max_ms": 0.0}  # main-thread cost of building chunk nodes (tools/benchmark.gd)
 var _chunk_timer := 0.0
 var _wanted: Array = []  # chunks to load, nearest first
+var _work := {}  # the chunk being built (_start_chunk), empty when none
+const STREAM_BUDGET_USEC := 4000  # per frame
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
@@ -447,9 +449,7 @@ func _tick_loading(delta: float) -> void:
 		if not _wanted_for_me and local_player() != null:
 			_update_chunks()
 		var t0 := Time.get_ticks_usec()
-		var left := -1
-		while _wanted.size() != left and Time.get_ticks_usec() - t0 < LOAD_BUDGET_USEC:
-			left = _wanted.size()
+		while not _wanted.is_empty() and map.plan_ready(_wanted[0]) and Time.get_ticks_usec() - t0 < LOAD_BUDGET_USEC:
 			_stream_one_chunk()
 		_loading_screen.set_progress(float(_chunks.size()) / maxi(1, _chunks.size() + _wanted.size()))
 		if _wanted_for_me and _wanted.is_empty():
@@ -459,42 +459,61 @@ func _tick_loading(delta: float) -> void:
 		_loading_screen.finish()
 
 
-## Builds at most one chunk per call, and only one whose plan a worker thread has finished.
+## Builds part of one chunk per call, at most STREAM_BUDGET_USEC of it (or one job, if that takes longer), and only
+## one whose plan a worker thread has finished.
 func _stream_one_chunk() -> void:
-	for i in _wanted.size():
-		var c: Vector2i = _wanted[i]
-		if _chunks.has(c):
-			continue
-		if map.plan_ready(c):
-			_load_chunk(c)
-			_wanted.remove_at(i)
-			return
-		return  # nearest chunk still reading: wait rather than load a farther one first
-
-
-func _load_chunk(c: Vector2i) -> void:
+	if not _work.is_empty() and not _wanted.has(_work["at"]):
+		_drop_work()
+	if _work.is_empty():
+		if _wanted.is_empty() or not map.plan_ready(_wanted[0]):
+			return  # nearest chunk still reading: wait rather than load a farther one first
+		_start_chunk(_wanted[0])
 	var t0 := Time.get_ticks_usec()
-	var solid: Array = []
-	var weighted: Array = []
-	var rects: Array = []
-	var stairs: Array = []
-	var upper := {}
-	var chunk: Node3D = _builder.build(c, map.plan(c), solid, weighted, rects, stairs, upper)
-	chunks_root.add_child(chunk)
-	chunk.set_meta("solid", solid)
-	chunk.set_meta("weighted", weighted)
-	chunk.set_meta("rects", rects)
-	chunk.set_meta("stairs", stairs)
-	chunk.set_meta("upper", upper)
-	chunk.set_meta("roofs", chunk.get_children().filter(func(n): return n.is_in_group("roofs")))
-	_set_cells(solid, true)
-	_set_weights(weighted, 4.0)
-	_set_upper(upper, true)
-	_chunks[c] = chunk
+	var jobs: Array = _work["jobs"]
+	while _work["next"] < jobs.size() and Time.get_ticks_usec() - t0 < STREAM_BUDGET_USEC:
+		jobs[_work["next"]].call()
+		_work["next"] += 1
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
-	chunk_stats["built"] += 1
 	chunk_stats["total_ms"] += ms
 	chunk_stats["max_ms"] = maxf(chunk_stats["max_ms"], ms)
+	if _work["next"] >= jobs.size():
+		_wanted.erase(_work["at"])
+		_finish_chunk()
+
+
+func _start_chunk(c: Vector2i) -> void:
+	var w := {"at": c, "next": 0, "solid": [], "weighted": [], "rects": [], "stairs": [], "upper": {}}
+	w.merge(_builder.begin(c, map.plan(c), w["solid"], w["weighted"], w["rects"], w["stairs"], w["upper"]))
+	_work = w
+
+
+## Throws away a chunk that is no longer wanted before it is whole.
+func _drop_work() -> void:
+	var chunk: Node3D = _work["chunk"]
+	for cid in chunk.get_meta("container_ids", []):
+		container_meta.erase(cid)
+	chunk.free()
+	_work = {}
+
+
+func _finish_chunk() -> void:
+	var c: Vector2i = _work["at"]
+	var chunk: Node3D = _work["chunk"]
+	chunks_root.add_child(chunk)
+	for key in ["solid", "weighted", "rects", "stairs", "upper"]:
+		chunk.set_meta(key, _work[key])
+	chunk.set_meta("roofs", chunk.get_children().filter(func(n): return n.is_in_group("roofs")))
+	# A door may have changed while the chunk was in parts.
+	for d in chunk.find_children("*", "", true, false):
+		if d.get_script() == DOOR_SCRIPT:
+			var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, d.id)
+			d.apply_state(info["open"], info["barricade"], true, info["locked"])
+	_set_cells(_work["solid"], true)
+	_set_weights(_work["weighted"], 4.0)
+	_set_upper(_work["upper"], true)
+	_chunks[c] = chunk
+	chunk_stats["built"] += 1
+	_work = {}
 
 
 func _unload_chunk(c: Vector2i) -> void:

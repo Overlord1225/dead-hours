@@ -10,6 +10,7 @@ uniform sampler2D mask : filter_linear, repeat_disable;  // r: road, g: soil, b:
 uniform vec2 corner;  // world x, z of the mask's first cell
 uniform float cells = 38.0;
 uniform float painted = 0.0;
+uniform float concrete = 0.0;  // 1: concrete slab roads (Villa), 0: asphalt
 
 varying vec2 ground;
 
@@ -44,6 +45,11 @@ void fragment() {
 		vec3 shoulder = vec3(0.36, 0.3, 0.21) * (0.75 + 0.5 * speck);
 		color = mix(color, shoulder, smoothstep(0.2, 0.3, m.r + (fine - 0.5) * 0.3));
 		vec3 road = vec3(0.23, 0.23, 0.23) * (0.85 + 0.3 * speck);
+		if (concrete > 0.5) {
+			road = vec3(0.5, 0.49, 0.46) * (0.88 + 0.24 * speck);
+			vec2 joint = abs(fract(ground / 3.0) - 0.5);
+			road *= 1.0 - 0.3 * step(0.488, max(joint.x, joint.y));  // slab joints
+		}
 		road = mix(road, vec3(0.34, 0.29, 0.21), smoothstep(0.52, 0.72, mid) * 0.7);  // blown dirt
 		road *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.025, abs(fine - 0.5))) * step(0.45, big);  // cracks
 		road = mix(road, vec3(0.24, 0.27, 0.12), step(0.68, speck) * smoothstep(0.55, 0.7, fine));  // weeds
@@ -67,6 +73,7 @@ void fragment() {
 static var _shader: Shader
 static var _noise: ImageTexture
 static var _plain: ShaderMaterial
+static var concrete := false  # of the loaded map, set by chunk_builder.gd
 
 
 static func _material() -> ShaderMaterial:
@@ -82,6 +89,7 @@ static func _material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
 	mat.set_shader_parameter("noise", _noise)
+	mat.set_shader_parameter("concrete", 1.0 if concrete else 0.0)
 	return mat
 
 
