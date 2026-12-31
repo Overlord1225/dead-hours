@@ -111,6 +111,7 @@ var look_shoes := "sneakers"
 var look_beard := "none"
 var look_beard_color := "#3a2616"
 var look_shoe_color := CharData.DEFAULT_SHOES
+var look_held := ""  # replicated: the weapon seen in the hand, see character_model.hold
 var look_extra := ""  # body type, hat, bags and so on, as CharData.extra_of
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
@@ -243,7 +244,7 @@ func _ready() -> void:
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
-			^".:look_beard_color", ^".:look_extra",
+			^".:look_beard_color", ^".:look_extra", ^".:look_held",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
 			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
@@ -440,6 +441,9 @@ func _process(_delta: float) -> void:
 	_label.text = "%s\n%d" % [display_name, int(health)]
 	if _look_key() != _applied_look:
 		_apply_look_to_model()
+	if is_multiplayer_authority():
+		look_held = str(inv.equipped.get("id", ""))
+	_model.hold("" if dead or in_car else look_held)
 
 
 func _physics_process(delta: float) -> void:

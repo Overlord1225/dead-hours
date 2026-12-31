@@ -9,6 +9,7 @@ signal step
 const CharData := preload("res://scripts/character_data.gd")
 const Extras := preload("res://scripts/character_extras.gd")
 const Grit := preload("res://scripts/grit.gd")
+const WeaponModels := preload("res://scripts/weapon_models.gd")
 
 const SKIN := Color(0.87, 0.7, 0.55)
 const ZOMBIE_SKIN := Color(0.55, 0.68, 0.45)
@@ -115,6 +116,8 @@ var arm_room := INF  # m of free space ahead of a zombie's shoulders, set by zom
 var _arm_lift := PI * 0.5  # rad the arms may be raised now
 var _up_mats := {}  # mesh -> the material it had before going down
 var _jerk_t := randf()  # so a heap of bodies does not twitch in step
+var _held_spec := ""
+var _held_node: Node3D
 
 
 static func _mat(color: Color) -> StandardMaterial3D:
@@ -189,6 +192,29 @@ func dress(look: Dictionary) -> void:
 		return
 	_look = look.duplicate()
 	_refresh()
+
+
+## Puts a weapon in the hand: "id", or "id:attachments" for a gun. "" empties the hand.
+func hold(spec: String) -> void:
+	if spec == _held_spec or _arm_r == null:
+		return
+	_held_spec = spec
+	if _held_node != null:
+		_held_node.queue_free()
+		_held_node = null
+	var id := spec.get_slice(":", 0)
+	if not WeaponModels.has(id):
+		return
+	var left := id == "tirador"  # held out in the left, drawn with the right
+	var grip := Node3D.new()
+	(_arm_l if left else _arm_r).add_child(grip)
+	grip.position = Vector3(-0.034 if left else 0.034, -0.555, 0.055)
+	grip.rotation.x = 1.0 if id == "sibat" else (1.5 if left else PI * 0.5)
+	var item := WeaponModels.build(id, spec.get_slice(":", 1).to_int())
+	if id == "sumpit":  # held near its back end, not the middle
+		item.position.z = 0.3
+	grip.add_child(item)
+	_held_node = grip
 
 
 ## Tints the body while it lies, so that it does not pass for dead.
