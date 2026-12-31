@@ -94,6 +94,7 @@ var look_skin := "#e0b48e"
 var look_top_style := "tshirt"
 var look_legs_style := "trousers"
 var look_shoes := "sneakers"
+var look_beard := "none"
 var look_shoe_color := CharData.DEFAULT_SHOES
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
@@ -211,7 +212,7 @@ func _ready() -> void:
 	var cfg := SceneReplicationConfig.new()
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
-			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color",
+			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
 			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
@@ -314,7 +315,7 @@ func _build_body() -> void:
 
 func _look_key() -> String:
 	return "|".join([look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin,
-		look_top_style, look_legs_style, look_shoes, look_shoe_color])
+		look_top_style, look_legs_style, look_shoes, look_shoe_color, look_beard])
 
 
 func _apply_look_to_model() -> void:
@@ -322,7 +323,7 @@ func _apply_look_to_model() -> void:
 	# Values come from other devices: sanitize drops anything that is not a known style or a colour.
 	_model.dress(CharData.sanitize({"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color,
 		"skin": look_skin, "top": look_top, "legs": look_legs, "top_style": look_top_style,
-		"legs_style": look_legs_style, "shoes": look_shoes, "shoe_color": look_shoe_color}))
+		"legs_style": look_legs_style, "shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard}))
 
 
 func _on_step() -> void:

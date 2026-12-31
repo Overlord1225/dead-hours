@@ -41,7 +41,7 @@ const HEAD := [
 	[0.02, 0.084, 0.095, 0.0], [0.065, 0.075, 0.084, 0.0], [0.100, 0.048, 0.054, 0.0], [0.115, 0.0, 0.0, 0.0],
 ]
 ## Share of the arm a sleeve covers.
-const SLEEVES := {"tshirt": 0.42, "long_sleeve": 0.9, "tank": 0.0, "jacket": 0.93, "hoodie": 0.91}
+const SLEEVES := {"tshirt": 0.42, "long_sleeve": 0.9, "tank": 0.0, "jacket": 0.93, "hoodie": 0.91, "polo": 0.42, "uniform": 0.46, "vest": 0.42}
 
 ## What zombies wear: the name picks one, with its colours (see setup_dead).
 const ZOMBIE_LOOKS := [
@@ -299,7 +299,7 @@ func _refresh() -> void:
 	var skin: String = _look["skin"]
 	var top: Array = [g, _look["top"], _look["top_style"], skin, z]
 	_torso.mesh = _cached(["torso", _look["legs"]] + top, _build_torso)
-	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], skin, z], _build_head)
+	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], _look["beard"], skin, z], _build_head)
 	for side in 2:
 		var s := -1.0 if side == 0 else 1.0
 		_arm_meshes[side].mesh = _cached(["arm", side] + top, _build_arm.bind(s))
@@ -409,8 +409,8 @@ func _build_torso(st: SurfaceTool) -> void:
 		[-0.10, 0.060, 0.060, 0.0, l], [-0.02, 0.140, 0.098, -0.004, l], [0.10, 0.158, 0.106, -0.004, l],
 		[0.06, 0.160, 0.108, -0.004, low], [0.06, 0.172, 0.120, -0.004, hem], [0.11, 0.173, 0.121, -0.004, hem],
 		[0.30, 0.161, 0.112, 0.0, t], [0.50, 0.160, 0.111, 0.004, t], [0.74, 0.186, 0.124, 0.006, t],
-		[0.90, 0.200, 0.116, 0.0, t], [0.90, 0.199, 0.115, 0.0, s if tank else t],
-		[1.02, 0.172, 0.092, -0.008, upper], [1.10, 0.112, 0.074, -0.012, upper],
+		[0.90, 0.200, 0.116, 0.0, t], [0.90, 0.199, 0.115, 0.0, t],
+		[1.02, 0.188, 0.096, -0.008, t if tank else upper], [1.10, 0.128, 0.078, -0.012, upper],
 		[1.12, neck + 0.014, neck + 0.010, -0.010, collar], [1.155, neck + 0.006, neck + 0.006, -0.012, collar],
 		[1.155, neck - 0.012, neck - 0.012, -0.012, s.darkened(0.2) if tank else low],
 	]
@@ -419,9 +419,13 @@ func _build_torso(st: SurfaceTool) -> void:
 		body[7] = [0.50, 0.134, 0.098, 0.002, t]
 		body[8] = [0.74, 0.160, 0.128, 0.016, t]
 		body[9] = [0.90, 0.176, 0.112, 0.004, t]
-		body[10] = [0.90, 0.175, 0.111, 0.004, s if tank else t]
-		body[11] = [1.02, 0.150, 0.086, -0.008, upper]
-		body[12] = [1.10, 0.100, 0.070, -0.012, upper]
+		body[10] = [0.90, 0.175, 0.111, 0.004, t]
+		body[11] = [1.02, 0.165, 0.090, -0.008, t if tank else upper]
+		body[12] = [1.10, 0.114, 0.074, -0.012, upper]
+	if tank:  # a clean top edge: the same ring again, in skin
+		var edge: Array = body[11].duplicate()
+		edge[4] = s
+		body.insert(12, edge)
 	if _zombie:
 		body[4].append(0.03)
 	var bulk := 1.07 if style == "jacket" or style == "hoodie" else 1.0
@@ -440,10 +444,10 @@ func _build_torso(st: SurfaceTool) -> void:
 	var front := func(i: int) -> Vector3: return Vector3(0, rings[i][0], rings[i][2] * 0.94 + rings[i][3] + 0.004)
 	var back := func(i: int) -> Vector3: return Vector3(0, rings[i][0], -rings[i][2] * 0.94 + rings[i][3] - 0.004)
 	if tank:
-		for side in [-1.0, 1.0]:
-			var x := Vector3(side * 0.052, 0, 0)
-			_band(st, [front.call(9) + x, front.call(11) + x, front.call(12) + x, Vector3(0, rings[13][0] + 0.003, -0.012) + x,
-				back.call(12) + x, back.call(11) + x, back.call(9) + x], [0.013, 0.012, 0.012, 0.012, 0.012, 0.012, 0.013], t)
+		for side in [-1.0, 1.0]:  # straps
+			var x := Vector3(side * 0.055, 0, 0)
+			_band(st, [front.call(11) + x, front.call(13) + x, Vector3(0, rings[14][0] + 0.003, -0.012) + x,
+				back.call(13) + x, back.call(11) + x], [0.016, 0.014, 0.014, 0.014, 0.016], t)
 	elif style == "jacket":  # open, with a shirt under it
 		_band(st, [front.call(5), front.call(6), front.call(7), front.call(8), front.call(9), front.call(11), front.call(12)],
 			[0.012, 0.016, 0.022, 0.03, 0.038, 0.048, 0.04], SHIRT)
@@ -457,6 +461,23 @@ func _build_torso(st: SurfaceTool) -> void:
 		for side in [-1.0, 1.0]:  # drawstrings
 			var x := Vector3(side * 0.028, 0, 0.002)
 			_band(st, [front.call(8) + x, front.call(9) + x, front.call(11) + x, front.call(12) + x], [0.005, 0.005, 0.005, 0.005], SHIRT)
+	elif style == "polo" or style == "uniform":
+		var lift := Vector3(0, 0, 0.004)
+		_band(st, [front.call(7), front.call(9), front.call(11)], [0.006, 0.006, 0.006], t.darkened(0.25))  # the placket
+		for side in [-1.0, 1.0]:  # the collar
+			var x := Vector3(side, 0, 0)
+			_band(st, [front.call(11) + x * 0.042 + lift, front.call(12) + x * 0.028 + lift], [0.022, 0.012], t.lightened(0.18))
+		if style == "uniform":
+			for side in [-1.0, 1.0]:  # pocket flaps
+				var x := Vector3(side * 0.052, 0, 0.003)
+				_band(st, [front.call(8) + x, front.call(9) + x], [0.022, 0.022], t.darkened(0.2))
+			_ball(st, front.call(9) + Vector3(0.052, 0.035, 0.008), Vector3(0.018, 0.022, 0.008), Color(0.85, 0.7, 0.25), 6, 3)  # badge
+			_band(st, [front.call(4), front.call(5)], [0.11, 0.11], DARK)  # belt
+	elif style == "vest":  # a work vest over a shirt
+		_band(st, [front.call(5), front.call(8), front.call(9), front.call(11), front.call(12)], [0.016, 0.022, 0.028, 0.045, 0.035], SHIRT)
+		for side in [-1.0, 1.0]:  # tool pockets
+			var x := Vector3(side * 0.06, 0, 0.004)
+			_band(st, [front.call(5) + x, front.call(7) + x], [0.03, 0.028], t.darkened(0.3))
 
 
 func _build_arm(st: SurfaceTool, side: float) -> void:
@@ -466,7 +487,7 @@ func _build_arm(st: SurfaceTool, side: float) -> void:
 	var sleeve: float = SLEEVES[style]
 	if _zombie and side > 0.0 and variant % 2 == 1:
 		sleeve *= 0.6
-	var t := _color("top")
+	var t := SHIRT if style == "vest" else _color("top")
 	var s := _color("skin")
 	var wrist := -ARM_LENGTH + 0.135  # the hand is 0.135 m
 	var hz := 0.042
@@ -482,8 +503,8 @@ func _build_arm(st: SurfaceTool, side: float) -> void:
 			rings.append([wrist * a[0], a[1] * k, a[1] * k * 1.04, a[2], s])
 	if sleeve <= 0.0:  # a bare shoulder
 		rings.append_array([
-			[wrist * 0.18, 0.050 * k, 0.054 * k, 0.0, s], [-0.005, 0.052 * k, 0.058 * k, -0.002, s],
-			[0.024, 0.042 * k, 0.048 * k, -0.004, s], [0.046, 0.0, 0.0, -0.006, s],
+			[wrist * 0.18, 0.050 * k, 0.054 * k, 0.0, s], [-0.025, 0.050 * k, 0.056 * k, -0.002, s],
+			[0.010, 0.036 * k, 0.044 * k, -0.004, s], [0.030, 0.0, 0.0, -0.006, s],
 		])
 	else:
 		var cuff := t.darkened(0.14)
@@ -495,15 +516,15 @@ func _build_arm(st: SurfaceTool, side: float) -> void:
 		if sleeve >= 0.6:
 			rings.append([wrist * 0.50, 0.047 * k * bulk, 0.049 * k * bulk, 0.0, t])
 		rings.append_array([
-			[wrist * 0.18, 0.054 * k * bulk, 0.058 * k * bulk, 0.0, t], [-0.005, 0.056 * k * bulk, 0.062 * k * bulk, -0.002, t],
-			[0.024, 0.046 * k * bulk, 0.052 * k * bulk, -0.004, t.lightened(0.04)], [0.046, 0.0, 0.0, -0.006, t.lightened(0.04)],
+			[wrist * 0.18, 0.052 * k * bulk, 0.056 * k * bulk, 0.0, t], [-0.025, 0.052 * k * bulk, 0.058 * k * bulk, -0.002, t],
+			[0.010, 0.040 * k * bulk, 0.047 * k * bulk, -0.004, t.lightened(0.04)], [0.032, 0.0, 0.0, -0.006, t.lightened(0.04)],
 		])
 	# the shoulder leans into the body and the elbow stands off it
 	for ring in rings:
 		while ring.size() < 6:
 			ring.append(0.0)
 		var y: float = ring[0]
-		ring.append(side * (0.034 * smoothstep(0.0, 0.3, -y) - 0.030 * smoothstep(-0.03, 0.054, y)))
+		ring.append(side * (0.034 * smoothstep(0.0, 0.3, -y) - 0.040 * smoothstep(-0.06, 0.035, y)))
 	var stains := [[Vector3(side * 0.034, -ARM_LENGTH, 0.05), 0.17]] if _zombie else []
 	_loft(st, rings, LIMB_SEGS, 2.0, Transform3D.IDENTITY, stains)
 	_ball(st, Vector3(side * 0.022, wrist - 0.052, hz + 0.042), Vector3(0.012, 0.034, 0.013),
@@ -516,13 +537,21 @@ func _foot(g: float) -> Array:
 	var c := _color("shoe_color")
 	var s := _color("skin")
 	var sole := c.darkened(0.55)
-	if style == "sneakers":
+	if style == "sneakers" or style == "high_tops":
 		sole = SOLE
 	elif style == "slippers":
 		sole = c
 	var rings := [
 		[g, 0.0, 0.0, 0.035, sole.darkened(0.4)], [g, 0.043, 0.118, 0.036, sole.darkened(0.3)], [g + 0.026, 0.047, 0.124, 0.037, sole],
 	]
+	if style == "sandals":  # a bare foot, a strap over the toes and one round the heel
+		var strap := c.lightened(0.05)
+		rings.append_array([
+			[g + 0.026, 0.040, 0.108, 0.034, s], [g + 0.046, 0.040, 0.100, 0.028, s], [g + 0.046, 0.046, 0.102, 0.028, strap],
+			[g + 0.062, 0.044, 0.090, 0.018, strap], [g + 0.062, 0.040, 0.084, 0.016, s], [g + 0.096, 0.035, 0.050, -0.006, s],
+			[g + 0.096, 0.042, 0.050, -0.010, strap], [g + 0.116, 0.042, 0.048, -0.010, strap], [g + 0.116, 0.034, 0.040, -0.010, s],
+		])
+		return rings
 	if style == "slippers":  # a bare foot on a flat sole, with a strap over it
 		rings.append_array([
 			[g + 0.026, 0.040, 0.108, 0.034, s], [g + 0.046, 0.040, 0.100, 0.028, s], [g + 0.046, 0.046, 0.102, 0.028, c],
@@ -535,6 +564,11 @@ func _foot(g: float) -> Array:
 	])
 	if style == "boots":
 		rings.append_array([[g + 0.165, 0.052, 0.060, -0.010, c], [g + 0.190, 0.054, 0.063, -0.010, c.lightened(0.1)]])
+	elif style == "rubber_boots":
+		rings.append_array([[g + 0.200, 0.050, 0.056, -0.010, c], [g + 0.310, 0.058, 0.064, -0.010, c],
+			[g + 0.310, 0.060, 0.066, -0.010, c.darkened(0.35)], [g + 0.335, 0.060, 0.066, -0.010, c.darkened(0.35)]])
+	elif style == "high_tops":
+		rings.append_array([[g + 0.140, 0.047, 0.054, -0.010, c], [g + 0.150, 0.048, 0.056, -0.010, SOLE]])
 	return rings
 
 
@@ -544,20 +578,22 @@ func _build_leg(st: SurfaceTool, side: float) -> void:
 	var g := -HIP
 	var l := _color("legs")
 	var s := _color("skin")
-	var boots: bool = _look["shoes"] == "boots"
+	var shoe: String = _look["shoes"]
+	var boots := shoe == "boots" or shoe == "rubber_boots"
 	var hem := l.darkened(0.2)
-	var shorts := style == "shorts"
+	var shorts := style == "shorts" or style == "capri"
 	var torn := _zombie and not shorts and (variant % 2 == 0) == (side > 0.0)  # one trouser leg is torn at the knee
 	var rings := _foot(g)
-	var top_of_shoe := g + (0.180 if boots else 0.085)
+	var top_of_shoe := g + (0.330 if shoe == "rubber_boots" else (0.180 if boots else (0.140 if shoe == "high_tops" else 0.085)))
+	var knee_end := g * (0.72 if style == "capri" else 0.55)  # where short legs end
 	if shorts or torn:
 		if not boots:
 			rings.append([g + 0.13, 0.036 * k, 0.038 * k, -0.010, s.darkened(0.08)])
-		rings.append([maxf(g * 0.66, top_of_shoe + 0.03), 0.049 * k, 0.053 * k, -0.014, s])
-		rings.append([g * 0.55, 0.044 * k, 0.048 * k, -0.002, s.darkened(0.3 if torn else 0.08)])
-		rings.append([g * 0.56, 0.062 * k, 0.067 * k, 0.0, hem, 0.045 if torn else 0.0])
+		rings.append([maxf(knee_end + g * 0.11, top_of_shoe + 0.03), 0.049 * k, 0.053 * k, -0.014, s])
+		rings.append([knee_end, 0.044 * k, 0.048 * k, -0.002, s.darkened(0.3 if torn else 0.08)])
+		rings.append([knee_end + g * 0.01, 0.062 * k, 0.067 * k, 0.0, hem, 0.045 if torn else 0.0])
 	else:
-		var wide := 1.1 if style == "cargo" else (0.94 if style == "jeans" else 1.0)
+		var wide := 1.1 if style == "cargo" or style == "work" else (0.94 if style == "jeans" or style == "joggers" else 1.0)
 		var cuff := l.lightened(0.25) if style == "jeans" else hem  # jeans are turned up
 		rings.append_array([
 			[top_of_shoe + 0.015, 0.040 * k, 0.044 * k, -0.010, hem.darkened(0.4)], [top_of_shoe, 0.055 * k * wide, 0.062 * k * wide, -0.006, cuff],
@@ -572,7 +608,19 @@ func _build_leg(st: SurfaceTool, side: float) -> void:
 	])
 	var stains := [[Vector3(0.0, g * 0.52, 0.06), 0.13]] if torn else []
 	_loft(st, rings, LIMB_SEGS, 2.3, Transform3D(Basis(Vector3.UP, side * 0.12), Vector3.ZERO), stains)
-	if style == "cargo":  # a pocket on the thigh
+	if style == "joggers":  # a stripe down the outside
+		var pts := []
+		var cols := []
+		var xf := Basis(Vector3.UP, side * 0.12)
+		for p in [[0.86, 0.054], [0.64, 0.057], [0.47, 0.063], [0.24, 0.075], [0.05, 0.082]]:  # ankle to hip
+			var at := Vector3(side * (p[1] * k + 0.004), g * p[0], -0.004)
+			var half := Vector3(0, 0, 0.014 * side)
+			pts.append([xf * (at + half), xf * (at - half)])
+			cols.append([l.lightened(0.55), l.lightened(0.55)])
+		_grid(st, pts, cols, false)
+	if style == "work":  # knee pads
+		_ball(st, Vector3(0, g * 0.52, 0.054 * k), Vector3(0.040, 0.052, 0.018), l.darkened(0.35), 6, 4)
+	if style == "cargo" or style == "work":  # a pocket on the thigh
 		_ball(st, Vector3(side * 0.074 * k, g * 0.34, 0.0), Vector3(0.022, 0.07, 0.052), l.darkened(0.18), 6, 4)
 
 
@@ -606,6 +654,46 @@ func _build_head(st: SurfaceTool) -> void:
 	for side in [-1.0, 1.0]:
 		_ball(st, xf * Vector3(side * 0.083, -0.008, -0.004), Vector3(0.010, 0.026, 0.016) * HEAD_SIZE, s.darkened(0.08), 5, 3)
 	_build_hair(st, xf)
+	_build_beard(st, xf)
+
+
+func _build_beard(st: SurfaceTool, xf: Transform3D) -> void:
+	var kind: String = _look["beard"]
+	if kind == "none":
+		return
+	var c := _color("hair_color")
+	if kind == "stubble":
+		_jaw(st, xf, c.lerp(_color("skin"), 0.55), 0.004, 1.35, -0.048)
+		return
+	if kind == "beard":
+		_jaw(st, xf, c, 0.016, 1.45, -0.048)
+	if kind == "goatee":
+		_jaw(st, xf, c, 0.012, 0.42, -0.072)
+	for side in [-1.0, 1.0]:  # the moustache
+		var v := _skull(-0.04, side * 0.2)
+		_ball(st, xf * (v + Vector3(0, 0, 0.008)), Vector3(0.022, 0.010, 0.010) * HEAD_SIZE, c, 6, 3)
+
+
+## Hair on the jaw: a shell from under the chin up to `top` at the mouth, `spread` rad to each side.
+func _jaw(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, spread: float, top: float) -> void:
+	var cols_n := 9
+	var rows := 4
+	var pts := []
+	var cols := []
+	for j in rows + 1:
+		var row := []
+		var crow := []
+		for i in cols_n:
+			var a := lerpf(-spread, spread, float(i) / (cols_n - 1))
+			var high := lerpf(top - 0.012, maxf(top, -0.005), smoothstep(0.55, 1.4, absf(a)))  # up to the sideburns
+			var y := lerpf(-0.108, high, float(j) / rows)
+			var v := _skull(y, a)
+			var out := Vector3(v.x, 0, v.z).normalized()
+			row.append(xf * (v + out * (thick if j < rows and i > 0 and i < cols_n - 1 else 0.002)))
+			crow.append(c.darkened(0.2 if j == 0 else (0.05 if i % 2 == 0 else 0.0)))
+		pts.append(row)
+		cols.append(crow)
+	_grid(st, pts, cols, false)
 
 
 func _build_hair(st: SurfaceTool, xf: Transform3D) -> void:
@@ -636,6 +724,16 @@ func _build_hair(st: SurfaceTool, xf: Transform3D) -> void:
 			thick = 0.012
 			temple = 0.01
 			nape = -0.055
+		"undercut", "mohawk":  # shaved sides
+			thick = 0.006
+			temple = 0.02
+			nape = -0.035
+			c = c.lerp(_color("skin"), 0.4 if style == "undercut" else 0.55)
+		"afro":
+			thick = 0.03
+		"braid":
+			thick = 0.015
+			front = 0.074
 	_cap(st, xf, c, thick, front, temple, nape)
 	var light := c.lightened(0.07)
 	match style:
@@ -643,6 +741,28 @@ func _build_hair(st: SurfaceTool, xf: Transform3D) -> void:
 			_curtain(st, xf, c, thick, [0.045, 0.0, -0.06, -0.13, -0.19, -0.225], [1.0, 1.05, 1.07, 1.07, 1.0, 0.86])
 		"bob":
 			_curtain(st, xf, c, thick, [0.045, 0.0, -0.04, -0.07, -0.09, -0.098], [1.0, 1.1, 1.18, 1.22, 1.15, 0.95])
+		"undercut":
+			var full := _color("hair_color")
+			for p in [[0.0, 0.118, 0.035], [0.0, 0.122, -0.015], [0.0, 0.11, -0.06], [-0.04, 0.108, 0.025], [0.04, 0.108, 0.025]]:
+				_lump(st, xf, Vector3(p[0], p[1], p[2]), Vector3(0.046, 0.026, 0.05), full)
+		"mohawk":
+			var full := _color("hair_color")
+			for p in [[0.098, 0.078], [0.13, 0.045], [0.145, 0.0], [0.135, -0.048], [0.108, -0.085], [0.068, -0.103]]:
+				_lump(st, xf, Vector3(0, p[0], p[1]), Vector3(0.018, 0.038, 0.032), full)
+		"afro":
+			for row in [[0.13, 6, 0.055], [0.09, 9, 0.095], [0.035, 9, 0.105]]:
+				for i in row[1]:
+					var a: float = TAU * (i + 0.5) / row[1]
+					if cos(a) > (0.75 if row[0] > 0.06 else 0.1):
+						continue
+					_lump(st, xf, Vector3(sin(a) * row[2], row[0], cos(a) * row[2] - 0.012), Vector3.ONE * 0.048, light if i % 2 == 0 else c)
+			_lump(st, xf, Vector3(0, 0.14, -0.01), Vector3(0.075, 0.048, 0.075), c)
+		"braid":
+			var at := Vector3(0, 0.02, -0.108)
+			for i in 7:
+				_lump(st, xf, at, Vector3(0.032 - i * 0.002, 0.026, 0.024), light if i % 2 == 0 else c)
+				at += Vector3(0, -0.036, -0.006 if i < 2 else 0.001)
+			_lump(st, xf, at + Vector3(0, 0.012, 0), Vector3(0.016, 0.012, 0.016), DARK)
 		"bun":
 			_lump(st, xf, Vector3(0, 0.112, -0.112), Vector3(0.046, 0.044, 0.044), light)
 			_lump(st, xf, Vector3(0, 0.092, -0.088), Vector3(0.034, 0.034, 0.034), DARK)

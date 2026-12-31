@@ -4,24 +4,46 @@ extends RefCounted
 ## a buff and a debuff.
 
 const GENDERS := ["male", "female"]
-const HAIR_STYLES := ["short", "long", "bob", "ponytail", "pigtails", "bun", "curly", "spiky", "buzz", "bald"]
+const HAIR_STYLES := ["short", "long", "bob", "ponytail", "pigtails", "bun", "curly", "spiky", "buzz", "bald", "undercut", "mohawk",
+	"afro", "braid"]
 const HAIR_STYLE_LABELS := {"short": "Short", "long": "Long", "bob": "Bob", "ponytail": "Ponytail",
-	"pigtails": "Pigtails", "bun": "Bun", "curly": "Curly", "spiky": "Spiky", "buzz": "Buzz cut", "bald": "Bald"}
+	"pigtails": "Pigtails", "bun": "Bun", "curly": "Curly", "spiky": "Spiky", "buzz": "Buzz cut", "bald": "Bald", "undercut": "Undercut",
+	"mohawk": "Mohawk", "afro": "Afro", "braid": "Braid"}
+const BEARDS := ["none", "stubble", "moustache", "goatee", "beard"]
+const BEARD_LABELS := {"none": "No facial hair", "stubble": "Stubble", "moustache": "Moustache", "goatee": "Goatee",
+	"beard": "Full beard"}
 const HAIR_COLORS := ["#1b1410", "#3a2616", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b",
 	"#d9d4cb", "#b8602a", "#5b2a1a", "#c4628a", "#5a3a7a", "#2f6b5a"]
-const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie"]
+const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie", "polo", "uniform", "vest"]
 const TOP_STYLE_LABELS := {"tshirt": "T-shirt", "long_sleeve": "Long sleeves", "tank": "Tank top",
-	"jacket": "Jacket", "hoodie": "Hoodie"}
-const LEG_STYLES := ["trousers", "jeans", "cargo", "shorts"]
-const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "Cargo pants", "shorts": "Shorts"}
-const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers"]
-const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers"}
+	"jacket": "Jacket", "hoodie": "Hoodie", "polo": "Polo shirt", "uniform": "Uniform shirt", "vest": "Work vest"}
+const LEG_STYLES := ["trousers", "jeans", "cargo", "shorts", "joggers", "work", "capri"]
+const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "Cargo pants", "shorts": "Shorts",
+	"joggers": "Joggers", "work": "Work pants", "capri": "Three-quarter pants"}
+const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
+const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
+	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
 const SHOE_COLORS := ["#211f1f", "#4a3320", "#8a6a48", "#eeeeee", "#7a7a82", "#2f4a7a", "#a83232", "#2e6f40"]
 const SKIN_TONES := ["#f1d0b4", "#e0b48e", "#c68e63", "#a06b43", "#7a4a2c", "#5a3520"]
 const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a",
 	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0"]
 const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
 	"#a89674", "#5a7fa8"]
+## Whole sets of clothes, named after the jobs. Picking one sets these keys; nothing else changes.
+const OUTFITS := {
+	"unemployed": {"name": "Around the house", "top_style": "tank", "top": "#d6d6d6", "legs_style": "shorts",
+		"legs": "#35384f", "shoes": "slippers", "shoe_color": "#2f4a7a"},
+	"security_guard": {"name": "Security guard", "top_style": "uniform", "top": "#2a3f6b", "legs_style": "trousers",
+		"legs": "#1c1c24", "shoes": "boots", "shoe_color": "#211f1f"},
+	"athlete": {"name": "Athlete", "top_style": "polo", "top": "#c24a4a", "legs_style": "joggers",
+		"legs": "#1c1c24", "shoes": "high_tops", "shoe_color": "#eeeeee"},
+	"burglar": {"name": "Burglar", "top_style": "hoodie", "top": "#3a3a3a", "legs_style": "joggers",
+		"legs": "#1c1c24", "shoes": "sneakers", "shoe_color": "#211f1f"},
+	"park_ranger": {"name": "Park ranger", "top_style": "uniform", "top": "#2e6f40", "legs_style": "cargo",
+		"legs": "#a89674", "shoes": "boots", "shoe_color": "#4a3320"},
+	"carpenter": {"name": "Carpenter", "top_style": "vest", "top": "#e07a2a", "legs_style": "work",
+		"legs": "#2f4a7a", "shoes": "boots", "shoe_color": "#8a6a48"},
+}
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 const DEFAULT_SHOES := "#211f1f"
@@ -86,7 +108,19 @@ static func perks_text(profession: String) -> String:
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
-		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "profession": "unemployed"}
+		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "profession": "unemployed"}
+
+
+## The outfit a look is wearing, "" for a mix of the player's own.
+static func outfit_of(d: Dictionary) -> String:
+	for id in OUTFITS:
+		var same := true
+		for key in OUTFITS[id]:
+			if key != "name" and str(d.get(key, "")) != OUTFITS[id][key]:
+				same = false
+		if same:
+			return id
+	return ""
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -95,7 +129,8 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	var out := defaults()
 	if GENDERS.has(str(d.get("gender", ""))):
 		out["gender"] = str(d["gender"])
-	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES]]:
+	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES],
+			["beard", BEARDS]]:
 		if pair[1].has(str(d.get(pair[0], ""))):
 			out[pair[0]] = str(d[pair[0]])
 	for key in ["hair_color", "skin", "top", "legs", "shoe_color"]:

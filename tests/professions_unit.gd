@@ -351,6 +351,8 @@ func _run() -> void:
 	_check_starting_items()
 	_check_ailments()
 
+	_check_looks()
+
 	# Shown on the character screen and the skills screen.
 	var editor = load("res://scripts/character_editor.gd").new()
 	root.add_child(editor)
@@ -460,6 +462,32 @@ func _check_infection() -> void:
 	p.wake_up()
 	check("respawn resets the infection", not p.infected and p.infection_t == 0.0 and p.infection_doses == 0)
 	p.health = 100.0
+
+
+## Facial hair and the outfits, and a body that builds in every style.
+func _check_looks() -> void:
+	var data = p.CharData
+	check("facial hair is kept and junk is not", data.sanitize({"beard": "goatee"})["beard"] == "goatee"
+		and data.sanitize({"beard": "wig"})["beard"] == "none" and data.sanitize({})["beard"] == "none")
+	for id in data.OUTFITS:
+		var look: Dictionary = data.defaults()
+		look.merge(data.OUTFITS[id], true)
+		var clean: Dictionary = data.sanitize(look)
+		check("%s: the outfit is made of known clothes" % id, data.outfit_of(clean) == id, str(clean))
+	var model = load("res://scripts/character_model.gd").new()
+	root.add_child(model)
+	model.setup(Color.RED, Color.BLUE)
+	var empty := ""
+	for pair in [["hair_style", data.HAIR_STYLES], ["beard", data.BEARDS], ["top_style", data.TOP_STYLES],
+			["legs_style", data.LEG_STYLES], ["shoes", data.SHOE_STYLES]]:
+		for value in pair[1]:
+			var look: Dictionary = data.defaults()
+			look[pair[0]] = value
+			model.dress(data.sanitize(look))
+			if model._torso.mesh == null or model._head.mesh.get_surface_count() == 0:
+				empty += value + " "
+	check("every style builds a body", empty == "", empty)
+	model.free()
 
 
 ## What a new character of each changed profession holds, the common items included.

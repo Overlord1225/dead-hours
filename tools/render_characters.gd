@@ -22,7 +22,17 @@ const PEOPLE := [  # gender, hair, hair colour, skin, top style, top, legs style
 	["female", "bun", "#1b1410", "#a06b43", "long_sleeve", "#3a3a3a", "jeans", "#2f4a7a", "shoes", "#211f1f"],
 	["male", "bald", "#1b1410", "#7a4a2c", "jacket", "#3b2a20", "trousers", "#1c1c24", "boots", "#211f1f"],
 ]
-const KEYS := ["gender", "hair_style", "hair_color", "skin", "top_style", "top", "legs_style", "legs", "shoes", "shoe_color"]
+const NEW_PEOPLE := [  # as PEOPLE, with facial hair last
+	["male", "undercut", "#1b1410", "#c68e63", "polo", "#c24a4a", "joggers", "#1c1c24", "high_tops", "#eeeeee", "stubble"],
+	["female", "braid", "#1b1410", "#e0b48e", "uniform", "#2a3f6b", "trousers", "#1c1c24", "boots", "#211f1f", "none"],
+	["male", "mohawk", "#a8321c", "#f1d0b4", "vest", "#e07a2a", "work", "#2f4a7a", "rubber_boots", "#211f1f", "goatee"],
+	["female", "afro", "#1b1410", "#5a3520", "tank", "#4ac27a", "capri", "#a89674", "sandals", "#4a3320", "none"],
+	["male", "short", "#1b1410", "#a06b43", "uniform", "#2e6f40", "cargo", "#a89674", "boots", "#4a3320", "moustache"],
+	["male", "bald", "#6b4423", "#e0b48e", "tank", "#d6d6d6", "shorts", "#35384f", "sandals", "#2f4a7a", "beard"],
+	["male", "afro", "#3a2616", "#7a4a2c", "hoodie", "#3a3a3a", "joggers", "#1c1c24", "sneakers", "#211f1f", "beard"],
+	["female", "undercut", "#c4628a", "#f1d0b4", "polo", "#d6d6d6", "capri", "#2f4a7a", "high_tops", "#a83232", "none"],
+]
+const KEYS := ["gender", "hair_style", "hair_color", "skin", "top_style", "top", "legs_style", "legs", "shoes", "shoe_color", "beard"]
 
 
 func _init() -> void:
@@ -32,6 +42,9 @@ func _init() -> void:
 	await process_frame
 	await _close(out, "front", 0.4)
 	await _close(out, "back", PI - 0.5)
+	await _close(out, "new", 0.4, PEOPLE.size(), NEW_PEOPLE.size())
+	await _close(out, "new_back", PI - 0.5, PEOPLE.size(), NEW_PEOPLE.size())
+	await _heads(out, "heads_new", 0.45, PEOPLE.size(), NEW_PEOPLE.size())
 	await _zombies(out)
 	await _heads(out, "heads", 0.45)
 	await _heads(out, "heads_back", PI - 0.7)
@@ -96,8 +109,9 @@ func _put(vp: Node, who: int, right: float, near: float, turn: float, walk := 0.
 		m.setup_dead("zombie%d" % who)
 	else:
 		var look := {}
-		for i in KEYS.size():
-			look[KEYS[i]] = PEOPLE[who][i]
+		var person: Array = PEOPLE[who] if who < PEOPLE.size() else NEW_PEOPLE[who - PEOPLE.size()]
+		for i in person.size():
+			look[KEYS[i]] = person[i]
 		m.setup(Color(look["top"]), Color(look["legs"]))
 		m.dress(CharData.sanitize(look))
 	m.set_process(false)
@@ -119,10 +133,10 @@ func _shoot(vp: SubViewport, path: String) -> void:
 	vp.queue_free()
 
 
-func _close(out: String, name: String, turn: float) -> void:
+func _close(out: String, name: String, turn: float, first := 0, count := PEOPLE.size()) -> void:
 	var vp := _stage(Vector2i(2000, 500), 2.3, Vector3(0, 0.86, 0), true)
-	for i in PEOPLE.size():
-		_put(vp, i, -4.05 + 0.9 * i, 0, turn, 0.15 * (i % 3 - 1))
+	for i in count:
+		_put(vp, first + i, -4.05 + 0.9 * i, 0, turn, 0.15 * (i % 3 - 1))
 	await _shoot(vp, out + "/clothes_" + name + ".png")
 
 
@@ -137,10 +151,10 @@ func _zombies(out: String) -> void:
 	await _shoot(vp, out + "/zombies.png")
 
 
-func _heads(out: String, name: String, turn: float) -> void:
+func _heads(out: String, name: String, turn: float, first := 0, count := PEOPLE.size()) -> void:
 	var vp := _stage(Vector2i(2000, 300), 0.95, Vector3(0, 1.55, 0), true)
-	for i in PEOPLE.size():
-		_put(vp, i, -2.93 + 0.65 * i, 0, turn)
+	for i in count:
+		_put(vp, first + i, -2.93 + 0.65 * i, 0, turn)
 	await _shoot(vp, out + "/" + name + ".png")
 
 
