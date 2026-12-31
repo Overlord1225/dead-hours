@@ -11,6 +11,8 @@ const Exterior := preload("res://scripts/exterior.gd")
 const Ground := preload("res://scripts/ground.gd")
 const MapEdge := preload("res://scripts/map_edge.gd")
 const Grit := preload("res://scripts/grit.gd")
+const HouseState := preload("res://scripts/house_state.gd")
+const STONE := Color("#9a917f")  # the ground floor of an ancestral house
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
 const FENCE_H := 1.2  # free standing walls: mesh and collision
@@ -27,15 +29,22 @@ const FINISHES := {
 	"bathroom": [Color("#b4c0c2"), Vector2(0.2, 0.2), 0.0, 0.0],
 	"garage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
 	"storage": [Color("#6c6b68"), Vector2.ZERO, 0.0, 1.0],
+	# the living rooms of homes (house_state.gd)
+	"terracotta": [Color("#a8503c"), Vector2(0.5, 0.5), 0.0, 0.0],
+	"checker": [Color("#c9c2ae"), Vector2(0.6, 0.6), 0.0, 0.0],
+	"bamboo": [Color("#b89a5c"), Vector2(2.4, 0.11), 0.43, 0.0],
+	"narra": [Color("#6b452c"), Vector2(1.8, 0.24), 0.31, 0.0],
 }
 static var _floors := {}  # finish or colour -> ShaderMaterial
 
 var world: Node
 var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
+var _fed := {}  # ids of the homes that have their supper on a table already
 
 
 func _init(w_: Node) -> void:
 	world = w_
+	Windows.barred.clear()
 	Ground.concrete = GameState.map_name in ["city", "suburb"]
 	Ground._plain = null  # made again with this map's roads
 
@@ -260,11 +269,12 @@ func _add_box(parent: Node3D, r: Rect2, y: float, height: float, color: Color) -
 
 ## The floor of a room of type `type` in a building of kind `kind`, finished by what the room is for.
 func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs: bool, y: float = 0.0,
-		full: Rect2i = Rect2i()) -> void:
+		full: Rect2i = Rect2i(), scheme: Dictionary = {}) -> void:
 	var finish := type
 	if type in ["living", "hall"]:
 		if type != "hall" or kind in HOME_KINDS:
 			finish = "planks" if upstairs or kind in ["shack", "shed"] else "living"
+			finish = scheme.get("floor", finish)
 	# A side on a chunk border inside the building is no wall: the room goes on in the next piece.
 	var open := [r.position.x % MAP.CHUNK == 0 and r.position.x > full.position.x,
 		r.position.y % MAP.CHUNK == 0 and r.position.y > full.position.y,
@@ -274,6 +284,55 @@ func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs:
 	m.material_override = _floor_mat(finish, world.ROOM_COLORS.get(type, SLAB_COLOR))
 	m.position = Vector3(r.position.x + r.size.x * 0.5, y + 0.02, r.position.y + r.size.y * 0.5)
 	parent.add_child(m)
+
+
+## What shows how a home was left (house_state.gd), each thing where it belongs: looted, what was in a cupboard lies
+## before it and a chair lies by the table; barricaded, blood before the sofa; mid-meal, supper is still on the table
+## (container.gd). All of it is flat or drawn only and stops nobody.
+func _leave(node: Node3D, b: Dictionary) -> void:
+	var state := HouseState.of(GameState.world_seed, b)
+	var front: float = node.SIZES[node.kind].z * 0.5
+	if state == HouseState.MID_MEAL:
+		if node.kind in ["dining", "table"] and not _fed.has(b["id"]):
+			_fed[b["id"]] = true
+			node.left_meal = true
+	elif state == HouseState.LOOTED:
+		if node.kind in ["wardrobe", "cabinet", "cupboard", "shelf"]:
+			_add_leaving(node, "litter", absi(node.id.hash()) % 3, Vector3(0.0, 0.0, front + 0.35))
+		elif node.kind == "dining":
+			var chair := _add_leaving(node, "monobloc", absi(node.id.hash()) % 3, Vector3(0.75, 0.25, front - 0.1))
+			chair.rotation = Vector3(-PI * 0.5, 0.6, 0.0)
+	elif state == HouseState.BARRICADED and node.kind == "sofa":
+		_add_leaving(node, "blood", 0, Vector3(0.2, 0.0, front + 0.2))
+
+
+func _add_leaving(parent: Node3D, part: String, variant: int, at: Vector3) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = world.CONTAINER_SCRIPT.mesh_of(part, variant)
+	m.material_override = Grit.furniture_material()
+	m.position = at
+	parent.add_child(m)
+	return m
+
+
+## The posts a bahay kubo stands on: at its corners and the middles of its sides.
+func _add_stilts(parent: Node3D, full: Rect2i, area: Rect2) -> void:
+	var f := Rect2(full)
+	var boxes: Array = []
+	for x: float in [f.position.x + 0.15, f.get_center().x, f.end.x - 0.15]:
+		for z: float in [f.position.y + 0.15, f.get_center().y, f.end.y - 0.15]:
+			var mid := Vector2(x, z).is_equal_approx(f.get_center())
+			if not mid and area.has_point(Vector2(x, z)):
+				boxes.append(AABB(Vector3(x - 0.11, 0.0, z - 0.11), Vector3(0.22, GEOM.STOREY - SLAB_T, 0.22)))
+	if not boxes.is_empty():
+		var posts := Exterior.Shape.new()
+		posts.edges = true  # worn and stained, as the furniture is
+		for p: AABB in boxes:
+			posts.box(Rect2(p.position.x, p.position.z, p.size.x, p.size.z), p.position.y, p.end.y, Color("#5e3a22"))
+		var mesh := posts.node("Stilts")
+		mesh.material_override = Grit.furniture_material()
+		parent.add_child(mesh)
+		_add_body(parent, "StiltBody", boxes).add_to_group("see_through")
 
 
 ## The painted basketball court of a covered court, with a hoop at each end. Only drawn.
@@ -331,8 +390,19 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 			w.outward = Vector2(0, -1 if a.y == full.position.y else 1)
 		w.color = Exterior.wall_color(b_)
 		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
+	var scheme := HouseState.scheme(b_)
+	if not scheme.is_empty():
+		w.inside = scheme["wall"]
+		w.style = 1  # jalousies
+	if b_.get("look", "") == "ancestral_house":
+		w.style = 2 if y > 0.0 else 0  # capiz above, stone below
+		if outer and y == 0.0:
+			w.color = STONE
 	var mid := Vector2(a + b) * 0.5
 	w.position = Vector3(mid.x, y + world.WALL_H * 0.5, mid.y)
+	if w.windows and HouseState.of(GameState.world_seed, b_) == HouseState.BARRICADED:
+		for spot in Windows.spots(w.position, size):
+			Windows.barred[Windows.id_of(spot, GEOM.floor_of(y + 0.1))] = true
 	if w.windows:
 		w.set_states(world.window_looks(w.position, size))
 	parent.add_child(w)
@@ -366,7 +436,8 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
-		_add_floor(chunk, room["rect"], room["type"], b["kind"], false, 0.0, b["full"])
+		if not b.get("look", "") in GEOM.OPEN_GROUND:  # a silong has the ground for a floor
+			_add_floor(chunk, room["rect"], room["type"], b["kind"], false, 0.0, b["full"], HouseState.scheme(b))
 		if b.get("look", "") == "covered_court" and room["type"] == "hall" and room["rect"].get_area() > 200 and r == b["full"]:
 			_add_court(chunk, Rect2(room["rect"]))
 	for seg in GEOM.wall_segments(b):
@@ -395,6 +466,8 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		(weighted if f == 0 else _upper_of(upper, f)["weighted"]).append_array(cells)
 
 	var area := Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))
+	if b.get("look", "") in GEOM.OPEN_GROUND:
+		_add_stilts(chunk, b["full"], area)
 	for s in b["stairs"]:
 		stairs.append(s.merged({"full": b["full"]}))  # path finding needs to know whose flight it is
 		_build_steps(own.get(int(s["floor"]), chunk), s, area)
@@ -475,7 +548,7 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 				_add_box(node, strip, y - SLAB_T, SLAB_T, slab)
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
-				_add_floor(node, part, room["type"], b["kind"], true, y, b["full"])
+				_add_floor(node, part, room["type"], b["kind"], true, y, b["full"], HouseState.scheme(b))
 		_add_light(node, r, y)
 	return node
 
@@ -562,6 +635,11 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array, buildings: A
 	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
 	node.rotation.y = pose["yaw"]
+	for b in buildings:
+		if Rect2(b["full"]).has_point(p) and HouseState.is_home(b):
+			node.home = true
+			_leave(node, b)
+			break
 	parent.add_child(node)
 	var cell := Vector2i((ct["pos"] as Vector2).floor())
 	solid.append(cell)

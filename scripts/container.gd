@@ -34,8 +34,10 @@ const SIZES := {
 	"pallet": Vector3(1.1, 1.2, 1.1),
 	"retablo": Vector3(3.6, 2.3, 0.5),
 	"lectern": Vector3(0.6, 1.15, 0.5),
+	"sack": Vector3(0.6, 0.7, 0.45),
+	"monobloc": Vector3(0.5, 0.9, 0.5),
 }
-const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern"]  # only there to look at
+const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern", "sack", "monobloc"]  # only there to look at
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
@@ -133,9 +135,65 @@ static func _parts(kind: String, variant := 0) -> Array:
 				[0, 0.07, 0.08, 0.02, 0.96, 1.04, Color("#2f6fa8")]]
 		"house_altar":  # not a container: a shelf on the wall above a sofa
 			var red := Color("#a3332a")
-			return [[0, -0.31, 0.8, 0.18, 1.3, 1.35, DARK], [0, -0.34, 0.16, 0.1, 1.35, 1.65, PALE],
-				[0, -0.34, 0.08, 0.08, 1.65, 1.74, Color("#c9a27a")], [-0.27, -0.31, 0.08, 0.08, 1.35, 1.48, red],
-				[0.27, -0.31, 0.08, 0.08, 1.35, 1.48, red]]
+			var out := [[0, -0.31, 0.8, 0.18, 1.3, 1.35, DARK], [0, -0.385, 0.5, 0.02, 1.35, 1.9, Color("#7c2424")],
+				[0, -0.34, 0.18, 0.1, 1.35, 1.65, PALE], [0, -0.34, 0.09, 0.09, 1.65, 1.75, Color("#c9a27a")],
+				[0, -0.36, 0.13, 0.02, 1.74, 1.8, Color("#c9a227")]]
+			for x: float in [-0.29, 0.29]:  # candles
+				out.append([x, -0.31, 0.07, 0.07, 1.35, 1.47, red])
+				out.append([x, -0.31, 0.025, 0.025, 1.47, 1.54, Color("#ffd873")])
+			for i in 6:  # sampaguita and yellow flowers
+				var x := (0.14 + (i % 3) * 0.045) * (1.0 if i < 3 else -1.0)
+				out.append([x, -0.27, 0.045, 0.045, 1.35, 1.39 + (i % 2) * 0.03, Color("#efe8d2") if i % 2 == 0 else Color("#d9b23c")])
+			return out
+		"photos":  # not a container: the family on the wall
+			var out: Array = []
+			for f in [[0.0, 1.55, 0.34, 0.26], [-0.3, 1.45, 0.18, 0.24], [0.3, 1.49, 0.2, 0.2], [0.05, 1.23, 0.24, 0.18]]:
+				out.append([f[0], 0, f[2], 0.02, f[1] - f[3] * 0.5, f[1] + f[3] * 0.5, Color("#b8902f")])
+				out.append([f[0], 0.006, f[2] - 0.05, 0.02, f[1] - f[3] * 0.5 + 0.025, f[1] + f[3] * 0.5 - 0.025, Color("#d8d2c2")])
+				for k in (3 if f[2] > 0.3 else 1):
+					var x: float = f[0] + (k - 1) * 0.08 if f[2] > 0.3 else f[0]
+					out.append([x, 0.012, 0.05, 0.015, f[1] - 0.08, f[1], [Color("#a83232"), Color("#2f4a7a"), Color("#2e6f40")][k]])
+					out.append([x, 0.012, 0.04, 0.015, f[1], f[1] + 0.05, Color("#a06b43")])
+			return out
+		"sack":  # a sack of rice
+			var cloth := Color("#cfc6ae")
+			return [[0, 0, 0.56, 0.42, 0.0, 0.38, cloth], [0, 0, 0.48, 0.36, 0.38, 0.56, cloth.darkened(0.04)],
+				[0, 0, 0.2, 0.18, 0.56, 0.62, cloth.darkened(0.2)], [0, 0, 0.24, 0.2, 0.62, 0.7, cloth.darkened(0.08)],
+				[0, 0.22, 0.34, 0.01, 0.16, 0.3, Color("#2e6f40")]]
+		"monobloc":  # a plastic chair
+			var tone: Color = [Color("#e8ebec"), Color("#3f7fbf"), Color("#c0392b")][variant]
+			var out := [[0, 0, 0.44, 0.42, 0.41, 0.45, tone], [0, -0.23, 0.46, 0.035, 0.83, 0.9, tone]]
+			for x: float in [-0.19, 0.19]:
+				out.append([x, -0.18, 0.05, 0.05, 0.0, 0.41, tone.darkened(0.1)])
+				out.append([x, 0.18, 0.05, 0.05, 0.0, 0.41, tone.darkened(0.1)])
+				out.append([x * 1.15, 0.0, 0.05, 0.4, 0.62, 0.65, tone])
+				out.append([x * 1.15, 0.17, 0.04, 0.04, 0.45, 0.62, tone])
+			for i in 5:
+				out.append([-0.17 + i * 0.085, -0.22, 0.05, 0.025, 0.45, 0.84, tone])
+			return out
+		"meal":  # not a container: supper left on the table, with a note
+			var out := [[0.0, -0.15, 0.24, 0.24, 0.0, 0.11, Color("#8d9498")], [0.42, -0.1, 0.07, 0.07, 0.0, 0.1, Color("#9fc3d6")],
+				[0.03, 0.2, 0.14, 0.18, 0.0, 0.004, Color("#f2efe6")]]
+			for x: float in [-0.3, 0.25]:
+				out.append([x, 0.1, 0.22, 0.22, 0.0, 0.02, Color("#e6e3da")])
+				out.append([x, 0.1, 0.11, 0.11, 0.02, 0.05, Color("#efe9da")])
+			for i in 4:
+				out.append([0.03, 0.15 + i * 0.03, 0.09, 0.008, 0.004, 0.006, Color("#333333")])
+			return out
+		"blood":  # not a container: a pool and what was dragged from it, flat on the floor
+			var dried := Color("#4a0d0b")
+			var out := [[0, 0, 0.55, 0.36, 0.022, 0.026, dried], [0.05, 0.05, 0.34, 0.55, 0.022, 0.027, dried]]
+			for i in 6:
+				out.append([0.1 + i * 0.07, 0.25 + i * 0.16, 0.16 - i * 0.012, 0.2, 0.022, 0.025, dried])
+			return out
+		"litter":  # not a container: what looters threw about, flat on the floor
+			var out: Array = []
+			var tones := [Color("#d8d2c2"), Color("#7c2424"), Color("#5f6e7c"), Color("#a98255")]
+			for i in 9:
+				var at := Vector2(fmod(i * 0.73 + variant * 0.31, 1.6) - 0.8, fmod(i * 0.51 + variant * 0.47, 1.4) - 0.7)
+				var size := Vector2(0.2, 0.26) if (i + variant) % 2 == 0 else Vector2(0.3, 0.16)
+				out.append([at.x, at.y, size.x, size.y, 0.022, 0.026 + i * 0.001, tones[(i + variant) % 4]])
+			return out
 		"dining":  # a table with its four chairs tucked in
 			var out := [[0, 0, 1.1, 0.8, 0.7, 0.78, WOOD.lightened(0.15)]]
 			for x in [-0.45, 0.45]:
@@ -189,7 +247,9 @@ static func _parts(kind: String, variant := 0) -> Array:
 		"drum":  # the water drum of a kitchen or a bathroom
 			var blue := Color("#2f6fa8")
 			return [[0, 0, 0.56, 0.56, 0.0, 0.85, blue], [0, 0, 0.6, 0.6, 0.25, 0.3, blue.darkened(0.2)],
-				[0, 0, 0.6, 0.6, 0.6, 0.65, blue.darkened(0.2)], [0, 0, 0.5, 0.5, 0.85, 0.9, blue.darkened(0.3)]]
+				[0, 0, 0.6, 0.6, 0.6, 0.65, blue.darkened(0.2)], [0, 0, 0.5, 0.5, 0.85, 0.9, blue.darkened(0.3)],
+				[0, 0, 0.42, 0.42, 0.9, 0.91, Color("#6fb6d6")],  # open, with the water and the dipper
+				[0.08, 0.05, 0.14, 0.14, 0.91, 0.99, Color("#c0392b")], [0.2, 0.05, 0.14, 0.035, 0.96, 0.99, Color("#c0392b")]]
 		"altar":
 			var white := Color("#f2efe6")
 			var gold := Color("#c9a227")
@@ -303,12 +363,16 @@ func _decorate(size: Vector3, variant: int) -> void:
 		"bed":
 			if variant != 0:
 				_extra("fan", Vector3(out * 0.4, 0.0, size.z * 0.5 + 0.2))
+			elif on_outer_wall and home:
+				_hung(_extra("photos", Vector3(0.0, 0.0, 0.02 - size.z * 0.5)))
 		"cupboard":
 			if on_outer_wall and table == "kitchen":
 				_hung(_extra("wall_cupboard"))
 		"sofa":
 			if on_outer_wall and variant != 2:
 				_hung(_extra("house_altar"))
+			elif on_outer_wall and home:
+				_hung(_extra("photos", Vector3(0.0, 0.0, 0.02 - size.z * 0.5)))
 
 
 ## Marks a thing on the wall behind the piece, so world.gd hides it while that wall is cut down.
@@ -321,6 +385,8 @@ var id := ""
 var kind := "cupboard"
 var table := "living"
 var rug := false
+var home := false  # in a home (house_state.gd)
+var left_meal := false  # supper was left on it
 var out := 1.0  # local x: the side away from the corner the piece stands in
 var on_outer_wall := false  # its back is to a north or west outer wall
 
@@ -338,7 +404,7 @@ func _ready() -> void:
 	add_child(col)
 
 	var variant := absi(id.hash()) % 3  # the same for every player
-	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa", "pallet"] else 0)
+	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa", "pallet", "monobloc"] else 0)
 
 	if rug:  # reaching out in front of the piece
 		var dining := kind == "dining"
@@ -347,6 +413,9 @@ func _ready() -> void:
 		if dining:
 			cloth.scale = Vector3(1.15, 1.0, 1.25)
 	_decorate(size, variant)
+	if left_meal:
+		_extra("meal", Vector3(0.0, size.y, 0.0))
+		_extra("blood", Vector3(0.25, 0.0, size.z * 0.5 + 0.1))
 
 
 func _known_empty() -> bool:

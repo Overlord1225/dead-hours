@@ -48,6 +48,8 @@ const LOOKS := {
 	"bungalow": {"hip": true, "steep": 0.35},
 	"openmarket": {"hip": true, "steep": 0.55, "roof": [MAROON, TEAL, BLUE]},
 	"nipa_hut": {"hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
+	"bahay_kubo": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
+	"ancestral_house": {"flat": false, "hip": true, "steep": 0.5, "roof": [Color(0.6, 0.29, 0.2)], "wall": Color(0.48, 0.32, 0.21)},
 	"shack": {"flat": false, "hip": false, "steep": 0.2, "roof": [RUST, GREY]},
 	"camp_hut": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
 	"tarp_tent": {"flat": false, "hip": false, "steep": 1.0, "roof": [BLUE, ORANGE, TEAL, GREEN],

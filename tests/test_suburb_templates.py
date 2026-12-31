@@ -11,9 +11,9 @@ import suburb_templates as S
 
 # id: (w, d, storeys)
 # The whole set the map is built from. id: (w, d, storeys)
-NEW = {"nipa_hut": (6, 6, 1), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2), "health_station": (13, 13, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 9, 1)}
+NEW = {"nipa_hut": (6, 6, 1), "bahay_kubo": (9, 9, 2), "ancestral_house": (13, 14, 2), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2), "health_station": (13, 13, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 9, 1)}
 SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
-       "nipa_hut", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
+       "nipa_hut", "bahay_kubo", "ancestral_house", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
        "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
        "camp_hut", "tarp_tent", "tarp_tent2",
        "shack", "boarding_house", "bakery", "water_station", "convenience_store", "fire_station", "city_hall", "hospital",
@@ -64,7 +64,13 @@ class SuburbTemplates(unittest.TestCase):
             self.assertEqual(t["size"], [w, d], name)
             self.assertEqual(1 + len(t.get("floors", [])), storeys, name)
         self.assertEqual(S.TEMPLATES["farmhouse"]["tags"], ["farm"])
-        self.assertEqual({name for name in S.TEMPLATES if not name.endswith("_m")}, SET)
+        names = {name for name in S.TEMPLATES if not name.endswith("_m")}
+        self.assertEqual({re.sub(r"_[23]$", "", n) if re.sub(r"_[23]$", "", n) in SET else n for n in names}, SET)
+        for name in S.HOMES:  # three furniture arrangements of a house type, the same things to search in each
+            if re.search(r"_[23]$", name) and not name.endswith("_m"):
+                base = S.TEMPLATES[name[:-2]]
+                kinds = lambda t: sorted(c["kind"] for f in S.storeys_of(t) for c in f["containers"] if c["kind"] in S.SEARCHABLE)
+                self.assertEqual(kinds(S.TEMPLATES[name]), kinds(base), name)
 
     def test_four_quarter_turns_give_the_original(self):
         for name, t in S.TEMPLATES.items():
@@ -140,6 +146,7 @@ class SuburbTemplates(unittest.TestCase):
             block = f.read().split("const SIZES := {")[1].split("}")[0]
         found = {k: (float(x), float(z)) for k, x, z in
                  re.findall(r'"(\w+)": Vector3\(([\d.]+), [\d.]+, ([\d.]+)\)', block)}
+        found.pop("cart")  # the fishball cart stands in the street (scripts/street.gd), never in a plan
         self.assertEqual(S.SIZES, found)
 
     def test_furniture_stands_inside_the_building(self):

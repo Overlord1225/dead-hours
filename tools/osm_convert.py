@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CENTRE = (14.417, 120.940)  # lat, lon of world (0, 0); --centre changes it
 CHUNK = 32
 REGION = 16  # chunks along each side of a region file
-REV = 18  # map.json "rev": raise it when a rebuilt map no longer fits old saves
+REV = 19  # map.json "rev": raise it when a rebuilt map no longer fits old saves
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "dead-hours-map-tool"
@@ -469,7 +469,7 @@ KIND_TYPES = {"school": ("school_2f",), "clinic": ("health_station",), "hospital
               "shop": ("shophouse", "sari_sari_house", "carinderia", "pharmacy", "hardware_store")}
 # What an unnamed footprint becomes, in parts of a thousand: mostly homes, the rest what a barangay has.
 MIX = (("rowhouse_social", 90), ("rowhouse_econ", 100), ("duplex", 70), ("single_econ", 170), ("townhouse", 90),
-       ("bungalow", 150), ("house_two", 110), ("farmhouse", 40), ("nipa_hut", 30), ("shophouse", 15), ("sari_sari_house", 80), ("carinderia", 25),
+       ("bungalow", 150), ("house_two", 110), ("farmhouse", 40), ("nipa_hut", 20), ("bahay_kubo", 10), ("shophouse", 15), ("sari_sari_house", 80), ("carinderia", 25),
        ("pharmacy", 10), ("hardware_store", 10), ("chapel", 6), ("health_station", 5), ("covered_court", 4),
        ("barangay_hall", 4), ("school_2f", 3), ("police_station", 2), ("public_market", 1))
 HOUSE_KINDS = ("house", "shack", "rowhouse", "apartment")  # template kinds that serve as a house
@@ -861,7 +861,7 @@ def place(footprints, terrain, size=6016, lot=None, verge=None, wide=False):
 STREETS = ("residential", "living_street", "unclassified", "tertiary", "secondary", "service")
 STREET_STEP = 4  # meters between the places tried along a street
 HOMES_MIX = tuple((name, parts) for name, parts in MIX if name in (
-    "rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "townhouse", "bungalow", "openmarket", "nipa_hut",
+    "rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "townhouse", "bungalow", "openmarket", "nipa_hut", "bahay_kubo",
     "shack", "house_two", "sari_sari_house", "sari_sari"))
 CAMPS = ("camp_hut", "camp_hut", "tarp_tent", "tarp_tent2")
 CAMP_CELL = 56  # meters, one camp at most in each

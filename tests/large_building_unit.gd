@@ -44,6 +44,9 @@ class StubWorld:
 		map.chunk_min = Vector2i(-100, -100)
 		map.chunk_max = Vector2i(100, 100)
 
+	func window_looks(_pos: Vector3, _size: Vector3) -> Array:
+		return []
+
 	func _mat(_color: Color) -> StandardMaterial3D:
 		return null
 

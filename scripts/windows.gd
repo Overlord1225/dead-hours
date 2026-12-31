@@ -8,6 +8,7 @@ const BreakIn := preload("res://scripts/break_in.gd")
 enum {WHOLE, BOARDED, BROKEN}
 
 static var forced := -1  # tests set a state for every window; -1 is normal play
+static var barred := {}  # ids of the windows of barricaded homes (house_state.gd), filled as they are built
 
 const SPACING := 2.6  # m of wall to one window
 const MIN_WALL := 2.0  # m; a shorter wall has none
@@ -57,6 +58,8 @@ static func pos_of(id: String) -> Vector3:
 static func initial(world_seed: int, id: String) -> int:
 	if forced >= 0:
 		return forced
+	if barred.has(id):
+		return BOARDED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = absi(world_seed ^ id.hash()) + 11
 	var r := rng.randf()

@@ -10,14 +10,14 @@ LOT = 1  # m of open ground round a building, so two neighbours stand 2 m apart
 STEP = 2  # m between the places tried along a street
 FRONTS = ("residential", "living_street", "unclassified", "service", "tertiary", "secondary", "primary", "trunk")
 HOMES = (("rowhouse_social", 14), ("rowhouse_econ", 24), ("duplex", 10), ("single_econ", 12), ("townhouse", 10),
-         ("bungalow", 16), ("house_two", 14))
+         ("bungalow", 13), ("house_two", 14), ("bahay_kubo", 3))
 # What one patch of a kind gets, once each, before its houses.
 ONCE = {
     "civic": ("school_2f", "covered_court", "park", "health_station", "barangay_hall", "police_station", "chapel",
               "sari_sari_house"),
     "town": ("chapel", "park", "public_market", "police_station", "health_station", "school_2f", "covered_court",
              "barangay_hall", "pharmacy", "hardware_store", "carinderia", "sari_sari_house", "sari_sari_house",
-             "pharmacy"),
+             "pharmacy") + ("ancestral_house",) * 4,  # the towns are the old parts: the few ancestral houses
 }
 # What stands along the street besides houses, in parts of a hundred.
 SHOPS = {
@@ -142,7 +142,7 @@ def settle(osm, elements, land, spots, size, lanes=()):
             continue
         look = _pick(SHOPS.get(use, ()), (roll >> 14) % 100)
         if look is None:
-            look = "farmhouse" if use == "farm" else _pick(HOMES, (roll >> 20) % 100)
+            look = ("bahay_kubo" if (roll >> 20) % 100 < 30 else "farmhouse") if use == "farm" else _pick(HOMES, (roll >> 20) % 100)
         stand(look, px, pz, nx, nz, width, roll >> 8)
 
     missed = sum(len(q) for q in queues.values())

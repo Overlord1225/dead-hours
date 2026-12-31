@@ -76,9 +76,10 @@ NEW = {"shack": ("shack", 5, 5), "shophouse_3f": ("store", 8, 16), "boarding_hou
 
 ONCE = {
     "downtown": ("city_hall", "park", "parish_church", "public_market", "hospital", "police_station", "fire_station",
-                 "school_2f", "covered_court", "jeepney_terminal", "park", "barangay_hall", "health_station", "gas_station"),
+                 "school_2f", "covered_court", "jeepney_terminal", "park", "barangay_hall", "health_station", "gas_station")
+    + ("ancestral_house",) * 8,  # the old downtown and the district centres have the ancestral houses
     "town": ("parish_church", "park", "public_market", "police_station", "school_2f", "covered_court", "barangay_hall",
-             "health_station", "fire_station", "jeepney_terminal", "pharmacy", "hardware_store"),
+             "health_station", "fire_station", "jeepney_terminal", "pharmacy", "hardware_store") + ("ancestral_house",) * 3,
     "port": ("fire_station", "police_station", "jeepney_terminal", "chapel", "gas_station"),
     "civic": ("school_2f", "covered_court", "park", "barangay_hall", "health_station", "chapel", "sari_sari_house"),
 }
@@ -97,12 +98,12 @@ ALONG = {
              ("office_3f", 3), ("shophouse", 6)),
     "barangay": (("rowhouse_social", 14), ("rowhouse_econ", 14), ("duplex", 6), ("single_econ", 14), ("bungalow", 8),
                  ("townhouse", 13), ("house_two", 11), ("sari_sari_house", 8), ("boarding_house", 4), ("shophouse", 3),
-                 ("water_station", 1), ("carinderia", 2), ("bakery", 1), ("nipa_hut", 1)),
+                 ("water_station", 1), ("carinderia", 2), ("bakery", 1), ("nipa_hut", 1), ("bahay_kubo", 1)),
     "riverside": (("shack", 60), ("rowhouse_social", 30), ("sari_sari_house", 8), ("carinderia", 2)),
     "subdivision": (("sari_sari_house", 4),),
     "civic": (("sari_sari_house", 4), ("water_station", 1)),
-    "pond": (("nipa_hut", 100),),
-    "lot": (("single_econ", 60), ("nipa_hut", 40)),
+    "pond": (("nipa_hut", 50), ("bahay_kubo", 50)),
+    "lot": (("single_econ", 60), ("nipa_hut", 20), ("bahay_kubo", 20)),
 }
 FILLED = {"downtown": 1.0, "town": 1.0, "port": 0.9, "highway": 0.9, "civic": 0.85, "barangay": 0.95, "riverside": 1.0,
           "subdivision": 0.85, "lot": 0.04, "farm": 0.012, "pond": 0.02, "grove": 0.0}
@@ -457,7 +458,7 @@ def build(elements, out=TRIAL, fuel=None):
 # ---------------------------------------------------------------- the game's map
 
 FUEL = 30  # stations (the owner's number)
-REV = 19  # map.json "rev": saves made on the older layouts start a new world
+REV = 20  # map.json "rev": saves made on the older layouts start a new world
 ZONES = {"cbd": 1.6, "port": 1.0}  # zombies per chunk, on top of what the converter gives by buildings
 NAMED_APART = 700  # m, the least between two barangay names
 # Yard fences that leave a slot too narrow to walk beside a house (tools/check_map.gd), taken out after the build.
@@ -554,7 +555,7 @@ def font(size, bold=True):
 
 
 GROUPS = {"Homes": ((226, 214, 186), ("rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "townhouse", "bungalow",
-                                     "house_two", "farmhouse", "nipa_hut")),
+                                     "house_two", "farmhouse", "nipa_hut", "bahay_kubo", "ancestral_house")),
           "Riverside homes, shelters": ((168, 116, 78), ("shack", "camp_hut", "tarp_tent")),
           "Shophouses, rooms, offices": ((206, 96, 78), ("shophouse", "shophouse_3f", "boarding_house", "office_3f")),
           "Small shops, eateries, fuel": ((255, 170, 60), ("sari_sari_house", "carinderia", "hardware_store", "pharmacy", "bakery",

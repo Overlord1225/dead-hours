@@ -353,6 +353,8 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
 		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
+	if str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
+		doors = []  # door_x only tells which way the house faces
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
 		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": "" if doors.is_empty() else doors[0]["side"], "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
@@ -1019,7 +1021,7 @@ func _check_template(id: String, t: Variant) -> void:
 		_fail("template %s: partition needs numbers for x and gap_z" % id)
 	_check_rooms("template " + id, t["rooms"], w, d)
 	_check_walls("template " + id, t.get("walls", []), w, d)
-	if _list(t.get("containers", [])).is_empty():
+	if _list(t.get("containers", [])).is_empty() and _floors_of(t).all(func(f): return _list(f.get("containers", [])).is_empty()):
 		_fail("template %s: has no containers, so it can never hold loot" % id)
 	for tag in t.get("tags", []):
 		if not ITEM_DB.TAG_LOOT.has(str(tag)):

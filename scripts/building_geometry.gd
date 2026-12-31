@@ -11,6 +11,8 @@ extends RefCounted
 ## to `floor + 1`; dir points uphill.
 
 const STOREY := 2.8
+## House types on stilts: the ground floor is an open silong with no outer walls and no doors.
+const OPEN_GROUND := ["bahay_kubo"]
 
 
 static func wall_segments(b: Dictionary) -> Array:
@@ -22,6 +24,8 @@ static func wall_segments(b: Dictionary) -> Array:
 	var x1 := r.end.x
 	var z1 := r.end.y
 	var out: Array = []
+	if b.get("look", "") in OPEN_GROUND:
+		return b.get("walls", []).duplicate()
 	_outer_wall(out, b, "n", Vector2i(x0, z0), Vector2i(x1, z0))
 	_outer_wall(out, b, "w", Vector2i(x0, z0), Vector2i(x0, z1))
 	_outer_wall(out, b, "e", Vector2i(x1, z0), Vector2i(x1, z1))

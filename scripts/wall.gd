@@ -17,6 +17,7 @@ varying vec3 paint;
 varying vec2 world_at;
 varying vec2 face_at;  // along the wall, and up
 varying float weather;  // 1 on the faces that look out of the building
+varying flat float pane_style;  // whole windows: 0 plain glass, 1 jalousie, 2 capiz shell
 varying flat vec2 origin_at;
 varying flat int states;  // 2 bits a window (windows.gd), the first window lowest
 
@@ -31,7 +32,8 @@ void vertex() {
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	origin_at = MODEL_MATRIX[3].xz * 0.137;
 	face_at = vec2(world_at.x + world_at.y, (MODEL_MATRIX * vec4(VERTEX, 1.0)).y);
-	weather = UV2.y;
+	weather = mod(UV2.y, 2.0);
+	pane_style = floor(UV2.y * 0.5);
 	states = int(UV.y + 0.5);
 }
 
@@ -64,6 +66,14 @@ void fragment() {
 			bool pane = d < 0.56 && height > 0.92 && height < 1.92;
 			if (glass && state == 0) {  // glass, paler towards the top
 				color = vec3(0.09, 0.16, 0.19) + vec3(0.05, 0.07, 0.08) * step(1.45, height + d * 0.5);
+				if (pane_style > 1.5) {  // capiz: small pale panes in a wooden lattice
+					vec2 cell = fract(vec2(x, height - 0.92) / 0.14);
+					color = min(cell.x, cell.y) < 0.14 ? vec3(0.09, 0.045, 0.022)
+						: vec3(0.45, 0.47, 0.37) * (0.8 + 0.3 * rnd(floor(vec2(x, height - 0.92) / 0.14)));
+				} else if (pane_style > 0.5) {  // jalousie: glass louvres, one over the other
+					float slat = fract((height - 0.92) / 0.125);
+					color = slat < 0.14 ? vec3(0.03, 0.05, 0.06) : mix(vec3(0.16, 0.27, 0.3), vec3(0.38, 0.52, 0.55), slat);
+				}
 			}
 			if (pane && state != 0) {  // no glass: a black hole, with shards left in the frame
 				float tooth = abs(fract(x * 4.3 + height) - 0.5);
@@ -112,6 +122,8 @@ var windows := false
 var outward := Vector2.ZERO  # x, z out of the building for a wall on its outside, zero for a wall inside
 var cut := false
 var states := 0  # of its windows, 2 bits each (set_states)
+var inside := PLAIN  # the paint of its faces indoors
+var style := 0  # of its whole windows: 0 plain, 1 jalousie, 2 capiz
 var _mesh: MeshInstance3D
 
 
@@ -128,8 +140,9 @@ static func material() -> ShaderMaterial:
 ## A box of `size` with the colour in its vertices and, on its two long faces, where along them a vertex is.
 ## `color` goes on the faces that show outside (`outward` and the two ends, which close the corners); the faces
 ## indoors are plain. A wall inside is drawn a hair short of its box, so it never flickers through another wall.
-static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2, states: int = 0) -> ArrayMesh:
-	var key := [size, color, windows, outward, states]
+static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2, states: int = 0,
+		inside: Color = PLAIN, style: int = 0) -> ArrayMesh:
+	var key := [size, color, windows, outward, states, inside, style]
 	if _meshes.has(key):
 		return _meshes[key]
 	if _unit.is_empty():
@@ -152,9 +165,9 @@ static func _box(size: Vector3, color: Color, windows: bool, outward: Vector2, s
 		var end_face := absf(normals[i].x if along_x else normals[i].z) > 0.5
 		var outside := not inner and (normals[i].dot(out) > 0.5 or end_face)
 		var long_face := absf(normals[i].z if along_x else normals[i].x) > 0.5
-		colors.append(color if outside else PLAIN)
+		colors.append(color if outside else inside)
 		uv.append(Vector2((verts[i].x if along_x else verts[i].z) + length * 0.5, states))
-		uv2.append(Vector2(length if windows and long_face else 0.0, 1.0 if outside else 0.0))
+		uv2.append(Vector2(length if windows and long_face else 0.0, (1.0 if outside else 0.0) + 2.0 * style))
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_TANGENT] = null
 	arrays[Mesh.ARRAY_COLOR] = colors
@@ -173,7 +186,7 @@ func set_states(looks: Array) -> void:
 		packed |= int(looks[k]) << (2 * k)
 	states = packed
 	if _mesh != null:
-		_mesh.mesh = _box(size, color, windows, outward, states)
+		_mesh.mesh = _box(size, color, windows, outward, states, inside, style)
 
 
 ## Knee high while it would be in the way of the view. Collision never changes.
@@ -196,7 +209,7 @@ func _ready() -> void:
 		add_to_group("windowed")  # senses.gd asks it whether a ray goes through glass
 
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = _box(size, color, windows, outward, states)
+	_mesh.mesh = _box(size, color, windows, outward, states, inside, style)
 	add_child(_mesh)
 	_mesh.material_override = material()
 	set_cut(cut)
