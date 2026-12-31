@@ -6,6 +6,7 @@ const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
+const BLOOD_NAMES := ["Off", "Reduced", "Full"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
 const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, Q swap weapon (hold for all), wheel zoom, drag with the middle button to turn the view, Enter chat, Esc pause, H horn, L lights"
 
@@ -63,6 +64,12 @@ func _ready() -> void:
 
 	_new_page()
 	_toggle("Text chat", Settings.chat_enabled, func(on): Settings.chat_enabled = on)
+	var blood := UI.Segmented.new()
+	blood.setup(BLOOD_NAMES, Settings.blood, 64)
+	blood.picked.connect(func(i):
+		Settings.blood = i
+		Settings.apply())
+	_row("Blood", blood)
 	_page.add_child(UI.label("Map data " + UI.CREDIT, 24, UI.DIM))
 	_page.add_child(UI.label("Version " + Net.GAME_VERSION, 24, UI.DIM))
 	show_page(0)

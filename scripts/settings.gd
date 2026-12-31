@@ -23,6 +23,7 @@ var chat_enabled := true
 var button_size := 1.0
 var always_needs := false  # food, water and rest on screen all the time, not only when low
 var less_motion := false  # the pictures behind the menus hold still
+var blood := 1  # in fighting: 0 off, 1 reduced, 2 full (fx.gd)
 var view_yaw := PI / 4.0  # rad, where the camera was last turned to (player.gd)
 var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
 var last_map := "town"  # shown behind the main menu
@@ -62,6 +63,7 @@ func load_settings() -> void:
 	joystick_size = clampf(float(cfg.get_value("controls", "joystick_size", joystick_size)), 0.7, 1.5)
 	left_handed = bool(cfg.get_value("controls", "left_handed", left_handed))
 	chat_enabled = bool(cfg.get_value("game", "chat_enabled", chat_enabled))
+	blood = clampi(int(cfg.get_value("game", "blood", blood)), 0, 2)
 	button_size = clampf(float(cfg.get_value("controls", "button_size", button_size)), 0.8, 1.3)
 	always_needs = bool(cfg.get_value("controls", "always_needs", always_needs))
 	less_motion = bool(cfg.get_value("graphics", "less_motion", less_motion))
@@ -88,6 +90,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "joystick_size", joystick_size)
 	cfg.set_value("controls", "left_handed", left_handed)
 	cfg.set_value("game", "chat_enabled", chat_enabled)
+	cfg.set_value("game", "blood", blood)
 	cfg.set_value("controls", "button_size", button_size)
 	cfg.set_value("controls", "always_needs", always_needs)
 	cfg.set_value("graphics", "less_motion", less_motion)
