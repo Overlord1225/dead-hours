@@ -1,12 +1,13 @@
 extends RefCounted
-## The worn look of interiors: one small noise picture, made in code, shared by the floors, walls and furniture, and
-## the materials that sample it. It adds no meshes and no draw calls.
+## The worn look of interiors and of people: one small noise picture, made in code, shared by the floors, walls and
+## furniture, and the materials that sample it. It adds no meshes and no draw calls.
 
 # Metres left clean past a floor side that is not a wall (a large building is cut at chunk borders).
 const OPEN_SIDE := 4.0
 
 # Red: broad mottling. Green: fine grain. Blue: blots, for stains and blood.
 static var _noise: ImageTexture
+static var _grime: ImageTexture
 static var _floor_shader: Shader
 static var _furniture: ShaderMaterial
 static var _meshes := {}  # [size, open sides] -> ArrayMesh
@@ -234,6 +235,21 @@ static func noise() -> ImageTexture:
 		img.generate_mipmaps()
 		_noise = ImageTexture.create_from_image(img)
 	return _noise
+
+
+## Grey grain and dirt blots, laid over the colours of a body, its clothes and what it carries.
+static func grime() -> ImageTexture:
+	if _grime == null:
+		var src := noise().get_image()
+		var img := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_RGB8)
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := src.get_pixel(x, y)
+				var v := 1.0 - 0.1 * (1.0 - c.g) - 0.2 * smoothstep(0.58, 0.78, c.b)
+				img.set_pixel(x, y, Color(v, v * 0.985, v * 0.955))  # a little muddy
+		img.generate_mipmaps()
+		_grime = ImageTexture.create_from_image(img)
+	return _grime
 
 
 static func floor_material(base: Color, tile: Vector2, stagger: float, stains: float) -> ShaderMaterial:

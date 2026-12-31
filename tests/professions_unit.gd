@@ -352,6 +352,7 @@ func _run() -> void:
 	_check_ailments()
 
 	_check_looks()
+	_check_wearing()
 
 	# Shown on the character screen and the skills screen.
 	var editor = load("res://scripts/character_editor.gd").new()
@@ -489,7 +490,8 @@ func _check_looks() -> void:
 	model.setup(Color.RED, Color.BLUE)
 	var empty := ""
 	for pair in [["hair_style", data.HAIR_STYLES], ["beard", data.BEARDS], ["top_style", data.TOP_STYLES],
-			["legs_style", data.LEG_STYLES], ["shoes", data.SHOE_STYLES]]:
+			["legs_style", data.LEG_STYLES], ["shoes", data.SHOE_STYLES], ["build", data.BUILDS], ["hat", data.HATS],
+			["glasses", data.GLASSES], ["towel", data.TOWELS], ["belt", data.BELTS], ["back", data.BACKS], ["slung", data.SLUNGS]]:
 		for value in pair[1]:
 			var look: Dictionary = data.defaults()
 			look[pair[0]] = value
@@ -498,6 +500,56 @@ func _check_looks() -> void:
 				empty += value + " "
 	check("every style builds a body", empty == "", empty)
 	model.free()
+
+
+## Belts, bags, clothes worn over the creator's choices, and the string that carries them to the other players.
+func _check_wearing() -> void:
+	var data = p.CharData
+	p.create_character({"profession": "park_ranger", "build": "heavy", "towel": "towel", "hat": "salakot"})
+	var base: float = p.inv.max_weight
+	var put := func(id: String) -> Dictionary:
+		p.inv.add(id, 1)
+		var s: Dictionary = p.inv.stacks[-1]
+		p.wear_stack(s)
+		return s
+	check("a plain character carries 45 kg and its fitness", is_equal_approx(base, 45.0 + 3.0 * p.skills.lvl("fitness")), str(base))
+	put.call("tool_belt")
+	put.call("school_backpack")
+	check("a belt and a bag add their kilos", is_equal_approx(p.inv.max_weight, base + 16.0), str(p.inv.max_weight))
+	put.call("belt_bag")
+	var pack: Dictionary = put.call("hiking_pack")
+	check("one belt and one bag at a time", is_equal_approx(p.inv.max_weight, base + 21.0), str(p.inv.max_weight))
+	var look: Dictionary = data.sanitize(p.look_data())
+	check("they show on the body, with what the creator chose", look["belt"] == "belt_bag" and look["back"] == "hiking"
+		and look["build"] == "heavy" and look["towel"] == "towel" and look["hat"] == "salakot", str(look))
+	check("the long weapon not in hand is on the back", look["slung"] == "axe", look["slung"])
+	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "axe")[0])
+	check("in hand it is not", data.sanitize(p.look_data())["slung"] == "none")
+	put.call("cap")
+	check("a worn cap goes over the chosen hat", data.sanitize(p.look_data())["hat"] == "cap")
+	p.drop_stack(pack)
+	check("a dropped bag takes its kilos along", is_equal_approx(p.inv.max_weight, base + 3.0), str(p.inv.max_weight))
+	put.call("jeans")
+	put.call("duster")
+	check("a duster takes the bottoms off", not p.inv.worn.has("legs") and p.look_top_style == "duster")
+	put.call("jersey_shorts")
+	check("and bottoms take the duster off", not p.inv.worn.has("torso") and p.look_legs_style == "jersey_shorts")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
+	p.load_save(saved)
+	check("belt and bag survive a save", is_equal_approx(p.inv.max_weight, base + 3.0) and p.inv.worn["belt"]["id"] == "belt_bag")
+	check("junk from another device is dropped", data.sanitize(data.extra_into("giant,crown,,,x", {}))["build"] == "average"
+		and data.sanitize(data.extra_into("giant,crown", {}))["hat"] == "none")
+	var model_script = load("res://scripts/character_model.gd")
+	var locals := {}
+	for i in 200:
+		var m = model_script.new()
+		root.add_child(m)
+		m.setup_dead("zombie%d" % i)
+		var who := str(m._look.get("local", ""))
+		if who != "":
+			locals[who] = m._torso.mesh != null and m._head.mesh != null
+		m.free()
+	check("zombies dress as all five locals", locals.size() == 5 and not locals.values().has(false), str(locals))
 
 
 ## What a new character of each changed profession holds, the common items included.

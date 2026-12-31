@@ -1,15 +1,16 @@
 extends HBoxContainer
-## The Gear tab: the character with its clothes and weapon, turned by a drag, five slots around it, and on the right
+## The Gear tab: the character with its clothes and weapon, turned by a drag, seven slots around it, and on the right
 ## the picked slot: what is in it, to take off, and what in the bag fits it.
 
 const UI := preload("res://scripts/ui.gd")
 const BodyView := preload("res://scripts/body_view.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
 
-const SLOT_NAMES := {"head": "Head", "torso": "Torso", "weapon": "Weapon", "legs": "Legs", "feet": "Feet"}
-const LEFT := ["head", "torso", "weapon"]
-const RIGHT := ["legs", "feet"]
-const SIDE := 144.0
+const SLOT_NAMES := {"head": "Head", "torso": "Torso", "weapon": "Weapon", "legs": "Legs", "feet": "Feet",
+	"belt": "Belt", "back": "Back"}
+const LEFT := ["head", "torso", "legs", "feet"]
+const RIGHT := ["weapon", "back", "belt"]
+const SIDE := 124.0
 
 var hud
 var player
@@ -99,7 +100,9 @@ func _facts(s: Dictionary) -> String:
 	var id := str(s["id"])
 	var info: Dictionary = ItemDB.info(id)
 	var parts: Array = []
-	if info.get("type", "") == "clothing":
+	if info.has("carry"):
+		parts.append("Carry %d kg more" % int(info["carry"]))
+	elif info.get("type", "") == "clothing":
 		parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
 		if info.get("rain", false):
 			parts.append("keeps rain off")
@@ -126,9 +129,8 @@ func _take_off() -> void:
 
 func refresh() -> void:
 	player._update_look()  # what is worn may have changed this frame
-	var head: Dictionary = player.inv.worn.get("head", {})
 	var held: Dictionary = player.inv.equipped
-	_body.dress(player.look_data(), "" if head.is_empty() else str(head["id"]), "" if held.is_empty() else str(held["id"]))
+	_body.dress(player.look_data(), "" if held.is_empty() else str(held["id"]))
 	for slot in _slots:
 		var box: VBoxContainer = _slots[slot]
 		_clear(box)

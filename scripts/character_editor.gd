@@ -18,7 +18,7 @@ var _job_text: Label
 var _job_buff: Label
 var _job_debuff: Label
 var _styles := {}  # data key -> [label, style names, word after the name]
-var _pages: Array[VBoxContainer] = []  # head, face, top, bottoms, shoes: one is shown
+var _pages: Array[VBoxContainer] = []  # head, face, top, bottoms, shoes, body: one is shown
 
 
 ## top and bottom go above and below the person, header above the choices.
@@ -48,14 +48,14 @@ func setup(initial: Dictionary, header: Control = null, top: Control = null, bot
 	body.picked.connect(func(i): _choose("gender", CharData.GENDERS[i]))
 	first.add_child(body)
 	var tabs := UI.Segmented.new()
-	tabs.setup(["Head", "Face", "Top", "Bottoms", "Shoes"], 0, 72)
+	tabs.setup(["Head", "Face", "Top", "Bottoms", "Shoes", "Body"], 0, 72)
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.picked.connect(_show_page)
 	first.add_child(tabs)
 	var holder := UI.vbox(0)
 	holder.custom_minimum_size = Vector2(0, 290)  # as tall as the tallest page (Head), so nothing moves between pages
 	right.add_child(holder)
-	for i in 5:
+	for i in 6:
 		var page := UI.vbox(8)
 		holder.add_child(page)
 		_pages.append(page)
@@ -70,6 +70,16 @@ func setup(initial: Dictionary, header: Control = null, top: Control = null, bot
 	_swatch_row(_pages[3], "Colour", "legs", CharData.LEG_COLORS)
 	_style_row(_pages[4], "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS)
 	_swatch_row(_pages[4], "Colour", "shoe_color", CharData.SHOE_COLORS)
+	var shape := UI.Segmented.new()
+	shape.setup(["Slim", "Average", "Heavy"], maxi(0, CharData.BUILDS.find(data["build"])), 72)
+	shape.picked.connect(func(i): _choose("build", CharData.BUILDS[i]))
+	_pages[5].add_child(shape)
+	_style_row(_pages[5], "hat", ["none", "salakot", "cap", "beanie"], CharData.HAT_LABELS)
+	for extra in [["glasses", ["No glasses", "Glasses"], CharData.GLASSES], ["towel", ["No face towel", "Face towel"], CharData.TOWELS]]:
+		var two := UI.Segmented.new()
+		two.setup(extra[1], maxi(0, extra[2].find(data[extra[0]])), 72)
+		two.picked.connect(func(i): _choose(extra[0], extra[2][i]))
+		_pages[5].add_child(two)
 	_show_page(0)
 
 	var card := UI.card(UI.GLASS)
@@ -199,6 +209,8 @@ func _refresh() -> void:
 	for key in _styles:
 		var row: Array = _styles[key]
 		row[0].text = "Bald" if d[key] == "bald" else str(row[1][d[key]]) + row[2]
+	if d["top_style"] == "duster":
+		_styles["legs_style"][0].text = "Covered by the duster"
 	var p: Dictionary = CharData.PROFESSIONS[d["profession"]]
 	_job_name.text = p["name"]
 	_job_text.text = p["desc"] if p["skill"] == "" else "%s 1. %s" % [SkillsData.LABELS[p["skill"]], p["desc"]]

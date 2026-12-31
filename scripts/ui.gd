@@ -101,12 +101,15 @@ const STENCILS := {
 	"legs": {"f": "M17 7H47L52 57H37L32 27L27 57H12Z", "l": "M16 16H48"},
 	"feet": {"f": "M16 7H38V33L58 42V57H16Z", "l": "M16 49H58"},
 	"head": {"f": "M10 40C10 8 54 8 54 40Z M6 43H58V53H6Z"},
+	"belt": {"f": "M4 26H60V40H4Z", "l": "M24 22H40V44H24Z M32 33H40"},
+	"pack": {"f": "M16 20C16 10 48 10 48 20L52 56H12Z", "k": "M24 14C24 2 40 2 40 14", "l": "M20 36H44V50H20Z"},
 	"key": {"k": "M26 32H57 M47 32V46 M56 32V42", "f": "M30 32A13 13 0 1 1 4 32A13 13 0 1 1 30 32Z", "l": "M20 32A3 3 0 1 1 14 32A3 3 0 1 1 20 32"},
 }
 const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "water_bottle_empty": "bottle", "bandage": "band", "splint": "plank",
 	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
 	"nails": "nails", "hammer": "hammer", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
-	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long"}
+	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long",
+	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack"}
 const PICTURE_BY_TYPE := {"food": "ration", "drink": "bottle", "medical": "pills", "material": "cloth", "tool": "hammer", "fuel": "jerry",
 	"seed": "seed", "ammo": "ammo", "kit": "kit", "key": "key", "melee": "pipe", "firearm": "pistol"}
 

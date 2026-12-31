@@ -14,21 +14,37 @@ const BEARD_LABELS := {"none": "No facial hair", "stubble": "Stubble", "moustach
 	"beard": "Full beard"}
 const HAIR_COLORS := ["#1b1410", "#3a2616", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b",
 	"#d9d4cb", "#b8602a", "#5b2a1a", "#c4628a", "#5a3a7a", "#2f6b5a"]
-const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie", "polo", "uniform", "vest"]
+const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie", "polo", "uniform", "vest",
+	"sando", "barong", "jersey", "duster"]
 const TOP_STYLE_LABELS := {"tshirt": "T-shirt", "long_sleeve": "Long sleeves", "tank": "Tank top",
-	"jacket": "Jacket", "hoodie": "Hoodie", "polo": "Polo shirt", "uniform": "Uniform shirt", "vest": "Work vest"}
-const LEG_STYLES := ["trousers", "jeans", "cargo", "shorts", "joggers", "work", "capri"]
+	"jacket": "Jacket", "hoodie": "Hoodie", "polo": "Polo shirt", "uniform": "Uniform shirt", "vest": "Work vest",
+	"sando": "Sando", "barong": "Barong", "jersey": "Basketball jersey", "duster": "Duster"}
+const LEG_STYLES := ["trousers", "jeans", "cargo", "shorts", "joggers", "work", "capri",
+	"jersey_shorts", "school_skirt", "school_trousers"]
 const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "Cargo pants", "shorts": "Shorts",
-	"joggers": "Joggers", "work": "Work pants", "capri": "Three-quarter pants"}
+	"joggers": "Joggers", "work": "Work pants", "capri": "Three-quarter pants",
+	"jersey_shorts": "Jersey shorts", "school_skirt": "School skirt", "school_trousers": "School trousers"}
+# Body type and what is worn besides top, bottoms and shoes. Belts, bags and the weapon on the back come only
+# from items carried, the rest can be chosen in the creator or worn.
+const BUILDS := ["slim", "average", "heavy"]
+const HATS := ["none", "salakot", "cap", "beanie"]
+const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie"}
+const GLASSES := ["none", "glasses"]
+const TOWELS := ["none", "towel"]
+const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
+const BACKS := ["none", "sling", "backpack", "hiking"]
+const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun"]
+## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
+const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung"]
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
 	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
 const SHOE_COLORS := ["#211f1f", "#4a3320", "#8a6a48", "#eeeeee", "#7a7a82", "#2f4a7a", "#a83232", "#2e6f40"]
 const SKIN_TONES := ["#f1d0b4", "#e0b48e", "#c68e63", "#a06b43", "#7a4a2c", "#5a3520"]
 const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a",
-	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0"]
+	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0", "#e2d9bd", "#b05a78"]
 const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
-	"#a89674", "#5a7fa8"]
+	"#a89674", "#5a7fa8", "#26345c", "#c59b34"]
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 const DEFAULT_SHOES := "#211f1f"
@@ -93,7 +109,8 @@ static func perks_text(profession: String) -> String:
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
-		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed"}
+		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
+		"build": "average", "hat": "none", "glasses": "none", "towel": "none", "belt": "none", "back": "none", "slung": "none"}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -103,7 +120,8 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	if GENDERS.has(str(d.get("gender", ""))):
 		out["gender"] = str(d["gender"])
 	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES],
-			["beard", BEARDS]]:
+			["beard", BEARDS], ["build", BUILDS], ["hat", HATS], ["glasses", GLASSES], ["towel", TOWELS], ["belt", BELTS],
+			["back", BACKS], ["slung", SLUNGS]]:
 		if pair[1].has(str(d.get(pair[0], ""))):
 			out[pair[0]] = str(d[pair[0]])
 	for key in ["hair_color", "skin", "top", "legs", "shoe_color", "beard_color"]:
@@ -115,6 +133,18 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	if PROFESSIONS.has(str(d.get("profession", ""))):
 		out["profession"] = str(d["profession"])
 	return out
+
+
+static func extra_of(look: Dictionary) -> String:
+	return ",".join(EXTRA_KEYS.map(func(k): return str(look.get(k, "none"))))
+
+
+## Puts the values of an extra_of string into `look`. It comes from another device: sanitize afterwards.
+static func extra_into(extra: String, look: Dictionary) -> Dictionary:
+	var parts := extra.split(",")
+	for i in mini(parts.size(), EXTRA_KEYS.size()):
+		look[EXTRA_KEYS[i]] = parts[i]
+	return look
 
 
 ## Skill that starts at level 1 for this character, "" for none.

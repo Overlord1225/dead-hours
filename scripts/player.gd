@@ -110,6 +110,7 @@ var look_shoes := "sneakers"
 var look_beard := "none"
 var look_beard_color := "#3a2616"
 var look_shoe_color := CharData.DEFAULT_SHOES
+var look_extra := ""  # body type, hat, bags and so on, as CharData.extra_of
 var stealth_level := 0  # replicated so the host's zombies can scale how far they notice this player
 var crouching := false  # replicated: zombies notice a crouched player from less far away
 var sprinting := false
@@ -236,7 +237,7 @@ func _ready() -> void:
 	for prop in [^".:position", ^".:rotation", ^".:health", ^".:dead", ^".:display_name", ^".:in_car", ^".:seated_open",
 			^".:look_top", ^".:look_legs", ^".:look_gender", ^".:look_hair", ^".:look_hair_color", ^".:look_skin",
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
-			^".:look_beard_color",
+			^".:look_beard_color", ^".:look_extra",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
 			^".:stance", ^".:action"]:
 		cfg.add_property(prop)
@@ -346,7 +347,7 @@ func _build_body() -> void:
 
 func _look_key() -> String:
 	return "|".join([look_top, look_legs, look_gender, look_hair, look_hair_color, look_skin,
-		look_top_style, look_legs_style, look_shoes, look_shoe_color, look_beard, look_beard_color])
+		look_top_style, look_legs_style, look_shoes, look_shoe_color, look_beard, look_beard_color, look_extra])
 
 
 func _apply_look_to_model() -> void:
@@ -357,10 +358,10 @@ func _apply_look_to_model() -> void:
 
 ## What the character looks like now, worn clothes included.
 func look_data() -> Dictionary:
-	return {"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color, "skin": look_skin,
-		"top": look_top, "legs": look_legs, "top_style": look_top_style, "legs_style": look_legs_style,
+	return CharData.extra_into(look_extra, {"gender": look_gender, "hair_style": look_hair, "hair_color": look_hair_color,
+		"skin": look_skin, "top": look_top, "legs": look_legs, "top_style": look_top_style, "legs_style": look_legs_style,
 		"shoes": look_shoes, "shoe_color": look_shoe_color, "beard": look_beard,
-		"beard_color": look_beard_color}
+		"beard_color": look_beard_color})
 
 
 func _on_step() -> void:
@@ -1188,6 +1189,23 @@ func _update_look() -> void:
 	look_legs_style = str(legs.get("style", look_base["legs_style"]))
 	look_shoe_color = str(feet.get("color", look_base["shoe_color"]))
 	look_shoes = str(feet.get("style", look_base["shoes"]))
+	var extra: Dictionary = look_base.duplicate()
+	extra["hat"] = str(_worn_info("head").get("style", look_base["hat"]))
+	extra["belt"] = str(_worn_info("belt").get("style", "none"))
+	extra["back"] = str(_worn_info("back").get("style", "none"))
+	extra["slung"] = "none"
+	for s in inv.stacks:  # the first long weapon carried but not in hand
+		if CharData.SLUNGS.has(str(s["id"])) and not inv.is_equipped(s):
+			extra["slung"] = str(s["id"])
+			break
+	look_extra = CharData.extra_of(extra)
+	_update_carry()  # a belt or a bag may have been put on or taken off
+
+
+## Base 45 kg, more with fitness, times the profession's share, plus the worn belt and bag.
+func _update_carry() -> void:
+	inv.max_weight = (45.0 + 3.0 * skills.lvl("fitness")) * _mod("carry") \
+		+ float(_worn_info("belt").get("carry", 0.0)) + float(_worn_info("back").get("carry", 0.0))
 
 
 func _worn_info(slot: String) -> Dictionary:
@@ -1499,7 +1517,7 @@ func create_character(choice: Dictionary) -> void:
 
 
 func _apply_modifiers() -> void:
-	inv.max_weight = (45.0 + 3.0 * skills.lvl("fitness")) * _mod("carry")
+	_update_carry()
 	stealth_level = skills.lvl("stealth")
 	skills.xp_mult = _mod("xp")
 	max_health = 100.0 * _mod("max_health")
@@ -2118,6 +2136,11 @@ func wear_stack(s: Dictionary) -> void:
 	if inv.worn.has(slot) and is_same(inv.worn[slot], s):
 		inv.worn.erase(slot)
 	else:
+		# A duster covers top and bottom: it and a pair of bottoms take each other off.
+		if ItemDB.info(s["id"]).get("covers_legs", false):
+			inv.worn.erase("legs")
+		elif slot == "legs" and _worn_info("torso").get("covers_legs", false):
+			inv.worn.erase("torso")
 		inv.worn[slot] = s
 	inv.changed.emit()
 

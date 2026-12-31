@@ -21,7 +21,7 @@ var plain := false
 var _port: SubViewport
 var _cam: Camera3D
 var _model: Node3D
-var _extras: Array[Node] = []  # bandages, the hat and the weapon
+var _extras: Array[Node] = []  # bandages and the weapon
 var _paint := {}  # part -> {"mat": StandardMaterial3D, "color": Color, "pulse": bool}
 var _from := Vector2.ZERO
 var _down := false
@@ -88,18 +88,10 @@ func _meshes(part: String) -> Array:
 
 # ---------------------------------------------------------------- dressed
 
-## Shows a whole look, with the hat and the weapon in hand (stand-ins: the model has no meshes of its own for them).
-func dress(look: Dictionary, hat: String, weapon: String) -> void:
+## Shows a whole look, with the weapon in hand (a stand-in: the model has no mesh of its own for it).
+func dress(look: Dictionary, weapon: String) -> void:
 	_model.dress(CharData.sanitize(look))
 	_clear_extras()
-	if hat != "":
-		var color := Color(str(ItemDB.info(hat).get("color", "#a83232")))
-		var dome := SphereMesh.new()
-		dome.radius = 0.130
-		dome.height = 0.130
-		dome.is_hemisphere = true
-		_solid(_model, dome, Vector3(0, 1.725, -0.008), color).scale = Vector3(1, 1.1, 1.1)
-		_solid(_model, _cylinder(0.134, 0.134, 0.035), Vector3(0, 1.728, -0.008), color.darkened(0.3)).scale.z = 1.1
 	if weapon != "":
 		_hold(weapon)
 
@@ -156,7 +148,7 @@ func paint(colors: Dictionary, pulsing: Array, bandaged: Array, picked: String) 
 	for part in bandaged:
 		match part:
 			"head":
-				_solid(_model, _cylinder(0.125, 0.125, 0.05), Vector3(0, 1.70, 0), BANDAGE)
+				_solid(_model, _cylinder(0.108, 0.108, 0.045), Vector3(0, 1.665, 0), BANDAGE)
 			"torso":
 				_solid(_model, _cylinder(0.19, 0.19, 0.16), Vector3(0, 1.06, 0), BANDAGE).scale.z = 0.72
 			"arms":

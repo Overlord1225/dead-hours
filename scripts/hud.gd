@@ -897,7 +897,10 @@ func _describe(id: String) -> String:
 		"ammo":
 			parts.append("Ammunition")
 		"clothing":
-			parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
+			if info.has("carry"):
+				parts.append("Carry %d kg more" % int(info["carry"]))
+			else:
+				parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
 			if info.get("rain", false):
 				parts.append("keeps rain off")
 		"kit":

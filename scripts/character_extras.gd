@@ -1,0 +1,212 @@
+extends RefCounted
+## What is worn over the body: hats, glasses, skirts, the towel, belts, bags and the weapon on the back.
+## All of it goes into the torso or head mesh of character_model.gd (`m`), so a body stays 6 draw calls and
+## the downed tint and the silhouette cover it too.
+
+const TORSO_Y := 1.15  # height of the torso part; the heights here are from the ground
+const HEAD_K := 0.86  # head accessories were drawn for a head this much bigger
+
+const CAP := Color("#2e6f40")
+const BEANIE := Color("#a83232")
+const STRAW := Color("#b9964f")
+const STRAW_DARK := Color("#7a5a30")
+const POLICE := Color("#1f2740")
+const WHITE := Color("#e6e3da")
+const RED := Color("#a83232")
+const GOLD := Color("#b8902f")
+const METAL := Color("#aeb6ba")
+const LEATHER := Color("#3b2a1e")
+const CANVAS := Color("#8a6a45")
+const BAG_BLUE := Color("#33404f")
+const BAG_GREEN := Color("#3f6b52")
+const BAG_RUST := Color("#a8563a")
+
+## Weapons long enough to show on the back: id -> [shape, colour].
+const SLUNG := {"pipe": ["blunt", Color("#7d8590")], "bat": ["blunt", Color("#b5834a")], "crowbar": ["blunt", Color("#8a2f2f")],
+	"shovel": ["shovel", Color("#6e5b43")], "axe": ["axe", Color("#8d9098")], "machete": ["blade", Color("#9fb0a0")],
+	"sword": ["blade", Color("#d8dce8")], "rifle": ["gun", Color("#5b4a38")], "shotgun": ["gun", Color("#44382c")]}
+
+
+# ---------------------------------------------------------------- shapes
+
+## A box with flat faces. `at` is its middle.
+static func box(m, st: SurfaceTool, at: Vector3, size: Vector3, color: Color, basis := Basis.IDENTITY) -> void:
+	var w := size.x * 0.5 * sqrt(2.0)
+	var d := size.z * 0.5 * sqrt(2.0)
+	var h := size.y * 0.5
+	st.set_smooth_group(-1)
+	m._loft(st, [[-h, 0.0, 0.0, 0.0, color], [-h, w, d, 0.0, color], [h, w, d, 0.0, color], [h, 0.0, 0.0, 0.0, color]],
+		4, 2.0, Transform3D(basis, at))
+	st.set_smooth_group(0)
+
+
+## A cylinder or cone along the y of `basis`: radius below, radius above.
+static func tube(m, st: SurfaceTool, at: Vector3, r0: float, r1: float, long: float, color: Color, basis := Basis.IDENTITY, sides := 8) -> void:
+	var h := long * 0.5
+	st.set_smooth_group(-1)
+	m._loft(st, [[-h, 0.0, 0.0, 0.0, color], [-h, r0, r0, 0.0, color], [h, r1, r1, 0.0, color], [h, 0.0, 0.0, 0.0, color]],
+		sides, 2.0, Transform3D(basis, at))
+	st.set_smooth_group(0)
+
+
+# ---------------------------------------------------------------- head
+
+## `at` and sizes are of the drawings; HEAD_K fits them to the head.
+static func head(m, st: SurfaceTool, look: Dictionary) -> void:
+	var k := HEAD_K
+	match str(look.get("hat", "none")):
+		"salakot":
+			tube(m, st, Vector3(0, 0.165, 0) * k, 0.30 * k, 0.015 * k, 0.17 * k, STRAW, Basis.IDENTITY, 14)
+			tube(m, st, Vector3(0, 0.08, 0) * k, 0.305 * k, 0.305 * k, 0.014 * k, STRAW_DARK, Basis.IDENTITY, 14)
+		"cap":
+			m._ball(st, Vector3(0, 0.074, -0.006) * k, Vector3(0.145, 0.115, 0.162) * k, CAP, 8, 5)
+			box(m, st, Vector3(0, 0.082, 0.19) * k, Vector3(0.16, 0.014, 0.12) * k, CAP.darkened(0.3), Basis(Vector3.RIGHT, 0.12))
+		"beanie":
+			m._ball(st, Vector3(0, 0.082, -0.012) * k, Vector3(0.143, 0.112, 0.158) * k, BEANIE, 8, 5)
+			tube(m, st, Vector3(0, 0.072, -0.008) * k, 0.150 * k, 0.147 * k, 0.04 * k, BEANIE.darkened(0.3), Basis.from_scale(Vector3(1, 1, 1.08)), 10)
+		"nurse":
+			box(m, st, Vector3(0, 0.15, 0.05) * k, Vector3(0.16, 0.05, 0.07) * k, WHITE)
+			box(m, st, Vector3(0, 0.15, 0.087) * k, Vector3(0.04, 0.012, 0.006) * k, RED)
+			box(m, st, Vector3(0, 0.15, 0.087) * k, Vector3(0.012, 0.04, 0.006) * k, RED)
+		"police":
+			tube(m, st, Vector3(0, 0.125, 0) * k, 0.125 * k, 0.155 * k, 0.06 * k, POLICE, Basis.IDENTITY, 10)
+			box(m, st, Vector3(0, 0.095, 0.15) * k, Vector3(0.17, 0.012, 0.08) * k, Color("#18191d"), Basis(Vector3.RIGHT, 0.2))
+			m._ball(st, Vector3(0, 0.125, 0.145) * k, Vector3(0.02, 0.022, 0.012) * k, GOLD, 6, 3)
+	if str(look.get("glasses", "none")) == "glasses":
+		var dark := Color("#18191d")
+		box(m, st, Vector3(0, 0.02, 0.12) * k, Vector3(0.03, 0.008, 0.008) * k, dark)
+		for x in [-0.044, 0.044]:
+			box(m, st, Vector3(x, 0.02, 0.119) * k, Vector3(0.062, 0.042, 0.008) * k, dark)
+			box(m, st, Vector3(x, 0.02, 0.123) * k, Vector3(0.044, 0.026, 0.006) * k, Color("#9fc3d6"))
+			box(m, st, Vector3(signf(x) * 0.103, 0.025, 0.055) * k, Vector3(0.008, 0.01, 0.13) * k, dark)
+
+
+# ---------------------------------------------------------------- torso
+
+static func skirt(m, st: SurfaceTool, top: float, low: float, r_top: float, r_low: float, color: Color, xf: Transform3D) -> void:
+	m._loft(st, [[low - TORSO_Y, r_low, r_low * 0.78, 0.0, color.darkened(0.15)], [low + 0.03 - TORSO_Y, r_low - 0.005, (r_low - 0.005) * 0.78, 0.0, color],
+		[top - TORSO_Y, r_top, r_top * 0.78, 0.0, color]], 12, 2.0, xf)
+
+
+## Over the clothes, by the rings of this torso (character_model._surface and _strap).
+static func torso(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
+	var top: String = look["top_style"]
+	# a zombie leans forward: its skirt hangs straight all the same
+	var hang := Transform3D(Basis(Vector3.RIGHT, -m.pitch()), Vector3.ZERO)
+	if top == "duster":
+		var c := Color(str(look["top"]))
+		skirt(m, st, 1.10, 0.44, 0.17, 0.27, c, hang)
+		for k in 22:  # flowers
+			var a := k * 2.4
+			var y := 0.49 + 0.55 * fmod(k * 0.37, 1.0)
+			var r := lerpf(0.272, 0.175, (y - 0.44) / 0.66)
+			m._ball(st, hang * Vector3(sin(a) * r, y - TORSO_Y, cos(a) * r * 0.78), Vector3.ONE * 0.017,
+				Color("#f0d9a0") if k % 2 == 0 else WHITE, 5, 3)
+	elif look["legs_style"] == "school_skirt":
+		var c := Color(str(look["legs"]))
+		skirt(m, st, 1.0, 0.50, 0.19, 0.26, c, hang)
+		for k in 12:  # pleats
+			var a := TAU * k / 12.0
+			var from := hang * Vector3(sin(a) * 0.193, 0.98 - TORSO_Y, cos(a) * 0.151)
+			var to := hang * Vector3(sin(a) * 0.262, 0.51 - TORSO_Y, cos(a) * 0.205)
+			tube(m, st, (from + to) * 0.5, 0.007, 0.007, from.distance_to(to), c.darkened(0.35),
+				Basis(Quaternion(Vector3.UP, from.direction_to(to))), 4)
+	if str(look.get("local", "")) == "vendor":  # an apron over a duster-like skirt
+		skirt(m, st, 1.04, 0.52, 0.19, 0.25, Color("#7d5a6a"), hang)
+		box(m, st, hang * Vector3(0, 0.82 - TORSO_Y, 0.205), Vector3(0.26, 0.46, 0.012), Color("#b9b39c"), hang.basis * Basis(Vector3.RIGHT, -0.1))
+		m._ball(st, hang * Vector3(0.04, 0.82 - TORSO_Y, 0.225), Vector3(0.06, 0.08, 0.01), m.BLOOD, 6, 4)
+	_towel(m, st, rings, look)
+	_belt(m, st, str(look.get("belt", "none")))
+	_back(m, st, rings, str(look.get("back", "none")))
+	_slung(m, st, str(look.get("slung", "none")), str(look.get("back", "none")))
+
+
+static func _towel(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
+	if str(look.get("towel", "none")) != "towel":
+		return
+	m._strap(st, rings, -0.11, 1.17 - TORSO_Y, 1.19 - TORSO_Y, 0.042, WHITE, 0.016)
+	box(m, st, m._surface(rings, 1.19 - TORSO_Y, -0.11, 1.0) + Vector3(0, 0, 0.019), Vector3(0.084, 0.022, 0.006), RED)
+
+
+static func _ring(m, st: SurfaceTool, y: float, high: float, w: float, d: float, color: Color) -> void:
+	var at := y - TORSO_Y
+	m._loft(st, [[at - high * 0.5, w, d, -0.003, color], [at + high * 0.5, w, d, -0.003, color]], m.SEGS, 2.5)
+
+
+static func _belt(m, st: SurfaceTool, kind: String) -> void:
+	match kind:
+		"belt", "tool_belt":
+			var c := LEATHER if kind == "belt" else CANVAS
+			_ring(m, st, 0.935, 0.05, 0.188, 0.135, c)
+			box(m, st, Vector3(0, 0.935 - TORSO_Y, 0.132), Vector3(0.055, 0.052, 0.016), GOLD)
+			if kind == "tool_belt":
+				for side in [-1.0, 1.0]:
+					var at := Vector3(side * 0.15, 0.89 - TORSO_Y, 0.10)
+					box(m, st, at, Vector3(0.11, 0.12, 0.06), c.darkened(0.25), Basis(Vector3.UP, side * 0.7))
+					tube(m, st, at + Vector3(0, 0.09, 0), 0.014, 0.014, 0.10, RED)
+		"belt_bag":
+			_ring(m, st, 0.97, 0.03, 0.186, 0.133, Color("#26272b"))
+			box(m, st, Vector3(0, 0.95 - TORSO_Y, 0.165), Vector3(0.21, 0.11, 0.075), BAG_BLUE)
+			box(m, st, Vector3(0, 0.975 - TORSO_Y, 0.167), Vector3(0.18, 0.01, 0.078), METAL)
+
+
+static func _back(m, st: SurfaceTool, rings: Array, kind: String) -> void:
+	match kind:
+		"sling":
+			# across the body from the left shoulder to the right hip, front and back
+			var pts := []  # up the front, over the shoulder and down the back
+			var cols := []
+			var c := CANVAS.darkened(0.35)
+			for side in [1.0, -1.0]:
+				for i in 11:
+					var t: float = (i if side > 0.0 else 10 - i) / 10.0
+					var x := lerpf(0.15, -0.095, t)
+					var y := lerpf(0.98, 1.452, t) - TORSO_Y
+					var off := Vector3(0, 0, side * 0.01)
+					pts.append([m._surface(rings, y, x - 0.019, side) + off, m._surface(rings, y, x + 0.019, side) + off])
+					cols.append([c, c])
+				if side > 0.0:
+					var top: float = m._shoulder(rings)
+					pts.append([Vector3(-0.114, top, -0.012), Vector3(-0.076, top, -0.012)])
+					cols.append([c, c])
+			m._grid(st, pts, cols, false)
+			box(m, st, Vector3(0.255, 0.88 - TORSO_Y, 0), Vector3(0.10, 0.23, 0.25), CANVAS)
+			box(m, st, Vector3(0.258, 0.95 - TORSO_Y, 0), Vector3(0.106, 0.09, 0.256), CANVAS.darkened(0.2))
+		"backpack", "hiking":
+			var big := 1.0 if kind == "backpack" else 1.2
+			var c := BAG_GREEN if kind == "backpack" else BAG_RUST
+			var z := -0.125 - 0.075 * big
+			box(m, st, Vector3(0, 0.04, z), Vector3(0.29, 0.40, 0.15) * big, c)
+			box(m, st, Vector3(0, 0.04 - 0.10 * big, z - 0.095 * big), Vector3(0.23, 0.17, 0.05) * big, c.darkened(0.15))
+			box(m, st, Vector3(0, 0.04 + 0.19 * big, z), Vector3(0.30, 0.06, 0.16) * big, c.darkened(0.3))
+			if kind == "hiking":  # a bedroll on top
+				tube(m, st, Vector3(0, 0.04 + 0.27 * big, z), 0.065, 0.065, 0.40, Color("#6d7a4a"), Basis(Vector3.BACK, PI * 0.5))
+			for side in [-1.0, 1.0]:
+				m._strap(st, rings, side * 0.095, 1.13 - TORSO_Y, 1.13 - TORSO_Y, 0.018, c.darkened(0.3), 0.008)
+
+
+## A long weapon across the back, behind the bag if there is one.
+static func _slung(m, st: SurfaceTool, id: String, back: String) -> void:
+	if not SLUNG.has(id):
+		return
+	var z: float = -{"backpack": 0.32, "hiking": 0.37}.get(back, 0.16)
+	var turn := Basis(Vector3.BACK, 0.6)
+	var mid := Vector3(0, 0.03, z)
+	var c: Color = SLUNG[id][1]
+	match SLUNG[id][0]:
+		"blunt":
+			tube(m, st, mid, 0.02, 0.036, 0.75, c, turn)
+			tube(m, st, mid + turn * Vector3(0, -0.33, 0), 0.025, 0.025, 0.16, LEATHER, turn)
+		"shovel":
+			tube(m, st, mid, 0.018, 0.018, 0.68, c, turn)
+			box(m, st, mid + turn * Vector3(0, 0.38, 0), Vector3(0.14, 0.18, 0.025), Color("#7d8590"), turn)
+		"axe":
+			tube(m, st, mid, 0.02, 0.02, 0.66, Color("#8a5a3a"), turn)
+			box(m, st, mid + turn * Vector3(0.07, 0.29, 0), Vector3(0.16, 0.12, 0.028), c, turn)
+		"blade":
+			box(m, st, mid + turn * Vector3(0, 0.08, 0), Vector3(0.05, 0.56, 0.014), c, turn)
+			box(m, st, mid + turn * Vector3(0, -0.21, 0), Vector3(0.11, 0.022, 0.03), LEATHER, turn)
+			tube(m, st, mid + turn * Vector3(0, -0.30, 0), 0.019, 0.019, 0.16, LEATHER, turn)
+		"gun":
+			tube(m, st, mid + turn * Vector3(0, 0.14, 0), 0.018, 0.016, 0.52, Color("#33343a"), turn)
+			box(m, st, mid + turn * Vector3(0, -0.22, 0), Vector3(0.065, 0.30, 0.035), c, turn)

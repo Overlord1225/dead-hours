@@ -2,7 +2,8 @@ extends Node
 ## Autoload "ItemDB": item, loot-table, recipe and cooking data. Plain dictionaries, editable without the editor.
 ## Item types: food, drink, medical, melee, firearm, ammo, tool, material, kit, clothing, seed, fuel.
 ## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
-## clothing: "slot" (head/torso/legs/feet), "warmth", "protect", "rain" (waterproof).
+## clothing: "slot" (head/torso/legs/feet/belt/back), "warmth", "protect", "rain" (waterproof), "style" (how it
+## is drawn, see character_data), "carry" (kg more carried while worn), "covers_legs".
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
@@ -73,8 +74,23 @@ const ITEMS := {
 	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "durability": 70, "color": "#5a5a3a", "style": "cargo"},
 	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "durability": 50, "color": "#eeeeee", "style": "sneakers"},
 	"boots": {"name": "Work boots", "type": "clothing", "slot": "feet", "weight": 1.0, "stack": 1, "warmth": 0.2, "protect": 0.3, "durability": 90, "color": "#4a3320", "style": "boots"},
-	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "durability": 30, "color": "#a83232"},
-	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "durability": 30, "color": "#2e6f40"},
+	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "durability": 30, "color": "#a83232", "style": "beanie"},
+	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "durability": 30, "color": "#2e6f40", "style": "cap"},
+	"salakot": {"name": "Salakot", "type": "clothing", "slot": "head", "weight": 0.3, "stack": 1, "warmth": 0.05, "protect": 0.05, "rain": true, "durability": 40, "color": "#b9964f", "style": "salakot"},
+	"sando": {"name": "Sando", "type": "clothing", "slot": "torso", "weight": 0.15, "stack": 1, "warmth": 0.05, "protect": 0.01, "durability": 30, "color": "#d6d6d6", "style": "sando"},
+	"basketball_jersey": {"name": "Basketball jersey", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.06, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey"},
+	"barong": {"name": "Barong", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.1, "protect": 0.03, "durability": 30, "color": "#e2d9bd", "style": "barong"},
+	"duster": {"name": "Duster", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.08, "protect": 0.02, "durability": 30, "color": "#b05a78", "style": "duster", "covers_legs": true},
+	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts"},
+	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt"},
+	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers"},
+	# --- belts and bags: one in the belt slot, one in the back slot
+	"belt": {"name": "Belt", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 2.0, "durability": 60, "color": "#3b2a1e", "style": "belt"},
+	"belt_bag": {"name": "Belt bag", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 3.0, "durability": 40, "color": "#33404f", "style": "belt_bag"},
+	"tool_belt": {"name": "Tool belt", "type": "clothing", "slot": "belt", "weight": 0.5, "stack": 1, "carry": 4.0, "durability": 70, "color": "#8a6a45", "style": "tool_belt"},
+	"sling_bag": {"name": "Sling bag", "type": "clothing", "slot": "back", "weight": 0.4, "stack": 1, "carry": 6.0, "durability": 50, "color": "#8a6a45", "style": "sling"},
+	"school_backpack": {"name": "School backpack", "type": "clothing", "slot": "back", "weight": 0.7, "stack": 1, "carry": 12.0, "durability": 60, "color": "#3f6b52", "style": "backpack"},
+	"hiking_pack": {"name": "Hiking pack", "type": "clothing", "slot": "back", "weight": 1.4, "stack": 1, "carry": 18.0, "durability": 90, "color": "#a8563a", "style": "hiking"},
 }
 
 const LOOT_TABLES := preload("res://scripts/loot_tables.gd")
