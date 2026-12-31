@@ -365,10 +365,10 @@ func _on_cue(name: String) -> void:
 			await sleep(2.0)
 			check("rejoined", await _join())
 			var bag: Array = me.inv.stacks.map(func(s): return "%s x%d" % [s["id"], s["count"]])
-			var kept: bool = not me.dead and me.created and me.skills.lvl("combat") == 3 and me.health == 100.0
+			var kept: bool = not me.dead and me.created and me.skills.lvl("combat") == 3 and me.health == me.max_health
 			check("alive with the same skills", kept, "dead %s combat %d" % [me.dead, me.skills.lvl("combat")])
 			check("no character screen", not me.hud._create.visible)
-			check("the three basic items and no more", bag == ["bandage x1", "water_bottle x1", "crackers x1"], str(bag))
+			check("an empty bag stays empty", bag.is_empty(), str(bag))
 			await sleep(1.0)
 			if kept:
 				chat.send("kept")
@@ -433,4 +433,4 @@ func _on_cue(name: String) -> void:
 		"die_stay":
 			me.invulnerable = false
 			me._die()
-			check("revived where it stands", await wait(func(): return not me.dead and me.health == 100.0, 20.0))
+			check("revived where it stands", await wait(func(): return not me.dead and me.health == me.max_health, 20.0))

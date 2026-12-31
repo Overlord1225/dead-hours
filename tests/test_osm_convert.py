@@ -485,7 +485,7 @@ class Suburb(unittest.TestCase):
 
     def test_many_house_templates_are_used(self):
         houses = {n for n in self.names if self.kinds[n] in O.HOUSE_KINDS}
-        self.assertGreaterEqual(len(houses), 30, sorted(houses))
+        self.assertGreaterEqual(len(houses), 14, sorted(houses))  # the small checked set and its mirrors
 
 
 BBOX = (14.40, 120.93, 14.41, 120.94)  # about 1.1 km: one tile

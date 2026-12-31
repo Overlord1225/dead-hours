@@ -156,7 +156,7 @@ func _process(_delta: float) -> bool:
 	var old := Skills.new()
 	old.load_save({"level": {"melee": 4, "shooting": 1, "carpentry": 3, "cooking": 1}, "xp": {"melee": 5.0}})
 	check("old save converts (melee 4 -> combat 2, carpentry 3 -> crafting 2)", old.lvl("combat") == 2 and old.lvl("crafting") == 2 and old.lvl("survival") == 1)
-	var c := CharData.sanitize({"gender": "robot", "hair_style": "mohawk", "skin": "red", "top": "#FF0000", "profession": "wizard", "pick": "luck"})
+	var c := CharData.sanitize({"gender": "robot", "hair_style": "wig", "skin": "red", "top": "#FF0000", "profession": "wizard", "pick": "luck"})
 	check("bad character values fall back", c["gender"] == "male" and c["hair_style"] == "short" and c["skin"] == CharData.defaults()["skin"]
 		and c["profession"] == "unemployed" and not c.has("pick"), str(c))
 	check("valid colour kept (lower-cased)", c["top"] == "#ff0000")
