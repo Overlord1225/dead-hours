@@ -27,7 +27,11 @@ const SLUNG := {"pipe": ["blunt", Color("#7d8590")], "bat": ["blunt", Color("#b5
 	"shovel": ["shovel", Color("#6e5b43")], "axe": ["axe", Color("#8d9098")], "machete": ["blade", Color("#9fb0a0")],
 	"sword": ["blade", Color("#d8dce8")], "rifle": ["gun", Color("#5b4a38")], "shotgun": ["gun", Color("#44382c")],
 	"golf_club": ["blunt", Color("#b4bac0")], "sledgehammer": ["axe", Color("#5d6166")], "pitchfork": ["shovel", Color("#8a5a3a")],
-	"carbine": ["gun", Color("#3a3f38")]}
+	"carbine": ["gun", Color("#3a3f38")],
+	"assault_rifle": ["gun", Color("#33343a")], "compact_rifle": ["gun", Color("#44484e")], "military_rifle": ["gun", Color("#4a5240")],
+	"improvised_rifle": ["gun", Color("#74462d")], "marksman_rifle": ["gun", Color("#5a5340")], "bolt_rifle": ["gun", Color("#7a5434")],
+	"double_shotgun": ["gun", Color("#8a5a3a")], "pump_shotgun": ["gun", Color("#35363a")], "light_mg": ["gun", Color("#3a3f38")],
+	"improvised_mg": ["gun", Color("#7f7060")], "crossbow": ["gun", Color("#7a5434")]}
 
 
 # ---------------------------------------------------------------- shapes

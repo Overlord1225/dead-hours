@@ -197,6 +197,15 @@ static func _item(st: SurfaceTool, id: String) -> void:
 			var high := 0.07 if id == "ammo_rifle" else 0.045
 			for i in 3:
 				_cy(st, 0.013, 0.013, high, Vector3(0.12, 0.014, -0.04 + 0.04 * i), brass, Vector3(0, 0, PI * 0.5))
+		"bolt":  # three bolts lying side by side
+			for x in [-0.03, 0.0, 0.03]:
+				_rod(st, Vector3(-0.13, 0.008, x), Vector3(0.11, 0.008, x), 0.006, WOOD)
+				_bx(st, Vector3(0.035, 0.008, 0.016), Vector3(0.125, 0.008, x), Color("#949b9e"))
+				_bx(st, Vector3(0.04, 0.018, 0.004), Vector3(-0.11, 0.012, x), RAG)
+		"flare":
+			for x in [-0.03, 0.03]:
+				_cy(st, 0.022, 0.022, 0.09, Vector3(0, 0.022, x), Color("#a8382c"), Vector3(0, 0, PI * 0.5))
+				_cy(st, 0.024, 0.024, 0.022, Vector3(-0.05, 0.022, x), BRASS, Vector3(0, 0, PI * 0.5))
 		"barricade_kit", "wall_kit":
 			_planks(st, 6 if id == "wall_kit" else 3, 0.55)
 			for x in [-0.18, 0.18]:

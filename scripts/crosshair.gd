@@ -92,7 +92,7 @@ func _draw() -> void:
 func _shot_shape(cls: String, o: Vector3, dir: Vector3, reach: float, at: float, alpha: float) -> void:
 	var red := UI.HOT
 	var spread: float = player.current_spread()
-	if cls == "pistol":
+	if cls in ["pistol", "smg", "flare"]:
 		var dist: float = player.wall_reach(dir, at)
 		var center := o + dir * dist
 		var r := maxf(0.12, dist * tan(spread))

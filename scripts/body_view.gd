@@ -121,7 +121,7 @@ func _hold(id: String) -> void:
 				_solid(grip, head, Vector3(0, length, 0.07), Color("#8d9098"))
 		_:  # a gun points the way the arm does
 			var barrel := BoxMesh.new()
-			var length: float = 0.22 if info.get("class", "") == "pistol" else 0.75
+			var length: float = 0.22 if info.get("class", "") in ["pistol", "smg", "flare"] else 0.75
 			barrel.size = Vector3(0.045, length, 0.07)
 			grip.rotation = Vector3(PI - 0.25, 0, 0)
 			_solid(grip, barrel, Vector3(0, length * 0.35, 0), color.lightened(0.15))

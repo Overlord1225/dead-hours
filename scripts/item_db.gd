@@ -86,14 +86,34 @@ const ITEMS := {
 	"tirador": {"name": "Slingshot", "type": "firearm", "class": "sling", "stack": 1, "durability": 100, "weight": 0.2, "damage": 14, "range": 9.0, "cooldown": 0.9, "spread": 0.06, "move_spread": 0.08, "recoil": 0.02, "noise": 2.0, "lure": 9.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08, "settle": 0.9, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#8a5f38"},
 	"sumpit": {"name": "Blowgun", "type": "firearm", "class": "blowgun", "stack": 1, "durability": 100, "weight": 0.5, "damage": 10, "range": 8.0, "cooldown": 1.2, "spread": 0.04, "move_spread": 0.08, "recoil": 0.01, "noise": 1.0, "ammo": "dart", "mag": 0, "settle_spread": 0.08, "settle": 1.0, "full_to": 4.0, "far_damage": 0.6, "wear": 3, "color": "#b9964f"},
 	"paltik": {"name": "Homemade pistol", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 1.1, "damage": 32, "range": 11.0, "cooldown": 0.55, "spread": 0.10, "move_spread": 0.15, "recoil": 0.13, "noise": 30.0, "ammo": "ammo_9mm", "mag": 6, "reload": 2.6, "jam": 0.08, "settle_spread": 0.12, "settle": 1.0, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#6b6259"},
+	# --- more guns
+	"heavy_pistol": {"name": "Heavy pistol", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 1.6, "damage": 55, "range": 15.0, "cooldown": 0.8, "spread": 0.07, "move_spread": 0.18, "recoil": 0.16, "noise": 40.0, "ammo": "ammo_9mm", "mag": 7, "reload": 1.9, "settle_spread": 0.1, "settle": 1.1, "full_to": 6.0, "far_damage": 0.55, "wear": 3, "color": "#5d6166"},
+	"compact_pistol": {"name": "Compact pistol", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 0.6, "damage": 28, "range": 11.0, "cooldown": 0.3, "spread": 0.09, "move_spread": 0.12, "recoil": 0.07, "noise": 24.0, "ammo": "ammo_9mm", "mag": 8, "reload": 1.1, "settle_spread": 0.09, "settle": 0.6, "full_to": 4.0, "far_damage": 0.45, "wear": 3, "color": "#3f3f46"},
+	"compact_smg": {"name": "Compact SMG", "type": "firearm", "class": "smg", "stack": 1, "durability": 100, "weight": 1.8, "damage": 20, "range": 10.0, "cooldown": 0.1, "spread": 0.13, "move_spread": 0.12, "recoil": 0.06, "noise": 32.0, "ammo": "ammo_9mm", "mag": 20, "reload": 1.6, "settle_spread": 0.08, "settle": 0.6, "full_to": 4.0, "far_damage": 0.45, "wear": 8, "color": "#27272a"},
+	"tactical_smg": {"name": "Tactical SMG", "type": "firearm", "class": "smg", "stack": 1, "durability": 100, "weight": 2.7, "damage": 26, "range": 14.0, "cooldown": 0.12, "spread": 0.08, "move_spread": 0.12, "recoil": 0.05, "noise": 28.0, "ammo": "ammo_9mm", "mag": 30, "reload": 1.9, "settle_spread": 0.09, "settle": 0.9, "full_to": 6.0, "far_damage": 0.55, "wear": 8, "color": "#4c5138"},
+	"vintage_smg": {"name": "Vintage SMG", "type": "firearm", "class": "smg", "stack": 1, "durability": 100, "weight": 3.8, "damage": 30, "range": 12.0, "cooldown": 0.2, "spread": 0.11, "move_spread": 0.16, "recoil": 0.05, "noise": 36.0, "ammo": "ammo_9mm", "mag": 32, "reload": 3.0, "settle_spread": 0.1, "settle": 1.0, "full_to": 5.0, "far_damage": 0.5, "jam": 0.02, "wear": 6, "color": "#6e5b43"},
+	"assault_rifle": {"name": "Assault rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 3.4, "damage": 48, "range": 20.0, "cooldown": 0.18, "spread": 0.06, "move_spread": 0.13, "recoil": 0.06, "noise": 45.0, "ammo": "ammo_rifle", "mag": 30, "reload": 2.4, "settle_spread": 0.1, "settle": 1.1, "full_to": 10.0, "far_damage": 0.65, "wear": 8, "color": "#33343a"},
+	"compact_rifle": {"name": "Compact assault rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 2.7, "damage": 40, "range": 16.0, "cooldown": 0.15, "spread": 0.08, "move_spread": 0.1, "recoil": 0.07, "noise": 44.0, "ammo": "ammo_rifle", "mag": 25, "reload": 1.9, "settle_spread": 0.09, "settle": 0.8, "full_to": 7.0, "far_damage": 0.55, "wear": 8, "color": "#44484e"},
+	"military_rifle": {"name": "Military assault rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 3.6, "damage": 55, "range": 23.0, "cooldown": 0.14, "spread": 0.04, "move_spread": 0.12, "recoil": 0.05, "noise": 46.0, "ammo": "ammo_rifle", "mag": 30, "reload": 2.0, "settle_spread": 0.09, "settle": 1.0, "full_to": 12.0, "far_damage": 0.7, "wear": 10, "color": "#4a5240"},
+	"improvised_rifle": {"name": "Improvised assault rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 4.0, "damage": 42, "range": 14.0, "cooldown": 0.25, "spread": 0.12, "move_spread": 0.16, "recoil": 0.09, "noise": 46.0, "ammo": "ammo_rifle", "mag": 12, "reload": 3.2, "settle_spread": 0.12, "settle": 1.3, "full_to": 6.0, "far_damage": 0.5, "jam": 0.09, "wear": 4, "color": "#74462d"},
+	"marksman_rifle": {"name": "Marksman rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 4.2, "damage": 75, "range": 28.0, "cooldown": 0.6, "spread": 0.025, "move_spread": 0.14, "recoil": 0.11, "noise": 45.0, "ammo": "ammo_rifle", "mag": 10, "reload": 2.6, "settle_spread": 0.12, "settle": 1.6, "full_to": 16.0, "far_damage": 0.75, "wear": 3, "color": "#5a5340"},
+	"bolt_rifle": {"name": "Bolt-action rifle", "type": "firearm", "class": "rifle", "stack": 1, "durability": 100, "weight": 4.4, "damage": 105, "range": 30.0, "cooldown": 1.5, "spread": 0.02, "move_spread": 0.15, "recoil": 0.16, "noise": 50.0, "ammo": "ammo_rifle", "mag": 4, "reload": 3.2, "settle_spread": 0.14, "settle": 1.8, "full_to": 18.0, "far_damage": 0.8, "wear": 3, "color": "#7a5434"},
+	"double_shotgun": {"name": "Double-barrel shotgun", "type": "firearm", "class": "shotgun", "stack": 1, "durability": 100, "weight": 3.2, "damage": 20, "range": 9.0, "cooldown": 0.3, "spread": 0.28, "move_spread": 0.08, "recoil": 0.12, "noise": 44.0, "ammo": "ammo_shell", "mag": 2, "reload": 2.2, "settle_spread": 0.06, "settle": 0.6, "full_to": 3.0, "far_damage": 0.3, "pellets": 7, "wear": 3, "color": "#8a5a3a"},
+	"pump_shotgun": {"name": "Pump-action shotgun", "type": "firearm", "class": "shotgun", "stack": 1, "durability": 100, "weight": 3.4, "damage": 18, "range": 10.0, "cooldown": 0.85, "spread": 0.3, "move_spread": 0.08, "recoil": 0.1, "noise": 40.0, "ammo": "ammo_shell", "mag": 8, "reload": 3.6, "settle_spread": 0.06, "settle": 0.7, "full_to": 3.0, "far_damage": 0.3, "pellets": 8, "wear": 3, "color": "#35363a"},
+	"light_mg": {"name": "Light machine gun", "type": "firearm", "class": "mg", "stack": 1, "durability": 100, "weight": 8.0, "damage": 45, "range": 22.0, "cooldown": 0.11, "spread": 0.09, "move_spread": 0.22, "recoil": 0.05, "noise": 50.0, "ammo": "ammo_rifle", "mag": 60, "reload": 5.0, "settle_spread": 0.1, "settle": 1.6, "full_to": 10.0, "far_damage": 0.65, "wear": 10, "color": "#3a3f38"},
+	"improvised_mg": {"name": "Improvised machine gun", "type": "firearm", "class": "mg", "stack": 1, "durability": 100, "weight": 6.5, "damage": 24, "range": 13.0, "cooldown": 0.14, "spread": 0.15, "move_spread": 0.2, "recoil": 0.05, "noise": 42.0, "ammo": "ammo_9mm", "mag": 40, "reload": 4.5, "settle_spread": 0.1, "settle": 1.4, "full_to": 5.0, "far_damage": 0.45, "jam": 0.07, "wear": 5, "color": "#7f7060"},
+	"crossbow": {"name": "Crossbow", "type": "firearm", "class": "crossbow", "stack": 1, "durability": 100, "weight": 3.0, "damage": 80, "range": 16.0, "cooldown": 1.0, "spread": 0.03, "move_spread": 0.1, "recoil": 0.03, "noise": 2.0, "ammo": "bolt", "mag": 1, "reload": 2.2, "settle_spread": 0.08, "settle": 1.2, "full_to": 8.0, "far_damage": 0.65, "wear": 3, "color": "#7a5434"},
+	"flare_gun": {"name": "Flare gun", "type": "firearm", "class": "flare", "stack": 1, "durability": 100, "weight": 0.8, "damage": 30, "range": 14.0, "cooldown": 1.0, "spread": 0.06, "move_spread": 0.12, "recoil": 0.08, "noise": 18.0, "ammo": "flare", "mag": 1, "reload": 1.8, "settle_spread": 0.09, "settle": 0.9, "full_to": 6.0, "far_damage": 0.6, "lure": 35.0, "wear": 2, "color": "#c0552b"},
+	"bolt": {"name": "Crossbow bolt", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#9a7a48"},
+	"flare": {"name": "Flare cartridge", "type": "ammo", "weight": 0.08, "stack": 20, "color": "#c0392b"},
 	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a"},
 	"dart": {"name": "Blowgun dart", "type": "ammo", "weight": 0.01, "stack": 40, "color": "#cbb98d"},
 	# --- gun attachments: "fits" lists the gun classes. One of each per gun, see Combat.attached.
-	"suppressor": {"name": "Homemade suppressor", "type": "attachment", "weight": 0.3, "stack": 1, "fits": ["pistol", "rifle"], "color": "#5d6166"},
-	"scope": {"name": "Scope", "type": "attachment", "weight": 0.4, "stack": 1, "fits": ["rifle"], "color": "#27272a", "rare": 0.4},
-	"ext_mag": {"name": "Extended magazine", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "rifle"], "color": "#35363a", "rare": 0.5},
-	"flashlight": {"name": "Gun flashlight", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "rifle", "shotgun"], "color": "#4c5138"},
-	"gun_sling": {"name": "Rifle sling", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["rifle", "shotgun"], "color": "#8a7449"},
+	"suppressor": {"name": "Homemade suppressor", "type": "attachment", "weight": 0.3, "stack": 1, "fits": ["pistol", "smg", "rifle"], "color": "#5d6166"},
+	"scope": {"name": "Scope", "type": "attachment", "weight": 0.4, "stack": 1, "fits": ["rifle", "crossbow"], "color": "#27272a", "rare": 0.4},
+	"ext_mag": {"name": "Extended magazine", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "smg", "rifle"], "color": "#35363a", "rare": 0.5},
+	"flashlight": {"name": "Gun flashlight", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["pistol", "smg", "rifle", "shotgun", "mg", "crossbow"], "color": "#4c5138"},
+	"gun_sling": {"name": "Rifle sling", "type": "attachment", "weight": 0.2, "stack": 1, "fits": ["rifle", "shotgun", "mg", "crossbow"], "color": "#8a7449"},
 	"ammo_9mm": {"name": "9mm ammo", "type": "ammo", "weight": 0.03, "stack": 60, "color": "#d4af37"},
 	"ammo_rifle": {"name": "Rifle rounds", "type": "ammo", "weight": 0.05, "stack": 60, "color": "#c9a227"},
 	"ammo_shell": {"name": "Shotgun shells", "type": "ammo", "weight": 0.06, "stack": 60, "color": "#b03a2e"},
@@ -157,6 +177,10 @@ const RECIPES := [
 	{"out": "sumpit", "count": 1, "ins": {"plank": 2, "cloth": 1}, "tool": "knife", "skill": {"crafting": 1}, "xp": "crafting"},
 	{"out": "dart", "count": 5, "ins": {"nails": 5, "cloth": 1}, "tool": "", "xp": "crafting"},
 	{"out": "suppressor", "count": 1, "ins": {"water_bottle_empty": 1, "cloth": 3, "nails": 4}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
+	{"out": "bolt", "count": 4, "ins": {"plank": 1, "nails": 4}, "tool": "knife", "xp": "crafting"},
+	{"out": "crossbow", "count": 1, "ins": {"plank": 4, "wire": 3, "rope": 1, "nails": 4}, "tool": "saw", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
+	{"out": "improvised_rifle", "count": 1, "ins": {"pipe": 2, "scrap_metal": 8, "duct_tape": 2, "wire": 3, "plank": 2}, "tool": "hammer", "skill": {"crafting": 3}, "xp": "crafting", "station": "workbench"},
+	{"out": "improvised_mg", "count": 1, "ins": {"pipe": 3, "scrap_metal": 12, "duct_tape": 3, "wire": 5, "plank": 3}, "tool": "screwdriver", "skill": {"crafting": 4}, "xp": "crafting", "station": "workbench"},
 	{"out": "gun_sling", "count": 1, "ins": {"cloth": 4}, "tool": "", "xp": "crafting"},
 	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
 	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
@@ -311,17 +335,22 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 	var out: Array = []
 	if entries.is_empty():
 		return out
+	var scale := int(LOOT_TABLES.SCALE.get(table, 1))  # a finer table: the tags' weights are made finer with it
+	var own := (LOOT.get(table, []) as Array).size()
+	var weights: Array = []
 	var total := 0
-	for e in entries:
-		total += int(e[1])
+	for k in entries.size():
+		weights.append(int(entries[k][1]) * (1 if k < own else scale))
+		total += weights[k]
 	var rolls := rng.randi_range(1, 3)
 	for i in rolls:
 		if rng.randf() < scarcity:
 			continue
 		var pick := rng.randi_range(1, maxi(total, 1))
 		var acc := 0
-		for e in entries:
-			acc += int(e[1])
+		for k in entries.size():
+			var e: Array = entries[k]
+			acc += int(weights[k])
 			if pick <= acc:
 				var found := make_stack(str(e[0]), rng.randi_range(int(e[2]), int(e[3])))
 				if info(found["id"]).get("type", "") in ["melee", "firearm"]:

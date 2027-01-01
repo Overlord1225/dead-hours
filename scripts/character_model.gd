@@ -833,7 +833,7 @@ func _effects(name: String, delta: float) -> void:
 				_dust_t = 0.23
 				Fx.puff(host, floor_at - ahead * 0.2 + Vector3(0, 0.05, 0), Fx.DUST, 0.07, 0.65)
 		"recoil":
-			if _held_node != null and _weapon_class() != "blowgun" and _reached("flash", t, 0.3):
+			if _held_node != null and not _weapon_class() in ["blowgun", "crossbow"] and _reached("flash", t, 0.3):
 				var muzzle := _held_node.to_global(Vector3(0, 0.047, _muzzle_length()))
 				Fx.muzzle(host, muzzle, ahead)
 		"stomp":

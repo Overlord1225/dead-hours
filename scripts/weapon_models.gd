@@ -27,10 +27,17 @@ const RAG := Color("#80302a")
 const IDS := ["pipe", "bat", "crowbar", "shovel", "axe", "knife", "machete", "sword", "arnis", "balisong", "bolo",
 	"sibat", "kampilan", "tirador", "sumpit", "pistol", "paltik", "rifle", "shotgun", "stone", "dart",
 	"suppressor", "scope", "ext_mag", "flashlight", "gun_sling",
-	"revolver", "carbine", "sawed_off", "hatchet", "frying_pan", "golf_club", "sledgehammer", "nightstick", "pitchfork"]
+	"revolver", "carbine", "sawed_off", "hatchet", "frying_pan", "golf_club", "sledgehammer", "nightstick", "pitchfork",
+	"heavy_pistol", "compact_pistol", "compact_smg", "tactical_smg", "vintage_smg", "assault_rifle", "compact_rifle", "military_rifle", "improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow", "flare_gun"]
 ## These point along z.
 const FORWARD := ["pistol", "paltik", "rifle", "shotgun", "sumpit", "suppressor", "scope", "ext_mag", "flashlight", "gun_sling",
-	"revolver", "carbine", "sawed_off"]
+	"revolver", "carbine", "sawed_off",
+	"heavy_pistol", "compact_pistol", "compact_smg", "tactical_smg", "vintage_smg", "assault_rifle", "compact_rifle", "military_rifle", "improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow", "flare_gun"]
+## Where the suppressor sits on a gun whose barrel does not end where the first ones do.
+const MUZZLE := {"heavy_pistol": Vector3(0, 0.05, 0.29), "compact_pistol": Vector3(0, 0.04, 0.17),
+	"compact_smg": Vector3(0, 0.035, 0.27), "tactical_smg": Vector3(0, 0.035, 0.44), "vintage_smg": Vector3(0, 0.035, 0.52),
+	"assault_rifle": Vector3(0, 0.03, 0.75), "compact_rifle": Vector3(0, 0.03, 0.55), "military_rifle": Vector3(0, 0.03, 0.8),
+	"improvised_rifle": Vector3(0, 0.03, 0.72), "marksman_rifle": Vector3(0, 0.03, 0.93), "bolt_rifle": Vector3(0, 0.03, 0.98)}
 
 static var _meshes := {}
 static var _material: StandardMaterial3D
@@ -68,8 +75,10 @@ static func mesh_of(id: String, mods: int = 0) -> ArrayMesh:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_shape(st, id)
-		if id in ["pistol", "paltik", "rifle", "shotgun", "revolver", "carbine", "sawed_off"]:
-			_attached(st, mods, id in ["rifle", "shotgun", "carbine", "sawed_off"])
+		var db_long := id in ["rifle", "shotgun", "carbine", "sawed_off", "assault_rifle", "compact_rifle", "military_rifle",
+			"improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow"]
+		if db_long or id in ["pistol", "paltik", "revolver", "heavy_pistol", "compact_pistol", "compact_smg", "tactical_smg", "vintage_smg", "flare_gun"]:
+			_attached(st, mods, db_long, MUZZLE.get(id, Vector3(0, 0.03, 0.85) if db_long else Vector3(0, 0.047, 0.235)))
 		_meshes[key] = st.commit()
 	return _meshes[key]
 
@@ -209,6 +218,161 @@ static func _shape(st: SurfaceTool, id: String) -> void:
 			_bx(st, Vector3(0.044, 0.03, 0.12), Vector3(0, -0.012, 0.18), WOOD)
 			_bx(st, Vector3(0.036, 0.11, 0.06), Vector3(0, -0.035, -0.04), WOOD, Vector3(0.6, 0, 0))
 			_bx(st, Vector3(0.04, 0.052, 0.05), Vector3(0, -0.02, -0.035), TAPE, Vector3(0.6, 0, 0))
+		"heavy_pistol":  # a deep slab slide, a long barrel, a wide grip
+			_bx(st, Vector3(0.036, 0.052, 0.24), Vector3(0, 0.05, 0.07), IRON)
+			_bx(st, Vector3(0.03, 0.022, 0.16), Vector3(0, 0.014, 0.04), BLACK)
+			_cy(st, 0.013, 0.013, 0.05, Vector3(0, 0.05, 0.21), BLACK, along)
+			_bx(st, Vector3(0.036, 0.13, 0.058), Vector3(0, -0.035, -0.025), DARK, Vector3(0.22, 0, 0))
+			_bx(st, Vector3(0.01, 0.01, 0.06), Vector3(0, -0.015, 0.045), BLACK)
+		"compact_pistol":
+			_bx(st, Vector3(0.026, 0.032, 0.12), Vector3(0, 0.04, 0.03), BLACK.lightened(0.1))
+			_bx(st, Vector3(0.026, 0.075, 0.038), Vector3(0, -0.012, -0.015), BLACK, Vector3(0.22, 0, 0))
+			_cy(st, 0.008, 0.008, 0.015, Vector3(0, 0.042, 0.095), IRON, along)
+		"compact_smg":  # a box with the magazine through the grip
+			_bx(st, Vector3(0.044, 0.075, 0.22), Vector3(0, 0.032, 0.06), BLACK)
+			_cy(st, 0.012, 0.012, 0.07, Vector3(0, 0.035, 0.2), IRON, along)
+			_bx(st, Vector3(0.032, 0.09, 0.045), Vector3(0, -0.035, 0.01), DARK)
+			_bx(st, Vector3(0.026, 0.11, 0.038), Vector3(0, -0.13, 0.01), IRON)
+			_rod(st, Vector3(0, 0.07, -0.05), Vector3(0, 0.02, -0.16), 0.007, IRON)
+		"tactical_smg":  # a ribbed fore end, a curved magazine, a sight rail
+			_bx(st, Vector3(0.044, 0.06, 0.26), Vector3(0, 0.03, 0.08), Color("#4c5138"))
+			_cy(st, 0.024, 0.024, 0.13, Vector3(0, 0.03, 0.27), BLACK, along)
+			_cy(st, 0.011, 0.011, 0.06, Vector3(0, 0.035, 0.37), IRON, along)
+			_bx(st, Vector3(0.016, 0.016, 0.18), Vector3(0, 0.07, 0.08), IRON)
+			_bx(st, Vector3(0.026, 0.09, 0.042), Vector3(0, -0.045, 0.12), BLACK, Vector3(-0.15, 0, 0))
+			_bx(st, Vector3(0.026, 0.08, 0.042), Vector3(0, -0.12, 0.14), BLACK, Vector3(-0.4, 0, 0))
+			_bx(st, Vector3(0.03, 0.09, 0.044), Vector3(0, -0.04, -0.02), BLACK, Vector3(0.25, 0, 0))
+			_rod(st, Vector3(0, 0.03, -0.05), Vector3(0, 0.02, -0.24), 0.012, BLACK)
+			_bx(st, Vector3(0.032, 0.09, 0.02), Vector3(0, -0.005, -0.25), BLACK)
+		"vintage_smg":  # a tube with bands, a drum, a wooden stock
+			_cy(st, 0.027, 0.027, 0.28, Vector3(0, 0.035, 0.08), IRON, along)
+			_cy(st, 0.019, 0.019, 0.2, Vector3(0, 0.035, 0.32), BLACK, along)
+			for z in [0.26, 0.31, 0.36]:
+				_cy(st, 0.021, 0.021, 0.015, Vector3(0, 0.035, z), RUST, along)
+			_cy(st, 0.07, 0.07, 0.045, Vector3(0, -0.06, 0.1), IRON.darkened(0.2), Vector3(0, 0, PI * 0.5))
+			_bx(st, Vector3(0.04, 0.045, 0.2), Vector3(0, -0.005, 0.0), WOOD)
+			_bx(st, Vector3(0.04, 0.085, 0.24), Vector3(0, -0.035, -0.2), WOOD, Vector3(-0.22, 0, 0))
+		"assault_rifle":  # wooden furniture and a long curved magazine
+			_cy(st, 0.011, 0.011, 0.34, Vector3(0, 0.03, 0.57), BLACK, along)
+			_cy(st, 0.008, 0.008, 0.2, Vector3(0, 0.058, 0.42), IRON, along)
+			_bx(st, Vector3(0.046, 0.05, 0.18), Vector3(0, 0.022, 0.32), WOOD)
+			_bx(st, Vector3(0.042, 0.065, 0.28), Vector3(0, 0.028, 0.09), BLACK)
+			_bx(st, Vector3(0.028, 0.1, 0.055), Vector3(0, -0.055, 0.15), IRON.darkened(0.3), Vector3(-0.2, 0, 0))
+			_bx(st, Vector3(0.028, 0.09, 0.055), Vector3(0, -0.135, 0.185), IRON.darkened(0.3), Vector3(-0.55, 0, 0))
+			_bx(st, Vector3(0.03, 0.09, 0.045), Vector3(0, -0.04, -0.01), WOOD, Vector3(0.3, 0, 0))
+			_bx(st, Vector3(0.04, 0.085, 0.26), Vector3(0, -0.02, -0.18), WOOD, Vector3(-0.15, 0, 0))
+			_bx(st, Vector3(0.006, 0.05, 0.006), Vector3(0, 0.065, 0.62), BLACK)
+		"compact_rifle":  # short barrel, folding wire stock
+			_cy(st, 0.012, 0.012, 0.14, Vector3(0, 0.03, 0.46), BLACK, along)
+			_cy(st, 0.019, 0.019, 0.05, Vector3(0, 0.03, 0.54), IRON, along)
+			_bx(st, Vector3(0.048, 0.055, 0.14), Vector3(0, 0.022, 0.32), IRON)
+			_bx(st, Vector3(0.042, 0.07, 0.28), Vector3(0, 0.03, 0.11), BLACK)
+			_bx(st, Vector3(0.028, 0.13, 0.052), Vector3(0, -0.07, 0.17), BLACK, Vector3(-0.3, 0, 0))
+			_bx(st, Vector3(0.03, 0.09, 0.045), Vector3(0, -0.04, 0.0), BLACK, Vector3(0.3, 0, 0))
+			_rod(st, Vector3(0.018, 0.04, -0.03), Vector3(0.018, 0.03, -0.24), 0.007, IRON)
+			_rod(st, Vector3(0.018, -0.03, -0.24), Vector3(0.018, 0.0, -0.03), 0.007, IRON)
+			_bx(st, Vector3(0.012, 0.09, 0.016), Vector3(0.018, 0.0, -0.245), IRON)
+		"military_rifle":  # a handle over the top and a solid stock, in drab green
+			var green := Color("#4a5240")
+			_cy(st, 0.011, 0.011, 0.28, Vector3(0, 0.03, 0.62), BLACK, along)
+			_cy(st, 0.017, 0.017, 0.05, Vector3(0, 0.03, 0.77), BLACK, along)
+			_cy(st, 0.03, 0.03, 0.22, Vector3(0, 0.026, 0.39), green, along)
+			_bx(st, Vector3(0.044, 0.07, 0.3), Vector3(0, 0.028, 0.13), BLACK)
+			for z in [0.05, 0.2]:
+				_bx(st, Vector3(0.012, 0.045, 0.02), Vector3(0, 0.08, z), BLACK)
+			_bx(st, Vector3(0.014, 0.014, 0.19), Vector3(0, 0.105, 0.125), BLACK)
+			_bx(st, Vector3(0.026, 0.15, 0.052), Vector3(0, -0.08, 0.17), IRON, Vector3(-0.12, 0, 0))
+			_bx(st, Vector3(0.03, 0.09, 0.042), Vector3(0, -0.04, 0.0), green, Vector3(0.3, 0, 0))
+			_bx(st, Vector3(0.04, 0.095, 0.25), Vector3(0, 0.0, -0.17), green)
+		"improvised_rifle":  # pipe barrel, plank stock, tape and wire
+			_cy(st, 0.018, 0.018, 0.5, Vector3(0, 0.03, 0.47), RUST, along)
+			_bx(st, Vector3(0.05, 0.06, 0.34), Vector3(0, 0.015, 0.14), IRON.darkened(0.15))
+			for z in [0.06, 0.24, 0.38]:
+				_bx(st, Vector3(0.056, 0.066, 0.03), Vector3(0, 0.018, z), TAPE)
+			_bx(st, Vector3(0.036, 0.14, 0.06), Vector3(0, -0.08, 0.17), Color("#7f7060"), Vector3(-0.1, 0, 0))
+			_bx(st, Vector3(0.032, 0.09, 0.045), Vector3(0, -0.045, -0.01), WOOD, Vector3(0.4, 0, 0))
+			_bx(st, Vector3(0.035, 0.08, 0.28), Vector3(0, -0.025, -0.18), WOOD.lightened(0.15), Vector3(-0.15, 0, 0))
+			_rod(st, Vector3(0.026, 0.05, 0.02), Vector3(0.026, 0.05, 0.3), 0.004, BRASS)
+		"marksman_rifle":  # long barrel, its own glass, a cheek rest and a bipod
+			_cy(st, 0.01, 0.01, 0.5, Vector3(0, 0.03, 0.66), BLACK, along)
+			_bx(st, Vector3(0.044, 0.055, 0.24), Vector3(0, 0.015, 0.33), Color("#5a5340"))
+			_bx(st, Vector3(0.042, 0.065, 0.26), Vector3(0, 0.028, 0.09), BLACK)
+			_cy(st, 0.016, 0.016, 0.2, Vector3(0, 0.092, 0.11), IRON, along)
+			_cy(st, 0.024, 0.024, 0.04, Vector3(0, 0.092, 0.22), BLACK, along)
+			_bx(st, Vector3(0.026, 0.08, 0.06), Vector3(0, -0.04, 0.14), BLACK)
+			_bx(st, Vector3(0.03, 0.09, 0.042), Vector3(0, -0.04, -0.01), BLACK, Vector3(0.3, 0, 0))
+			_bx(st, Vector3(0.04, 0.1, 0.28), Vector3(0, -0.01, -0.2), Color("#5a5340"))
+			_bx(st, Vector3(0.03, 0.03, 0.12), Vector3(0, 0.055, -0.17), DARK)
+			for x in [-0.05, 0.05]:
+				_rod(st, Vector3(0, 0.0, 0.46), Vector3(x, -0.07, 0.4), 0.006, IRON)
+		"bolt_rifle":  # a heavy barrel with a brake, full wooden stock, a turned-down bolt
+			_cy(st, 0.015, 0.015, 0.55, Vector3(0, 0.032, 0.65), IRON, along)
+			_cy(st, 0.024, 0.024, 0.07, Vector3(0, 0.032, 0.93), BLACK, along)
+			_bx(st, Vector3(0.044, 0.046, 0.56), Vector3(0, 0.0, 0.28), WOOD.darkened(0.15))
+			_cy(st, 0.022, 0.022, 0.2, Vector3(0, 0.038, 0.06), BLACK, along)
+			_rod(st, Vector3(0.02, 0.04, 0.0), Vector3(0.075, -0.005, -0.005), 0.007, STEEL)
+			_ball(st, 0.018, Vector3(0.08, -0.01, -0.005), BLACK)
+			_bx(st, Vector3(0.034, 0.05, 0.12), Vector3(0, -0.012, -0.05), WOOD)
+			_bx(st, Vector3(0.044, 0.11, 0.28), Vector3(0, -0.04, -0.23), WOOD, Vector3(-0.2, 0, 0))
+			_bx(st, Vector3(0.048, 0.115, 0.025), Vector3(0, -0.07, -0.37), BLACK, Vector3(-0.2, 0, 0))
+		"double_shotgun":  # two long barrels side by side, two triggers
+			for x in [-0.016, 0.016]:
+				_cy(st, 0.015, 0.015, 0.62, Vector3(x, 0.035, 0.46), IRON, along)
+			_bx(st, Vector3(0.056, 0.055, 0.13), Vector3(0, 0.022, 0.09), STEEL.darkened(0.3))
+			_bx(st, Vector3(0.05, 0.035, 0.22), Vector3(0, -0.002, 0.27), WOOD)
+			_bx(st, Vector3(0.036, 0.045, 0.13), Vector3(0, -0.008, -0.04), WOOD)
+			_bx(st, Vector3(0.044, 0.1, 0.27), Vector3(0, -0.04, -0.21), WOOD, Vector3(-0.22, 0, 0))
+			for z in [0.06, 0.09]:
+				_bx(st, Vector3(0.006, 0.03, 0.006), Vector3(0, -0.02, z), BLACK)
+		"pump_shotgun":  # black, a shell tube to the muzzle and a ribbed pump, a pistol grip
+			_cy(st, 0.017, 0.017, 0.5, Vector3(0, 0.035, 0.48), BLACK, along)
+			_cy(st, 0.016, 0.016, 0.48, Vector3(0, -0.002, 0.46), IRON, along)
+			_cy(st, 0.027, 0.027, 0.17, Vector3(0, -0.002, 0.46), BLACK, along)
+			for z in [0.41, 0.46, 0.51]:
+				_cy(st, 0.029, 0.029, 0.014, Vector3(0, -0.002, z), IRON, along)
+			_bx(st, Vector3(0.048, 0.068, 0.25), Vector3(0, 0.018, 0.1), BLACK.lightened(0.08))
+			_bx(st, Vector3(0.032, 0.11, 0.045), Vector3(0, -0.055, 0.0), BLACK, Vector3(0.35, 0, 0))
+			_bx(st, Vector3(0.038, 0.06, 0.28), Vector3(0, 0.01, -0.17), BLACK)
+			_bx(st, Vector3(0.042, 0.1, 0.03), Vector3(0, -0.005, -0.31), DARK)
+		"light_mg":  # a thick barrel, a box of rounds under it, a carrying handle and a bipod
+			_cy(st, 0.017, 0.017, 0.42, Vector3(0, 0.035, 0.6), BLACK, along)
+			_cy(st, 0.028, 0.028, 0.18, Vector3(0, 0.035, 0.44), IRON, along)
+			_bx(st, Vector3(0.062, 0.085, 0.36), Vector3(0, 0.03, 0.14), Color("#3a3f38"))
+			_bx(st, Vector3(0.11, 0.12, 0.13), Vector3(0.02, -0.07, 0.17), Color("#5a5340"))
+			_rod(st, Vector3(0, 0.07, 0.22), Vector3(0, 0.125, 0.3), 0.008, IRON)
+			_rod(st, Vector3(0, 0.125, 0.3), Vector3(0, 0.07, 0.38), 0.008, IRON)
+			_bx(st, Vector3(0.032, 0.1, 0.045), Vector3(0, -0.055, -0.02), BLACK, Vector3(0.3, 0, 0))
+			_bx(st, Vector3(0.044, 0.1, 0.24), Vector3(0, 0.005, -0.17), Color("#3a3f38"))
+			for x in [-0.08, 0.08]:
+				_rod(st, Vector3(0, 0.02, 0.66), Vector3(x, -0.11, 0.6), 0.008, IRON)
+		"improvised_mg":  # two pipes, a can for a magazine, a frame of planks
+			_cy(st, 0.017, 0.017, 0.46, Vector3(0, 0.02, 0.52), RUST, along)
+			_cy(st, 0.017, 0.017, 0.46, Vector3(0, 0.065, 0.52), IRON, along)
+			for z in [0.4, 0.66]:
+				_bx(st, Vector3(0.05, 0.095, 0.025), Vector3(0, 0.042, z), TAPE)
+			_bx(st, Vector3(0.07, 0.08, 0.34), Vector3(0, 0.025, 0.14), WOOD)
+			_cy(st, 0.08, 0.08, 0.09, Vector3(0.075, 0.0, 0.16), Color("#86918a"), Vector3(0, 0, PI * 0.5))
+			_bx(st, Vector3(0.032, 0.1, 0.045), Vector3(0, -0.06, -0.01), DARK, Vector3(0.4, 0, 0))
+			_rod(st, Vector3(0, 0.05, -0.03), Vector3(0, 0.0, -0.3), 0.014, IRON)
+			_bx(st, Vector3(0.05, 0.11, 0.025), Vector3(0, -0.005, -0.31), WOOD)
+			_rod(st, Vector3(0, 0.06, 0.1), Vector3(0.09, 0.13, 0.1), 0.01, BLACK)
+		"crossbow":  # a stock with a bow across its front, the string drawn, a bolt laid on it
+			_bx(st, Vector3(0.036, 0.045, 0.5), Vector3(0, 0.01, 0.12), WOOD)
+			_bx(st, Vector3(0.04, 0.09, 0.2), Vector3(0, -0.03, -0.2), WOOD, Vector3(-0.2, 0, 0))
+			_bx(st, Vector3(0.028, 0.08, 0.04), Vector3(0, -0.045, 0.0), DARK, Vector3(0.25, 0, 0))
+			for x in [-1.0, 1.0]:
+				_rod(st, Vector3(0, 0.035, 0.38), Vector3(x * 0.16, 0.035, 0.34), 0.012, BLACK)
+				_rod(st, Vector3(x * 0.16, 0.035, 0.34), Vector3(x * 0.27, 0.035, 0.25), 0.008, BLACK)
+				_rod(st, Vector3(x * 0.27, 0.035, 0.25), Vector3(0, 0.038, 0.08), 0.0025, Color("#cbb98d"))
+			_rod(st, Vector3(0, 0.042, 0.08), Vector3(0, 0.042, 0.42), 0.006, IRON)
+			_point(st, 0.02, 0.01, 0.02, Vector3(0, 0.042, 0.425), STEEL, 0.5)
+		"flare_gun":  # a fat short orange barrel
+			var orange := Color("#b0502c")
+			_cy(st, 0.028, 0.028, 0.14, Vector3(0, 0.045, 0.09), orange, along)
+			_cy(st, 0.032, 0.032, 0.02, Vector3(0, 0.045, 0.165), BLACK, along)
+			_bx(st, Vector3(0.036, 0.045, 0.07), Vector3(0, 0.032, 0.0), orange.darkened(0.25))
+			_bx(st, Vector3(0.034, 0.1, 0.045), Vector3(0, -0.025, -0.02), orange.darkened(0.1), Vector3(0.3, 0, 0))
+			_bx(st, Vector3(0.008, 0.008, 0.045), Vector3(0, -0.005, 0.035), BLACK)
 		"hatchet":
 			_cy(st, 0.017, 0.016, 0.34, Vector3(0, 0.08, 0), WOOD)
 			_bx(st, Vector3(0.08, 0.07, 0.024), Vector3(0.025, 0.23, 0), IRON)
@@ -261,10 +425,10 @@ static func _shape(st: SurfaceTool, id: String) -> void:
 
 
 ## The attachments, where they sit on a pistol or, with `long`, on a rifle or shotgun.
-static func _attached(st: SurfaceTool, mods: int, long: bool) -> void:
+static func _attached(st: SurfaceTool, mods: int, long: bool, muzzle: Vector3) -> void:
 	var along := Vector3(PI * 0.5, 0, 0)
 	if mods & SUPPRESSOR:
-		var at := Vector3(0, 0.03, 0.85) if long else Vector3(0, 0.047, 0.235)
+		var at := muzzle
 		_cy(st, 0.022, 0.022, 0.15, at, IRON, along)
 		for z in [-0.055, 0.0, 0.055]:
 			_cy(st, 0.0235, 0.0235, 0.012, at + Vector3(0, 0, z), TAPE, along)

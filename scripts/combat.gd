@@ -1,6 +1,6 @@
 extends RefCounted
 ## Pure weapon math, no scene access, so it can be unit tested. Positions are flat (y is ignored).
-## Weapon classes: fist, blunt, blade, sword (melee) and pistol, rifle, shotgun (ranged).
+## Weapon classes: fist, blunt, blade, sword (melee) and pistol, smg, rifle, shotgun, mg, crossbow, flare (ranged).
 
 const MELEE_CLASSES := ["fist", "blunt", "blade", "sword", "polearm"]
 const ZOMBIE_RADIUS := 0.45
@@ -11,7 +11,8 @@ const MAX_SPREAD := 0.6
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
 const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50,
-	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0}
+	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0,
+	"smg": 0.08, "mg": 0.25, "crossbow": 0.25, "flare": 0.2}
 const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
 
@@ -49,7 +50,7 @@ const SLING := 16
 const ATTACHMENT_BITS := {"suppressor": SUPPRESSOR, "scope": SCOPE, "ext_mag": EXT_MAG, "flashlight": FLASHLIGHT, "gun_sling": SLING}
 
 const SUPPRESSOR_WEAR := 1.0 / 30.0  # chance per shot that it gives out
-const LONG_GUNS := ["rifle", "shotgun"]
+const LONG_GUNS := ["rifle", "shotgun", "mg", "crossbow"]
 const DRAW_SECONDS := 0.8  # before a long gun brought up can fire
 const SLING_SECONDS := 0.25
 
