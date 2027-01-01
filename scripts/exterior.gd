@@ -208,14 +208,15 @@ void vertex() {
 }
 
 void fragment() {
-	// What hangs between the camera and the player thins to a screen of dots.
+	// What hangs between the camera and the player is cut away, with only a thin rim of dots: a whole screen of them
+	// crawls as the player walks.
 	if (peek.w > 0.0 && at.y > 0.7) {
 		vec3 rel = at - peek.xyz;
 		float near = dot(rel, eye);
 		float off = length(rel - eye * near);
 		if (near > 0.4 && off < peek.w) {
 			float dots = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-			if (dots < 0.86 * (1.0 - smoothstep(0.6 * peek.w, peek.w, off))) {
+			if (dots >= smoothstep(0.85 * peek.w, peek.w, off)) {
 				discard;
 			}
 		}
@@ -1022,7 +1023,7 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2, yard: Array = []) -> A
 			var r: Rect2 = roads[rng.randi() % roads.size()]
 			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size
 		if free.call(p):
-			_blood(s, p, 0.045, rng)
+			_blood(s, p, 0.040 + i * 0.002, rng)  # no two in one plane
 	for b in plan["buildings"]:
 		for d in b["doors"]:
 			if rng.randf() < 0.45 and area.has_point(Vector2(d["pos"])):
@@ -1112,7 +1113,7 @@ static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator, on_road: boo
 		0:  # papers
 			for i in 6:
 				var at := p + Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2))
-				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(0.3, 0.22), 0.0, 0.045,
+				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(0.3, 0.22), 0.0, 0.045 + i * 0.002,
 					Color(0.68, 0.65, 0.55) if i % 3 else Color(0.5, 0.25, 0.2))
 		1:  # rubbish bags
 			if not fits.call(Rect2(p - Vector2(0.7, 0.7), Vector2(1.4, 1.4))):
@@ -1130,7 +1131,7 @@ static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator, on_road: boo
 			for i in 9:
 				var at := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.9
 				var big := rng.randf_range(0.12, 0.4)
-				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(big, big * 0.8), 0.0, minf(big * 0.6, 0.06),
+				_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(big, big * 0.8), 0.0, minf(big * 0.6, 0.06) + i * 0.002,
 					CONCRETE.lerp(GRIME, rng.randf()))
 		4:  # a tyre and a fallen drum
 			if fits.call(Rect2(p - Vector2(0.42, 0.42), Vector2(0.84, 0.84))):

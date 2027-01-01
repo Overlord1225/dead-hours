@@ -14,10 +14,13 @@ const CONCRETE := Color(0.5, 0.49, 0.45)
 const STEEL := Color(0.38, 0.27, 0.2)
 const POST_OFF := 0.85  # the middle of a footbridge post from the middle line: 1.5 m stays free between the two
 const POST := 0.2
+const SHADE_STUB := 3.0  # a height line piece shorter than this at the end of a line is not shaded
+const SHADE_END := 3.0  # over this the shading of a line that ends dies away
 
 # One mesh for all the walls of a chunk. UV is the unit vector from the wall to its low side. Seen from the low side
 # the wall shows its stone face; from the high side it is only a low mud edge with a shadow beyond it, so that the eye
-# can tell which side is higher from any camera turn. `camera_toward` is the ground direction towards the camera.
+# can tell which side is higher from any camera turn. `camera_toward` is the ground direction towards the camera. A wall
+# seen nearly end on is part way between the two, so that nothing pops as the view turns.
 const CODE := """
 shader_type spatial;
 render_mode cull_disabled;
@@ -30,12 +33,8 @@ varying vec2 low;
 
 void vertex() {
 	low = UV;
-	face = step(0.0, dot(UV, camera_toward));
-	if (UV2.x > 0.5) {  // the shadow on the lower side, only where no stone face shows
-		VERTEX.y = mix(VERTEX.y, -0.2, face);
-	} else if (face < 0.5) {
-		VERTEX.y *= 0.22;
-	}
+	face = smoothstep(-0.25, 0.25, dot(UV, normalize(camera_toward)));
+	VERTEX.y *= mix(0.22, 1.0, face);
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -61,7 +60,28 @@ void fragment() {
 }
 """
 
+# The shadow beyond the mud edge, only where no stone face shows: dark at the wall, gone 0.9 m out. COLOR.a is 1 at
+# the wall and 0 at the far edge; UV as above.
+const SHADOW_CODE := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, depth_draw_never;
+
+global uniform vec2 camera_toward;
+
+varying float face;
+
+void vertex() {
+	face = smoothstep(-0.25, 0.25, dot(UV, normalize(camera_toward)));
+}
+
+void fragment() {
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ALPHA = 0.65 * COLOR.a * (1.0 - face);
+}
+"""
+
 static var _mat: ShaderMaterial
+static var _wall_shadow: ShaderMaterial
 static var _shade: StandardMaterial3D
 
 
@@ -74,6 +94,15 @@ static func wall_material() -> ShaderMaterial:
 		_mat = ShaderMaterial.new()
 		_mat.shader = shader
 	return _mat
+
+
+static func _wall_shadow_material() -> ShaderMaterial:
+	if _wall_shadow == null:
+		var shader := Shader.new()
+		shader.code = SHADOW_CODE
+		_wall_shadow = ShaderMaterial.new()
+		_wall_shadow.shader = shader
+	return _wall_shadow
 
 
 static func _shade_material() -> StandardMaterial3D:
@@ -95,7 +124,7 @@ static func build(chunk: Node3D, plan: Dictionary, area: Rect2, solid: Array, th
 		_steps(things, s[0], s[1])
 	for bridge in plan["bridges"]:
 		_bridge(chunk, things, bridge)
-	_contours(chunk, plan["contours"])
+	_contours(chunk, plan["contours"], plan["contours_near"])
 	if plan["forest"] > 0:
 		_floor_plants(things, plan, area)
 
@@ -109,6 +138,9 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 	var colors := PackedColorArray()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
+	var shadow_verts := PackedVector3Array()
+	var shadow_colors := PackedColorArray()
+	var shadow_uv := PackedVector2Array()
 	var body := StaticBody3D.new()
 	body.name = "TerraceBody"
 	body.add_to_group("see_through")  # low enough to look and shoot over
@@ -138,8 +170,11 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 		for end in [[a0, -d], [b0, d]]:
 			quad.call([at.call(end[0] + h, 0.0), at.call(end[0] - h, 0.0), at.call(end[0] - h, WALL_H), at.call(end[0] + h, WALL_H)],
 				STONE.darkened(0.15), Vector3(end[1].x, 0.0, end[1].y), Vector2(0, 1))
-		quad.call([at.call(a0 + h, 0.06), at.call(b0 + h, 0.06), at.call(b0 + low * 0.9, 0.06), at.call(a0 + low * 0.9, 0.06)],
-			Color(0.12, 0.11, 0.07), Vector3.UP, Vector2(1, 0))
+		var shadow := [at.call(a0 + h, 0.06), at.call(b0 + h, 0.06), at.call(b0 + low * 0.9, 0.06), at.call(a0 + low * 0.9, 0.06)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			shadow_verts.append(shadow[i])
+			shadow_colors.append(Color(0.08, 0.07, 0.04, 1.0 if i < 2 else 0.0))
+			shadow_uv.append(low)
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(a.distance_to(b), WALL_H, WALL_T)
@@ -156,10 +191,17 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, wall_material())
+	arrays = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = shadow_verts
+	arrays[Mesh.ARRAY_COLOR] = shadow_colors
+	arrays[Mesh.ARRAY_TEX_UV] = shadow_uv
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(1, _wall_shadow_material())
 	var m := MeshInstance3D.new()
 	m.name = "Terraces"
 	m.mesh = mesh
-	m.material_override = wall_material()
 	chunk.add_child(m)
 	chunk.add_child(body)
 	solid.append_array(MAP.terrace_cells(walls, plan["steps"]))
@@ -263,27 +305,68 @@ static func _rope(s: Exterior.Shape, from: Vector3, to: Vector3, thick: float, c
 		s.quad(from + pair[0], to + pair[0], to + pair[1], from + pair[1], color, pair[0] + pair[1])
 
 
-## Light above and shade below each height line, as on a slope.
-static func _contours(chunk: Node3D, contours: Array) -> void:
+## Light above and shade below each height line, as on a slope. Both are soft: nothing on the line itself, the most a
+## little way off it, and they die away where a line ends. `near` is what the chunks around have of the same lines.
+static func _contours(chunk: Node3D, contours: Array, near: Array) -> void:
 	if contours.is_empty():
 		return
+	var key := func(p: Vector2) -> Vector2i: return Vector2i((p * 10.0).round())
+	var all: Array = contours + near
+	var met := {}  # end of a line -> how many pieces have it
+	for c in all:
+		for p in [c[0], c[1]]:
+			met[key.call(p)] = met.get(key.call(p), 0) + 1
+	# A piece on its own, or a stub at the end of a line, reads as a dark patch: leave it out.
+	var drop := func(c: Array) -> bool:
+		var a_free: bool = met[key.call(c[0])] < 2
+		var b_free: bool = met[key.call(c[1])] < 2
+		return a_free and b_free or (a_free or b_free) and c[0].distance_to(c[1]) < SHADE_STUB
+	var kept := all.filter(func(c): return not drop.call(c))
+	var joined := {}  # end -> how many kept pieces have it
+	var way := {}  # end -> the sum of their downhill directions, so that the bands of a bend meet
+	for c in kept:
+		var low: Vector2 = (c[1] - c[0]).normalized().orthogonal() * -1.0
+		for p in [c[0], c[1]]:
+			joined[key.call(p)] = joined.get(key.call(p), 0) + 1
+			way[key.call(p)] = way.get(key.call(p), Vector2.ZERO) + low
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	for c in contours:
+		if drop.call(c):
+			continue
 		var a: Vector2 = c[0]
 		var b: Vector2 = c[1]
-		var d := (b - a).normalized()
-		var low := Vector2(-d.y, d.x)
-		var deep := 0.55 if c[2] > 0 else 0.4
-		for band in [[low * 2.6, Color(0.03, 0.04, 0.01, deep)], [-low * 1.0, Color(0.5, 0.45, 0.22, 0.14)]]:
-			var far: Vector2 = band[0]
-			var color: Color = band[1]
-			var fade := Color(color, 0.0)
-			var quad := [Vector3(a.x, 0.012, a.y), Vector3(b.x, 0.012, b.y), Vector3(b.x + far.x, 0.012, b.y + far.y),
-				Vector3(a.x + far.x, 0.012, a.y + far.y)]
-			for i in [0, 1, 2, 0, 2, 3]:
-				verts.append(quad[i])
-				colors.append(color if i < 2 else fade)
+		var length := a.distance_to(b)
+		var low_a: Vector2 = way[key.call(a)].normalized()
+		var low_b: Vector2 = way[key.call(b)].normalized()
+		var free_a: bool = joined[key.call(a)] < 2
+		var free_b: bool = joined[key.call(b)] < 2
+		# along the piece: [place 0 to 1, strength]
+		var along: Array = [[0.0, 0.0 if free_a else 1.0]]
+		var ramp := minf(SHADE_END / length, 0.5)
+		if free_a:
+			along.append([ramp, 1.0])
+		if free_b and (not free_a or ramp < 0.5):
+			along.append([1.0 - ramp, 1.0])
+		along.append([1.0, 0.0 if free_b else 1.0])
+		var deep := 0.22 if c[2] > 0 else 0.17
+		# [metres downhill, alpha] across each band
+		for band in [[Color(0.03, 0.04, 0.01), [[0.0, 0.0], [0.6, deep], [2.6, 0.0]]],
+				[Color(0.5, 0.45, 0.22), [[-1.0, 0.0], [-0.4, 0.1], [0.0, 0.0]]]]:
+			var across: Array = band[1]
+			for k in along.size() - 1:
+				for n in across.size() - 1:
+					var quad: Array = []
+					for corner in [[along[k], across[n]], [along[k + 1], across[n]], [along[k + 1], across[n + 1]],
+							[along[k], across[n + 1]]]:
+						var u: float = corner[0][0]
+						var p: Vector2 = a.lerp(b, u) + low_a.lerp(low_b, u) * corner[1][0]
+						quad.append([Vector3(p.x, 0.012, p.y), Color(band[0], corner[1][1] * corner[0][1])])
+					for i in [0, 1, 2, 0, 2, 3]:
+						verts.append(quad[i][0])
+						colors.append(quad[i][1])
+	if verts.is_empty():
+		return
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

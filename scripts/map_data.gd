@@ -295,7 +295,7 @@ func validate_all() -> Array[String]:
 func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
 		"walls": [], "posts": [], "soil": [], "trails": [], "tracks": [], "paddy": [], "terraces": [], "steps": [],
-		"contours": [], "bridges": [], "forest": 0, "theme": theme,
+		"contours": [], "contours_near": [], "bridges": [], "forest": 0, "theme": theme,
 		"clean": not playground.is_empty()}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
@@ -327,6 +327,16 @@ func _build_plan(c: Vector2i) -> Dictionary:
 	for t in _list(raw.get("contours", [])):
 		if _is_numbers(t, 5):
 			out["contours"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3]), int(t[4])])
+	if not out["contours"].is_empty():  # the lines go on into the chunks round this one: only their ends matter
+		for x in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				if x == 0 and z == 0:
+					continue
+				var next: Variant = _raw_chunk(c + Vector2i(x, z))
+				if next is Dictionary:
+					for t in _list(next.get("contours", [])):
+						if _is_numbers(t, 5):
+							out["contours_near"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3])])
 	for br in _list(raw.get("bridges", [])):
 		if _is_bridge(br, c):
 			out["bridges"].append({"a": Vector2(br["a"][0], br["a"][1]), "b": Vector2(br["b"][0], br["b"][1]),
@@ -390,6 +400,7 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	for f in range(1, floors.size() + 1):
 		upper.append(_make_floor(floors[f - 1], rect, f))
 	var stairs: Array = []
+	var flights := {}  # floor -> the walls of the flights on it
 	for st in _list(tpl.get("stairs", [])):
 		if not _is_stair(st) or int(st["floor"]) >= upper.size():
 			continue  # reported by _check_stairs
@@ -397,7 +408,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		stairs.append(flight)
 		var around: Dictionary = GEOM.stair_walls(flight)
 		for f in around:
-			(walls if f == 0 else upper[f - 1]["segments"]).append_array(around[f])
+			if not flights.has(f):
+				flights[f] = []
+			flights[f].append_array(around[f])
 	var room_doors: Array = []
 	for f in upper.size() + 1:
 		var source: Dictionary = tpl if f == 0 else floors[f - 1]
@@ -424,6 +437,12 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	var front := "" if doors.is_empty() else str(doors[0]["side"])
 	if str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
 		doors = []  # door_x only tells which way the building faces
+	# A flight beside an outer wall needs no second wall there: two in one place flicker, windows and boards too.
+	for f in flights:
+		var outer: Array = GEOM.outer_segments(rect, doors) if f == 0 else upper[f - 1]["segments"].slice(0, 4)
+		if f == 0 and str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
+			outer = []
+		(walls if f == 0 else upper[f - 1]["segments"]).append_array(GEOM.trim_segments(flights[f], outer))
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
 		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": front, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
@@ -622,23 +641,24 @@ func scan_world() -> Dictionary:
 
 func _read_chunk(c: Vector2i) -> Dictionary:
 	var key := "%d_%d" % [c.x, c.y]
-	var parsed: Variant
-	if _lazy:
-		var chunks: Dictionary = _region(_region_of(c))["chunks"]
-		if not chunks.has(key):
-			return {}
-		parsed = chunks[key]
-	elif not _chunk_paths.has(c):
-		return {}
-	elif _by_region:
-		parsed = _region(_region_of(c))["chunks"].get(key)
-	else:
-		parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
+	var parsed: Variant = _raw_chunk(c)
 	if not parsed is Dictionary:
 		_fail("chunk %s: not a valid JSON object" % key)
 		return {}
 	_check_chunk(c, parsed)
 	return parsed
+
+
+## The data of chunk `c` as it is in its file, unchecked; {} where there is none.
+func _raw_chunk(c: Vector2i) -> Variant:
+	var key := "%d_%d" % [c.x, c.y]
+	if _lazy:
+		return _region(_region_of(c))["chunks"].get(key, {})
+	if not _chunk_paths.has(c):
+		return {}
+	if _by_region:
+		return _region(_region_of(c))["chunks"].get(key)
+	return JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
 
 
 static func _region_of(c: Vector2i) -> Vector2i:

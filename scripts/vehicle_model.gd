@@ -181,10 +181,10 @@ static func _pickup(root: Node3D, body: Node3D, paint: Color) -> void:
 	_box(body, Vector3(1.82, 0.45, 1.3), Vector3(0, 1.58, 0.95), GLASS)
 	_box(body, Vector3(1.7, 0.1, 1.5), Vector3(0, 1.93, 0.9), paint.darkened(0.2))
 	# open bed: floor and three walls
-	_box(body, Vector3(1.8, 0.06, 2.3), Vector3(0, 1.1, -1.3), DARK)
-	_box(body, Vector3(0.1, 0.45, 2.3), Vector3(0.9, 1.35, -1.3), paint.darkened(0.1))
-	_box(body, Vector3(0.1, 0.45, 2.3), Vector3(-0.9, 1.35, -1.3), paint.darkened(0.1))
-	_box(body, Vector3(1.8, 0.45, 0.1), Vector3(0, 1.35, -2.45), paint.darkened(0.1))
+	_box(body, Vector3(1.8, 0.06, 2.29), Vector3(0, 1.11, -1.3), DARK)  # above the body under it, not level with it
+	_box(body, Vector3(0.1, 0.45, 2.3), Vector3(0.895, 1.35, -1.3), paint.darkened(0.1))
+	_box(body, Vector3(0.1, 0.45, 2.3), Vector3(-0.895, 1.35, -1.3), paint.darkened(0.1))
+	_box(body, Vector3(1.8, 0.45, 0.1), Vector3(0, 1.35, -2.445), paint.darkened(0.1))
 	_box(body, Vector3(1.8, 0.45, 0.1), Vector3(0, 1.35, -0.2), paint.darkened(0.1))
 	_box(body, Vector3(1.94, 0.14, 0.14), Vector3(0, 0.55, 2.5), CHROME)
 	_box(body, Vector3(1.94, 0.14, 0.14), Vector3(0, 0.55, -2.5), CHROME)
@@ -214,7 +214,7 @@ static func _jeepney(root: Node3D, body: Node3D, paint: Color) -> void:
 	# benches along both sides
 	for sx in [-1.0, 1.0]:
 		_box(body, Vector3(0.5, 0.12, 2.8), Vector3(sx * 0.72, 1.15, -1.0), DARK)
-		_box(body, Vector3(0.1, 0.4, 2.8), Vector3(sx * 0.95, 1.4, -1.0), DARK)
+		_box(body, Vector3(0.1, 0.4, 2.8), Vector3(sx * 0.945, 1.4, -1.0), DARK)
 	# roof rack with a bundle
 	_box(body, Vector3(1.7, 0.08, 2.4), Vector3(0, 2.62, -1.4), DARK)
 	_box(body, Vector3(1.0, 0.35, 0.8), Vector3(0.2, 2.82, -1.3), Color(0.5, 0.42, 0.3))
@@ -261,7 +261,7 @@ static func _motorcycle(root: Node3D, body: Node3D, paint: Color) -> void:
 	for sx in [-1.0, 1.0]:
 		_box(body, Vector3(0.14, 0.08, 0.08), Vector3(sx * 0.34, 1.16, 0.46), TYRE)  # grips
 	_box(body, Vector3(0.1, 0.1, 0.6), Vector3(-0.18, 0.46, -0.6), CHROME)  # exhaust
-	_box(body, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.94, -0.92), CHROME)  # rack
+	_box(body, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.94, -0.915), CHROME)  # rack
 	_lamps(root, body, 0.72, -1.04, 0.07, 1.0)
 
 
