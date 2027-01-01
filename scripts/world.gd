@@ -1787,9 +1787,18 @@ func _window_cut() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _apply_window(id: String, broken: bool, barricade: int) -> void:
+	if broken and not window_info(id)["broken"]:
+		_shed_glass(Windows.pos_of(id))
 	window_broken[id] = broken
 	window_bars[id] = barricade
 	_repaint_windows()
+
+
+## The pane falls apart: pieces fly and stay on the floor a while.
+func _shed_glass(at: Vector3) -> void:
+	var glass := Color("#bfe0e6")
+	Fx.spray(self, at + Vector3(0, (Windows.SILL + Windows.HEAD) * 0.5, 0), Vector3.ZERO, 1.2, 16, glass, 0.07, 8.0, 0.8)
+	Fx.stain(self, at, 0.25, 12, glass.darkened(0.2))
 
 
 @rpc("authority", "reliable")

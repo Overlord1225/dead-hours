@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless test of things that open while used: furniture, trunks, appliances, built things, the noise of it, the
-## matching body moves.
+## matching body moves and the glass of a broken window.
 ## Run: godot --headless --fixed-fps 60 --path <project> --script res://tests/openings_unit.gd
 
 const CONTAINER := "res://scripts/container.gd"
@@ -57,6 +57,7 @@ func _run() -> void:
 		await _check_trunks()
 		await _check_noise()
 		await _check_motion()
+		await _check_glass()
 	print("%d failed" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -192,3 +193,17 @@ func _check_motion() -> void:
 	wardrobe.free()
 	p.hud.toggle_panel(false)
 	await frames(5)
+
+
+func _check_glass() -> void:
+	var Windows = load("res://scripts/windows.gd")
+	Windows.forced = Windows.WHOLE
+	var bits := func(): return world.get_children().filter(func(c): return c.get_script() == load("res://scripts/fx.gd")).size()
+	var before: int = bits.call()
+	var id: String = Windows.id_of(Vector2(p.position.x, p.position.z + 2), 0)
+	world._apply_window(id, true, 0)
+	check("a breaking window sheds glass", bits.call() >= before + 2, "%d %d" % [before, bits.call()])
+	before = bits.call()
+	world._apply_window(id, true, 0)
+	check("a broken one does not again", bits.call() <= before)
+	Windows.forced = -1
