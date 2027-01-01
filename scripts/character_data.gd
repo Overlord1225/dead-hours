@@ -60,11 +60,13 @@ const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "ru
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
 	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
 const SHOE_COLORS := ["#211f1f", "#4a3320", "#8a6a48", "#eeeeee", "#7a7a82", "#2f4a7a", "#a83232", "#2e6f40"]
-const SKIN_TONES := ["#f1d0b4", "#e0b48e", "#c68e63", "#a06b43", "#7a4a2c", "#5a3520"]
+const SKIN_TONES := ["#f7dcc4", "#f1d0b4", "#e9c19c", "#e0b48e", "#d4a277", "#c68e63", "#b47d53",
+	"#a06b43", "#8d5a36", "#7a4a2c", "#6a4026", "#5a3520", "#48291a", "#3a2014"]  # light to dark
 const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a",
 	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0", "#e2d9bd", "#b05a78"]
 const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
 	"#a89674", "#5a7fa8", "#26345c", "#c59b34"]
+const DEFAULT_SKIN := "#e0b48e"
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 const DEFAULT_SHOES := "#211f1f"
@@ -127,7 +129,7 @@ static func perks_text(profession: String) -> String:
 
 
 static func defaults() -> Dictionary:
-	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
+	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": DEFAULT_SKIN,
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
 		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
 		"build": "average", "hat": "none", "glasses": "none", "belt": "none", "back": "none", "slung": "none",

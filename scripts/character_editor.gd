@@ -206,7 +206,11 @@ func _build_profession(page: VBoxContainer) -> void:
 func _build_body(page: VBoxContainer) -> void:
 	_shape_row(page, "Body", "gender", ["Male", "Female"], CharData.GENDERS)
 	_shape_row(page, "Build", "build", ["Slim", "Average", "Heavy"], CharData.BUILDS)
-	var skin := _row(page, "Skin")
+	var skin := GridContainer.new()  # all in sight, in two rows
+	skin.columns = ceili(CharData.SKIN_TONES.size() / 2.0)
+	skin.add_theme_constant_override("h_separation", 10)
+	skin.add_theme_constant_override("v_separation", 10)
+	_row(page, "Skin").add_child(skin)
 	var group := ButtonGroup.new()
 	for c in CharData.SKIN_TONES:
 		var b := _swatch(c, 60)

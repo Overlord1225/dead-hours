@@ -127,9 +127,15 @@ func _run() -> void:
 	editor.show_tab(2)
 	await frames(3)
 	check("the Hair tab looks at the head", editor._camera.size < 1.0)
+	editor.size = Vector2(1216, 684)
 	editor.show_tab(1)
 	await frames(3)
 	check("the Body tab shows the whole person", editor._camera.size > 2.0)
+	var swatches: Array = editor._pages[1].find_children("*", "GridContainer", true, false)[0].get_children()
+	var room := Rect2(editor.global_position, Vector2(editor.size.x, editor._next.get_global_rect().position.y - editor.global_position.y))
+	var hidden := swatches.filter(func(b): return not room.encloses(b.get_global_rect()))
+	check("every skin tone is in sight at 1216", swatches.size() == CharData.SKIN_TONES.size() and hidden.is_empty(), str(hidden.size()))
+	editor.size = Vector2(1536, 684)
 
 	# The strip: an existing colour shows as the nearest box and stays as it is until slid.
 	editor.show_tab(2)
