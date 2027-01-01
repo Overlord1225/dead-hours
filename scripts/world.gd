@@ -2212,6 +2212,8 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 	var now := GameState.abs_hours()
 	var extra := {"locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
+	if player_colors.has(owner):
+		extra["color"] = player_colors[owner]  # the index only: the uid never leaves the host
 	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
 	bag_owners[bid] = owner
 	_apply_built.rpc(bid, "lootbag", _on_floor(pos), 0.0, 1, extra)
@@ -3404,6 +3406,9 @@ func _load_save(data: Dictionary) -> void:
 	player_colors = {}
 	for k in data.get("colors", {}):  # none in a save from before 0.26
 		player_colors[str(k)] = int(data["colors"][k])
+	for bid in bag_owners:  # packs dropped before 0.28 have no colour yet
+		if built.has(bid) and player_colors.has(bag_owners[bid]):
+			built[bid]["extra"]["color"] = player_colors[bag_owners[bid]]
 	fallen = data.get("fallen", {})
 	_next_id = int(data.get("next_id", 1))
 
