@@ -19,6 +19,7 @@
 - Continue needs the exact game version: a version bump would block 0.26.0 saves. Fix before release.
 - `professions_unit` 7 failures: expects no healing while infected (rule changed in 483c109).
 - Joystick check fails now and then (smoke, run_mp client). Older failing tests: city driving, gun aim lock, death animation, minimap close.
+- Weapon animation problems: see `hunt-weapons.md` (spear and pitchfork support hand, blowgun not at mouth, long guns at arm's length, axe one-handed). Videos are copied to `Downloads\Dead Hours videos`; refresh them there after fixing.
 - Gun video findings: muzzle flash and tracer stay level while the gun kicks up; flare gun acts like a bullet gun; all guns share 3 shot samples (0 dB, may clip); slingshot, blowgun, crossbow use the melee swing sound; slingshot drops hands after a shot.
 - `layout_editor.gd` and wording leftovers listed in the ledger.
 
