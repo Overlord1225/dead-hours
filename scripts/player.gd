@@ -354,7 +354,11 @@ func _ready() -> void:
 		if not restore.is_empty():
 			load_save(restore)
 		if not created:
-			hud.show_creation()
+			if GameState.new_character.is_empty():
+				hud.show_creation()
+			else:  # chosen in the menu, before the world loaded
+				create_character.call_deferred(GameState.new_character)
+				GameState.new_character = {}
 
 
 func _world() -> Node:
@@ -1721,7 +1725,7 @@ func _die() -> void:
 	_stop_dispose()
 	_stand_down()
 	health = 0.0
-	if Net.solo:  # a solo world ends with its character: nothing to drop, report or respawn
+	if Net.solo and not Net.rules["respawn"]:  # hardcore: the world ends with its character, nothing to drop or report
 		_world().end_world()
 		hud.show_death()
 		return

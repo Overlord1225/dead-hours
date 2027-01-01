@@ -497,6 +497,7 @@ func _process(_delta: float) -> bool:
 			step = 16
 		16:
 			# Player death: the bag becomes a loot bag, respawn asks the host where to wake up.
+			root.get_node("/root/Net").rules["respawn"] = true  # this host starts with permadeath on
 			player.invulnerable = false
 			player.inv.clear()
 			_fill_bag()
@@ -547,9 +548,11 @@ func _process(_delta: float) -> bool:
 			check("the death screen is gone", not player.hud._death.visible)
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
-			check("the host changes the difficulty", said == "Difficulty is hard." and rules["difficulty"] == "hard", said)
+			check("the host changes the difficulty", said == "Difficulty is hardcore." and rules["difficulty"] == "hardcore", said)
 			var saved: Dictionary = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
-			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hard" and not saved.has("rules_file"), str(saved.get("rules")))
+			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hardcore" and not saved.has("rules_file"), str(saved.get("rules")))
+			world.set_rule("difficulty", "normal")
+			world.set_rule("respawn", true)  # hardcore switched it off
 			# Keep inventory: the same penalty, but the things stay with the character.
 			world.set_rule("keep_inventory", true)
 			player.inv.clear()

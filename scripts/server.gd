@@ -53,7 +53,7 @@ func _start(args: PackedStringArray) -> void:
 		log_line("No config found. Wrote a default one to %s. Edit it and restart to change settings." % cfg_path)
 	else:
 		log_line("Config: %s" % cfg_path)
-	for e in loaded["errors"]:
+	for e in loaded["errors"] + loaded["warnings"]:
 		log_line("Config warning: " + str(e))
 	if loaded["fatal"] != "":
 		log_line(loaded["fatal"])

@@ -537,6 +537,35 @@ class Switch extends Button:
 		draw_string(f, knob.position + Vector2(0, 33), "ON" if button_pressed else "OFF", HORIZONTAL_ALIGNMENT_CENTER, 54, 28, Look.INK)
 
 
+## A tick box with its words beside it, and a hint under them; the whole row takes the tap.
+class Check extends Button:
+	const Look := preload("res://scripts/ui.gd")
+
+	var words := ""
+	var hint := ""
+
+	func _init(text_: String, hint_ := "") -> void:
+		words = text_
+		hint = hint_
+		toggle_mode = true
+		custom_minimum_size = Vector2(0, 60)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		toggled.connect(func(_on): queue_redraw())
+
+	func _draw() -> void:
+		var top := (size.y - 48.0) / 2.0
+		draw_rect(Rect2(0, top, 48, 48), Look.INK)
+		draw_rect(Rect2(2, top + 2, 44, 44), Look.BONE, false, 4.0)
+		if button_pressed:
+			draw_polyline(PackedVector2Array([Vector2(10, top + 25), Vector2(20, top + 35), Vector2(38, top + 13)]), Look.YELLOW, 7.0)
+		var ink := Color(Look.TEXT, 0.5 if disabled else 1.0)
+		var line := size.y / 2.0 + (10.0 if hint == "" else -2.0)
+		draw_string(Look.font(), Vector2(66, line), words, HORIZONTAL_ALIGNMENT_LEFT, size.x - 66, 26, ink)
+		if hint != "":
+			draw_string(Look.font(), Vector2(66, line + 24), hint, HORIZONTAL_ALIGNMENT_LEFT, size.x - 66, 18, Color(Look.DIM, ink.a))
+
+
 ## A plate of painted metal with worn edges, drawn from one of the textures in assets/ui/sign.
 class Plate extends StyleBox:
 	var tex: Texture2D

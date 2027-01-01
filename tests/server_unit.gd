@@ -27,13 +27,28 @@ func _rules() -> void:
 	check("other values are no switch", ["maybe", "", 1, 0, null, []].all(func(v): return Rules.on_off(v) == null))
 	check("sanitize fills in the defaults", Rules.sanitize({}) == Rules.DEFAULTS)
 	var s := Rules.sanitize({"pvp": "on", "difficulty": "HARD", "respawn": "maybe", "password": "x", "junk": 1})
-	check("sanitize keeps only valid rules", s == {"respawn": true, "difficulty": "hard", "keep_inventory": false, "pvp": true, "whitelist": false,
+	check("sanitize keeps only valid rules", s == {"respawn": false, "difficulty": "hardcore", "keep_inventory": false, "pvp": true, "whitelist": false,
 		"sight": "normal", "hearing": "normal", "memory": "normal"}, str(s))
 	check("sanitize refuses a bad difficulty", Rules.sanitize({"difficulty": "brutal"})["difficulty"] == "normal")
 	var file := Rules.DEFAULTS.duplicate()
 	var saved := Rules.sanitize({"pvp": true, "difficulty": "hard"})
 	var m := Rules.merge(file, saved, file.duplicate())
-	check("a change made in game survives a restart", m["pvp"] and m["difficulty"] == "hard", str(m))
+	check("a change made in game survives a restart", m["pvp"] and m["difficulty"] == "hardcore", str(m))
+	var old_file := file.duplicate()
+	old_file["difficulty"] = "hard"  # as a world saved before the new name has it
+	var new_file := file.duplicate()
+	new_file["difficulty"] = "hardcore"
+	m = Rules.merge(new_file, {"pvp": true, "difficulty": "easy"}, old_file)
+	check("a save from when it was called hard keeps the change made in game", m["difficulty"] == "easy" and m["pvp"], str(m))
+	check("hardcore is always permadeath", not Rules.sanitize({"difficulty": "hard", "respawn": true})["respawn"])
+	check("permadeath is on by default", not Rules.DEFAULTS["respawn"])
+	var warned := ServerConfig.parse('[server]\nrespawn="on"\n')
+	check("turning permadeath off is warned about", warned["config"]["respawn"] and warned["errors"].is_empty()
+		and warned["warnings"].size() == 1 and warned["warnings"][0].contains("OFF"), str(warned))
+	warned = ServerConfig.parse('[server]\ndifficulty=hard\nrespawn=on\n')
+	check("an old hard config reads as hardcore permadeath", warned["config"]["difficulty"] == "hardcore"
+		and not warned["config"]["respawn"] and warned["errors"].is_empty() and warned["warnings"].size() == 1, str(warned))
+	check("the default file warns about nothing", ServerConfig.parse(ServerConfig.DEFAULT_TEXT)["warnings"].is_empty())
 	var edited := file.duplicate()
 	edited["difficulty"] = "easy"
 	m = Rules.merge(edited, saved, file)
@@ -42,7 +57,7 @@ func _rules() -> void:
 	check("saved rules without the file's values are not used", Rules.merge(file, saved, {}) == file)
 	var back: Dictionary = JSON.parse_string(JSON.stringify({"rules": saved, "rules_file": file}))
 	check("rules survive the save file", Rules.merge(file, back["rules"], back["rules_file"]) == saved)
-	check("texts for players", Rules.text("respawn", file) == "Respawn is on." and Rules.text("difficulty", saved) == "Difficulty is hard."
+	check("texts for players", Rules.text("respawn", file) == "Respawn is off: permadeath is on." and Rules.text("difficulty", saved) == "Difficulty is hardcore."
 		and Rules.text("keep_inventory", file) == "Keep inventory is off." and Rules.text("pvp", saved) == "PvP is on."
 		and Rules.text("whitelist", file) == "The whitelist is off.")
 

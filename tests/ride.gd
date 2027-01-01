@@ -61,6 +61,7 @@ func _boot() -> void:
 		root.get_node("/root/SaveSystem").dir = "user://ride_test_saves"  # never touch real saves
 		net.host(port, 4, true)  # solo: local address only and no LAN broadcast
 		net.solo = false  # but a game with company: a friend who dies can respawn
+		net.rules["respawn"] = true  # a host starts with permadeath on
 		change_scene_to_file("res://scenes/world.tscn")
 		return
 	net.connected.connect(func(): change_scene_to_file("res://scenes/world.tscn"))

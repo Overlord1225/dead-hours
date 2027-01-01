@@ -228,12 +228,20 @@ func _cmd_rule(args: Array, key: String, sender: int) -> String:
 	if args.size() == 1:
 		if not Rules.CHOICES.has(key):
 			value = Rules.on_off(str(args[0]))
-		elif Rules.CHOICES[key].has(str(args[0]).to_lower()):
-			value = str(args[0]).to_lower()
+		elif Rules.CHOICES[key].has(Rules.word(key, str(args[0]))):
+			value = Rules.word(key, str(args[0]))
 	if value == null:
 		return _usage(cmd)
+	if Net.solo and Net.rules["difficulty"] == "hardcore":
+		return "A hardcore world stays hardcore."
 	world.set_rule(key, value)
+	if Net.solo:  # a solo game has permadeath on hardcore only
+		world.set_rule("respawn", Net.rules["difficulty"] != "hardcore")
 	var said := Rules.text(key, Net.rules)
+	if key == "respawn" and value:
+		if not Net.rules["respawn"]:
+			return "Difficulty is hardcore, which is always permadeath."
+		said = "Warning: permadeath is now OFF. Dead players come back."
 	for id in _listeners():
 		if id != sender:
 			_system.rpc_id(id, said)

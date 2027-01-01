@@ -2,13 +2,16 @@ extends RefCounted
 ## The rules a host or server owner sets: respawn, difficulty, keep inventory, PvP, the whitelist and how
 ## sharp the zombies' senses are. Pure logic.
 
-const DEFAULTS := {"respawn": true, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false,
+## Permadeath is "respawn" off. It is where a server and a hosted game start; a solo game sets "respawn" from its
+## difficulty.
+const DEFAULTS := {"respawn": false, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false,
 	"sight": "normal", "hearing": "normal", "memory": "normal"}
-## How much each difficulty multiplies the number of zombies and the damage of a bite.
+## How much each difficulty multiplies the number of zombies and the damage of a bite. Hardcore is also always
+## permadeath.
 const DIFFICULTY := {
 	"easy": {"zombies": 0.6, "bite": 0.6},
 	"normal": {"zombies": 1.0, "bite": 1.0},
-	"hard": {"zombies": 1.5, "bite": 1.5},
+	"hardcore": {"zombies": 1.5, "bite": 1.5},
 }
 ## How much each level multiplies the sight distance, the reach of a noise and the time spent searching.
 const SENSE := {
@@ -17,7 +20,7 @@ const SENSE := {
 	"memory": {"low": 0.5, "normal": 1.0, "high": 2.0},
 }
 ## The settings that are one of a few words; the rest are switches.
-const CHOICES := {"difficulty": ["easy", "normal", "hard"], "sight": ["low", "normal", "high"],
+const CHOICES := {"difficulty": ["easy", "normal", "hardcore"], "sight": ["low", "normal", "high"],
 	"hearing": ["low", "normal", "high"], "memory": ["low", "normal", "high"]}
 
 
@@ -34,18 +37,26 @@ static func on_off(v: Variant) -> Variant:
 	return null
 
 
+## A choice as written in a save, a config file or a command: lower case, and "hard", the old name, is "hardcore".
+static func word(key: String, v: String) -> String:
+	var w := v.strip_edges().to_lower()
+	return "hardcore" if key == "difficulty" and w == "hard" else w
+
+
 ## Exactly the keys of DEFAULTS. A missing or invalid value becomes the default.
 static func sanitize(raw: Dictionary) -> Dictionary:
 	var out := DEFAULTS.duplicate()
 	for key in DEFAULTS:
 		var v: Variant = raw.get(key)
 		if CHOICES.has(key):
-			if v is String and CHOICES[key].has(v.strip_edges().to_lower()):
-				out[key] = v.strip_edges().to_lower()
+			if v is String and CHOICES[key].has(word(key, v)):
+				out[key] = word(key, v)
 		else:
 			var b: Variant = on_off(v)
 			if b != null:
 				out[key] = b
+	if out["difficulty"] == "hardcore":
+		out["respawn"] = false
 	return out
 
 
@@ -54,7 +65,12 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 static func merge(file: Dictionary, saved: Dictionary, saved_file: Dictionary) -> Dictionary:
 	var out := file.duplicate()
 	for key in DEFAULTS:
-		if saved.has(key) and saved_file.has(key) and typeof(saved_file[key]) == typeof(file.get(key)) and saved_file[key] == file[key]:
+		if not (saved.has(key) and saved_file.has(key)):
+			continue
+		var was: Variant = saved_file[key]
+		if was is String:
+			was = word(key, was)
+		if typeof(was) == typeof(file.get(key)) and was == file[key]:
 			out[key] = saved[key]
 	return sanitize(out)
 
@@ -65,4 +81,6 @@ static func text(key: String, rules: Dictionary) -> String:
 		var label := "Difficulty" if key == "difficulty" else "Zombie %s" % key
 		return "%s is %s." % [label, rules[key]]
 	var names := {"respawn": "Respawn", "keep_inventory": "Keep inventory", "pvp": "PvP", "whitelist": "The whitelist"}
+	if key == "respawn":
+		return "Respawn is on: permadeath is off." if rules[key] else "Respawn is off: permadeath is on."
 	return "%s is %s." % [names[key], "on" if rules[key] else "off"]

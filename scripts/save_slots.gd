@@ -100,7 +100,10 @@ static func _hosted(data: Dictionary) -> bool:
 		if data.get(key) is Dictionary and (data[key] as Dictionary).size() > 1:
 			return true
 	var rules: Dictionary = Rules.sanitize(data.get("rules", {}))
-	return rules.keys().any(func(k): return k != "difficulty" and rules[k] != Rules.DEFAULTS[k])
+	# In 0.26.0 respawn was on unless a host turned it off.
+	var was: Dictionary = Rules.DEFAULTS.merged({"respawn": true}, true)
+	return rules.keys().any(func(k): return k != "difficulty" and rules[k] != was[k] \
+		and not (k == "respawn" and rules["difficulty"] == "hardcore"))
 
 
 ## The world files of a folder, the most recently written first. One that cannot be read is left out.

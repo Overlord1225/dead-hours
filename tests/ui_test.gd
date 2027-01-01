@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "settings", "credits"], str(screens.keys()))
+	check("the nine screens exist", screens.keys() == ["main", "maps", "host_map", "host_slot", "host", "servers", "password", "settings", "credits"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
 	check("the main menu offers solo, multiplayer, settings and credits, and no Continue",
 		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Credits") and offered.has("Settings") and not offered.has("Character")
@@ -170,6 +170,12 @@ func _menu_layouts() -> void:
 		for map in ["suburb", "playtest"]:
 			menu._maps["host"] = map
 			menu._open_host()
+			await _settle()
+			check("the map step fits, " + at, _misplaced(menu._screens["host_map"]).is_empty(), str(_misplaced(menu._screens["host_map"])))
+			menu._show("host_slot")
+			await _settle()
+			check("the slot step fits, " + at, _misplaced(menu._screens["host_slot"]).is_empty(), str(_misplaced(menu._screens["host_slot"])))
+			menu._show("host")
 			await _settle()
 			var host: Control = menu._screens["host"]
 			check("Host a game has no scrollbar, " + at, host.find_children("*", "ScrollContainer", true, false).is_empty())
@@ -306,12 +312,21 @@ func _enter_world() -> void:
 			break
 
 
-func _make_character() -> void:
+## A world without a character of this player asks for one in the menu, before anything of it is loaded.
+func _confirm_survivor(before: String) -> void:
+	var net = root.get_node("/root/Net")
+	check("a new world shows the character screen first " + before, menu._current == "creation" and menu._creation != null
+		and not menu._entering and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer, menu._current)
+	menu._creation.find_children("*", "HBoxContainer", false, false)[0].start_pressed.emit()
+
+
+func _in_world_as_made() -> void:
 	for i in 600:
 		await process_frame
 		if current_scene.local_player() != null and not current_scene.loading:
 			break
-	current_scene.local_player().create_character({})
+	var p: Node = current_scene.local_player()
+	check("and the world starts with that survivor", p.created and not p.hud._create.visible)
 
 
 ## The Game settings screen of a local host, and the difficulty picker of Solo.
@@ -339,30 +354,75 @@ func _host_settings() -> void:
 	_split_saves(menu_root, slots)
 
 	menu._maps["host"] = "town"
-	menu._show("servers")
+	# Multiplayer goes map, save slot, setup, each with Back; joining is on the first of them.
+	var press := func(screen: String, starts: String):
+		menu._screens[screen].find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with(starts))[0].pressed.emit()
+	menu._show("main")
+	press.call("main", "Multiplayer")
+	check("Multiplayer asks for the map first", menu._current == "host_map" and menu._map_cards["host"].size() == menu.MAP_IDS.size())
+	press.call("host_map", "Join a game")
+	check("joining is one tap from there", menu._current == "servers")
+	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check("and Back returns", menu._current == "host_map")
+	menu._map_cards["host"]["city"].pressed.emit()
+	check("a map leads to its save slots", menu._current == "host_slot" and menu._maps["host"] == "city")
+	press.call("host_slot", "Next")
+	check("a slot leads to the setup", menu._current == "host")
+	for back in ["host_slot", "host_map", "main"]:
+		menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check("Back steps to " + back, menu._current == back, menu._current)
+	menu._maps["host"] = "town"
 	menu._open_host()
+	menu._show("host")
 	var c: Dictionary = menu._host_rules
-	check("Host a game opens with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
+	check("Host a game opens with the defaults, permadeath on, and starts nothing", menu._current == "host" and c["respawn"].button_pressed
 		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
 		and not c["whitelist"].button_pressed and menu._host_password.text == "" and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	check("no password field until its box is ticked", not menu._password_check.button_pressed and not menu._host_password.visible)
+	menu._password_check.button_pressed = true
+	check("ticking it shows the field", menu._host_password.visible)
 	check("an empty slot offers Start and a greyed Continue", menu._go["host"].text == "Start" and menu._continue["host"].disabled)
-	c["respawn"].button_pressed = false
+	# Permadeath is turned off only past a warning.
+	var yes_of := func() -> Button: return menu._asking.find_children("*", "Button", true, false).filter(func(b): return b.text == "Turn it off")[0]
+	var tap := func():
+		c["respawn"].button_pressed = not c["respawn"].button_pressed
+		c["respawn"].pressed.emit()
+	tap.call()
+	check("unticking permadeath asks first", menu._asking != null and c["respawn"].button_pressed)
+	menu._close_ask()
+	check("keeping it leaves it ticked", c["respawn"].button_pressed)
+	tap.call()
+	yes_of.call().pressed.emit()
+	check("and only a yes unticks it", not c["respawn"].button_pressed)
+	c["difficulty"].selected = 2
+	c["difficulty"].picked.emit(2)
+	check("hardcore locks permadeath on", c["respawn"].button_pressed and c["respawn"].disabled)
 	c["difficulty"].selected = 0
+	c["difficulty"].picked.emit(0)
+	check("and another difficulty unlocks it", c["respawn"].button_pressed and not c["respawn"].disabled)
+	tap.call()
+	yes_of.call().pressed.emit()
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()
+	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check("Back on the character screen returns to the setup and starts nothing", menu._current == "host" and menu._creation == null
+		and not menu._entering and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	menu._start_host()
+	_confirm_survivor("(host)")
 	var first: String = slots.dir(menu_root, "town", 0, "host")
-	check("the chosen settings are in force, in slot 1", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
+	check("the chosen settings are in force, in slot 1", net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
 		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
 		"%s %s" % [net.rules, saves.dir])
 	await _enter_world()
-	await _make_character()  # a world nobody played in is not saved
+	await _in_world_as_made()
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["host"] = "town"
 	menu._open_host()
+	menu._show("host")
 	c = menu._host_rules
-	check("the used slot shows the values of its save", not c["respawn"].button_pressed
+	check("the used slot shows the values of its save", not c["respawn"].button_pressed and not c["respawn"].disabled
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
 		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
 	var data: Dictionary = slots.read(menu_root, "town", 0, "host")
@@ -372,7 +432,10 @@ func _host_settings() -> void:
 	menu._host_password.text = "   "
 	c["pvp"].button_pressed = false
 	menu._start_host(true)
-	check("what is chosen wins over the save; spaces are no password", not net.rules["pvp"] and net.password == ""
+	check("a ticked box with no password starts nothing", not menu._entering and menu._status.text != "")
+	menu._password_check.button_pressed = false
+	menu._start_host(true)
+	check("what is chosen wins over the save; an unticked box is no password", not net.rules["pvp"] and net.password == ""
 		and net.pending_load.get("seed") == data.get("seed"))
 	await _enter_world()
 	await _back_to_menu()
@@ -395,13 +458,14 @@ func _host_settings() -> void:
 	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
 	menu._start_solo(false)
+	_confirm_survivor("(solo)")
 	var hard: Dictionary = net.rules.duplicate()
 	hard["difficulty"] = "normal"
-	check("a new solo game on Hard has every other setting at its default", net.solo and net.rules["difficulty"] == "hard"
-		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
+	check("a new hardcore solo game is permadeath with every other setting at its default", net.solo and net.rules["difficulty"] == "hardcore"
+		and not net.rules["respawn"] and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
 	var seed_one: int = state.world_seed
-	await _make_character()  # a world nobody played in is not saved
+	await _in_world_as_made()
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["solo"] = "city"
@@ -426,7 +490,7 @@ func _host_settings() -> void:
 	menu._slot_pick["solo"] = 0
 	menu._show_slots("solo")
 	menu._start_solo(true)
-	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.world_seed != 0
+	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hardcore" and state.world_seed != 0
 		and net.pending_load.get("seed") == seed_one)
 	await _enter_world()
 	await _back_to_menu()
@@ -477,19 +541,33 @@ func _wipe(dir: String) -> void:
 		DirAccess.remove_absolute(dir.path_join(fn))
 
 
-## A solo world ends with its character: the save is deleted and nothing brings it back.
+## Solo respawns; a hardcore world ends with its character: the save is deleted and nothing brings it back.
 func _solo_death(p: Node) -> void:
 	var world = current_scene
+	var net = root.get_node("/root/Net")
 	var path := "user://ui_test_saves/world_%d.json" % root.get_node("/root/GameState").world_seed
 	world.save_now()
 	check("the solo world is saved", FileAccess.file_exists(path))
 	p.invulnerable = false
+	net.rules["respawn"] = true  # as the menu sets it below hardcore
+	p._die()
+	for i in 10:
+		await process_frame
+	check("a solo death keeps the world and offers a respawn", FileAccess.file_exists(path) and not world.world_over
+		and p.hud._respawn_btn.visible, p.hud._death_label.text)
+	p.respawn()
+	for i in 30:
+		await process_frame
+	check("and respawning brings the character back", not p.dead and not p.hud._death.visible)
+	net.rules["respawn"] = false  # hardcore
+	p.invulnerable = false
+	var bags: int = world.built.values().filter(func(b): return b["type"] == "lootbag").size()
 	p._die()
 	check("dying solo deletes the save at once", not FileAccess.file_exists(path))
 	check("the screen says the world is over", p.hud._death.visible and p.hud._death_title.text == "This world is over"
 		and p.hud._death_label.text.begins_with("You lasted until day 1. The save is deleted."), p.hud._death_label.text)
 	check("no respawn button", not p.hud._respawn_btn.visible)
-	check("no loot bag", not world.built.values().any(func(b): return b["type"] == "lootbag"))
+	check("no loot bag", world.built.values().filter(func(b): return b["type"] == "lootbag").size() == bags)
 	world.save_now()
 	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	p.respawn()
