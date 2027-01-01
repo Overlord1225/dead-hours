@@ -102,6 +102,7 @@ var corpses := {}  # cid -> {name, pos: Vector3, rot: float, born: float}
 var _corpse_nodes := {}  # cid -> corpse.gd node
 var key_slots := {}  # host: container id -> key item ids waiting inside it for its first opening
 var stone_chunks := {}  # host: chunk -> true once its roadside stones were put down (saved)
+var haunted_chunks := {}  # host: chunk -> true once the zombies waiting in its houses were put there (saved)
 var opened_trunks := {}  # wreck trunks that have been opened, by anyone: their lids are no longer jammed
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
@@ -613,6 +614,7 @@ func _finish_chunk() -> void:
 	chunk_stats["built"] += 1
 	if multiplayer.is_server():
 		_drop_stones(c)
+		_haunt(c)
 	_work = {}
 
 
@@ -637,6 +639,43 @@ func _drop_stones(c: Vector2i) -> void:
 	_apply_ground(gid, "stone", found["count"], 0, pos)
 	for peer in _ready_peers:
 		_apply_ground.rpc_id(peer, gid, "stone", found["count"], 0, pos)
+
+
+## Host, once a chunk is first built: zombies are waiting inside some of its houses. Never in one close to a spawn
+## point (the houses a new character starts at), within view of a player, or past the zombie cap.
+func _haunt(c: Vector2i) -> void:
+	if haunted_chunks.has(c):
+		return
+	haunted_chunks[c] = true
+	var buildings: Array = map.plan(c)["buildings"].filter(func(b):
+		var full := Rect2(b["full"])
+		return not map.spawn_points.any(func(s: Vector3) -> bool:
+			var p := Vector2(s.x, s.z)
+			return p.distance_to(p.clamp(full.position, full.end)) < ZONES.VIEW_DIST))
+	var mult := float(Rules.DIFFICULTY[Net.rules["difficulty"]]["zombies"])
+	var blocked: Array = _chunks[c].get_meta("solid")
+	var spots: Array = ZONES.indoor_spots(GameState.world_seed, buildings, c, ZONES.INDOOR_CHANCE * mult,
+		func(cell: Vector2i) -> bool: return not blocked.has(cell))
+	var cap := GameState.zombie_cap(mult)
+	var count := get_tree().get_nodes_in_group("zombies").size()
+	var players := get_tree().get_nodes_in_group("players")
+	for pos in spots:
+		if count >= cap:
+			break
+		if players.any(func(p): return Vector2(p.position.x - pos.x, p.position.z - pos.z).length() < ZONES.VIEW_DIST):
+			continue
+		_add_zombie(pos)
+		count += 1
+
+
+func _add_zombie(pos: Vector3) -> void:
+	var z := ZOMBIE_SCENE.instantiate()
+	_zombie_counter += 1
+	z.name = "Z%d" % _zombie_counter
+	z.position = pos
+	z.set_meta("kind", "zombie")
+	entities.add_child(z, true)
+	_announce_entity(z, "zombie")
 
 
 func _unload_chunk(c: Vector2i) -> void:
@@ -3136,7 +3175,7 @@ func _save_data() -> Dictionary:
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
 		"containers": container_state,
-		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {}, "colors": player_colors,
 	}
@@ -3201,6 +3240,9 @@ func _load_save(data: Dictionary) -> void:
 	stone_chunks = {}
 	for c in data.get("stone_chunks", []):
 		stone_chunks[Vector2i(int(c[0]), int(c[1]))] = true
+	haunted_chunks = {}
+	for c in data.get("haunted_chunks", []):
+		haunted_chunks[Vector2i(int(c[0]), int(c[1]))] = true
 	key_slots = {}
 	for k in data.get("key_slots", {}):
 		key_slots[str(k)] = (data["key_slots"][k] as Array).duplicate()
@@ -3553,13 +3595,7 @@ func _physics_process(delta: float) -> void:
 	var spots: Array = ZONES.plan(map, players, positions, cap, GameState.is_night(), _rng, 2,
 		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell), mult)
 	for pos in spots:
-		var z := ZOMBIE_SCENE.instantiate()
-		_zombie_counter += 1
-		z.name = "Z%d" % _zombie_counter
-		z.position = pos
-		z.set_meta("kind", "zombie")
-		entities.add_child(z, true)
-		_announce_entity(z, "zombie")
+		_add_zombie(pos)
 
 
 ## Kicked, banned or refused: back to the menu, which shows Net.notice.

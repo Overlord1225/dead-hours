@@ -94,6 +94,37 @@ func _process(_delta: float) -> bool:
 	check("farthest sleeper chosen", Zones.farthest_sleeper(home, [Vector3(10, 0, 0), Vector3(100, 0, 0), Vector3(200, 0, 0), Vector3(70, 0, 0)]) == 2)
 	check("no sleeper, none removed", Zones.farthest_sleeper(home, [Vector3(10, 0, 0), Vector3(30, 0, 5)]) == -1)
 
+	# Zombies waiting inside houses.
+	var house := func(x: int, z: int) -> Dictionary:
+		return {"full": Rect2i(x, z, 8, 6), "rooms": [{"rect": Rect2i(x, z, 4, 6), "type": "living"},
+			{"rect": Rect2i(x + 4, z, 4, 6), "type": "bedroom"}]}
+	var houses: Array = [house.call(2, 2), house.call(20, 2), house.call(2, 20)]
+	var here := Vector2i.ZERO
+	var spots: Array = Zones.indoor_spots(5, houses, here, 1.0)
+	check("one indoor spot per building at chance 1", spots.size() == 3, str(spots))
+	var inside := spots.size() == 3
+	for i in spots.size():
+		var flat := Vector2(spots[i].x, spots[i].z)
+		inside = inside and spots[i].y == 0.0 and houses[i]["rooms"].any(func(r): return Rect2(r["rect"]).has_point(flat))
+	check("each spot is in a room of its building", inside, str(spots))
+	check("same seed and chunk, same spots", Zones.indoor_spots(5, houses, here, 1.0) == spots)
+	check("another seed, other spots", Zones.indoor_spots(6, houses, here, 1.0) != spots)
+	check("chance 0 gives none", Zones.indoor_spots(5, houses, here, 0.0).is_empty())
+	check("a building starting in the next chunk gives none",
+		Zones.indoor_spots(5, [house.call(34, 2)], here, 1.0).is_empty()
+		and Zones.indoor_spots(5, [house.call(-2, 2)], here, 1.0).is_empty())
+	check("that building counts in its own chunk", Zones.indoor_spots(5, [house.call(34, 2)], Vector2i(1, 0), 1.0).size() == 1)
+	var many: Array = []
+	for x in 20:
+		for z in 20:
+			many.append({"full": Rect2i(x, z, 1, 1), "rooms": [{"rect": Rect2i(x, z, 1, 1), "type": "living"}]})
+	var share: int = Zones.indoor_spots(5, many, here, 0.15).size()
+	check("chance 0.15 haunts some buildings", share > 30 and share < 90, str(share))
+	var one_free := func(c: Vector2i) -> bool: return c == Vector2i(7, 4)
+	check("only a free cell is used", Zones.indoor_spots(5, [house.call(2, 2)], here, 1.0, one_free) == [Vector3(7.5, 0.0, 4.5)])
+	check("no free cell, no spot",
+		Zones.indoor_spots(5, [house.call(2, 2)], here, 1.0, func(_c): return false).is_empty())
+
 	# Validation.
 	var bad = MapData.new()
 	bad.chunk_min = Vector2i(0, 0)

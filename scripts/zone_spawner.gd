@@ -9,6 +9,7 @@ const MAX_DIST := 46.0  # spawn ring outer radius around a player
 const COUNT_RADIUS := 40.0  # zombies within this of the spot count toward the local population
 const SLEEP_DIST := 60.0  # a zombie farther than this from every player sleeps
 const CHUNK_AREA := 1024.0
+const INDOOR_CHANCE := 0.15  # a building has a zombie waiting inside, before the difficulty's multiplier
 
 
 ## Zombies the zone wants within COUNT_RADIUS of a spot.
@@ -50,6 +51,33 @@ static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng
 			continue
 		out.append(pos)
 		count += 1
+	return out
+
+
+## Where zombies wait inside the buildings that start in `chunk` (Vector3, y = 0): each building has `chance` of one,
+## on a cell of one of its ground floor rooms. The same seed and building always roll the same.
+## is_free(cell: Vector2i) -> bool, if given, says the cell may be stood on. A building without such a cell gets none.
+static func indoor_spots(world_seed: int, buildings: Array, chunk: Vector2i, chance: float,
+		is_free: Callable = Callable()) -> Array:
+	var out: Array = []
+	var rng := RandomNumberGenerator.new()
+	for b in buildings:
+		var start: Vector2i = (b["full"] as Rect2i).position
+		if Vector2i((Vector2(start) / 32.0).floor()) != chunk:
+			continue
+		rng.seed = hash([world_seed, start, "haunt"])
+		if rng.randf() >= chance:
+			continue
+		var cells: Array = []
+		for room in b["rooms"]:
+			var r: Rect2i = room["rect"]
+			for x in range(r.position.x, r.end.x):
+				for y in range(r.position.y, r.end.y):
+					if not is_free.is_valid() or is_free.call(Vector2i(x, y)):
+						cells.append(Vector2i(x, y))
+		if not cells.is_empty():
+			var cell: Vector2i = cells[rng.randi() % cells.size()]
+			out.append(Vector3(cell.x + 0.5, 0.0, cell.y + 0.5))
 	return out
 
 
