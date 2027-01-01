@@ -11,8 +11,9 @@ extends RefCounted
 ## to `floor + 1`; dir points uphill.
 
 const STOREY := 2.8
-## House types on stilts: the ground floor is an open silong with no outer walls and no doors.
-const OPEN_GROUND := ["bahay_kubo"]
+## Types with no outer walls and no doors at ground level: the house on stilts over its silong, and the open pavilions
+## (their posts and rails: scripts/open_decor.gd).
+const OPEN_GROUND := ["bahay_kubo", "view_deck", "trail_shed", "carving_workshop", "sawmill_shed"]
 
 
 static func wall_segments(b: Dictionary) -> Array:

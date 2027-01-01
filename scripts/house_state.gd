@@ -22,6 +22,7 @@ const OWN := {  # house types with their own materials
 	"nipa_hut": {"wall": Color("#a8884e"), "floor": "bamboo"},
 	"bahay_kubo": {"wall": Color("#a8884e"), "floor": "bamboo"},
 	"ancestral_house": {"wall": Color("#8a6446"), "floor": "narra"},
+	"bale": {"wall": Color("#7d5a38"), "floor": "narra"},
 }
 
 

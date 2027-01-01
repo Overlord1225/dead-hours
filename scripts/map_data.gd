@@ -353,10 +353,11 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
 		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
+	var front := "" if doors.is_empty() else str(doors[0]["side"])
 	if str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
-		doors = []  # door_x only tells which way the house faces
+		doors = []  # door_x only tells which way the building faces
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
-		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": "" if doors.is_empty() else doors[0]["side"], "partition": part, "walls": walls, "rooms": rooms,
+		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": front, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
 
 
@@ -1020,7 +1021,7 @@ func _check_template(id: String, t: Variant) -> void:
 	if t.get("partition") != null and not _is_partition(t["partition"]):
 		_fail("template %s: partition needs numbers for x and gap_z" % id)
 	_check_rooms("template " + id, t["rooms"], w, d)
-	_check_walls("template " + id, t.get("walls", []), w, d)
+	_check_walls("template " + id, t.get("walls", []), w, d, str(t.get("look", "")) in GEOM.OPEN_GROUND)
 	if _list(t.get("containers", [])).is_empty() and _floors_of(t).all(func(f): return _list(f.get("containers", [])).is_empty()):
 		_fail("template %s: has no containers, so it can never hold loot" % id)
 	for tag in t.get("tags", []):
@@ -1063,7 +1064,8 @@ func _check_rooms(where: String, rooms: Variant, w: int, d: int) -> void:
 			_fail("%s: a room sticks out of the building" % where)
 
 
-func _check_walls(where: String, walls: Variant, w: int, d: int) -> void:
+## `edge`: an open pavilion names the walls it does have, which may lie on its outline.
+func _check_walls(where: String, walls: Variant, w: int, d: int, edge: bool = false) -> void:
 	if not walls is Array:
 		_fail("%s: walls must be a list" % where)
 		return
@@ -1077,7 +1079,7 @@ func _check_walls(where: String, walls: Variant, w: int, d: int) -> void:
 		var f := int(wl[3])
 		if (a != e) == (b != f):
 			_fail("%s: interior wall %s is not a straight line" % [where, str(wl)])
-		elif a < 0 or b < 0 or e > w or f > d or a > e or b > f or (a == e and (a < 1 or a > w - 1)) or (b == f and (b < 1 or b > d - 1)):
+		elif a < 0 or b < 0 or e > w or f > d or a > e or b > f or (not edge and ((a == e and (a < 1 or a > w - 1)) or (b == f and (b < 1 or b > d - 1)))):
 			_fail("%s: interior wall %s is not inside the building" % [where, str(wl)])
 
 

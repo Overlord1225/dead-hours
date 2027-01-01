@@ -12,6 +12,7 @@ const Ground := preload("res://scripts/ground.gd")
 const MapEdge := preload("res://scripts/map_edge.gd")
 const Grit := preload("res://scripts/grit.gd")
 const HouseState := preload("res://scripts/house_state.gd")
+const OpenDecor := preload("res://scripts/open_decor.gd")
 const STONE := Color("#9a917f")  # the ground floor of an ancestral house
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
@@ -335,6 +336,18 @@ func _add_stilts(parent: Node3D, full: Rect2i, area: Rect2) -> void:
 		_add_body(parent, "StiltBody", boxes).add_to_group("see_through")
 
 
+## The posts, rails and trade things of a mountain building (scripts/open_decor.gd).
+func _add_decor(parent: Node3D, b: Dictionary, area: Rect2, solid: Array) -> void:
+	var made := OpenDecor.build(b, area)
+	if not made["shape"].verts.is_empty():
+		var mesh: MeshInstance3D = made["shape"].node("Decor")
+		mesh.material_override = Grit.furniture_material()
+		parent.add_child(mesh)
+	if not made["boxes"].is_empty():
+		_add_body(parent, "DecorBody", made["boxes"]).add_to_group("see_through")
+	solid.append_array(made["cells"])
+
+
 ## The painted basketball court of a covered court, with a hoop at each end. Only drawn.
 func _add_court(parent: Node3D, room: Rect2) -> void:
 	var s := Exterior.Shape.new()
@@ -390,6 +403,8 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 			w.outward = Vector2(0, -1 if a.y == full.position.y else 1)
 		w.color = Exterior.wall_color(b_)
 		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
+		if b_.get("look", "") in OpenDecor.LOOKS:
+			w.windows = false  # plank walls: the native house and the workshops have none
 	var scheme := HouseState.scheme(b_)
 	if not scheme.is_empty():
 		w.inside = scheme["wall"]
@@ -436,7 +451,7 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
 	for room in b["rooms"]:
-		if not b.get("look", "") in GEOM.OPEN_GROUND:  # a silong has the ground for a floor
+		if b.get("look", "") != "bahay_kubo":  # a silong has the ground for a floor
 			_add_floor(chunk, room["rect"], room["type"], b["kind"], false, 0.0, b["full"], HouseState.scheme(b))
 		if b.get("look", "") == "covered_court" and room["type"] == "hall" and room["rect"].get_area() > 200 and r == b["full"]:
 			_add_court(chunk, Rect2(room["rect"]))
@@ -466,8 +481,10 @@ func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, we
 		(weighted if f == 0 else _upper_of(upper, f)["weighted"]).append_array(cells)
 
 	var area := Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))
-	if b.get("look", "") in GEOM.OPEN_GROUND:
+	if b.get("look", "") == "bahay_kubo":
 		_add_stilts(chunk, b["full"], area)
+	if b.get("look", "") in OpenDecor.LOOKS:
+		_add_decor(chunk, b, area, solid)
 	for s in b["stairs"]:
 		stairs.append(s.merged({"full": b["full"]}))  # path finding needs to know whose flight it is
 		_build_steps(own.get(int(s["floor"]), chunk), s, area)

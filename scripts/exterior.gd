@@ -21,6 +21,7 @@ const TEAL := Color(0.17, 0.45, 0.45)
 const CONCRETE := Color(0.5, 0.49, 0.45)
 const WHITE := Color(0.88, 0.89, 0.87)
 const WOOD := Color(0.42, 0.29, 0.17)
+const BROWN := Color(0.4, 0.23, 0.14)
 const HOUSE_ROOFS := [RED, GREEN, BLUE, RUST, GREY, MAROON, TEAL, RED, GREEN]
 const KIND_WALLS := {"church": Color(0.92, 0.89, 0.8), "school": Color(0.9, 0.8, 0.5), "hospital": WHITE,
 	"clinic": WHITE, "police": Color(0.6, 0.7, 0.85), "civic": Color(0.88, 0.85, 0.72), "mall": Color(0.85, 0.78, 0.72),
@@ -51,6 +52,22 @@ const LOOKS := {
 	"bahay_kubo": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
 	"ancestral_house": {"flat": false, "hip": true, "steep": 0.5, "roof": [Color(0.6, 0.29, 0.2)], "wall": Color(0.48, 0.32, 0.21)},
 	"shack": {"flat": false, "hip": false, "steep": 0.2, "roof": [RUST, GREY]},
+	# the mountain map: "rise" lifts the cap on the height of the roof, "eave" is how far it reaches past the walls
+	"bale": {"flat": false, "hip": true, "steep": 1.2, "rise": 4.0, "eave": 0.9, "roof": [THATCH, RUST, THATCH], "wall": WOOD},
+	"granary": {"flat": false, "hip": true, "steep": 1.2, "rise": 3.4, "eave": 0.8, "roof": [THATCH, RUST, THATCH], "wall": WOOD},
+	"lodge": {"flat": false, "hip": false, "steep": 0.45, "roof": [GREEN, RUST], "wall": Color(0.5, 0.36, 0.23),
+		"sign": ["LODGE", GREEN]},
+	"view_deck": {"flat": false, "hip": true, "steep": 0.4, "roof": [RUST, GREEN], "wall": WOOD,
+		"sign": ["VIEW DECK + SOUVENIRS", MAROON]},
+	"trail_shed": {"flat": false, "hip": false, "steep": 0.35, "roof": [RUST, GREY], "wall": WOOD},
+	"town_hall": {"flat": false, "hip": true, "steep": 0.45, "wall": Color(0.9, 0.86, 0.74), "roof": [GREEN],
+		"sign": ["TOWN HALL", MAROON]},
+	"ranger_station": {"flat": false, "hip": false, "steep": 0.55, "roof": [GREEN], "wall": Color(0.45, 0.42, 0.28),
+		"sign": ["FOREST RANGER", GREEN]},
+	"carving_workshop": {"flat": false, "hip": false, "steep": 0.4, "roof": [RUST, BROWN], "wall": WOOD,
+		"sign": ["WOODCARVING", RUST]},
+	"sawmill_shed": {"flat": false, "hip": false, "steep": 0.3, "roof": [GREY, RUST], "wall": Color(0.45, 0.43, 0.4),
+		"sign": ["SAWMILL", RUST]},
 	"camp_hut": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
 	"tarp_tent": {"flat": false, "hip": false, "steep": 1.0, "roof": [BLUE, ORANGE, TEAL, GREEN],
 		"wall": Color(0.45, 0.42, 0.32)},
@@ -302,11 +319,12 @@ static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
 	var look: Dictionary = LOOKS.get(b.get("look", ""), {})
 	var steep: float = look.get("steep", {"church": 0.8, "shack": 0.25, "warehouse": 0.28, "market": 0.3}.get(kind, 0.5))
 	var hip: bool = look.get("hip", kind in ["school", "civic"] or (kind in ["house", "store"] and pick(id, 4, 2) == 0))
-	var half := width * 0.5 + EAVE
-	var rise := minf(half * steep, 3.5 if kind == "church" else 2.3)
-	var long := length + EAVE * 2.0
+	var eave: float = look.get("eave", EAVE)
+	var half := width * 0.5 + eave
+	var rise := minf(half * steep, look.get("rise", 3.5 if kind == "church" else 2.3))
+	var long := length + eave * 2.0
 	# Points are (u along the ridge, v across it) from the eave corner.
-	var o := full.position - Vector2(EAVE, EAVE)
+	var o := full.position - Vector2(eave, eave)
 	var at := func(u: float, v: float, h: float) -> Vector3:
 		var p := o + (Vector2(u, v) if along_x else Vector2(v, u))
 		return Vector3(p.x, y - 0.15 + h, p.y)
@@ -343,8 +361,8 @@ static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
 				s.quad(at.call(u, v0, 0.0), at.call(u, v1, 0.0), at.call(absf(u - t1), v1, up.call(t1)),
 					at.call(absf(u - t0), v0, up.call(t0)), shade, Vector3.UP + out)
 		else:  # the triangle of wall under the slopes
-			var w := absf(u - EAVE)
-			s.tri(at.call(w, EAVE, 0.05), at.call(w, half * 2.0 - EAVE, 0.05), at.call(w, half, rise + 0.1), wall, out)
+			var w := absf(u - eave)
+			s.tri(at.call(w, eave, 0.05), at.call(w, half * 2.0 - eave, 0.05), at.call(w, half, rise + 0.1), wall, out)
 	# ridge cap
 	var cap := color.lightened(0.25)
 	var from := half if hip else 0.0

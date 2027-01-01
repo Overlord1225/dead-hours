@@ -11,13 +11,16 @@ import suburb_templates as S
 
 # id: (w, d, storeys)
 # The whole set the map is built from. id: (w, d, storeys)
-NEW = {"nipa_hut": (6, 6, 1), "bahay_kubo": (9, 9, 2), "ancestral_house": (13, 14, 2), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2), "health_station": (13, 13, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 9, 1)}
+NEW = {"nipa_hut": (6, 6, 1), "bahay_kubo": (9, 9, 2), "ancestral_house": (13, 14, 2), "bungalow": (11, 10, 1), "townhouse": (11, 12, 2), "shophouse": (8, 16, 2), "health_station": (13, 13, 1), "school_2f": (14, 20, 2), "farmhouse": (11, 9, 1),
+       "bale": (6, 6, 1), "granary": (5, 5, 1), "lodge": (13, 15, 2), "view_deck": (12, 9, 1), "trail_shed": (6, 4, 1),
+       "town_hall": (18, 15, 2), "ranger_station": (13, 9, 1), "carving_workshop": (11, 8, 1), "sawmill_shed": (16, 10, 1)}
 SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
        "nipa_hut", "bahay_kubo", "ancestral_house", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
        "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
        "camp_hut", "tarp_tent", "tarp_tent2",
        "shack", "boarding_house", "bakery", "water_station", "convenience_store", "fire_station", "city_hall", "hospital",
-       "parish_church", "warehouse", "warehouse2", "shophouse_3f", "office_3f", "jeepney_terminal"}
+       "bale", "granary", "lodge", "view_deck", "trail_shed", "town_hall", "ranger_station", "carving_workshop",
+       "sawmill_shed", "parish_church", "warehouse", "warehouse2", "shophouse_3f", "office_3f", "jeepney_terminal"}
 
 
 def storeys(t):

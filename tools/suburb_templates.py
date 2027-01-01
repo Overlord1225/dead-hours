@@ -1391,6 +1391,53 @@ add("jeepney_terminal", "civic", ["TTTTAAAAAAAAAAAAOOOO*4", "QQQQQQQQQQQQQQQQQQQ
            "Q": "n=*16 n*8 o*4 q*2 t h*2"})
 
 
+# --- Hagdang Ulap, the mountain map ------------------------------------------------------------
+# The native house (bale) and its granary (alang): one wooden room under a tall pyramid roof, posts at the corners.
+add("bale", "house", ["EEEEEE*6"], "", "sE", most=2, rooms={"E": "E u v q t p*2 m"})
+add("granary", "shed", ["EEEEE*5"], "", "sE", look="granary", most=1, rooms={
+    "E": [W("cupboard", "n", 1.6, table="kitchen"), P("sack", 3.5, 1.4), P("sack", 3.6, 2.4), P("sack", 1.4, 3.4),
+          P("sack", 1.4, 2.4)]})
+# A lodge: dining room, kitchen and store below, three rooms to let and a toilet above.
+add("lodge", "apartment", ["LLLLLLLKKKKKK*2", "SSSLLLLKKKKKK*5", "LLLLLLLKKKKKK", "LLLLLLLTTTTTT*4", "LLLLLLLRRRRRR*3"],
+    "LK LT LR", "sL eR", upper=["HHHHHHHBBBBBB*4", "HHHHHHHmmmmmm*4", "HHHHHHHbbbbbb*4", "HHHHHHHtttttt*3"],
+    up_links="HB Hm Hb Ht", most=10, rooms={
+    "L": "C D=*3 n*2 V", "K": "f v k u q o", "T": "l k q", "R": "r o*2 p*2"},
+    up_rooms={"H": "n*2", "B": "E E w d", "m": "E w d h", "b": "E E w", "t": "l k q"})
+# Open pavilions (see OPEN_GROUND in scripts/building_geometry.gd): posts for walls, the rails and the rest are drawn
+# by scripts/open_decor.gd. The door only tells which way they face.
+add("view_deck", "store", ["MMMMMMMMMMMM*9"], "", "sM", stock="store", most=3, rooms={
+    "M": [P("bench", 2.5, 2.4, "s"), P("bench", 5.0, 2.4, "s"), P("bench", 2.5, 4.4, "s"),
+          P("counter", 8.6, 6.0, "w"), P("chair", 9.6, 6.0, "e"), W("shelf", "e", 4.4), W("shelf", "e", 5.65),
+          W("shelf", "e", 6.9), P("box", 10.4, 7.8)]})
+add("trail_shed", "shed", ["EEEEEE*4"], "", "sE", most=1, rooms={
+    "E": [P("bench", 2.0, 1.4, "s"), W("toolbox", "n", 4.6, table="cart"), P("drum", 4.6, 2.6)]})
+add("town_hall", "civic", ["OOOOOOooooooTTTTTT*5", "IIIIIIIIIIIIIIIIII*2", "SSSIIIIIIIIIIIIIII*5",
+    "IIIIIIIIIIIIIIIIII*3"], "IO Io IT", "sI eI", upper=["QQQQQQQQQQQQrrrrrr*5", "IIIIIIIIIIIIIIIIII*10"],
+    up_links="IQ Ir", stock="office", most=10,
+    rooms={"O": workplace(1.75, 2.4) + workplace(4.25, 2.4) + [W("shelf", "n", 3.25), W("cabinet", "w", 3.4)],
+           "o": workplace(7.75, 2.4) + workplace(10.25, 2.4) + [W("shelf", "n", 9.25)], "T": "l*3 k*2 q",
+           "I": [P("counter", 9.0, 10.5, "n"), P("counter_plain", 10.6, 10.5, "n"), P("chair", 9.0, 9.7, "n")]
+                + [P("bench", x, z, "s") for z in (12.4,) for x in (4.6, 12.5, 14.6)]},
+    up_rooms={"Q": [P("table", 6.0, 2.4), P("chair", 4.9, 2.4, "w"), P("chair", 7.1, 2.4, "e"), W("board", "n", 6.0),
+                    W("cupboard", "w", 2.5)],
+              "r": "r*3 c o*3",
+              "I": [P("bench", x, z, "n") for z in (8.4, 10.0, 11.6) for x in (6.5, 9.0, 11.5)]})
+add("ranger_station", "civic", ["BBBBBTTTTRRRR*4", "OOOOOOOOOOOOO*5"], "OB OT OR", "sO eO", stock="office", most=6,
+    rooms={"B": "E E w", "T": "l k q", "R": "r x o*2 q",
+           "O": workplace(2.4, 6.0) + [W("cabinet", "w", 7.5), W("board", "w", 5.6), W("shelf", "e", 5.6),
+                                       P("table", 9.5, 6.4), P("chair", 10.7, 6.4, "e"), W("bench", "e", 8.0)]})
+add("carving_workshop", "store", ["MMMMMMMMMMM*8"], "", "sM", stock="hardware", most=3, rooms={
+    "M": [W("shelf", "w", 1.5, table="living"), W("toolbox", "w", 2.9, table="hardware"), P("table", 3.4, 2.4),
+          P("chair", 3.4, 3.4, "s"), P("table", 6.6, 2.4), P("chair", 6.6, 3.4, "s"), W("shelf", "e", 1.5, table="living"),
+          P("pallet", 9.4, 4.0), P("counter_plain", 7.6, 6.2, "n")]})
+add("sawmill_shed", "warehouse", ["RRRRRRRRRRRRRRRR*10"], "", "sR", most=3, rooms={
+    "R": [W("rack", "n", 3.0), W("toolbox", "w", 4.2, table="hardware"),
+          P("table", 6.4, 5.0), P("table", 7.8, 5.0), P("pallet", 12.4, 2.0), P("pallet", 13.8, 2.0),
+          P("pallet", 12.4, 3.4), P("pallet", 13.8, 3.4), P("drum", 14.5, 7.5), P("drum", 14.5, 8.5)]})
+# The walls of the two workshops that have some, on the template facing south: [x0, z0, x1, z1].
+TEMPLATES["carving_workshop"]["walls"] = [[0, 0, 11, 0], [0, 0, 0, 8], [11, 0, 11, 8]]
+TEMPLATES["sawmill_shed"]["walls"] = [[0, 0, 16, 0], [0, 0, 0, 6]]
+
 # --- camps -------------------------------------------------------------------------------------
 # Survivor shelters on open land, placed by the converter's camps(). Kind "shed": no yard fence, no windows.
 add("camp_hut", "shed", ["EEEEE*5"], "", "sE", look="camp_hut", most=1, rooms={"E": "E c o q t h"})
