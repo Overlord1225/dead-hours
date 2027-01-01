@@ -95,6 +95,39 @@ func _sections() -> void:
 		p.size() == 2 and _has(p, "bedroom of b_L0") and _has(p, "bedroom of template long"), str(p))
 
 
+## Every cupboard opens: each storable container of the big maps, ground floor and upstairs, has a loot table and
+## can be searched once it is in the world.
+func _cupboards() -> void:
+	var c: GDScript = load("res://scripts/container.gd")
+	var loot: Dictionary = load("res://scripts/loot_tables.gd").LOOT
+	var no_table: Array = []
+	var found := {}  # [kind, upstairs] -> table
+	for map_name in ["suburb", "city", "ulap"]:
+		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/buildings.json" % map_name))
+		for id in all:
+			var floors: Array = [all[id]] + all[id].get("floors", [])
+			for f in floors.size():
+				for ct in floors[f].get("containers", []):
+					if not ct["kind"] in c.STORABLE:
+						continue
+					if not loot.has(str(ct.get("table", ""))):
+						no_table.append("%s %s floor %d %s" % [map_name, id, f, ct["kind"]])
+					found[[ct["kind"], f > 0]] = str(ct.get("table", ""))
+	check("every cupboard of the maps has a loot table", no_table.is_empty(), str(no_table.slice(0, 10)))
+	var shut: Array = []
+	for key in found:
+		var node = c.new()
+		node.kind = key[0]
+		node.table = found[key]
+		root.add_child(node)
+		if not node.is_in_group("interactables"):
+			shut.append(key)
+		node.free()
+	var upstairs: int = found.keys().filter(func(k): return k[1]).size()
+	check("every kind of cupboard opens, ground floor and upstairs", upstairs > 0 and found.size() > upstairs and shut.is_empty(),
+		"%s of %s" % [shut, found.keys()])
+
+
 ## The granaries of Hagdang Ulap hold a cupboard and no rice sacks.
 func _granaries() -> void:
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/ulap/buildings.json"))
@@ -180,6 +213,7 @@ func _process(_delta: float) -> bool:
 	_share()
 	_sections()
 	_granaries()
+	_cupboards()
 
 	var bad := MapChecker.check(MapData.load_map("nope"))
 	check("missing map is a problem", not bad.is_empty())

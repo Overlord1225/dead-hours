@@ -116,6 +116,7 @@ func _process(_delta: float) -> bool:
 	_death_loss()
 	_death_damage()
 	_container_names()
+	_medicine_cabinets()
 	_furniture_storage()
 	# Recipes are consistent.
 	for rec in db.RECIPES:
@@ -139,7 +140,7 @@ func _process(_delta: float) -> bool:
 ## What the container screen and the search prompt call each kind.
 func _container_names() -> void:
 	var c = load("res://scripts/container.gd")
-	var names := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Medicine cabinet",
+	var names := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Cabinet",
 		"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
 		"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk", "": "Container", "nope": "Container"}
 	var bad := ""
@@ -168,7 +169,10 @@ func local_player() -> Node: return stub
 const STUB_PLAYER := """extends Node
 class Hud:
 	var cap := -1.0
-	func show_container(_cid, _contents, c := 0.0, _kind := "") -> void: cap = c
+	var title := ""
+	func show_container(_cid, _contents, c := 0.0, kind := "", table := "") -> void:
+		cap = c
+		title = load("res://scripts/container.gd").title_of(kind, table)
 class Skills:
 	func lvl(_name) -> int: return 0
 var inv = load("res://scripts/inventory.gd").new()
@@ -248,6 +252,40 @@ func _furniture_storage() -> void:
 			and p.inv.count_of("stone") == bag + 1, str(w.container_state[cid]))
 	w.store_in_container("never_opened", "stone", 1, 0)
 	check("storing into a container never opened makes none", not w.container_state.has("never_opened"))
+	w.free()
+	p.free()
+
+
+## A cabinet is a medicine cabinet, by name and by its red cross, only where its loot is medical.
+func _medicine_cabinets() -> void:
+	var c = load("res://scripts/container.gd")
+	var w = _script(STUB_WORLD).new()
+	var p = _script(STUB_PLAYER).new()
+	w.stub = p
+	var entities := Node3D.new()
+	entities.name = "Entities"
+	w.add_child(entities)
+	root.add_child(w)
+	var was := current_scene
+	current_scene = w
+	var bad := ""
+	for table in ["bathroom", "pharmacy", "ward", "church", "police", "office", "bedroom", "living", "store", "garage", "restaurant", ""]:
+		var medical: bool = table in ["bathroom", "pharmacy", "ward"]
+		var want := "Medicine cabinet" if medical else "Cabinet"
+		var node = c.new()
+		node.id = "cab_" + table
+		node.kind = "cabinet"
+		node.table = table
+		w.add_child(node)
+		w.container_meta[node.id] = {"kind": "cabinet", "table": table}
+		w._show_container(node.id, [_stack("bandage", 1)], 40.0)
+		var cross: bool = node.get_children().any(func(n): return n is MeshInstance3D and n.mesh == c.mesh_of("cabinet", 1))
+		if p.hud.title != want or node.prompt() != "Search " + want.to_lower() or cross != medical:
+			bad += "%s: %s / %s / cross %s; " % [table, p.hud.title, node.prompt(), cross]
+	check("a cabinet is a medicine cabinet only with medical loot", bad == "", bad)
+	var red := func(variant: int) -> bool: return c._parts("cabinet", variant).any(func(part): return part[6] == Color("#c0392b"))
+	check("only the medicine cabinet has a red cross", red.call(1) and not red.call(0))
+	current_scene = was
 	w.free()
 	p.free()
 

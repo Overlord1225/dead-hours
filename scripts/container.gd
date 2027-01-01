@@ -39,11 +39,12 @@ const SIZES := {
 }
 const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern", "sack", "monobloc"]  # only there to look at
 # What the screen and the search prompt call a kind; player storage, bodies and trunks too.
-const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Medicine cabinet",
+const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Cabinet",
 	"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
 	"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk"}
 # The searchable furniture that also takes what a player puts in it, as much as a crate does.
 const STORABLE := ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart"]
+const MEDICAL := ["bathroom", "pharmacy", "ward"]  # the loot tables that make a cabinet a medicine cabinet
 const FURNITURE_CAP := 40.0  # kg
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
@@ -62,7 +63,9 @@ const Grit := preload("res://scripts/grit.gd")
 static var _meshes := {}  # [kind, variant] -> Mesh, drawn with grit.gd's furniture material
 
 
-static func title_of(kind: String) -> String:
+static func title_of(kind: String, table := "") -> String:
+	if kind == "cabinet" and table in MEDICAL:
+		return "Medicine cabinet"
 	return TITLES.get(kind, "Container")
 
 
@@ -228,9 +231,12 @@ static func _parts(kind: String, variant := 0) -> Array:
 					[side * 0.76, 0, 0.06, 0.42, 0.0, 0.92, WOOD]])
 			return out
 		"cabinet":
-			return [[0, 0, 0.8, 0.5, 0.0, 1.2, PALE.darkened(0.1)], [0, 0.26, 0.74, 0.02, 0.58, 0.61, BLACK],
-				[0, 0.27, 0.2, 0.03, 0.75, 0.8, STEEL.darkened(0.4)], [0, 0.26, 0.25, 0.02, 0.95, 1.02, Color("#c0392b")],
-				[0, 0.26, 0.08, 0.025, 0.88, 1.1, Color("#c0392b")]]
+			var out := [[0, 0, 0.8, 0.5, 0.0, 1.2, PALE.darkened(0.1)], [0, 0.26, 0.74, 0.02, 0.58, 0.61, BLACK],
+				[0, 0.27, 0.2, 0.03, 0.75, 0.8, STEEL.darkened(0.4)]]
+			if variant == 1:  # a medicine cabinet: the red cross
+				out.append_array([[0, 0.26, 0.25, 0.02, 0.95, 1.02, Color("#c0392b")],
+					[0, 0.26, 0.08, 0.025, 0.88, 1.1, Color("#c0392b")]])
+			return out
 		"toolbox":
 			return [[0, 0, 0.9, 0.5, 0.0, 0.55, Color("#c0392b")], [0, 0, 0.9, 0.5, 0.55, 0.62, Color("#8e2a20")],
 				[0, 0, 0.5, 0.08, 0.62, 0.75, BLACK]]
@@ -426,7 +432,10 @@ func _ready() -> void:
 	add_child(col)
 
 	var variant := absi(id.hash()) % 3  # the same for every player
-	_extra(kind, Vector3.ZERO, variant if kind in ["bed", "sofa", "pallet", "monobloc"] else 0)
+	var look := variant if kind in ["bed", "sofa", "pallet", "monobloc"] else 0
+	if kind == "cabinet":
+		look = int(table in MEDICAL)
+	_extra(kind, Vector3.ZERO, look)
 
 	if rug:  # reaching out in front of the piece
 		var dining := kind == "dining"
@@ -454,7 +463,7 @@ func prompt() -> String:
 			return "Drink or fill a bottle at the sink"
 		"pump":
 			return get_tree().current_scene.pump_prompt(id)
-	return ("Search %s (empty)" if _known_empty() else "Search %s") % title_of(kind).to_lower()
+	return ("Search %s (empty)" if _known_empty() else "Search %s") % title_of(kind, table).to_lower()
 
 
 ## Short action word for the USE button (at most 8 characters).

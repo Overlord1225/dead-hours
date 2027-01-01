@@ -70,6 +70,7 @@ var _skills_box: VBoxContainer
 var _sel := {}  # what is picked in the bag: {"stack": s} or {"cont": index, "id": id}
 var _cont_id := ""
 var _cont_kind := ""  # what the open container is (container.gd), for its title
+var _cont_table := ""  # its loot table: some titles depend on it
 var _cont_items: Array = []
 var _cont_cap := 0.0  # kg capacity when the open container is player storage (crate, locker), else 0
 var _cont_filter := ""  # "" = all, else an ItemDB category; for the bag and the container alike
@@ -571,12 +572,13 @@ func toggle_panel(force = null) -> void:
 	_set_tab(_tab)
 
 
-func show_container(cid: String, contents: Array, cap: float = 0.0, kind: String = "") -> void:
+func show_container(cid: String, contents: Array, cap: float = 0.0, kind: String = "", table: String = "") -> void:
 	if cid != _cont_id:
 		_sel = {}
 	_cont_id = cid
 	_cont_cap = cap
 	_cont_kind = kind
+	_cont_table = table
 	_cont_items = contents
 	craft_screen.cook_source = ""
 	if not _panel.visible:
@@ -895,7 +897,7 @@ func _refresh_bag() -> void:
 func _build_container_header() -> void:
 	var top := UI.hbox(12)
 	top.custom_minimum_size = Vector2(0, 72)
-	var title := UI.label(Containers.title_of(_cont_kind), 34, UI.TEXT, true)
+	var title := UI.label(Containers.title_of(_cont_kind, _cont_table), 34, UI.TEXT, true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	if _cont_cap > 0.0:

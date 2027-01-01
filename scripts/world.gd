@@ -1999,7 +1999,7 @@ func _show_container(cid: String, contents: Array, cap: float) -> void:
 		_empty_seen.erase(cid)
 	var p := local_player()
 	if p:
-		p.hud.show_container(cid, contents, cap, container_kind(cid))
+		p.hud.show_container(cid, contents, cap, container_kind(cid), str(container_meta.get(cid, {}).get("table", "")))
 
 
 ## The kind of the container `cid`, "" if unknown here. Told from what every peer has, so it is not sent.
