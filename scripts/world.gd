@@ -95,6 +95,9 @@ var window_broken := {}  # window id (windows.gd) -> bool, only for windows some
 var window_bars := {}  # window id -> int hp of the boards
 const STREET_LIGHTS := 3
 var _street_lamps: Array[OmniLight3D] = []
+var door_gone := {}  # door id -> side of its doorway it fell to (-1 or +1 along its z), torn off for good
+var window_gone := {}  # window id -> true, frame smashed out for good
+var window_hp := {}  # window id -> blows its glass still takes from zombies (host only)
 var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
@@ -180,6 +183,8 @@ var _wanted: Array = []  # chunks to load, nearest first
 var _work := {}  # the chunk being built (_start_chunk), empty when none
 const STREAM_BUDGET_USEC := 4000  # per frame
 const GRID_BUDGET_USEC := 2000  # per frame
+const WAY_SLACK := 6.0  # m a zombie goes out of its way for a window (window_way)
+const WAY_REACH := 25.0
 const WALLS_REACH := 4.0  # m: the longest reach asked of window_near, and the metre one may walk before they are looked up again
 var _walls: Array = []  # see _walls_near
 var _walls_at := Vector3.INF
@@ -623,6 +628,8 @@ func _finish_chunk() -> void:
 		if d.get_script() == DOOR_SCRIPT:
 			var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, d.id, door_locks)
 			d.apply_state(info["open"], info["barricade"], true, info["locked"])
+			if door_gone.has(d.id):
+				d.destroy(int(door_gone[d.id]), true)
 	_set_cells(_work["solid"], true)
 	_set_weights(_work["weighted"], 4.0)
 	_set_upper(_work["upper"], true)
@@ -1321,6 +1328,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 	Net.peer_uids[id] = uid
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state, corpses)
+	_gone_state.rpc_id(id, door_gone, window_gone)
 	_window_state.rpc_id(id, window_broken, window_bars)
 	_wrecks_opened.rpc_id(id, container_state.keys().filter(func(c): return str(c).begins_with("wreck_")))
 	_door_lock_state.rpc_id(id, door_locks)
@@ -1583,9 +1591,13 @@ func _find_door(id: String) -> Node:
 	return null
 
 
-## {open, barricade, locked}
+## {open, barricade, locked, gone}
 func door_info(id: String) -> Dictionary:
-	return BreakIn.door(door_state, door_barricade, GameState.world_seed, id, door_locks)
+	if door_gone.has(id):
+		return {"open": true, "barricade": 0, "locked": false, "gone": true}
+	var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, id, door_locks)
+	info["gone"] = false
+	return info
 
 
 ## Host. A player pried, picked, pulled planks off or struck a door ("pry", "pick", "planks", "bash").
@@ -1620,7 +1632,7 @@ func request_break(id: String, how: String) -> void:
 			else:
 				_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS, 0)
 		"bash":
-			bash("d:" + id, 1)
+			bash("d:" + id, 1, p.position)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1628,7 +1640,7 @@ func request_door(id: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var info := door_info(id)
-	if info["barricade"] > 0:
+	if info["barricade"] > 0 or info["gone"]:
 		return
 	if info["locked"]:  # opens by hand from inside only
 		var p := entities.get_node_or_null(str(_sender()))
@@ -1691,7 +1703,7 @@ func request_barricade(id: String, hp: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var p := entities.get_node_or_null(str(_sender()))
-	if door_info(id)["locked"] and (p == null or not is_indoors(p.position)):  # a locked door is boarded from inside
+	if door_gone.has(id) or door_info(id)["locked"] and (p == null or not is_indoors(p.position)):  # a locked door is boarded from inside
 		return
 	_apply_door.rpc(id, false, _built_hp(clampi(hp, 1, 80)))
 
@@ -1702,11 +1714,14 @@ func _built_hp(hp: int) -> int:
 	return maxi(1, roundi(hp * CharData.mod(builder.profession if builder else "", "build_hp")))
 
 
-## Host only. Called by zombies hitting a closed door or a built object.
-func bash(target: String, dmg: int) -> void:
+## Host only. Called by zombies hitting a closed door, a window or a built object, and by a player bashing a door.
+## `from` is where the one hitting stands.
+func bash(target: String, dmg: int, from: Vector3 = Vector3.INF) -> void:
 	if not multiplayer.is_server():
 		return
-	if target.begins_with("d:"):
+	if target.begins_with("w:"):
+		_bash_window(target.substr(2), dmg)
+	elif target.begins_with("d:"):
 		var id := target.substr(2)
 		var info := door_info(id)
 		if info["open"]:
@@ -1718,7 +1733,12 @@ func bash(target: String, dmg: int) -> void:
 			var hp: int = door_hp.get(id, BreakIn.LOCKED_HP if info["locked"] else DOOR_HP) - dmg
 			if hp <= 0:
 				door_hp.erase(id)
-				_apply_door.rpc(id, true, 0)
+				var d := _find_door(id)
+				if d != null and randf() < BreakIn.destroy_chance:  # off its hinges, away from the blows
+					var side := -1 if from.is_finite() and (d.global_transform.affine_inverse() * from).z > 0.0 else 1
+					_apply_door_gone.rpc(id, side)
+				else:
+					_apply_door.rpc(id, true, 0)
 			else:
 				door_hp[id] = hp
 	elif target.begins_with("b:"):
@@ -1799,9 +1819,9 @@ func _tick_openings(delta: float) -> void:
 
 # ---------------------------------------------------------------- windows
 
-## {broken, barricade, placed}
+## {broken, barricade, placed, gone}
 func window_info(id: String) -> Dictionary:
-	return Windows.info(window_broken, window_bars, GameState.world_seed, id)
+	return Windows.info(window_broken, window_bars, GameState.world_seed, id, window_gone)
 
 
 ## What the wall of `size` around `pos` paints for each of its windows.
@@ -1867,11 +1887,14 @@ func request_window(id: String, how: String) -> void:
 		noise(at, BreakIn.NOISE["bash"])
 		play_fx.rpc("glass", at)
 		_apply_window.rpc(id, true, 0)
+		_roll_window_gone(id)
 		if randf() < Windows.CUT_CHANCE:
 			_window_cut.rpc_id(_sender())
 	elif how == "bash" and info["barricade"] > 0:
 		noise(at, BreakIn.NOISE["bash"])
 		_apply_window.rpc(id, info["broken"], int(info["barricade"]) - 1)
+		if int(info["barricade"]) <= 1:
+			_roll_window_gone(id)
 	elif how.begins_with("planks") and info["barricade"] > 0:
 		noise(at, BreakIn.NOISE["planks"])
 		_apply_window.rpc(id, info["broken"], 0)
@@ -1887,7 +1910,7 @@ func request_board_window(id: String, hp: int) -> void:
 	if not multiplayer.is_server() or _at_window(id) == null:
 		return
 	var info := window_info(id)
-	if info["barricade"] > 0:
+	if info["barricade"] > 0 or info["gone"]:
 		return
 	_apply_window.rpc(id, info["broken"], _built_hp(clampi(hp, 1, 80)))
 
@@ -1920,6 +1943,139 @@ func _window_state(broken: Dictionary, bars: Dictionary) -> void:
 	window_broken = broken
 	window_bars = bars
 	_repaint_windows()
+
+
+## Host: a zombie's blow on the window `id`: at its boards, or else its glass.
+func _bash_window(id: String, dmg: int) -> void:
+	var info := window_info(id)
+	if info["barricade"] > 0:
+		_apply_window.rpc(id, info["broken"], maxi(int(info["barricade"]) - dmg, 0))
+		if int(info["barricade"]) <= dmg:
+			_roll_window_gone(id)
+	elif not info["broken"]:
+		var hp: int = window_hp.get(id, BreakIn.GLASS_HP) - dmg
+		if hp > 0:
+			window_hp[id] = hp
+			return
+		window_hp.erase(id)
+		play_fx.rpc("glass", Windows.pos_of(id))
+		_apply_window.rpc(id, true, 0)
+		_roll_window_gone(id)
+
+
+## Host: the window `id` has just given way; the frame may go with it.
+func _roll_window_gone(id: String) -> void:
+	if randf() < BreakIn.destroy_chance:
+		_apply_window_gone.rpc(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_window_gone(id: String) -> void:
+	window_gone[id] = true
+	window_broken[id] = true
+	window_bars[id] = 0
+	_repaint_windows()
+	var at := Windows.pos_of(id)
+	for w in get_tree().get_nodes_in_group("windowed_walls"):
+		w.burst(at)
+	var mid := at + Vector3(0, (Windows.SILL + Windows.HEAD) * 0.5, 0)
+	Fx.spray(self, mid, Vector3.ZERO, 1.4, 18, Color("#6b4a2c"), 0.08, 8.0, 0.9)
+	Fx.puff(self, mid, Fx.DUST, 0.14, 0.7)
+	Sfx.play("door", at)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_door_gone(id: String, side: int) -> void:
+	door_gone[id] = side
+	door_state[id] = true
+	door_barricade[id] = 0
+	door_locks.erase(id)
+	var d := _find_door(id)
+	if d:
+		d.apply_state(true, 0, false, false)
+		d.destroy(side)
+
+
+## What was torn out for good, for one who joins.
+@rpc("authority", "reliable")
+func _gone_state(doors: Dictionary, panes: Dictionary) -> void:
+	door_gone = doors
+	window_gone = panes
+	for d in get_tree().get_nodes_in_group("doors"):
+		if door_gone.has(d.id):
+			d.apply_state(true, 0, true, false)
+			d.destroy(int(door_gone[d.id]), true)
+	_repaint_windows()
+
+
+## A window that is a shorter way for a zombie at `pos` to `goal` than the `walk` metres by the doors, one being
+## inside a building the other is not in: {id, at, near, dir, gone}, or {}. A torn out one costs nothing extra, one
+## with glass or boards has to be beaten in first. One with only the glass gone is no way for the dead.
+func window_way(pos: Vector3, goal: Vector3, walk: float) -> Dictionary:
+	if GEOM.floor_of(pos.y) != 0:
+		return {}
+	var a := building_at(pos)
+	var b := building_at(goal)
+	if a == b:
+		return {}
+	var best := walk + WAY_SLACK
+	var out := {}
+	var flat := Vector2(pos.x, pos.z)
+	var to := Vector2(goal.x, goal.z)
+	var near_of := [a.grow(1.0), b.grow(1.0)]
+	for w in get_tree().get_nodes_in_group("windowed_walls"):
+		if w.outward == Vector2.ZERO or w.global_position.y > GEOM.STOREY:
+			continue
+		var middle := Vector2(w.position.x, w.position.z)
+		if not (a.has_area() and near_of[0].has_point(middle) or b.has_area() and near_of[1].has_point(middle)):
+			continue
+		for spot: Vector2 in Windows.spots(w.global_position, w.size):
+			if spot.distance_to(flat) > WAY_REACH or spot.distance_to(flat) + spot.distance_to(to) >= best:
+				continue
+			var id := Windows.id_of(spot, 0)
+			var info := window_info(id)
+			var extra := 0.0 if info["gone"] else (20.0 if info["barricade"] > 0 else 12.0)
+			if info["broken"] and not info["gone"] and info["barricade"] <= 0:
+				continue
+			var cost := spot.distance_to(flat) + spot.distance_to(to) + extra
+			if cost >= best:
+				continue
+			for s in [1.0, -1.0]:
+				var dir: Vector2 = w.outward * s
+				var near := spot - dir * 0.7
+				var far := spot + dir * 0.7
+				if building_at(Vector3(near.x, pos.y, near.y)) != a or building_at(Vector3(far.x, pos.y, far.y)) != b:
+					continue
+				if is_solid_cell(Vector2i(floori(near.x), floori(near.y))):
+					continue
+				best = cost
+				out = {"id": id, "at": Vector3(spot.x, pos.y, spot.y), "near": Vector3(near.x, pos.y, near.y),
+					"dir": Vector3(dir.x, 0.0, dir.y), "gone": info["gone"]}
+	return out
+
+
+## Where one climbing through the window at `at`, going `far`, lands, or Vector3.INF if there is no room.
+func climb_spot(at: Vector3, far: Vector3, exclude: Array = []) -> Vector3:
+	var skip: Array[RID] = []
+	skip.assign(exclude)
+	var along := Vector3(far.z, 0.0, far.x)
+	var shape := SphereShape3D.new()
+	shape.radius = 0.3
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.exclude = skip
+	var space := get_world_3d().direct_space_state
+	var sill: Vector3 = at + far * 0.35 + Vector3(0, 1.3, 0)  # just through the window, over low furniture
+	for depth in [0.7, 1.0, 1.4, 1.8]:  # past or beside whatever stands under the window
+		for side in [0.0, 0.4, -0.4, 0.9, -0.9]:
+			var to: Vector3 = at + far * depth + along * side
+			query.transform = Transform3D(Basis.IDENTITY, to + Vector3(0, 0.6, 0))
+			if space.intersect_shape(query).any(func(h): return h["collider"] is StaticBody3D):
+				continue
+			var way := PhysicsRayQueryParameters3D.create(sill, to + Vector3(0, 1.3, 0), 0xFFFFFFFF, skip)
+			if space.intersect_ray(way).is_empty():  # never through an inner wall
+				return to
+	return Vector3.INF
 
 
 func _repaint_windows() -> void:
@@ -3374,6 +3530,7 @@ func _save_data() -> Dictionary:
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
+		"doors_gone": door_gone, "windows_gone": window_gone,
 		"containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
@@ -3416,6 +3573,10 @@ func _load_save(data: Dictionary) -> void:
 	door_barricade = {}
 	for k in data.get("barricades", {}):
 		door_barricade[k] = int(data["barricades"][k])
+	door_gone = {}
+	for k in data.get("doors_gone", {}):
+		door_gone[k] = int(data["doors_gone"][k])
+	window_gone = data.get("windows_gone", {})
 	window_broken = data.get("windows", {})
 	window_bars = {}
 	for k in data.get("window_bars", {}):

@@ -1,7 +1,8 @@
 extends CharacterBody3D
 ## 3D zombie. AI runs on the host only; position and rotation replicate to clients.
 ## Senses (senses.gd): sight cone and close-range sensing, both stopped by walls, and noise (hear). Paths over the world's A* grid.
-## Bashes closed doors and player-built walls it is blocked by.
+## Bashes closed doors and player-built walls it is blocked by, and takes a window into or out of a building when
+## that is the shorter way: it beats the glass and boards in, and climbs through a torn out one (world.window_way).
 
 const ModelScript := preload("res://scripts/character_model.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
@@ -53,6 +54,18 @@ var moves := 0:  # replicated: counts moves seen once, the last two bits say whi
 		moves = v
 		_heard_move = true
 var _heard_move := false  # the first value heard is history
+var climbing := false:  # replicated: going through a torn out window, set on the host
+	set(v):
+		climbing = v
+		if _model:
+			_model.held_seconds = Anim.ZOMBIE_CLIMB_SECONDS
+			_model.held = "climb" if v else ""
+var _climb_t := 0.0  # s into the climb
+var _climb_from := Vector3.ZERO
+var _climb_to := Vector3.ZERO
+var _climb_id := ""  # the window being climbed
+var _way := {}  # the window it is making for (world.window_way)
+var _way_t := 0.0
 var _rise_t := 0.0  # s left of getting up
 
 var _down_t := 0.0
@@ -94,7 +107,7 @@ func _ready() -> void:
 	_heard_move = multiplayer.is_server()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves", ^".:lurking", ^".:hunting"]:
+	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves", ^".:lurking", ^".:hunting", ^".:climbing"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -139,7 +152,7 @@ func _process(delta: float) -> void:
 	var reach: float = maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0
 	_near = d < (reach + SIGHT_SLACK if _near else reach)
 	visible = (_near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
-		and get_tree().current_scene.can_see(position)
+		and (climbing or get_tree().current_scene.can_see(position))  # half through a window it shows
 	_model.set_spotting(visible and not lp.dead and hunting == String(lp.name))
 	_arm_t -= delta
 	if visible and _arm_t <= 0.0:
@@ -154,7 +167,7 @@ func _process(delta: float) -> void:
 
 ## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
 func _arm_room() -> float:
-	if downed or crawler or lurking:
+	if downed or crawler or lurking or climbing:
 		return INF
 	var space := get_world_3d().direct_space_state
 	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
@@ -246,6 +259,10 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 	var world := get_tree().current_scene
+
+	if climbing:
+		_climb(delta, world)
+		return
 
 	if lurking:
 		_noticed.clear()
@@ -347,7 +364,15 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3.ZERO
 	if has_goal or searching:
 		_roam_t = 0.0
-	if has_goal:
+	_way_t -= delta
+	if not has_goal or crawler:
+		_way = {}
+	elif _way_t <= 0.0:
+		_way_t = 0.5 if nearest_any < FAR_DIST else 1.5
+		_way = _find_way(world, goal)
+	if not _way.is_empty():
+		dir = _take_way(delta, world)
+	elif has_goal:
 		var flat := goal - position
 		flat.y = 0.0
 		if flat.length() < 3.0 and _walks_straight(world, goal):
@@ -382,6 +407,8 @@ func _physics_process(delta: float) -> void:
 			if not world.bite_car(target.name.to_int(), hard):
 				target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
 
+	if climbing:
+		return
 	velocity = dir * SPEED * (Combat.CRAWL_SPEED if crawler else 1.0)
 	move_and_slide()
 	position.y = world.height_at(position)
@@ -394,8 +421,90 @@ func _physics_process(delta: float) -> void:
 			var c := get_slide_collision(i).get_collider()
 			if c and c.has_meta("bash_id"):
 				_bash_cd = 1.0
-				world.bash(c.get_meta("bash_id"), 1)
+				world.bash(c.get_meta("bash_id"), 1, position)
 				break
+
+
+## The window to take to `goal`, if one is shorter than the way by the doors.
+func _find_way(world: Node, goal: Vector3) -> Dictionary:
+	if world.building_at(position) == world.building_at(goal):
+		return {}
+	var path: Array = world.find_path(position, goal)
+	var walk := 0.0
+	var from := position
+	for wp in path:
+		walk += Vector2(wp.x - from.x, wp.z - from.z).length()
+		from = wp
+	if path.is_empty():
+		walk = position.distance_to(goal) * 2.0
+	var way: Dictionary = world.window_way(position, goal, walk)
+	if not way.is_empty() and way.get("id", "") != _way.get("id", ""):
+		_path = world.find_path(position, way["near"])
+	return way
+
+
+## Walks up to the window of _way, then beats it in, or climbs through a torn out one. Returns the way to walk.
+func _take_way(delta: float, world: Node) -> Vector3:
+	var flat: Vector3 = _way["near"] - position
+	flat.y = 0.0
+	if flat.length() > 0.45:
+		_path_t = 0.0
+		return flat.normalized() if flat.length() < 2.0 else _follow_path(_way["near"])
+	var dir: Vector3 = _way["dir"]
+	rotation.y = atan2(dir.x, dir.z)
+	var info: Dictionary = world.window_info(_way["id"])
+	if info["gone"]:
+		_start_climb(world)
+	elif info["broken"] and info["barricade"] <= 0:
+		_way = {}  # only the glass went: no way through for the dead
+		_way_t = 3.0
+	else:
+		_bash_cd -= delta
+		if _bash_cd <= 0.0:
+			_bash_cd = 1.0
+			_show("lunge")
+			world.bash("w:" + str(_way["id"]), 1, position)
+	return Vector3.ZERO
+
+
+## One at a time: the others wait their turn outside.
+func _start_climb(world: Node) -> void:
+	var id: String = _way["id"]
+	if get_tree().get_nodes_in_group("zombies").any(func(z): return z != self and z.climbing and z._climb_id == id):
+		return
+	var to: Vector3 = world.climb_spot(_way["at"], _way["dir"], [get_rid()])
+	if not to.is_finite():
+		_way = {}
+		_way_t = 3.0
+		return
+	_climb_id = id
+	_climb_from = position
+	_climb_to = to
+	_climb_t = 0.0
+	climbing = true
+
+
+## Through the wall while the model goes over the sill. Its body does not collide on the way.
+func _climb(delta: float, world: Node) -> void:
+	_climb_t += delta
+	var part := _climb_t / Anim.ZOMBIE_CLIMB_SECONDS
+	position = _climb_from.lerp(_climb_to, smoothstep(0.25, 0.85, part))
+	position.y = world.height_at(position)
+	if part >= 1.0:
+		_end_climb()
+
+
+## Done, or stopped half way by a blow: it ends up on the side it was nearer to.
+func _end_climb() -> void:
+	if not climbing:
+		return
+	position = _climb_to if _climb_t > Anim.ZOMBIE_CLIMB_SECONDS * 0.55 else _climb_from
+	climbing = false
+	_climb_id = ""
+	_way = {}
+	_way_t = 1.0
+	_path = []
+	_path_t = 0.0
 
 
 ## With nothing to go after it ambles from spot to spot, standing a while at each.
@@ -470,6 +579,7 @@ func _claw_legs(delta: float, world: Node) -> void:
 func knock_down() -> void:
 	if not multiplayer.is_server() or downed or crawler or lurking:
 		return
+	_end_climb()
 	downed = true
 	_rise_t = 0.0
 	_down_t = randf_range(DOWN_MIN, DOWN_MAX)
@@ -504,6 +614,7 @@ func _show(move: String) -> void:
 func lose_leg() -> void:
 	if not multiplayer.is_server() or crawler or hp <= 0:
 		return
+	_end_climb()
 	downed = false
 	lurking = false
 	_down_t = 0.0
@@ -540,6 +651,7 @@ func damage(amount: int) -> void:
 	hp -= amount
 	rise()
 	if hp <= 0:
+		_end_climb()
 		var world := get_tree().current_scene
 		if world != null and world.has_method("add_corpse"):
 			world.add_corpse(String(name), position, rotation.y, crawler)
@@ -571,6 +683,7 @@ func strike(amount: int, chance: float) -> void:
 func shove(push: Vector3, chance: float) -> void:
 	if not multiplayer.is_server() or downed or lurking or hp <= 0 or not push.is_finite():
 		return
+	_end_climb()
 	_push = Vector3(push.x, 0.0, push.z).limit_length(2.0)
 	_push_t = PUSH_SECONDS
 	_stagger_t = STAGGER

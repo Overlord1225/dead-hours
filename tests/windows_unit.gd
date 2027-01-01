@@ -77,6 +77,7 @@ func _find_window() -> void:
 
 func _run() -> void:
 	await process_frame
+	preload("res://scripts/break_in.gd").destroy_chance = 0.0  # destroyed_unit.gd covers it
 	root.get_node("/root/SaveSystem").dir = "user://windows_test_saves"  # never touch real saves
 	state = root.get_node("/root/GameState")
 	state.map_name = "town"

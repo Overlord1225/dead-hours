@@ -17,6 +17,7 @@ const TRIM_COLOR := Color(0.95, 0.85, 0.55)
 const JAMB_W := 0.16
 const JAMB_CUT_H := 0.85  # the posts stand above a cut wall, so the doorway shows from anywhere
 const GEOM := preload("res://scripts/building_geometry.gd")
+const Fx := preload("res://scripts/fx.gd")
 const OUTLINE_RANGE := 6.0  # m: a shut door this near shows through what covers it
 const MARK_RANGE := 14.0  # m: a door the camera cannot see is marked this near to the player
 const OUTLINE_D := 0.44  # thicker than leaf, knob and jambs, so that a door in plain sight is not tinted
@@ -65,6 +66,12 @@ var _pivot: Node3D
 var _planks: MeshInstance3D
 var _jambs: Array[MeshInstance3D] = []
 var _lintel: MeshInstance3D
+var gone := false  # torn off its hinges for good (destroy)
+var _wreck: Node3D  # the leaf as it came off
+var _high: Array[MeshInstance3D] = []  # torn bits up the frame, hidden when it is cut down
+
+const FALL_S := 0.7
+const WOOD := Color(0.62, 0.45, 0.24)  # where it is freshly split
 
 
 func _ready() -> void:
@@ -200,6 +207,65 @@ func _swing(silent: bool) -> void:
 		create_tween().tween_property(_pivot, "rotation:y", to, SWING_S)
 
 
+## Torn off for good: the split leaf falls to `side` (-1 or +1 along its own z) and stays on the floor, the frame
+## splintered where the hinges were. `silent` for one that was already so.
+func destroy(side: int, silent: bool = false) -> void:
+	if gone:
+		return
+	gone = true
+	remove_from_group("interactables")
+	if _pivot == null:
+		return
+	_pivot.visible = false
+	_outline.visible = false
+	_mark.visible = false
+	var wood := LEAF_COLOR.darkened(0.25)
+	var dark := Color(0.06, 0.04, 0.03)
+	_wreck = Node3D.new()
+	add_child(_wreck)
+	var half := LEAF_W * 0.5
+	# Two boards of the lower half split apart, and what is left above them.
+	_part(_wreck, Vector3(half - 0.07, 1.25, SIZE.z), Vector3(-half * 0.5 - 0.03, 0.63, 0), wood).rotation.z = 0.04
+	_part(_wreck, Vector3(half - 0.12, 0.95, SIZE.z), Vector3(half * 0.5 + 0.08, 0.48, 0), wood).rotation.z = -0.09
+	_part(_wreck, Vector3(LEAF_W - 0.1, 0.9, SIZE.z), Vector3(0.04, 1.86, 0), wood).rotation.z = 0.06
+	for i in 7:  # the jagged break
+		var x := -half + 0.14 + i * (LEAF_W - 0.28) / 6.0
+		_part(_wreck, Vector3(0.07, 0.22 + 0.13 * (i % 3), SIZE.z * 0.7), Vector3(x, 1.32 - 0.07 * (i % 2), 0), WOOD).rotation.z = 0.35 * (i % 3 - 1)
+	for face in [-1.0, 1.0]:  # cracks and boot marks on both sides
+		var z: float = face * (SIZE.z * 0.5 + 0.005)
+		_part(_wreck, Vector3(0.04, 0.8, 0.01), Vector3(-0.3, 1.85, z), dark).rotation.z = 0.5
+		_part(_wreck, Vector3(0.03, 0.5, 0.01), Vector3(-0.1, 2.0, z), dark).rotation.z = -0.6
+		_part(_wreck, Vector3(0.24, 0.3, 0.01), Vector3(0.22, 1.72, z), dark).rotation.z = 0.25
+	_part(_wreck, Vector3(0.14, 0.14, SIZE.z + 0.08), Vector3(-hinge * (half - 0.2), 1.1, 0), TRIM_COLOR.darkened(0.4))
+	var jamb_x := hinge * (LEAF_W * 0.5 - 0.02)
+	for y in [0.35, 1.2, 2.0]:  # torn hinges and splinters on the post
+		var plate := _part(self, Vector3(0.07, 0.16, 0.1), Vector3(jamb_x, y, side * 0.1), dark)
+		plate.rotation.z = 0.5 * hinge
+		var spike := _part(self, Vector3(0.22, 0.05, 0.06), Vector3(jamb_x - hinge * 0.08, y + 0.14, side * 0.12), WOOD)
+		spike.rotation = Vector3(0, 0.4, 0.6 * hinge)
+		if y > JAMB_CUT_H:
+			_high.append_array([plate, spike])
+	for i in 6:  # chips on the floor
+		var chip := _part(self, Vector3(0.24, 0.03, 0.05), Vector3(-0.65 + i * 0.26, 0.09, side * (0.3 + 0.17 * ((i * 5) % 4))), WOOD)
+		chip.rotation.y = i * 1.3
+	for bit in _high:
+		bit.visible = not cut
+	var lie := Vector3(side * PI * 0.5, 0.12 * hinge, 0)
+	var rest := Vector3(-0.1 * hinge, SIZE.z * 0.5 + 0.02, side * 0.12)
+	if silent:
+		_wreck.rotation = lie
+		_wreck.position = rest
+		return
+	Sfx.play("door", global_position)
+	var world := get_tree().current_scene
+	Fx.spray(world, global_position + Vector3(0, 1.2, 0), global_basis.z * side * 1.5, 0.8, 22, WOOD, 0.07, 8.0, 0.9)
+	var tween := create_tween().set_parallel()
+	tween.tween_property(_wreck, "rotation", lie, FALL_S).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_wreck, "position", rest, FALL_S * 0.6)
+	var land := global_transform * Vector3(0, 0.1, side * 1.2)
+	tween.chain().tween_callback(func(): Fx.puff(world, land, Fx.DUST, 0.2, 0.8))
+
+
 ## A box of one colour under `parent`.
 func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
 	var key := [size, color]
@@ -230,6 +296,8 @@ func set_cut(on: bool) -> void:
 		jamb.scale.y = JAMB_CUT_H / LEAF_H if on else 1.0
 		jamb.position.y = (JAMB_CUT_H if on else LEAF_H) * 0.5
 	_lintel.visible = not on
+	for bit in _high:
+		bit.visible = not on
 
 
 func apply_state(is_open: bool, bar: int, silent: bool = false, is_locked: bool = false) -> void:

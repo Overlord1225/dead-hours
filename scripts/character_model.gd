@@ -699,7 +699,7 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			var shown: String = "zgetup" if _zombie and name == "getup" else name
 			p = Anim.pose(shown, Anim.time_of(name, _played(name) / long), _clock)
 		"climb":
-			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
+			p = Anim.pose("zwindow" if _zombie else "window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry":
 			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0))
 		"reload":
@@ -853,8 +853,7 @@ func _effects(name: String, delta: float) -> void:
 		return
 	var host: Node = get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 	var floor_at := _body_pos()
-	var ahead := global_basis.z * Vector3(1, 0, 1)
-	ahead = ahead.normalized() if ahead.length() > 0.1 else Vector3.BACK
+	var ahead := _facing()
 	var t := 0.0
 	if Anim.CLIPS.has(name):
 		t = Anim.time_of(name, _played(name) / Anim.seconds(name))
@@ -894,7 +893,7 @@ func _effects(name: String, delta: float) -> void:
 		"fall", "death":
 			# A body already down when it was first seen raises no dust.
 			if _played(name) < 30.0 and _reached("land", t, 0.45 if name == "fall" else 0.55):
-				var at := floor_at - ahead * 0.9
+				var at := Vector3(_torso.global_position.x, floor_at.y, _torso.global_position.z)  # under where it hits
 				Fx.puff(host, at + Vector3(0, 0.05, 0), Fx.DUST, 0.1, 0.6)
 				var level := Fx.blood()
 				if name == "death" and level > 0:
@@ -911,6 +910,16 @@ func _effects(name: String, delta: float) -> void:
 				var level := Fx.blood()
 				Fx.spray(host, floor_at + Vector3(0, 1.42, 0) + ahead * 0.1, ahead * 0.3 + Vector3(0, 0.6, 0),
 					1.0 if level == 2 else 0.5, 18 if level == 2 else 5, Fx.BLOOD, 0.035)
+
+
+## The way the body faces, level. By the yaw alone: a pitched model's own z axis points at the sky or the floor.
+func _facing() -> Vector3:
+	var frame := get_parent() as Node3D
+	var turned := Basis(Vector3.UP, rotation.y)
+	if frame != null:
+		turned = frame.global_basis * turned
+	var ahead := turned.z * Vector3(1, 0, 1)
+	return ahead.normalized() if ahead.length() > 0.1 else Vector3.BACK
 
 
 ## Where the body stands, not where a move has shifted the model to.

@@ -14,6 +14,10 @@ const LOCKED_HP := 16  # weapon hits a locked door takes
 const BOARD_HP := 16
 const PLANKS := 2  # got back from pulling boards off; a carpenter's kit costs no less
 const REACH := 3.5
+## Of a door bashed in, a window broken, or the last board bashed off one: torn out for good.
+const DESTROY_CHANCE := 0.4
+static var destroy_chance := DESTROY_CHANCE  # tests make it sure to happen or not
+const GLASS_HP := 3  # zombie blows a whole window takes
 
 ## Prying or pulling planks without a crowbar (with a hammer): the chance of hurting yourself, what it takes, and
 ## the chance that the planks split and none come back.

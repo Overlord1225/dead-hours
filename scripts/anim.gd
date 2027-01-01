@@ -36,6 +36,7 @@ const CLIPS := {
 ## Metres walked in one cycle of the legs, per radian of phase: the footfalls follow the speed.
 const RATE := {"walk": 2.4, "run": 1.6, "sneak": 1.8, "limp": 2.4, "zombie": 1.7, "crawl": 4.4}
 const CRAWL_SECONDS := 1.8
+const ZOMBIE_CLIMB_SECONDS := 2.4  # through a torn out window
 const ZOMBIE_GETUP_SECONDS := 2.6  # the dead are slower off the ground than the "getup" clip of the living
 
 
@@ -381,6 +382,16 @@ static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") 
 				[0.72, {"z": 0.97, "y": 0.18, "lean": 0.55, "hl": -0.3, "kl": 0.3, "hr": -1.6, "kr": 1.9, "al": 0.5, "ar": 0.3, "plant": false, "head": -0.2}],
 				[0.86, {"z": 1.2, "hl": -0.9, "kl": 1.6, "hr": -0.8, "kr": 1.5, "lean": 0.4, "al": -0.6, "ar": -0.6}],
 				[1.0, {"z": 1.3}]])
+		"zwindow":  # the dead: hands on the sill, belly over it, head first down the other side and up again
+			# The body moves through the window meanwhile (zombie.gd): z holds the middle of it on the sill.
+			var idle := {"al": -1.4, "ar": -1.4, "lean": 0.12}
+			return keys(t, [[0.0, idle],
+				[0.18, {"al": -2.1, "ar": -1.8, "el": -0.5, "er": -0.8, "lean": 0.35, "head": -0.5, "kl": 0.5, "kr": 0.4, "hl": -0.3}],
+				[0.36, {"pitch": 0.65, "y": 0.45, "z": -0.45, "al": -2.5, "ar": -2.2, "lean": 0.3, "hl": -0.9, "kl": 1.2, "kr": 0.3, "head": -0.8, "plant": false}],
+				[0.54, {"pitch": 1.5, "y": 1.08, "z": -0.9, "al": -2.6, "ar": -2.9, "ol": 0.35, "or": 0.25, "hl": 0.15, "kl": 0.7, "hr": -0.4, "kr": 1.1, "head": -1.0, "roll": 0.3, "plant": false}],
+				[0.72, {"pitch": 2.1, "y": 0.95, "z": -0.55, "al": -3.0, "ar": -2.8, "el": -0.9, "er": -0.6, "hl": 0.5, "kl": 0.9, "hr": 0.1, "kr": 0.6, "head": -0.9, "tip": 0.15, "plant": false}],
+				[0.86, {"pitch": 1.2, "y": 0.18, "z": -0.15, "al": -1.9, "ar": -1.7, "el": -1.1, "er": -0.9, "hl": -0.7, "kl": 1.5, "hr": -0.3, "kr": 1.2, "head": -0.7, "plant": false}],
+				[1.0, idle]])
 		"pry":
 			var rest := {"ar": -0.95, "er": -0.7, "al": -1.0, "el": -0.75, "ol": -0.4, "or": -0.15, "wpn": 1.75, "hl": -0.45, "kl": 0.45, "hr": 0.4, "kr": 0.2, "lean": 0.2}
 			var heave := rest.duplicate()

@@ -5,7 +5,7 @@ extends RefCounted
 
 const BreakIn := preload("res://scripts/break_in.gd")
 
-enum {WHOLE, BOARDED, BROKEN}
+enum {WHOLE, BOARDED, BROKEN, DESTROYED}  # DESTROYED: the frame smashed out, for good
 
 static var forced := -1  # tests set a state for every window; -1 is normal play
 static var barred := {}  # ids of the windows of barricaded homes (house_state.gd), filled as they are built
@@ -71,15 +71,19 @@ static func initial(world_seed: int, id: String) -> int:
 
 ## {broken, barricade, placed} of a window now. `placed` is true for boards a player put up. A window found boarded
 ## has no glass left behind its boards.
-static func info(broken: Dictionary, bars: Dictionary, world_seed: int, id: String) -> Dictionary:
+static func info(broken: Dictionary, bars: Dictionary, world_seed: int, id: String, gone: Dictionary = {}) -> Dictionary:
+	if gone.has(id):
+		return {"broken": true, "barricade": 0, "placed": false, "gone": true}
 	var first := initial(world_seed, id)
 	return {"broken": bool(broken.get(id, first != WHOLE)),
 		"barricade": int(bars.get(id, BreakIn.BOARD_HP if first == BOARDED else 0)),
-		"placed": bars.has(id) and int(bars[id]) > 0}
+		"placed": bars.has(id) and int(bars[id]) > 0, "gone": false}
 
 
 ## What wall.gd paints for this window.
 static func look(window: Dictionary) -> int:
+	if window.get("gone", false):
+		return DESTROYED
 	if int(window["barricade"]) > 0:
 		return BOARDED
 	return BROKEN if window["broken"] else WHOLE
