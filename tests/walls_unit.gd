@@ -89,6 +89,7 @@ func _process(_delta: float) -> bool:
 		_checked()
 		_drawn()
 		_rug()
+		_dim()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
 		for p in root.get_node("Sfx").get_children():
 			p.stop()
@@ -100,6 +101,22 @@ func _process(_delta: float) -> bool:
 	print("walls unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
+
+
+## Rooms the player is not in are extremely dim, and nobody in them or out of sight is drawn.
+func _dim() -> void:
+	var view = load("res://scripts/indoor_view.gd").new()
+	check("unseen rooms are extremely dim", is_equal_approx(view.DIM_ALPHA, 0.92), str(view.DIM_ALPHA))
+	# The player stands in the west room of a two room building, with no sight line out of it.
+	view._building = Rect2(0, 0, 12, 6)
+	view._lit.append(Rect2(0, 0, 6, 6))
+	view._dark.append(Rect2(6, 0, 6, 6))
+	view._eye = Vector2(3, 3)
+	view._bins.resize(view.SIGHT_BINS)
+	check("someone in the player's room is seen", view.sees(Vector3(2, 0, 2)))
+	check("someone in a dark room is not seen", not view.sees(Vector3(9, 0, 3)))
+	check("someone in another building out of sight is not seen", not view.sees(Vector3(30, 0, 3)))
+	view.free()
 
 
 ## Two surfaces at one height flicker: a rug lies over the floor, whose top is 0.02 m up.
