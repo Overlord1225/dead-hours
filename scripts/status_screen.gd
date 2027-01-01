@@ -260,7 +260,7 @@ func _signature() -> String:
 		out.append([w["part"], w["type"], w["treated"], player.wound_bleed(w) > 0.0])
 	for e in player.status_effects():
 		out.append(e["name"])
-	for id in ["bandage", "splint", "antibiotics", "first_aid_kit", "rehydration_salts"]:
+	for id in ["bandage", "splint", "antibiotics", "penicillin", "first_aid_kit", "trauma_kit", "rehydration_salts"]:
 		out.append(player.inv.count_of(id))
 	return str(out)
 
@@ -450,7 +450,8 @@ func _part_popup() -> void:
 			bleeds = bleeds or _wound_state(w) == "bleeding"
 	_title(chip_mark(part_state(picked), 48), PART_NAMES[picked])
 	# with nothing carried for it, the button that makes it stands in its place
-	var kit: bool = player.inv.count_of("first_aid_kit") > 0
+	var kits := ["first_aid_kit", "trauma_kit"].filter(func(id): return player.inv.count_of(id) > 0)
+	var kit := not kits.is_empty()
 	if not open_wounds.is_empty():
 		_say("Bleeding" if bleeds else "Scratched", (STATE["bleeding" if bleeds else "scratched"][1] as Color), 30)
 		if player.inv.count_of("bandage") > 0:
@@ -459,9 +460,10 @@ func _part_popup() -> void:
 			_craft_button("bandage")
 	if infected_here:
 		_say("Infected: use antibiotics", UI.HOT, 30)
-		if player.inv.count_of("antibiotics") > 0:
-			_item_button("antibiotics", _use.bind("antibiotics"))
-		else:
+		var cures := ["antibiotics", "penicillin"].filter(func(id): return player.inv.count_of(id) > 0)
+		for id in cures:
+			_item_button(id, _use.bind(id))
+		if cures.is_empty():
 			_say("No antibiotics", UI.HOT)
 	if not broken.is_empty():
 		_say("Broken bone", (STATE["fracture"][1] as Color).lightened(0.35), 30)
@@ -470,8 +472,9 @@ func _part_popup() -> void:
 		elif not kit:
 			_craft_button("splint")
 	if kit and not (open_wounds.is_empty() and broken.is_empty()):
-		_say("First aid kit: treats all wounds")
-		_item_button("first_aid_kit", _use.bind("first_aid_kit"))
+		for id in kits:
+			_say("%s: treats all wounds" % ItemDB.item_name(id))
+			_item_button(id, _use.bind(id))
 	if not infected_here and open_wounds.is_empty() and broken.is_empty():
 		_say("Healthy" if _wounds_of(picked).is_empty() else "%s, healing" % _word(picked))
 
