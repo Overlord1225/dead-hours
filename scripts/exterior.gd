@@ -598,6 +598,8 @@ static func _sign(s: Shape, signs: Array, kind: String, id: String, at: Vector2,
 ## this chunk stands, and only inside the chunk (`area`). Returns what is solid: [{at: Vector2, yaw, size: Vector3}].
 static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 	var solids: Array = []
+	if plan.get("clean", false):  # the playtest world
+		return solids
 	var keep := _ways(plan)  # doors, gates and loot: nothing solid there
 	var taken: Array = []  # Rect2
 	var roads: Array = []
@@ -896,6 +898,8 @@ const WRECK_OUT: Array[float] = [1.1, 0.7, 0.3]  # metres past the last of the r
 ## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns what is solid (wrecks, rubbish
 ## bags, tyres and drums): [{at: Vector2, yaw: float, size: Vector3}]. `yard` is what yards() set down: no rubbish in it.
 static func ruin(s: Shape, plan: Dictionary, area: Rect2, yard: Array = []) -> Array:
+	if plan.get("clean", false):  # the playtest world: no wrecks, rubbish, blood or weeds
+		return []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("ruin/%d,%d" % [area.position.x, area.position.y])
 	var roads: Array = plan["roads"].map(func(r): return Rect2(r))

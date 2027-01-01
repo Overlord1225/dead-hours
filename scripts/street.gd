@@ -46,7 +46,7 @@ static var _glow_mat: StandardMaterial3D
 static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array, beyond: Array = [],
 		entrances: Array = []) -> Dictionary:
 	var out := {"solids": [], "labels": [], "carts": [], "lamps": [], "placed": []}
-	if plan["roads"].is_empty():
+	if plan["roads"].is_empty() or plan.get("clean", false):
 		return out
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("street/%d,%d" % [area.position.x, area.position.y])

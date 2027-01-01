@@ -380,6 +380,8 @@ func _add_floor(parent: Node3D, r: Rect2i, type: String, kind: String, upstairs:
 ## before it and a chair lies by the table; barricaded, blood before the sofa; mid-meal, supper is still on the table
 ## (container.gd). All of it is flat or drawn only and stops nobody.
 func _leave(node: Node3D, b: Dictionary) -> void:
+	if not world.map.playground.is_empty():  # the playtest world is kept clear
+		return
 	var state := HouseState.of(GameState.world_seed, b)
 	var front: float = node.SIZES[node.kind].z * 0.5
 	if state == HouseState.MID_MEAL:

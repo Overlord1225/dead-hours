@@ -1,12 +1,5 @@
 {
- "roads": [
-  [
-   -64,
-   0,
-   32,
-   3
-  ]
- ],
+ "roads": [],
  "buildings": [],
  "trees": [],
  "vehicles": []
