@@ -81,8 +81,8 @@ func _process(_delta: float) -> bool:
 	check("the map credit is on the Credits screen only", said.call("credits").has(ui.CREDIT)
 		and not screens.keys().any(func(k): return k != "credits" and said.call(k).any(func(t): return t.contains(ui.CREDIT))))
 	menu._show("main")
-	check("the maps are Suburb, City and Forest, in that order", menu._map_cards["solo"].keys() == ["suburb", "city", "ulap"]
-		and menu._map_cards["host"].keys() == ["suburb", "city", "ulap"])
+	check("the maps are Suburb, City, Forest and Playtest, in that order", menu._map_cards["solo"].keys() == ["suburb", "city", "ulap", "playtest"]
+		and menu._map_cards["host"].keys() == ["suburb", "city", "ulap", "playtest"])
 	var old_map: String = settings.last_map
 	settings.last_map = "town"
 	settings.save_settings()

@@ -263,6 +263,7 @@ func _init_host() -> void:
 		data = {}
 	if data.is_empty():
 		GameState.start_new(randi() % 900000 + 100000)
+		_stock_crates()
 	else:
 		_load_save(data)
 	if Net.dedicated:  # a local host does not merge: the host screen already decided
@@ -616,6 +617,21 @@ func _finish_chunk() -> void:
 		_drop_stones(c)
 		_haunt(c)
 	_work = {}
+
+
+## Host, new world only: the crates the map brings with it, filled. They hold whatever the map puts in them, with
+## room to spare, so that things can be put back.
+func _stock_crates() -> void:
+	for crate in map.crates:
+		var items: Array = []
+		for entry in crate["items"]:
+			var id := str(entry[0])
+			if not ItemDB.info(id).is_empty():
+				ItemDB.add_to_stacks(items, id, int(entry[1]), int(ItemDB.make_stack(id, 1)["dur"]))
+		var bid := _next_id
+		_next_id += 1
+		built[bid] = {"type": "crate", "pos": Vector3(crate["at"].x, 0.0, crate["at"].y), "rot": 0.0, "hp": 1, "extra": {}}
+		container_state["s_%d" % bid] = {"items": items, "cap": maxf(ItemDB.STORAGE_CAP["crate"], ItemDB.stacks_weight(items) * 2.0)}
 
 
 ## Host, once a chunk is first built: sometimes a few stones lie on the shoulder of its road.

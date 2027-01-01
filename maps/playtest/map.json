@@ -1,0 +1,225 @@
+{
+ "name": "playtest",
+ "format": 1,
+ "chunk_min": [
+  -2,
+  -2
+ ],
+ "chunk_max": [
+  1,
+  1
+ ],
+ "spawn_points": [
+  [
+   9,
+   9
+  ]
+ ],
+ "large": [
+  {
+   "template": "convenience_store",
+   "x": 8,
+   "z": -19
+  },
+  {
+   "template": "health_station",
+   "x": 24,
+   "z": -20
+  },
+  {
+   "template": "warehouse",
+   "x": 42,
+   "z": -21
+  },
+  {
+   "template": "house_two",
+   "x": -18,
+   "z": -19
+  },
+  {
+   "template": "bungalow",
+   "x": -34,
+   "z": -17
+  },
+  {
+   "template": "townhouse",
+   "x": -50,
+   "z": -19
+  },
+  {
+   "template": "single_econ",
+   "x": -32,
+   "z": 10
+  },
+  {
+   "template": "nipa_hut",
+   "x": -44,
+   "z": 10
+  },
+  {
+   "template": "rowhouse_econ",
+   "x": -57,
+   "z": 10
+  },
+  {
+   "template": "farmhouse",
+   "x": -34,
+   "z": 30
+  },
+  {
+   "template": "granary",
+   "x": 16,
+   "z": 14
+  }
+ ],
+ "zones": [
+  {
+   "id": "corner",
+   "rects": [
+    [
+     44,
+     44,
+     20,
+     20
+    ]
+   ],
+   "density": 1.0
+  }
+ ],
+ "crates": [
+  {
+   "x": 12.5,
+   "z": 9.5,
+   "items": [
+    [
+     "canned_beans",
+     12
+    ],
+    [
+     "crackers",
+     8
+    ],
+    [
+     "bread",
+     4
+    ],
+    [
+     "water_bottle",
+     12
+    ],
+    [
+     "bat",
+     1
+    ],
+    [
+     "bolo",
+     1
+    ],
+    [
+     "knife",
+     1
+    ],
+    [
+     "pistol",
+     1
+    ],
+    [
+     "shotgun",
+     1
+    ],
+    [
+     "rifle",
+     1
+    ],
+    [
+     "ammo_9mm",
+     60
+    ],
+    [
+     "ammo_shell",
+     24
+    ],
+    [
+     "ammo_rifle",
+     30
+    ],
+    [
+     "bandage",
+     10
+    ],
+    [
+     "antibiotics",
+     4
+    ],
+    [
+     "splint",
+     3
+    ],
+    [
+     "rehydration_salts",
+     4
+    ],
+    [
+     "hammer",
+     1
+    ],
+    [
+     "crowbar",
+     1
+    ],
+    [
+     "shovel",
+     1
+    ],
+    [
+     "flashlight",
+     1
+    ],
+    [
+     "lockpick",
+     3
+    ],
+    [
+     "nails",
+     60
+    ],
+    [
+     "plank",
+     12
+    ],
+    [
+     "matches",
+     8
+    ],
+    [
+     "fuel_can",
+     1
+    ],
+    [
+     "tshirt",
+     1
+    ],
+    [
+     "jacket",
+     1
+    ],
+    [
+     "jeans",
+     1
+    ],
+    [
+     "boots",
+     1
+    ],
+    [
+     "hiking_pack",
+     1
+    ],
+    [
+     "tool_belt",
+     1
+    ]
+   ]
+  }
+ ]
+}

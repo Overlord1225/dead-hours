@@ -16,7 +16,7 @@ const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
-const MAP_IDS := ["suburb", "city", "ulap"]  # in the order shown
+const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
@@ -303,7 +303,7 @@ func _difficulty_pick() -> Control:
 ## Solo: map and difficulty on the left, the map's save slots on the right.
 func _build_maps() -> Control:
 	var s := _screen_titled("Solo", _show.bind("main"))
-	var col := _map_column("solo", 128)
+	var col := _map_column("solo", 104)
 	col.position = Vector2(48, 150)
 	s.add_child(col)
 	_solo_difficulty = _difficulty_pick()
@@ -476,7 +476,7 @@ func _build_host() -> Control:
 	var col := UI.vbox(8)
 	col.position = Vector2(48, 150)
 	s.add_child(col)
-	var maps := _map_column("host", 96)
+	var maps := _map_column("host", 88)
 	col.add_child(maps)
 	_host_rules["difficulty"] = _difficulty_pick()
 	col.add_child(_host_rules["difficulty"])

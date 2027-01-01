@@ -4,7 +4,7 @@ extends RefCounted
 const Rules := preload("res://scripts/server_rules.gd")
 const PASSWORD_MAX := 32
 const FATAL_TEXT := "The config file is not valid and it sets a password or whitelist. Fix the file: the server will not start open to everyone."
-const MAPS := ["suburb", "city", "ulap"]  # maps this build can run. More arrive with the handcrafted maps.
+const MAPS := ["suburb", "city", "ulap", "playtest"]  # maps this build can run. More arrive with the handcrafted maps.
 ## The removed Town map stays in the project for the tests, which set this variable to run servers on it.
 const TEST_ENV := "DEAD_HOURS_TEST_MAPS"
 const DEFAULT_TEXT := """; Dead Hours dedicated server. Edit, then restart the server.

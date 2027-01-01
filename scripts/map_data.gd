@@ -6,6 +6,7 @@ extends RefCounted
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
 ##   optional rev: int (0); raise it when a rebuilt map no longer fits old saves (they start a new world)
 ##   optional places: [{name, x, z}] villages and districts named on the big map, the most important first
+##   optional crates: [{x, z, items: [[item id, count]]}] filled storage crates that stand there in a new world
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
@@ -83,6 +84,7 @@ var theme := ""  # map.json "theme"
 var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of the old one are not loaded
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
+var crates: Array = []  # {at: Vector2, items: [[id, count]]}
 var spawn_points: Array[Vector3] = []
 var places: Array[Dictionary] = []  # {name, at: Vector2}, the most important first
 var zones: Array[Dictionary] = []  # {id, rects: Array[Rect2i], density, day, night}
@@ -883,6 +885,12 @@ func _load(name: String, base: String) -> void:
 			places.append({"name": p["name"], "at": Vector2(p["x"], p["z"])})
 		else:
 			_fail("map.json: place %s needs a name, x and z" % str(p))
+	for cr in _list(meta.get("crates", [])):
+		if cr is Dictionary and _is_number(cr.get("x")) and _is_number(cr.get("z")) and _list(cr.get("items")).all(
+				func(i): return i is Array and i.size() == 2 and i[0] is String and _is_number(i[1])):
+			crates.append({"at": Vector2(cr["x"], cr["z"]), "items": _list(cr.get("items"))})
+		else:
+			_fail("map.json: crate %s needs x, z and items as [id, count]" % str(cr))
 	var sp = meta.get("spawn_points", [])
 	if not sp is Array or sp.is_empty():
 		_fail("map.json needs at least one spawn point")

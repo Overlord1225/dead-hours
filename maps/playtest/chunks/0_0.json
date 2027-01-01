@@ -1,0 +1,36 @@
+{
+ "roads": [
+  [
+   0,
+   0,
+   32,
+   3
+  ],
+  [
+   0,
+   0,
+   3,
+   32
+  ]
+ ],
+ "buildings": [],
+ "trees": [],
+ "vehicles": [
+  {
+   "x": 15.0,
+   "z": 1.5,
+   "rot": 1.5708,
+   "fuel": 40.0,
+   "type": "sedan",
+   "locked": false
+  },
+  {
+   "x": 21.0,
+   "z": 1.5,
+   "rot": 1.5708,
+   "fuel": 15.0,
+   "type": "motorcycle",
+   "locked": false
+  }
+ ]
+}
