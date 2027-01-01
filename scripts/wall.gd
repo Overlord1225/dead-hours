@@ -57,10 +57,18 @@ void fragment() {
 	if (UV2.x >= 2.0) {
 		float slot = UV2.x / max(1.0, floor(UV2.x / 2.6));
 		float d = abs(mod(UV.x, slot) - slot * 0.5);
-		if (d < 0.66 && height > 0.82 && height < 2.02) {
+		int here = (states >> (2 * int(floor(UV.x / slot)))) & 3;
+		if (here == 3 && d < 0.84 && height > 0.62 && height < 2.22) {  // torn out: a ragged hole, wider than the frame was
+			float x = mod(UV.x, slot) - slot * 0.5;
+			float ragged = (texture(grain, vec2(x, height) * 0.9 + origin_at).r - 0.5) * 0.34;
+			float inside_by = min(0.66 - d, min(height - 0.78, 2.06 - height)) + ragged;
+			if (inside_by > 0.0) {
+				color = inside_by < 0.07 ? vec3(0.16, 0.09, 0.04) * (0.6 + fine) : vec3(0.004);
+			}
+		} else if (d < 0.66 && height > 0.82 && height < 2.02) {
 			bool glass = d < 0.56 && height > 0.92 && height < 1.92 && d > 0.035;
 			color = glass ? vec3(0.025, 0.045, 0.055) + vec3(0.02, 0.035, 0.04) * step(1.45, height + d * 0.5) : vec3(0.3, 0.28, 0.24);
-			// What this window is like now: 0 whole, 1 boarded, 2 broken.
+			// What this window is like now: 0 whole, 1 boarded, 2 broken, 3 torn out.
 			int state = (states >> (2 * int(floor(UV.x / slot)))) & 3;
 			float x = mod(UV.x, slot) - slot * 0.5;
 			bool pane = d < 0.56 && height > 0.92 && height < 1.92;
@@ -125,6 +133,9 @@ var states := 0  # of its windows, 2 bits each (set_states)
 var inside := PLAIN  # the paint of its faces indoors
 var style := 0  # of its whole windows: 0 plain, 1 jalousie, 2 capiz
 var _mesh: MeshInstance3D
+var _debris := {}  # window number -> Node3D of what is left of a torn out one
+const DEBRIS_WOOD := Color(0.36, 0.24, 0.13)
+static var _stick: BoxMesh
 
 
 static func material() -> ShaderMaterial:
@@ -187,6 +198,60 @@ func set_states(looks: Array) -> void:
 	states = packed
 	if _mesh != null:
 		_mesh.mesh = _box(size, color, windows, outward, states, inside, style)
+		_add_debris()
+
+
+## Broken bits of frame in and under each torn out window.
+func _add_debris() -> void:
+	for k in Windows.count(maxf(size.x, size.z)):
+		if (states >> (2 * k)) & 3 != Windows.DESTROYED or _debris.has(k):
+			continue
+		if _stick == null:
+			_stick = BoxMesh.new()
+			_stick.size = Vector3.ONE
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = DEBRIS_WOOD
+			_stick.material = mat
+		var length := maxf(size.x, size.z)
+		var along_x := size.x >= size.z
+		var u := length / Windows.count(length) * (k + 0.5) - length * 0.5
+		var node := Node3D.new()
+		node.position = Vector3(u if along_x else 0.0, -size.y * 0.5, 0.0 if along_x else u)
+		node.rotation.y = 0.0 if along_x else -PI * 0.5  # its x runs along the wall
+		add_child(node)
+		_debris[k] = node
+		var stubs := Node3D.new()
+		stubs.name = "Stubs"
+		stubs.visible = not cut
+		node.add_child(stubs)
+		var floor_bits := Node3D.new()
+		floor_bits.name = "Floor"
+		node.add_child(floor_bits)
+		var deep := minf(size.x, size.z) * 0.5 + 0.04
+		for face in [-1.0, 1.0]:
+			# [x, y, length, tilt]: pieces of the frame hanging at its corners
+			for b in [[-0.52, 1.85, 0.46, 1.1], [0.55, 1.1, 0.55, 1.75], [-0.4, 0.93, 0.34, -0.25], [0.35, 1.93, 0.3, -0.6]]:
+				_bit(stubs, Vector3(b[0], b[1], face * deep), Vector3(b[2], 0.08, 0.07), Vector3(0, 0, b[3]))
+			for i in 4:
+				_bit(floor_bits, Vector3(-0.55 + i * 0.36, 0.06, face * (deep + 0.14 + 0.12 * ((i * 3) % 4))),
+					Vector3(0.52 - 0.07 * i, 0.05, 0.09), Vector3(0, 0.9 * i * face + 0.4, 0))
+
+
+func _bit(parent: Node3D, at: Vector3, box: Vector3, turn: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = _stick
+	m.transform = Transform3D(Basis.from_euler(turn) * Basis.from_scale(box), at)
+	parent.add_child(m)
+
+
+## The frame at `at` bursts: if it is one of this wall's, its pieces drop from the sill to the floor.
+func burst(at: Vector3) -> void:
+	for k in _debris:
+		var node: Node3D = _debris[k]
+		if node.global_position.distance_to(at) < 0.2:
+			var floor_bits: Node3D = node.get_node("Floor")
+			floor_bits.position.y = Windows.SILL
+			create_tween().tween_property(floor_bits, "position:y", 0.0, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
 ## Knee high while it would be in the way of the view. Collision never changes.
@@ -195,6 +260,8 @@ func set_cut(on: bool) -> void:
 	if _mesh != null:
 		_mesh.scale.y = CUT_H / size.y if on else 1.0
 		_mesh.position.y = (CUT_H - size.y) * 0.5 if on else 0.0
+	for node in _debris.values():
+		node.get_node("Stubs").visible = not on
 
 
 func _ready() -> void:
@@ -212,6 +279,7 @@ func _ready() -> void:
 	_mesh.mesh = _box(size, color, windows, outward, states, inside, style)
 	add_child(_mesh)
 	_mesh.material_override = material()
+	_add_debris()
 	set_cut(cut)
 
 
@@ -230,5 +298,5 @@ func lets_through(point: Vector3, noise: bool) -> bool:
 		if absf(at[along] - spots[k][along]) > Windows.HALF_GLASS:
 			continue
 		var state := (states >> (2 * k)) & 3
-		return state == Windows.BROKEN or not noise and state == Windows.WHOLE
+		return state >= Windows.BROKEN or not noise and state == Windows.WHOLE
 	return false

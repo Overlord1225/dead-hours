@@ -123,6 +123,7 @@ func _check_way_in() -> void:
 
 func _run() -> void:
 	await process_frame
+	preload("res://scripts/break_in.gd").destroy_chance = 0.0  # destroyed_unit.gd covers it
 	root.get_node("/root/SaveSystem").dir = "user://break_in_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	_check_pure()

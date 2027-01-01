@@ -2110,25 +2110,7 @@ func window_force(w: Dictionary) -> void:
 ## Where the climber lands on the other side of the window, or Vector3.INF if there is no room.
 func _climb_to(w: Dictionary) -> Vector3:
 	var out := Vector3(w["out"].x, 0.0, w["out"].y)
-	var far := -out if w["outside"] else out
-	var along := Vector3(out.z, 0.0, out.x)
-	var shape := SphereShape3D.new()
-	shape.radius = 0.3
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.exclude = [get_rid()]
-	var space := get_world_3d().direct_space_state
-	var sill: Vector3 = w["at"] + far * 0.35 + Vector3(0, 1.3, 0)  # just through the window, over low furniture
-	for depth in [0.7, 1.0, 1.4, 1.8]:  # past or beside whatever stands under the window
-		for side in [0.0, 0.4, -0.4, 0.9, -0.9]:
-			var to: Vector3 = w["at"] + far * depth + along * side
-			query.transform = Transform3D(Basis.IDENTITY, to + Vector3(0, 0.6, 0))
-			if space.intersect_shape(query).any(func(h): return h["collider"] is StaticBody3D):
-				continue
-			var way := PhysicsRayQueryParameters3D.create(sill, to + Vector3(0, 1.3, 0), 0xFFFFFFFF, [get_rid()])
-			if space.intersect_ray(way).is_empty():  # never through an inner wall
-				return to
-	return Vector3.INF
+	return _world().climb_spot(w["at"], -out if w["outside"] else out, [get_rid()])
 
 
 func stop_window_task(said: String = "") -> void:
@@ -3201,12 +3183,12 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0 and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y) \
+				if dist < best and d.barricade == 0 and not w.door_gone.has(d.id) and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y) \
 						and _line_clear(d.global_position, d):  # no reaching through a wall
 					best = dist
 					door = d
 			var window: Dictionary = w.window_near(self, 2.0)
-			if not window.is_empty() and w.window_info(window["id"])["barricade"] == 0 \
+			if not window.is_empty() and w.window_info(window["id"])["barricade"] == 0 and not w.window_gone.has(window["id"]) \
 					and (door == null or position.distance_to(window["at"]) < best):
 				w.request_board_window.rpc_id(1, window["id"], BARRICADE_HP + 8 * carp)
 				toast("Window boarded up")
