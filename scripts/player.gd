@@ -74,6 +74,7 @@ const RUN_OVER_SPEED := 3.0  # m/s of a vehicle that knocks down one on foot
 const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
 const COOK_SECONDS := 14.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
+const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
 const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
@@ -2687,8 +2688,8 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		inv.add("water_bottle_empty", 1)
 
 
-## The tap runs: an empty bottle is filled, else they drink from their hands. After TAP_SAFE uses in a game day it
-## gives nothing until the next.
+## The tap runs: they drink from their hands first, and only when not thirsty fill an empty bottle, if they carry
+## one. After TAP_SAFE uses in a game day it gives nothing until the next.
 func use_tap() -> void:
 	if tap_day != GameState.day:
 		tap_day = GameState.day
@@ -2696,8 +2697,11 @@ func use_tap() -> void:
 	if tap_uses >= TAP_SAFE:
 		toast("The tap is dry. Try again tomorrow.")
 		return
-	if inv.count_of("water_bottle_empty") <= 0:
+	if thirst < TAP_FULL:
 		_start_use("drink", Anim.seconds("drink"), {"tap": true})
+		return
+	if inv.count_of("water_bottle_empty") <= 0:
+		toast("You are not thirsty")
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)

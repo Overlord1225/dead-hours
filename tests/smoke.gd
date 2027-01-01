@@ -686,6 +686,20 @@ func _check_take_all() -> void:
 func _tap_limit() -> void:
 	var saved := [player.tap_day, player.tap_uses, player.sick, player.thirst]
 	player.tap_day = 0
+	player.inv.add("water_bottle_empty", 1)
+	player.thirst = 40.0
+	var cont: String = player.hud._cont_id  # starting a drink shuts the panel, and the next check needs the id
+	player.use_tap()
+	check("thirsty at the tap: they drink first and keep the bottle empty",
+		player._use.get("tap", false) and player.inv.count_of("water_bottle_empty") >= 1)
+	player.finish_use()
+	player.hud._cont_id = cont
+	check("the drink counts against the day", player.tap_uses == 1 and player.thirst > 40.0)
+	player.inv.remove("water_bottle_empty", 1)
+	player.thirst = 100.0
+	player.use_tap()
+	check("full with no bottle: nothing happens", player._use.is_empty() and player.tap_uses == 1)
+	player.tap_uses = 0
 	player.inv.add("water_bottle_empty", player.TAP_SAFE + 1)
 	var before := [player.inv.count_of("water_bottle"), player.inv.count_of("dirty_water")]
 	for i in player.TAP_SAFE + 1:
