@@ -17,9 +17,12 @@ uniform vec4 dark_rooms[64];  // the other rooms of that floor
 uniform int dark_count = 0;
 uniform vec3 open_doors[8];  // open outer doors of the rooms in sight: x, z, and how near the player is, 0 to 1
 uniform int open_door_count = 0;
+uniform float near_share = 1.0;  // of `amount` close to the eye
+uniform float dim_far = 10.0;  // m from the eye where the dark is full
 
 const float DOOR_LIT = 3.5;  // m around an open outer door that stay lit
 const float DOOR_FADE = 8.0;  // m from it where only the sight lines count
+const float DIM_FROM = 2.0;  // m from the eye where the dark starts to deepen
 
 varying vec2 ground;
 
@@ -73,5 +76,7 @@ void fragment() {
 		open = max(open, outside_open);
 	}
 	ALBEDO = vec3(0.0);
-	ALPHA = amount * (1.0 - open);
+	// Like a lamp in a room: the farther from the player, the darker. Judged about 1 m above the player's floor.
+	float deep = smoothstep(DIM_FROM, dim_far, distance(ground + toward * (base + 1.0), eye));
+	ALPHA = amount * (1.0 - open) * mix(near_share, 1.0, deep);
 }

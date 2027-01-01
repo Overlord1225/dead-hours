@@ -10,7 +10,9 @@ const Exterior := preload("res://scripts/exterior.gd")
 const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
-const DIM_ALPHA := 0.92
+const DIM_ALPHA := 0.92  # far from the player
+const DIM_NEAR_ALPHA := 0.6  # close to them
+const DIM_FAR := 10.0  # m from the player where the dark is full
 const PEEK_ALPHA := DIM_ALPHA  # over the rooms a window does not show
 const DARK_FADE := 0.2  # s
 const SIGHT_BINS := 256
@@ -45,6 +47,7 @@ func _ready() -> void:
 	_mat.shader = SHADER
 	_mat.render_priority = 100  # over everything but the local player's own name and speech
 	_mat.set_shader_parameter("sight", _texture)
+	_mat.set_shader_parameter("dim_far", DIM_FAR)
 	_plane = MeshInstance3D.new()
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(120.0, 120.0)
@@ -114,6 +117,7 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 	if player != null:
 		_plane.position = Vector3(player.position.x, 0.0, player.position.z)
 	_mat.set_shader_parameter("amount", _amount * (DIM_ALPHA if _peek.is_empty() else PEEK_ALPHA))
+	_mat.set_shader_parameter("near_share", DIM_NEAR_ALPHA / DIM_ALPHA if _peek.is_empty() else 1.0)
 
 
 ## The room behind the window, and nothing else of that building: the street stays as it is.

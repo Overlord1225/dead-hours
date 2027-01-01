@@ -113,6 +113,9 @@ func _dim() -> void:
 	view._dark.append(Rect2(6, 0, 6, 6))
 	view._eye = Vector2(3, 3)
 	view._bins.resize(view.SIGHT_BINS)
+	check("the dark is lighter near the player", is_equal_approx(view.DIM_NEAR_ALPHA, 0.6) and view.DIM_FAR == 10.0)
+	var code: String = view.SHADER.code
+	check("the shader fades the dark by distance", code.contains("uniform float near_share") and code.contains("smoothstep(DIM_FROM, dim_far"))
 	check("someone in the player's room is seen", view.sees(Vector3(2, 0, 2)))
 	check("someone in a dark room is not seen", not view.sees(Vector3(9, 0, 3)))
 	check("someone in another building out of sight is not seen", not view.sees(Vector3(30, 0, 3)))
