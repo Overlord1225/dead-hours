@@ -95,6 +95,14 @@ func _sections() -> void:
 		p.size() == 2 and _has(p, "bedroom of b_L0") and _has(p, "bedroom of template long"), str(p))
 
 
+## The granaries of Hagdang Ulap hold a cupboard and no rice sacks.
+func _granaries() -> void:
+	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/ulap/buildings.json"))
+	var found: Array = all.keys().filter(func(k): return str(k).begins_with("granary@"))
+	var sacks: Array = found.filter(func(k): return all[k]["containers"].any(func(c): return c["kind"] == "sack"))
+	check("no granary holds a sack", not found.is_empty() and sacks.is_empty(), str(sacks))
+
+
 func _has(list: Array, text: String) -> bool:
 	for e in list:
 		if str(e).contains(text):
@@ -171,6 +179,7 @@ func _process(_delta: float) -> bool:
 
 	_share()
 	_sections()
+	_granaries()
 
 	var bad := MapChecker.check(MapData.load_map("nope"))
 	check("missing map is a problem", not bad.is_empty())

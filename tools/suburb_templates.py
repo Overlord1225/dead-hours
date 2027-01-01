@@ -1395,8 +1395,7 @@ add("jeepney_terminal", "civic", ["TTTTAAAAAAAAAAAAOOOO*4", "QQQQQQQQQQQQQQQQQQQ
 # The native house (bale) and its granary (alang): one wooden room under a tall pyramid roof, posts at the corners.
 add("bale", "house", ["EEEEEE*6"], "", "sE", most=2, rooms={"E": "E u v q t p*2 m"})
 add("granary", "shed", ["EEEEE*5"], "", "sE", look="granary", most=1, rooms={
-    "E": [W("cupboard", "n", 1.6, table="kitchen"), P("sack", 3.5, 1.4), P("sack", 3.6, 2.4), P("sack", 1.4, 3.4),
-          P("sack", 1.4, 2.4)]})
+    "E": [W("cupboard", "n", 1.6, table="kitchen")]})
 # A lodge: dining room, kitchen and store below, three rooms to let and a toilet above.
 add("lodge", "apartment", ["LLLLLLLKKKKKK*2", "SSSLLLLKKKKKK*5", "LLLLLLLKKKKKK", "LLLLLLLTTTTTT*4", "LLLLLLLRRRRRR*3"],
     "LK LT LR", "sL eR", upper=["HHHHHHHBBBBBB*4", "HHHHHHHmmmmmm*4", "HHHHHHHbbbbbb*4", "HHHHHHHtttttt*3"],
