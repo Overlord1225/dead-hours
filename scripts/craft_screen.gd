@@ -401,7 +401,7 @@ func _make() -> void:
 	var times := mini(_amount, _times(e))
 	_amount = 1
 	if e["kind"] == "repair":
-		player.repair_stack(e["data"])
+		player.start_repair(e["data"])
 	else:
 		for i in times:
 			if e["kind"] == "recipe":

@@ -2841,6 +2841,9 @@ func finish_use() -> void:
 		craft(done["make"])
 		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
 			_start_use("craft", done["total"], {"make": done["make"], "more": int(done["more"]) - 1})
+	elif done.has("mend"):
+		if inv.stacks.any(func(s): return is_same(s, done["mend"])):
+			repair_stack(done["mend"])
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
 		if int(done.get("more", 0)) > 0 and inv.count_of(done["recipe"]["in"]) > 0:
@@ -3097,6 +3100,12 @@ func start_craft(r: Dictionary) -> void:
 	_start_use("craft", Anim.seconds("craft"), {"make": r})
 
 
+## Repairs once the ring over the head is full, as crafting does.
+func start_repair(s: Dictionary) -> void:
+	if ItemDB.can_repair(str(s["id"]), int(s["dur"])) and inv.count_of("repair_kit") > 0:
+		_start_use("craft", Anim.seconds("craft"), {"mend": s})
+
+
 ## Repairs a damaged weapon or piece of clothing with one repair kit. It gets a little less repairable each time.
 func repair_stack(s: Dictionary) -> void:
 	var id := str(s["id"])
@@ -3110,7 +3119,6 @@ func repair_stack(s: Dictionary) -> void:
 	s["dur"] = ItemDB.repaired(id, int(s["dur"]), skills.lvl("crafting"))
 	skills.add_xp("crafting", 6.0)
 	Sfx.play("craft")
-	show_emote("craft")
 	toast("Repaired %s: %d / %d" % [ItemDB.item_name(id), ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	inv.changed.emit()
 
