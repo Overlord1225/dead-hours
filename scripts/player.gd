@@ -89,6 +89,10 @@ const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
 const INFECT_CHANCE := 0.1  # that a bite wound infects
+const RECOVER_EVERY := 30.0  # s between the body's chances to get over things by itself
+const BLEED_STOP_CHANCE := 0.15  # each time, that an unbandaged scratch or laceration stops bleeding
+const SCRATCH_HEAL_CHANCE := 0.1  # each time, that a scratch is healed
+const INFECTION_CLEAR_CHANCE := 0.02  # each time, that an early infection goes by itself
 const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
 const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
@@ -272,6 +276,7 @@ var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
 var _idle_t := 0.0  # s they have been idle, see IDLE_AFTER
 var _idle_at := Vector3.ZERO
+var _recover_t := 0.0  # s towards the next RECOVER_EVERY
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var hidden_from_camera := false  # a wall, door or roof is in the way (world.gd), so the line shows
@@ -1615,6 +1620,11 @@ func _tick_wounds_and_survival(delta: float) -> void:
 				continue
 			bleed += wound_bleed(wd)
 	bleeding = bleed > 0.0
+	_recover_t += delta
+	if _recover_t >= RECOVER_EVERY:
+		_recover_t = 0.0
+		if wound_luck:
+			_recover()
 
 	var drain := bleed
 	if hunger <= 0.0:
@@ -1643,6 +1653,20 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0:
 		var rate := REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE
 		health = minf(max_health, health + rate * (IDLE_REGEN_MULT if idle else 1.0) * delta)
+
+
+## The body's own chances: bleeding that stops, a scratch that heals, an early infection that it fights off.
+func _recover() -> void:
+	for wd in wounds.duplicate():
+		if wd["type"] == "scratch" and randf() < SCRATCH_HEAL_CHANCE:
+			wounds.erase(wd)
+			toast("The scratch on your %s has healed" % wd["part"])
+		elif wd["type"] in ["scratch", "laceration"] and wound_bleed(wd) > 0.0 and randf() < BLEED_STOP_CHANCE:
+			wd["stopped"] = true
+			toast("The bleeding on your %s stopped" % wd["part"])
+	if infected and not infection_serious() and infection_doses == 0 and randf() < INFECTION_CLEAR_CHANCE:
+		clear_infection()
+		toast("Your body fought off the infection")
 
 
 func infection_serious() -> bool:
@@ -2170,6 +2194,7 @@ func _targets() -> Array:
 var headshots := true  # tests turn these two chances off
 var _leg_hit := false  # the last hit rolled was a head shot gone down to a leg
 var sure_wear := false
+var wound_luck := true  # tests turn it off: nothing gets better or worse by chance
 var bandage_luck := true  # tests turn it off: every wound then takes one bandage
 
 

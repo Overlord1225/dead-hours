@@ -298,6 +298,7 @@ func _run() -> void:
 		p = get_first_node_in_group("local_player")
 		if p != null:
 			p.headshots = false
+			p.wound_luck = false
 		if p != null and current_scene._world_ready:
 			break
 	check("lab world loads", p != null)
@@ -431,6 +432,7 @@ func health_lost(setup: Callable) -> float:
 	p.thirst = 100.0
 	p.fatigue = 100.0
 	p.health = 90.0
+	p._idle_t = 0.0
 	setup.call()
 	p._tick_wounds_and_survival(10.0)
 	var lost: float = 90.0 - p.health + p.REGEN_FED_RATE * 10.0  # well fed, it heals meanwhile
@@ -448,6 +450,28 @@ func wound_lost(type: String, age: float) -> float:
 ## Bleeding, sickness and infection: how fast they hurt and how long they last.
 func _check_ailments() -> void:
 	become(NONE)
+	var stopped := 0
+	var healed := 0
+	var cleared := 0
+	for i in 400:
+		p.wounds = [{"part": "arms", "type": "laceration", "treated": false, "age": 0.0, "heal": 0.0},
+			{"part": "legs", "type": "scratch", "treated": false, "age": 0.0, "heal": 0.0},
+			{"part": "torso", "type": "bite", "treated": false, "age": 0.0, "heal": 0.0}]
+		p.infect("arms")
+		p._recover()
+		stopped += int(p.wounds[0].get("stopped", false))
+		healed += int(not p.wounds.any(func(w): return w["type"] == "scratch"))
+		cleared += int(not p.infected)
+		check_quiet("a bite never gets better by itself", p.wounds.any(func(w): return w["type"] == "bite" and p.wound_bleed(w) > 0.0))
+	check("bleeding, scratches and an early infection sometimes clear", stopped > 30 and stopped < 100 and healed > 15
+		and healed < 75 and cleared > 0 and cleared < 30, "%d %d %d" % [stopped, healed, cleared])
+	p.infect("arms")
+	p.infection_t = p.INFECTION_SERIOUS_AFTER
+	for i in 400:
+		p._recover()
+	check("a serious infection never does", p.infected)
+	p.clear_infection()
+	p.wounds.clear()
 	check("a scratch bleeds 0.02 a second for 60 s", near(wound_lost("scratch", 0.0), 0.2) and wound_lost("scratch", 60.0) <= 0.0)
 	check("a laceration bleeds 0.075 a second", near(wound_lost("laceration", 0.0), 0.75) and near(wound_lost("laceration", 169.0), 0.75))
 	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
