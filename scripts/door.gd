@@ -361,8 +361,9 @@ func can_lock(player: Node) -> bool:
 
 
 func toggle_lock(player: Node) -> void:
-	get_tree().current_scene.request_lock.rpc_id(1, id, not locked)
-	player.toast("Unlocked" if locked else "Locked")
+	var was := locked  # on the host the request changes it at once
+	get_tree().current_scene.request_lock.rpc_id(1, id, not was)
+	player.toast("Unlocked" if was else "Locked")
 
 
 ## What USE does for `player`: "open" (or close), "planks", "pry", "pick" or "bash". Nothing in the bag is needed:

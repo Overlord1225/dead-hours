@@ -19,6 +19,7 @@ const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
 const DIFFICULTIES := ["easy", "normal", "hardcore"]  # the order of the difficulty pickers
 const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
+const HIDDEN_MAPS := ["playtest"]  # kept for tests and dedicated servers, not offered to players
 # The "respawn" box is worded the other way round: ticked is permadeath, which is "respawn" off.
 const SWITCHES := [["respawn", "Permadeath"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
@@ -62,6 +63,7 @@ var _password_edit: LineEdit
 var _host_rules := {}  # rule -> its control on the Host a game screen
 var _host_password: LineEdit
 var _password_check: Button  # the password field shows only when ticked
+var _before_hardcore: Variant = null  # Permadeath as it was before Hardcore ticked it
 var _slot_boxes := {}  # "solo"/"host" -> the list of the map's save slots
 var _slot_pick := {"solo": -1, "host": -1}  # -1 = choose one when the slots are shown
 var _go := {}  # "solo"/"host" -> "Start", or "New" on a used slot
@@ -88,7 +90,7 @@ func _ready() -> void:
 	add_child(_background)
 	_background.set_map(Settings.last_map)
 	for k in _maps:
-		_maps[k] = Settings.last_map if MAP_IDS.has(Settings.last_map) else "suburb"
+		_maps[k] = Settings.last_map if MAP_IDS.has(Settings.last_map) and not HIDDEN_MAPS.has(Settings.last_map) else "suburb"
 
 	_servers = ServerStore.load_all()
 	_screens["main"] = _screen()
@@ -276,7 +278,7 @@ func _map_card(map: String, h: float) -> Button:
 func _map_column(kind: String, h: float) -> VBoxContainer:
 	var col := UI.vbox(8)
 	_map_cards[kind] = {}
-	for map in MAP_IDS:
+	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
 		var card := _map_card(map, h)
 		card.pressed.connect(_pick_map.bind(kind, map))
 		col.add_child(card)
@@ -513,7 +515,7 @@ func _build_host_map() -> Control:
 	grid.add_theme_constant_override("v_separation", 16)
 	col.add_child(grid)
 	_map_cards["host"] = {}
-	for map in MAP_IDS:
+	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
 		var card := _map_card(map, 140)
 		card.pressed.connect(func():
 			_pick_map("host", map, false)
@@ -560,6 +562,7 @@ func _build_host() -> Control:
 	_host_password.custom_minimum_size = Vector2(480, 64)
 	_host_password.visible = false
 	col.add_child(_host_password)
+	_host_password.text_changed.connect(func(_t): _status.text = "")
 	_password_check.toggled.connect(func(on: bool):
 		_host_password.visible = on
 		_status.text = "")
@@ -727,6 +730,17 @@ func _build_settings() -> Control:
 
 # ---------------------------------------------------------------- navigation
 
+## Bottom middle, except where Continue and Start are: there it keeps to the bottom left, clear of them.
+func _place_status() -> void:
+	var left := _current in ["host", "maps"]
+	_status_card.anchor_left = 0.0 if left else 0.5
+	_status_card.anchor_right = _status_card.anchor_left
+	_status_card.grow_horizontal = Control.GROW_DIRECTION_END if left else Control.GROW_DIRECTION_BOTH
+	var w := _status_card.get_combined_minimum_size().x
+	_status_card.offset_left = 48.0 if left else -w * 0.5
+	_status_card.offset_right = _status_card.offset_left + w
+
+
 func _show(screen: String) -> void:
 	# A message belongs to the screen it came up on. One about a join still under way stays.
 	if screen != _current and not _connecting:
@@ -785,6 +799,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_status_card.visible = _status.text != ""
+	_place_status()
 	if _connecting:
 		_connect_timer -= delta
 		if _connect_timer <= 0.0:
@@ -1003,7 +1018,12 @@ func _lock_permadeath() -> void:
 	if stored != null:
 		box.button_pressed = not stored
 	elif hardcore:
+		if _before_hardcore == null:
+			_before_hardcore = box.button_pressed
 		box.button_pressed = true
+	elif _before_hardcore != null:  # back from hardcore: what was chosen before it
+		box.button_pressed = _before_hardcore
+		_before_hardcore = null
 	box.hint = "Fixed when this world was created." if stored != null else SWITCH_HINTS["respawn"]
 	box.queue_redraw()
 
@@ -1011,6 +1031,7 @@ func _lock_permadeath() -> void:
 ## The settings of the world in the chosen slot, or the defaults for a new one.
 func _fill_host(data: Dictionary) -> void:
 	_host_saved = data.get("rules", {})
+	_before_hardcore = null
 	var saved: Dictionary = Rules.sanitize(_host_saved)
 	for key in _host_rules:
 		if Rules.CHOICES.has(key):

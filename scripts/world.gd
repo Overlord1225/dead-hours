@@ -128,6 +128,7 @@ var death_rng := RandomNumberGenerator.new()  # host: only for the death penalty
 var fallen := {}  # host: uid -> name of players who died and have not come back
 var starts_dead := false  # the host player continues a world it died in, which has permadeath
 var saved_players := {}  # uid -> JSON-safe character data (host only)
+var seen_names := {}  # host: uid -> the name they last played under, for /whitelist add
 var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
 var pending_restore: Dictionary = {}
@@ -1326,6 +1327,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 			return
 		fallen.erase(uid)  # the character they are sent is dead, so it wakes up on loading
 	Net.peer_uids[id] = uid
+	seen_names[uid] = ChatRules.clean_name(player_name)
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state, corpses)
 	_gone_state.rpc_id(id, door_gone, window_gone)
@@ -1338,6 +1340,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 	var at := start_of(uid) if saved.is_empty() else spawn_pos()
 	if saved.get("dead", false):  # left while dead: wake up as after the Respawn button
 		at = respawn_point(uid)["pos"]
+	at = _apart(at, id)
 	_bed_state.rpc_id(id, beds.has(uid))
 	_my_bag.rpc_id(id, int(last_bags.get(uid, 0)))
 	_sync_rules.rpc_id(id, Net.rules)
@@ -1541,6 +1544,31 @@ func local_floor() -> int:
 
 func spawn_pos() -> Vector3:
 	return map.random_spawn() + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+
+
+const BODY_GAP := 0.8  # m between two players set down
+
+
+## `at`, or the nearest spot beside it where `peer` does not stand inside another living player, on the same side of
+## the walls.
+func _apart(at: Vector3, peer: int) -> Vector3:
+	var others: Array = get_tree().get_nodes_in_group("players").filter(func(p):
+		return str(p.name) != str(peer) and not p.dead and GEOM.same_level(p.position.y, at.y))
+	var taken := func(spot: Vector3) -> bool:
+		return others.any(func(p): return Vector2(p.position.x - spot.x, p.position.z - spot.z).length() < BODY_GAP)
+	if not taken.call(at):
+		return at
+	var space := get_world_3d().direct_space_state
+	for ring in [1.0, 1.7, 2.4]:
+		for i in 8:
+			var spot: Vector3 = at + Vector3(ring, 0.0, 0.0).rotated(Vector3.UP, TAU * i / 8.0)
+			if taken.call(spot) or is_solid_cell(_cell(spot), GEOM.floor_of(at.y)):
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.5, 0), spot + Vector3(0, 0.5, 0))
+			ray.exclude = get_tree().get_nodes_in_group("players").map(func(p): return p.get_rid())
+			if space.intersect_ray(ray).is_empty():
+				return spot
+	return at
 
 
 ## Where this player's character first started in this world. A save from before this was kept has none: a
@@ -2248,14 +2276,26 @@ func _send_container(who: int, cid: String) -> void:
 	_show_container.rpc_id(who, cid, st.get("items", []), float(st.get("cap", 0.0)))
 
 
+## Host: `who` has changed what is in `cid`. Everyone else who could have it open gets the new list.
+func _share_container(who: int, cid: String) -> void:
+	var st: Dictionary = container_state.get(cid, {})
+	var peers: Array = _ready_peers.keys()
+	if not Net.dedicated:
+		peers.append(1)
+	for peer in peers:
+		if peer != who and entities.has_node(str(peer)) and _can_reach_container(peer, cid):
+			_show_container.rpc_id(peer, cid, st.get("items", []), float(st.get("cap", 0.0)), true)
+
+
+## `refresh`: someone else changed it. It is only redrawn if this player has it open.
 @rpc("authority", "call_local", "reliable")
-func _show_container(cid: String, contents: Array, cap: float) -> void:
+func _show_container(cid: String, contents: Array, cap: float, refresh := false) -> void:
 	if contents.is_empty():
 		_empty_seen[cid] = true
 	else:
 		_empty_seen.erase(cid)
 	var p := local_player()
-	if p:
+	if p and (not refresh or p.hud.is_showing(cid)):
 		p.hud.show_container(cid, contents, cap, container_kind(cid), str(container_meta.get(cid, {}).get("table", "")))
 		p.open_thing(cid)
 
@@ -2293,6 +2333,7 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 		arr.remove_at(idx)
 	_grant_loot.rpc_id(who, s["id"], n, dur, float(s.get("t", 0.0)))
 	_send_container(who, cid)
+	_share_container(who, cid)
 	_after_take(cid)
 
 
@@ -2316,6 +2357,7 @@ func _do_take_all(who: int, cid: String, free: float, cat: String) -> Dictionary
 		return r
 	_grant_many.rpc_id(who, r["taken"], int(r["left"]))
 	_send_container(who, cid)
+	_share_container(who, cid)
 	_after_take(cid)
 	return r
 
@@ -2405,6 +2447,7 @@ func store_in_container(cid: String, item_id: String, count: int, dur: int, t: f
 		_grant.rpc_id(who, item_id, count - fit, dur, t)
 		_toast.rpc_id(who, "Full: %d left in your bag" % (count - fit))
 	_send_container(who, cid)
+	_share_container(who, cid)
 
 
 ## Something was stored: whoever saw this container empty no longer knows it is.
@@ -3467,6 +3510,9 @@ func report_state(data: Dictionary) -> void:
 	if uid != "" and not fallen.has(uid):  # a late report must not bring the dead back
 		saved_players[uid] = data
 		_reporters[_sender()] = uid
+		var body := entities.get_node_or_null(str(_sender()))
+		if body:
+			seen_names[uid] = ChatRules.clean_name(body.display_name)
 
 
 func _vec_to_arr(v: Vector3) -> Array:
@@ -3532,7 +3578,7 @@ func _save_data() -> Dictionary:
 		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
 		"doors_gone": door_gone, "windows_gone": window_gone,
 		"containers": container_state,
-		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "names": seen_names, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {}, "colors": player_colors,
 	}
@@ -3627,6 +3673,7 @@ func _load_save(data: Dictionary) -> void:
 		vehicle_chunks[Vector2i(int(c[0]), int(c[1]))] = true
 	_discovered = {}
 	saved_players = data.get("players", {})
+	seen_names = data.get("names", {})
 	player_colors = {}
 	for k in data.get("colors", {}):  # none in a save from before 0.26
 		player_colors[str(k)] = int(data["colors"][k])
@@ -3919,7 +3966,7 @@ func _wake(peer: int, uid: String) -> void:
 	var r := respawn_point(uid)
 	if not bool(r["bed"]):
 		_bed_state.rpc_id(peer, false)
-	_respawn_at.rpc_id(peer, r["pos"], r["bed"])
+	_respawn_at.rpc_id(peer, _apart(r["pos"], peer), r["bed"])
 
 
 @rpc("authority", "call_local", "reliable")

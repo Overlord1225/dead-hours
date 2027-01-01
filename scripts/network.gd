@@ -10,6 +10,7 @@ signal rules_changed
 signal password_needed(wrong: bool)  # client: the server asks for a password we do not have, or ours is wrong
 
 const Rules := preload("res://scripts/server_rules.gd")
+const QueryResponder := preload("res://scripts/query_responder.gd")
 
 const GAME_PORT := 8910
 const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
@@ -24,6 +25,8 @@ var games := {}  # ip -> {name, port, seen (msec)}
 var _broadcaster: PacketPeerUDP
 var _listener: PacketPeerUDP
 var _broadcast_timer := 0.0
+var _responder: Node  # answers the server list for a game hosted from the menu
+var _max_players := MAX_PLAYERS
 var host_name := "Survivor"
 
 var player_name := ""
@@ -100,7 +103,19 @@ func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS, solo_game: bool
 	_broadcaster = PacketPeerUDP.new()
 	_broadcaster.set_broadcast_enabled(true)
 	_broadcaster.set_dest_address("255.255.255.255", DISCOVERY_PORT)
+	if not dedicated:  # a dedicated server makes its own (server.gd)
+		_max_players = max_players
+		_responder = QueryResponder.new()
+		_responder.info_provider = _query_info
+		add_child(_responder)
+		if _responder.start(port) != OK:
+			push_warning("The info query port is busy. The server list cannot show this game.")
 	return OK
+
+
+func _query_info() -> Dictionary:
+	return {"name": host_name, "description": "", "map": GameState.map_name, "players": player_count(),
+		"max_players": _max_players, "version": GAME_VERSION, "protocol": PROTOCOL, "locked": not password.is_empty()}
 
 
 func join(ip: String, port: int = GAME_PORT) -> Error:
@@ -126,6 +141,9 @@ func leave() -> void:
 	if _broadcaster:
 		_broadcaster.close()
 		_broadcaster = null
+	if _responder:
+		_responder.free()  # now, so that the port is free for the next game
+		_responder = null
 
 
 ## Server side: true for the host itself and for peers that passed the version check.
@@ -306,8 +324,8 @@ func _process(delta: float) -> void:
 	if _listener:
 		var changed := false
 		while _listener.get_available_packet_count() > 0:
-			var ip := _listener.get_packet_ip()
 			var text := _listener.get_packet().get_string_from_utf8()
+			var ip := _listener.get_packet_ip()  # the sender of the packet just taken
 			if text.begins_with(MAGIC + "|"):
 				if not games.has(ip):
 					changed = true

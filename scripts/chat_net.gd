@@ -296,7 +296,8 @@ func _cmd_whitelist(args: Array) -> String:
 	var wanted := " ".join(PackedStringArray(rest))
 	if action == "remove":
 		return "Removed %s. Use /kick if they should leave now." % wanted if _listed.remove(wanted) else "%s is not on the whitelist." % wanted
-	var known := _refused.duplicate()
+	var known: Dictionary = world.seen_names.duplicate()  # everyone who has played here, online or not
+	known.merge(_refused, true)
 	for id in _listeners():
 		var p: Node = world.entities.get_node_or_null(str(id))
 		var uid: String = Net.player_uid if id == 1 else str(Net.peer_uids.get(id, ""))

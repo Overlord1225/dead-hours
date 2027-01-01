@@ -35,3 +35,11 @@ Write-Output "===== OLD-VERSION CLIENT ====="
 Get-Content "$out\badclient.out"
 Write-Output "===== STDERR (errors only) ====="
 Get-Content "$out\host.err", "$out\client.err" | Where-Object { $_ -match "ERROR|SCRIPT" }
+
+# Each side must say it finished with no failed check; a timeout or a crash prints no such line.
+$bad = @("host", "client", "badclient") | Where-Object { -not (Select-String -Quiet -Pattern "$_ done: 0 failure" -Path "$out\$_.out") }
+if ($bad) {
+	Write-Output "FAILED: $($bad -join ', ')"
+	exit 1
+}
+Write-Output "ALL PASSED"
