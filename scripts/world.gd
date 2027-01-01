@@ -671,10 +671,10 @@ func _update_roofs(delta: float) -> void:
 	var gone := {}  # footprint -> true for every building opened up
 	if _building.has_area():
 		gone[_building] = true
-		# Only what hides the player's own building: the ends of sight lines reach far and would open the whole street.
+		# Only what hides the player: the ends of sight lines reach far and would open the whole street.
 		for roof in get_tree().get_nodes_in_group("roofs"):
 			var r := _footprint(roof)
-			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, _building, not roof.visible):
+			if not gone.has(r) and _blocks(r, roof.position.y + roof.get_meta("rise") - floor_y, Vector2(lp.position.x, lp.position.z), not roof.visible):
 				gone[r] = true
 	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
 		gone[_indoor_view.peeked_building()] = true
@@ -761,17 +761,16 @@ func camera_hides(from: Vector3, own: Object = null) -> bool:
 	return false
 
 
-## True if a building on `rect`, `height` above the floor, stands between the camera and part of `lit`. One already
+## True if a building on `rect`, `height` above the floor, stands between the camera and the player at `at`. One already
 ## out of the way has to get a little farther off before it comes back, so that nothing flickers at the edge.
-func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
-	var r := rect.grow(CUT_SLACK) if gone else rect
-	return GEOM.covers(r, lit, height, _toward)
+func _blocks(rect: Rect2, height: float, at: Vector2, gone: bool) -> bool:
+	return GEOM.in_view(rect.grow(CUT_SLACK) if gone else rect, at, height, _toward)
 
 
-## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on the
-## sides facing the camera, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
-## a building in front of it, only the ground floor walls that stand in the way; the one looked into through a window
-## loses them all. Only changes are applied.
+## Cuts down the walls and doors towards the camera. In the player's building that is the walls on those sides of the
+## room they are in and any wall covering them, on their floor; the rest of the house stays standing. In another
+## building, only the ground floor walls that hide the player; the one looked into through a window loses them all.
+## Only changes are applied.
 func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
 	var room := _room_at(at, here) if _building.has_area() else Rect2()
@@ -788,12 +787,12 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 						continue
 					var id: int = e["node"].get_instance_id()
 					if rect != _building:
-						if e["floor"] == 0 and (not _building.has_area() or _covers(e["rect"], WALL_H, _building, _cut.has(id))):
+						if e["floor"] == 0 and (not _building.has_area() or _blocks(e["rect"], WALL_H, at, _cut.has(id))):
 							wanted[id] = e["node"]
 						continue
 					if e["floor"] != here:
 						continue
-					if _near_side(e["rect"], rect) or _near_side(e["rect"], room) \
+					if _near_side(e["rect"], room) \
 							or GEOM.in_view(Rect2(e["rect"]).grow(CUT_SLACK) if _cut.has(id) else e["rect"], at, CUT_COVER, _toward):
 						wanted[id] = e["node"]
 	for id in _cut.keys():

@@ -90,6 +90,7 @@ func _process(_delta: float) -> bool:
 		_drawn()
 		_rug()
 		_dim()
+		_cuts()
 		# The looping ambience of the Sfx autoload leaks at exit unless the audio thread gets time to drop it.
 		for p in root.get_node("Sfx").get_children():
 			p.stop()
@@ -101,6 +102,44 @@ func _process(_delta: float) -> bool:
 	print("walls unit done: %d failure(s)" % fails)
 	quit(fails)
 	return true
+
+
+class Wall extends Node3D:
+	var cut := false
+	func set_cut(on: bool) -> void: cut = on
+
+
+class Plan:
+	func chunk_of(_pos) -> Vector2i: return Vector2i.ZERO
+	func plan(_chunk) -> Dictionary:
+		return {"buildings": [{"rooms": [{"rect": Rect2(0, 0, 6, 6)}, {"rect": Rect2(6, 0, 6, 6)}], "upper": []}]}
+
+
+## Only what hides the player's room, or the player, is cut down.
+func _cuts() -> void:
+	var w = load("res://scripts/world.gd").new()
+	w.map = Plan.new()
+	w._toward = Vector2.ONE
+	var house := Rect2(0, 0, 12, 6)
+	var chunk := Node3D.new()
+	var walls := {"mine": Rect2(0, 5.85, 6, 0.3), "theirs": Rect2(8, 5.85, 4, 0.3), "near": Rect2(4, 8, 4, 0.3), "far": Rect2(20, 20, 4, 0.3)}
+	var view: Array = []
+	var nodes := {}
+	for k in walls:
+		nodes[k] = Wall.new()
+		chunk.add_child(nodes[k])
+		view.append({"node": nodes[k], "rect": walls[k], "full": house if k in ["mine", "theirs"] else Rect2(walls[k]), "floor": 0})
+	chunk.set_meta("view", view)
+	w._chunks[Vector2i.ZERO] = chunk
+	w._building = house
+	w._cut_walls(Vector2(2, 2), 0, {house: true, walls["near"]: true, walls["far"]: true})
+	check("the front wall of your room is cut", nodes["mine"].cut)
+	check("the front wall of another room stays", not nodes["theirs"].cut)
+	check("a building far off your view stays", not nodes["far"].cut)
+	check("what blocks the view of you is cut", w._blocks(Rect2(3, 3, 2, 2), 2.4, Vector2(2, 2), false))
+	check("what does not block it is not", not w._blocks(Rect2(14, 2, 4, 4), 2.4, Vector2(2, 2), false))
+	chunk.free()
+	w.free()
 
 
 ## Rooms the player is not in are extremely dim, and nobody in them or out of sight is drawn.
