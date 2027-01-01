@@ -574,11 +574,13 @@ func _build_servers() -> Control:
 	_address_fields.add_child(_port_edit)
 	for edit: LineEdit in [_address_edit, _port_edit]:
 		edit.text_submitted.connect(func(_t): _on_add_server())
+		edit.text_changed.connect(func(_t): _status.text = "")  # the complaint was about what is being changed
 	add.pressed.connect(func():
 		if _address_fields.visible and _address_edit.text != "":
 			_on_add_server()
 		else:
 			_address_fields.visible = not _address_fields.visible
+			_status.text = ""
 			if _address_fields.visible:
 				_address_edit.grab_focus())
 	_cancel_btn = UI.button("Cancel connection", 300, 80)
@@ -649,9 +651,11 @@ func _build_settings() -> Control:
 # ---------------------------------------------------------------- navigation
 
 func _show(screen: String) -> void:
+	# A message belongs to the screen it came up on. One about a join still under way stays.
+	if screen != _current and not _connecting:
+		_status.text = ""
 	_current = screen
 	_close_ask()
-	_status.text = "" if screen == "host" else _status.text
 	if screen == "main":
 		_fill_main()
 		_background.set_map(Settings.last_map)
@@ -965,6 +969,5 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
-	if data.is_empty():
-		Saves.clear(save_root, _maps[kind], slot, kind)
+	SaveSystem.replacing = data.is_empty()  # the old world is kept until a character is made for the new one
 	_enter_world()

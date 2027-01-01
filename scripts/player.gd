@@ -208,7 +208,7 @@ var cam: Camera3D
 var _glow: OmniLight3D
 var cam_yaw := CAM_YAW  # where the camera looks from; everything that depends on the view reads this
 var _spin_held := false  # the middle mouse button
-var _yaw_save_t := 0.0  # above 0 while a turned view is not yet saved
+var _yaw_save_t := 0.0  # above 0 while a turned or zoomed view is not yet saved
 var near_prompt := ""
 var near_verb := ""  # short word for the USE button, "" when nothing is in reach
 var driving: Node3D  # the vehicle, when this player is in seat 0
@@ -318,7 +318,8 @@ func _ready() -> void:
 		add_to_group("local_player")
 		cam = Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-		cam.size = CAM_SIZE
+		_cam_size = clampf(Settings.view_size, CAM_SIZE_MIN, CAM_SIZE_MAX)
+		cam.size = _cam_size
 		cam.near = 0.1
 		cam.far = 80.0
 		cam.top_level = true
@@ -572,7 +573,7 @@ func _animate(delta: float) -> void:
 	match state:
 		"climb":
 			_model.held_seconds = Windows.CLIMB_SECONDS
-		"eat", "drink":
+		"eat", "drink", "craft":
 			_model.held_seconds = Anim.seconds(state)
 		"cook":
 			_model.held_seconds = COOK_SECONDS
@@ -885,7 +886,7 @@ func _poll_menu_keys() -> void:
 		hud.toggle_chat(true)
 	_enter_was = enter
 	var tab := Input.is_key_pressed(KEY_TAB) and not _typing()
-	if tab and not _tab_was and not hud.is_pause_open():
+	if tab and not _tab_was and hud.bag_key_allowed():
 		hud.toggle_panel()
 	_tab_was = tab
 	var m := Input.is_physical_key_pressed(KEY_M) and not _typing() and not dead
@@ -897,6 +898,9 @@ func _poll_menu_keys() -> void:
 ## Shows `factor` times as much of the world, within the limits.
 func zoom_view(factor: float) -> void:
 	_cam_size = clampf(_cam_size * factor, CAM_SIZE_MIN, CAM_SIZE_MAX)
+	if factor != 1.0:  # kept for the next game
+		Settings.view_size = _cam_size
+		_yaw_save_t = YAW_SAVE_S
 
 
 ## The wheel zooms, unless a list or panel under the mouse took it.
@@ -1705,6 +1709,7 @@ func _die() -> void:
 	if driving or riding:
 		exit_vehicle()
 	dead = true
+	Sfx.stop_ambience()
 	_fall_t = 0.0
 	_fall_immune = 0.0
 	_stop_break()
@@ -2832,6 +2837,10 @@ func finish_use() -> void:
 	stop_use()
 	if done.has("tap"):
 		_drink_from_tap()
+	elif done.has("make"):
+		craft(done["make"])
+		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
+			_start_use("craft", done["total"], {"make": done["make"], "more": int(done["more"]) - 1})
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
 		if int(done.get("more", 0)) > 0 and inv.count_of(done["recipe"]["in"]) > 0:
@@ -3075,8 +3084,17 @@ func craft(r: Dictionary) -> void:
 	if r.has("xp"):
 		skills.add_xp(r["xp"], 8.0)
 	Sfx.play("craft")
-	show_emote("craft")
 	toast("Crafted " + ItemDB.item_name(r["out"]))
+
+
+## Makes one once the ring over the head is full, as eating does. Asked again meanwhile, one more follows it.
+func start_craft(r: Dictionary) -> void:
+	if not can_craft(r):
+		return
+	if _use.get("make", {}) == r:
+		_use["more"] = int(_use.get("more", 0)) + 1
+		return
+	_start_use("craft", Anim.seconds("craft"), {"make": r})
 
 
 ## Repairs a damaged weapon or piece of clothing with one repair kit. It gets a little less repairable each time.

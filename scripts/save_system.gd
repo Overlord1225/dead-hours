@@ -3,6 +3,7 @@ extends Node
 
 var dir := "user://saves"  # a dedicated server points this at its own save folder
 var lists := ""  # where bans and the whitelist are kept, when not with the world (the menu's save slots)
+var replacing := false  # a new game over an old one: the old world goes only once the new one is written or lost
 
 
 func lists_dir() -> String:
@@ -21,13 +22,27 @@ func save_world(data: Dictionary) -> bool:
 		return false
 	f.store_string(JSON.stringify(data))
 	f.close()  # written whole beside the old save, then swapped in: a kill cannot leave half a world
-	return DirAccess.rename_absolute(path + ".tmp", path) == OK
+	if DirAccess.rename_absolute(path + ".tmp", path) != OK:
+		return false
+	_drop_replaced(path.get_file())
+	return true
 
 
 func delete_world(world_seed: int) -> void:
 	var p := _path(world_seed)
 	if FileAccess.file_exists(p):
 		DirAccess.remove_absolute(p)
+	_drop_replaced("")
+
+
+## Removes the worlds that the new game was started over, all but `keep`.
+func _drop_replaced(keep: String) -> void:
+	if not replacing:
+		return
+	replacing = false
+	for fn in DirAccess.get_files_at(dir):
+		if fn != keep and fn.begins_with("world_") and fn.ends_with(".json"):
+			DirAccess.remove_absolute(dir + "/" + fn)
 
 
 ## Every save of this folder, the most recently written first.

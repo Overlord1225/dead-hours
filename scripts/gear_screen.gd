@@ -101,6 +101,8 @@ func _clear(box: Node) -> void:
 func _facts(s: Dictionary) -> String:
 	var id := str(s["id"])
 	var said := ItemText.about(id)
+	if not ItemText.figures(id).is_empty():
+		said += "\n" + ", ".join(ItemText.figures(id))
 	if ItemDB.info(id).has("durability"):
 		said += "\n%d of %d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
 	return said

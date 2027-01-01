@@ -147,6 +147,26 @@ const ABOUT := {
 }
 
 
+## What an item gives, in numbers a player can compare: food, water and health, damage, the share of bites
+## stopped and the extra carried.
+static func figures(id: String) -> Array:
+	var info: Dictionary = ItemDB.info(id)
+	var out: Array = []
+	match str(info.get("type", "")):
+		"food", "drink":
+			for pair in [["hunger", "food"], ["thirst", "water"], ["heal", "health"]]:
+				if float(info.get(pair[0], 0.0)) > 0.0:
+					out.append("+%d %s" % [int(info[pair[0]]), pair[1]])
+		"melee", "firearm":
+			out.append("%d damage" % int(info["damage"]))
+		"clothing":
+			if info.has("carry"):
+				out.append("carry %d kg more" % int(info["carry"]))
+			elif float(info.get("protect", 0.0)) > 0.0:
+				out.append("stops %d%% of bites" % roundi(float(info["protect"]) * 100.0))
+	return out
+
+
 static func about(id: String) -> String:
 	if id.begins_with("key:"):
 		return "Starts the car it fits, which is somewhere near here."

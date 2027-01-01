@@ -37,6 +37,14 @@ func touch(pos: Vector2, down: bool) -> void:
 	Input.flush_buffered_events()  # several physics frames can pass before the next input flush
 
 
+func press(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
 func kinds() -> Array:
 	return p.hud.minimap.marks().map(func(m): return m[0])
 
@@ -163,7 +171,18 @@ func _run() -> void:
 	await frames(2)
 	touch(Vector2(700, 400), false)
 	await frames(3)
-	check("a tap closes it", not map.is_open() and p.hud.controls.enabled)
+	check("a tap does not close it", map.is_open())
+	press(KEY_TAB, true)
+	await frames(3)
+	press(KEY_TAB, false)
+	await frames(3)
+	check("the bag key does not close it", map.is_open() and not p.hud.panel_open())
+	var x: Button = map.big.find_children("*", "Button", true, false)[0]
+	touch(x.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(x.get_global_rect().get_center(), false)
+	await frames(3)
+	check("the X closes it", not map.is_open() and p.hud.controls.enabled)
 	map.toggle()
 	p.hud.escape()
 	check("Escape closes it", not map.is_open() and not p.hud.is_pause_open())

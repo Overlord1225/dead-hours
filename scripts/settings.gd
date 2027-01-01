@@ -29,6 +29,7 @@ var always_needs := false  # food, water and rest on screen all the time, not on
 var less_motion := false  # the pictures behind the menus hold still
 var blood := 1  # in fighting: 0 off, 1 reduced, 2 full (fx.gd)
 var view_yaw := PI / 4.0  # rad, where the camera was last turned to (player.gd)
+var view_size := 11.0  # m, how far the camera was last zoomed (player.gd)
 var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
 var last_map := "suburb"  # shown behind the main menu
 var stick_shown := false  # the moving hand has taught the stick
@@ -117,6 +118,7 @@ func load_settings() -> void:
 	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
 	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
 	view_yaw = wrapf(float(cfg.get_value("controls", "view_yaw", view_yaw)), -PI, PI)
+	view_size = float(cfg.get_value("controls", "view_size", view_size))
 
 
 func save_settings() -> void:
@@ -142,6 +144,7 @@ func save_settings() -> void:
 	cfg.set_value("controls", "stick_shown", stick_shown)
 	cfg.set_value("controls", "attack_shown", attack_shown)
 	cfg.set_value("controls", "view_yaw", view_yaw)
+	cfg.set_value("controls", "view_size", view_size)
 	cfg.save(PATH)
 
 

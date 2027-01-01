@@ -428,6 +428,13 @@ static func vbox(gap := 12) -> VBoxContainer:
 	return v
 
 
+## A weight in whole numbers, never a decimal: "2 kg", else in grams.
+@warning_ignore("integer_division")
+static func weight_text(kg: float) -> String:
+	var g := roundi(kg * 1000.0)
+	return "%d kg" % (g / 1000) if g > 0 and g % 1000 == 0 else "%d g" % g
+
+
 ## A square of the bag grid. id "" is an empty place; share (0..1) draws the wear bar.
 static func slot(id: String, count := 0, share := -1.0, selected := false, side := 112.0) -> Button:
 	var b := Button.new()
