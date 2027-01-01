@@ -482,20 +482,22 @@ func _build_creation() -> void:
 	_create.visible = false
 	_root.add_child(_create)
 	_create.add_child(UI.steel())
-	var title := UI.label("New survivor", 44, UI.TEXT, true)
-	var start := _button("Start surviving", 0, 92, "Primary", "", 36)
-	var who := UI.label(Net.player_name, 36, UI.BONE, true)
 	_create_editor = CharacterEditor.new()
-	_create_editor.setup(Net.character, who, title, start)
+	_create_editor.setup(Net.character, Net.player_name)
 	_create_editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_create_editor.offset_left = 48
+	_create_editor.offset_left = 32
 	_create_editor.offset_top = 16
-	_create_editor.offset_right = -48
-	_create_editor.offset_bottom = -16
+	_create_editor.offset_right = -32
+	_create_editor.offset_bottom = -20
 	_create.add_child(_create_editor)
-	start.pressed.connect(func():
+	_create_editor.back_pressed.connect(func(): get_tree().current_scene.leave_game())
+	_create_editor.start_pressed.connect(func():
 		var choice: Dictionary = _create_editor.get_data()
 		Net.character = choice
+		var chosen: String = _create_editor.name_edit.text.strip_edges()
+		if not chosen.is_empty():
+			Net.player_name = chosen
+			player.display_name = chosen  # replicated: the others see the new name at once
 		Net.save_identity()
 		player.create_character(choice))
 

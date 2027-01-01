@@ -874,7 +874,7 @@ func _refresh() -> void:
 		worn.append(_look.get(key, "none"))
 	_torso.mesh = _cached(["torso", _look["legs"]] + top + worn, _build_torso)
 	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], _look["beard"], _look.get("beard_color", ""),
-		_look.get("hat", "none"), _look.get("glasses", "none"), skin, z], _build_head)
+		_look.get("hat", "none"), _look.get("hat_color", ""), _look.get("glasses", "none"), skin, z], _build_head)
 	for side in 2:
 		var s := -1.0 if side == 0 else 1.0
 		_cut(side, _arm_meshes[side], _cached(["arm", side] + top, _build_arm.bind(s)), ELBOW)

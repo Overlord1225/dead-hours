@@ -515,6 +515,28 @@ func _check_looks() -> void:
 			if model._torso.mesh == null or model._head.mesh.get_surface_count() == 0:
 				empty += value + " "
 	check("every style builds a body", empty == "", empty)
+	var old_look: Dictionary = data.sanitize({"glasses": "glasses", "hat": "cap", "top": "#c24a4a", "hair_color": "#123abc"})
+	check("an old look loads unchanged, its hat in its own colour", old_look["glasses"] == "glasses" and old_look["hat_color"] == ""
+		and old_look["top"] == "#c24a4a" and old_look["hair_color"] == "#123abc", str(old_look))
+	check("any colour is kept and junk is not", data.sanitize({"hat_color": "#12AB9f"})["hat_color"] == "#12ab9f"
+		and data.sanitize({"hat_color": "red"})["hat_color"] == "")
+	var sent: Dictionary = data.defaults()
+	sent.merge({"glasses": "aviator", "hat": "cap", "hat_color": "#12ab9f"}, true)
+	var got: Dictionary = data.sanitize(data.extra_into(data.extra_of(sent), {}))
+	check("glasses and hat colour reach the other players", got["glasses"] == "aviator" and got["hat_color"] == "#12ab9f", str(got))
+	var seen := {}
+	for value in data.GLASSES:
+		var look: Dictionary = data.defaults()
+		look["glasses"] = value
+		model.dress(look)
+		seen[model._head.mesh] = true
+	var capped: Dictionary = data.defaults()
+	capped["hat"] = "cap"
+	model.dress(capped)
+	var own: Mesh = model._head.mesh
+	capped["hat_color"] = "#2a3f6b"
+	model.dress(capped)
+	check("each glasses and each hat colour has its own head", seen.size() == data.GLASSES.size() and model._head.mesh != own)
 	model.free()
 
 

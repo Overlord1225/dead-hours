@@ -1353,6 +1353,8 @@ func _update_look() -> void:
 	look_shoes = str(feet.get("style", look_base["shoes"]))
 	var extra: Dictionary = look_base.duplicate()
 	extra["hat"] = str(_worn_info("head").get("style", look_base["hat"]))
+	if inv.worn.has("head"):
+		extra["hat_color"] = ""  # a worn hat has its own colour, not the one chosen for the creator's
 	extra["belt"] = str(_worn_info("belt").get("style", "none"))
 	extra["back"] = str(_worn_info("back").get("style", "none"))
 	extra["slung"] = "none"

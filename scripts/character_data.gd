@@ -29,13 +29,18 @@ const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "C
 const BUILDS := ["slim", "average", "heavy"]
 const HATS := ["none", "salakot", "cap", "beanie"]
 const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie"}
-const GLASSES := ["none", "glasses"]
+const GLASSES := ["none", "glasses", "round", "shades", "aviator", "sport"]
+const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "round": "Round glasses",
+	"shades": "Shades", "aviator": "Aviators", "sport": "Sport visor"}
+## What a hat looks like until it is given a colour of its own (see "hat_color").
+const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232")}
+const HAT_COLORS := ["#b9964f", "#2e6f40", "#a83232", "#2a3f6b", "#211f1f", "#d6d6d6", "#e07a2a", "#8e5ac2"]
 const TOWELS := ["none", "towel"]
 const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
 const BACKS := ["none", "sling", "backpack", "hiking"]
 const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun"]
 ## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
-const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung"]
+const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color"]  # new ones at the end
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
 	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
@@ -110,7 +115,8 @@ static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
 		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
-		"build": "average", "hat": "none", "glasses": "none", "towel": "none", "belt": "none", "back": "none", "slung": "none"}
+		"build": "average", "hat": "none", "glasses": "none", "towel": "none", "belt": "none", "back": "none", "slung": "none",
+		"hat_color": ""}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -130,6 +136,9 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			out[key] = c.to_lower()
 		elif key == "beard_color":
 			out[key] = out["hair_color"]  # saved before facial hair had a colour of its own
+	var hat := str(d.get("hat_color", ""))  # "" is the hat's own colour
+	if hat.length() == 7 and hat.begins_with("#") and Color.html_is_valid(hat):
+		out["hat_color"] = hat.to_lower()
 	if PROFESSIONS.has(str(d.get("profession", ""))):
 		out["profession"] = str(d["profession"])
 	return out

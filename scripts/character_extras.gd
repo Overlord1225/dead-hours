@@ -54,16 +54,20 @@ static func tube(m, st: SurfaceTool, at: Vector3, r0: float, r1: float, long: fl
 ## `at` and sizes are of the drawings; HEAD_K fits them to the head.
 static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 	var k := HEAD_K
+	var painted := str(look.get("hat_color", ""))
+	var straw := STRAW if painted == "" else Color(painted)
+	var cap := CAP if painted == "" else Color(painted)
+	var beanie := BEANIE if painted == "" else Color(painted)
 	match str(look.get("hat", "none")):
 		"salakot":
-			tube(m, st, Vector3(0, 0.165, 0) * k, 0.30 * k, 0.015 * k, 0.17 * k, STRAW, Basis.IDENTITY, 14)
-			tube(m, st, Vector3(0, 0.08, 0) * k, 0.305 * k, 0.305 * k, 0.014 * k, STRAW_DARK, Basis.IDENTITY, 14)
+			tube(m, st, Vector3(0, 0.165, 0) * k, 0.30 * k, 0.015 * k, 0.17 * k, straw, Basis.IDENTITY, 14)
+			tube(m, st, Vector3(0, 0.08, 0) * k, 0.305 * k, 0.305 * k, 0.014 * k, STRAW_DARK if painted == "" else straw.darkened(0.35), Basis.IDENTITY, 14)
 		"cap":
-			m._ball(st, Vector3(0, 0.074, -0.006) * k, Vector3(0.145, 0.115, 0.162) * k, CAP, 8, 5)
-			box(m, st, Vector3(0, 0.082, 0.19) * k, Vector3(0.16, 0.014, 0.12) * k, CAP.darkened(0.3), Basis(Vector3.RIGHT, 0.12))
+			m._ball(st, Vector3(0, 0.074, -0.006) * k, Vector3(0.145, 0.115, 0.162) * k, cap, 8, 5)
+			box(m, st, Vector3(0, 0.082, 0.19) * k, Vector3(0.16, 0.014, 0.12) * k, cap.darkened(0.3), Basis(Vector3.RIGHT, 0.12))
 		"beanie":
-			m._ball(st, Vector3(0, 0.082, -0.012) * k, Vector3(0.143, 0.112, 0.158) * k, BEANIE, 8, 5)
-			tube(m, st, Vector3(0, 0.072, -0.008) * k, 0.150 * k, 0.147 * k, 0.04 * k, BEANIE.darkened(0.3), Basis.from_scale(Vector3(1, 1, 1.08)), 10)
+			m._ball(st, Vector3(0, 0.082, -0.012) * k, Vector3(0.143, 0.112, 0.158) * k, beanie, 8, 5)
+			tube(m, st, Vector3(0, 0.072, -0.008) * k, 0.150 * k, 0.147 * k, 0.04 * k, beanie.darkened(0.3), Basis.from_scale(Vector3(1, 1, 1.08)), 10)
 		"nurse":
 			box(m, st, Vector3(0, 0.15, 0.05) * k, Vector3(0.16, 0.05, 0.07) * k, WHITE)
 			box(m, st, Vector3(0, 0.15, 0.087) * k, Vector3(0.04, 0.012, 0.006) * k, RED)
@@ -72,13 +76,48 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 			tube(m, st, Vector3(0, 0.125, 0) * k, 0.125 * k, 0.155 * k, 0.06 * k, POLICE, Basis.IDENTITY, 10)
 			box(m, st, Vector3(0, 0.095, 0.15) * k, Vector3(0.17, 0.012, 0.08) * k, Color("#18191d"), Basis(Vector3.RIGHT, 0.2))
 			m._ball(st, Vector3(0, 0.125, 0.145) * k, Vector3(0.02, 0.022, 0.012) * k, GOLD, 6, 3)
-	if str(look.get("glasses", "none")) == "glasses":
-		var dark := Color("#18191d")
-		box(m, st, Vector3(0, 0.02, 0.12) * k, Vector3(0.03, 0.008, 0.008) * k, dark)
-		for x in [-0.044, 0.044]:
-			box(m, st, Vector3(x, 0.02, 0.119) * k, Vector3(0.062, 0.042, 0.008) * k, dark)
-			box(m, st, Vector3(x, 0.02, 0.123) * k, Vector3(0.044, 0.026, 0.006) * k, Color("#9fc3d6"))
-			box(m, st, Vector3(signf(x) * 0.103, 0.025, 0.055) * k, Vector3(0.008, 0.01, 0.13) * k, dark)
+	_glasses(m, st, str(look.get("glasses", "none")))
+
+
+## A lens facing forward: a flat disc, `wide` by `high` across.
+static func _lens(m, st: SurfaceTool, at: Vector3, wide: float, high: float, color: Color) -> void:
+	var flat := Basis(Vector3.RIGHT, PI * 0.5)  # a tube stands along y: lay it to look along z
+	var shape := Basis.from_scale(Vector3(1.0, high / wide, 1.0)) * flat
+	tube(m, st, at * HEAD_K, wide * 0.5 * HEAD_K, wide * 0.5 * HEAD_K, 0.006 * HEAD_K, color, shape, 12)
+
+
+static func _glasses(m, st: SurfaceTool, kind: String) -> void:
+	if kind == "none":
+		return
+	var k := HEAD_K
+	var dark := Color("#18191d")
+	var frame := GOLD if kind == "aviator" else (METAL if kind == "round" else dark)
+	var clear := Color("#9fc3d6")
+	if kind == "sport":  # one band of tinted plastic round the face
+		var tint := Color("#d2571f")
+		box(m, st, Vector3(0, 0.022, 0.126) * k, Vector3(0.13, 0.04, 0.008) * k, tint)
+		box(m, st, Vector3(0, 0.046, 0.126) * k, Vector3(0.135, 0.01, 0.012) * k, dark)
+		for x in [-1.0, 1.0]:
+			box(m, st, Vector3(x * 0.082, 0.022, 0.108) * k, Vector3(0.05, 0.04, 0.008) * k, tint, Basis(Vector3.UP, x * 0.75))
+			box(m, st, Vector3(x * 0.103, 0.032, 0.04) * k, Vector3(0.01, 0.016, 0.11) * k, dark)
+		return
+	box(m, st, Vector3(0, 0.028 if kind == "aviator" else 0.02, 0.122) * k, Vector3(0.03, 0.008, 0.008) * k, frame)
+	for side in [-1.0, 1.0]:
+		var x: float = side * 0.046
+		match kind:
+			"glasses":
+				box(m, st, Vector3(x, 0.02, 0.119) * k, Vector3(0.062, 0.042, 0.008) * k, dark)
+				box(m, st, Vector3(x, 0.02, 0.123) * k, Vector3(0.044, 0.026, 0.006) * k, clear)
+			"round":
+				_lens(m, st, Vector3(x, 0.02, 0.121), 0.064, 0.064, frame)
+				_lens(m, st, Vector3(x, 0.02, 0.124), 0.048, 0.048, clear)
+			"shades":
+				box(m, st, Vector3(x, 0.022, 0.122) * k, Vector3(0.07, 0.042, 0.01) * k, dark)
+				box(m, st, Vector3(x - 0.012, 0.031, 0.128) * k, Vector3(0.022, 0.007, 0.002) * k, Color("#6f7682"))  # a glint
+			"aviator":
+				_lens(m, st, Vector3(x, 0.012, 0.121), 0.072, 0.064, frame)
+				_lens(m, st, Vector3(x, 0.012, 0.125), 0.060, 0.052, Color("#2f4a3a"))
+		box(m, st, Vector3(side * 0.103, 0.025, 0.055) * k, Vector3(0.008, 0.01, 0.13) * k, frame)
 
 
 # ---------------------------------------------------------------- torso
