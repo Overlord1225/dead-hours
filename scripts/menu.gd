@@ -58,6 +58,7 @@ var _password_address: Label
 var _password_edit: LineEdit
 var _host_rules := {}  # rule -> its control on the Host a game screen
 var _host_password: LineEdit
+var _password_check: Button  # the password field shows only when ticked
 var _slot_boxes := {}  # "solo"/"host" -> the list of the map's save slots
 var _slot_pick := {"solo": -1, "host": -1}  # -1 = choose one when the slots are shown
 var _go := {}  # "solo"/"host" -> "Start", or "New" on a used slot
@@ -542,24 +543,25 @@ func _build_host() -> Control:
 	col.add_child(UI.label("Difficulty", 28))
 	_host_rules["difficulty"] = _difficulty_pick(480, 64)
 	col.add_child(_host_rules["difficulty"])
+	_password_check = UI.Check.new("Password", "Players must type it to join.")
+	col.add_child(_password_check)
 	_host_password = LineEdit.new()
-	_host_password.placeholder_text = "Password, optional"
+	_host_password.placeholder_text = "Server password"
 	_host_password.max_length = 32
 	_host_password.custom_minimum_size = Vector2(480, 64)
+	_host_password.visible = false
 	col.add_child(_host_password)
+	_password_check.toggled.connect(func(on: bool):
+		_host_password.visible = on
+		_status.text = "")
 
 	var list := UI.vbox(2)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	across.add_child(list)
 	for e in SWITCHES:
-		var words := UI.vbox(0)
-		words.alignment = BoxContainer.ALIGNMENT_CENTER
-		words.add_child(UI.label(e[1], 28))
-		if SWITCH_HINTS.has(e[0]):
-			words.add_child(UI.label(SWITCH_HINTS[e[0]], 19, UI.DIM))
-		var sw := UI.Switch.new()
-		_host_row(list, words, sw)
-		_host_rules[e[0]] = sw
+		var box := UI.Check.new(e[1], SWITCH_HINTS.get(e[0], ""))
+		list.add_child(box)
+		_host_rules[e[0]] = box
 	for e in SENSES:
 		var l := UI.label(e[1], 28)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -976,6 +978,7 @@ func _fill_host(data: Dictionary) -> void:
 			_host_rules[key].button_pressed = saved[key]
 			_host_rules[key].queue_redraw()
 	_host_password.text = str(data.get("password", ""))
+	_password_check.button_pressed = _host_password.text != ""
 
 
 func _start_host(continue_game := false) -> void:
@@ -992,6 +995,9 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 		_show_slots(kind)
 	var slot: int = _slot_pick[kind]
 	var data := Saves.read(save_root, _maps[kind], slot, kind)
+	if kind == "host" and _password_check.button_pressed and _host_password.text.strip_edges().is_empty():
+		_status.text = "Type a password, or untick Password."  # never open a game that was meant to be closed
+		return
 	if continue_game:
 		if data.is_empty() or Saves.old(data):
 			_status.text = "No saved game found."
@@ -1013,7 +1019,7 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 	if not solo:
 		for key in _host_rules:
 			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) else _host_rules[key].button_pressed
-		password = _host_password.text.strip_edges()
+		password = _host_password.text.strip_edges() if _password_check.button_pressed else ""
 	elif data.is_empty():
 		rules["difficulty"] = DIFFICULTIES[_solo_difficulty.selected]
 	else:

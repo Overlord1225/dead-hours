@@ -369,6 +369,9 @@ func _host_settings() -> void:
 	check("Host a game opens with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
 		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
 		and not c["whitelist"].button_pressed and menu._host_password.text == "" and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	check("no password field until its box is ticked", not menu._password_check.button_pressed and not menu._host_password.visible)
+	menu._password_check.button_pressed = true
+	check("ticking it shows the field", menu._host_password.visible)
 	check("an empty slot offers Start and a greyed Continue", menu._go["host"].text == "Start" and menu._continue["host"].disabled)
 	c["respawn"].button_pressed = false
 	c["difficulty"].selected = 0
@@ -397,7 +400,10 @@ func _host_settings() -> void:
 	menu._host_password.text = "   "
 	c["pvp"].button_pressed = false
 	menu._start_host(true)
-	check("what is chosen wins over the save; spaces are no password", not net.rules["pvp"] and net.password == ""
+	check("a ticked box with no password starts nothing", not menu._entering and menu._status.text != "")
+	menu._password_check.button_pressed = false
+	menu._start_host(true)
+	check("what is chosen wins over the save; an unticked box is no password", not net.rules["pvp"] and net.password == ""
 		and net.pending_load.get("seed") == data.get("seed"))
 	await _enter_world()
 	await _back_to_menu()
