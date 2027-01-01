@@ -163,7 +163,8 @@ func _process(_delta: float) -> bool:
 			player.inv.add("bandage", 20)
 			player.inv.add("splint", 5)
 			for wd in player.wounds.duplicate():
-				player.treat_wound(wd)
+				for i in 3:  # a deep one takes up to three bandages
+					player.treat_wound(wd)
 			var treated := true
 			for wd in player.wounds:
 				if not wd["treated"]:

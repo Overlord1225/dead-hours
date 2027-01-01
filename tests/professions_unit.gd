@@ -162,8 +162,24 @@ func shot_damage() -> int:
 ## Health comes back slowly by itself, faster well fed, even under damage; not with food, water or rest at 0.
 func _check_regen() -> void:
 	p.wounds.clear()
+	p.bandage_luck = false
 	p._add_wound("arms", "bite")
 	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
+	p.bandage_luck = true
+	var needs := {}
+	for i in 200:
+		p._add_wound("arms", "laceration")
+		needs[p.wounds[-1]["need"]] = true
+		p._add_wound("arms", "scratch")
+		check_quiet("a scratch takes one bandage", p.wounds[-1]["need"] == 1)
+	check("a laceration takes one, two or three bandages", needs.keys().size() == 3, str(needs))
+	p.wounds = [{"part": "arms", "type": "bite", "treated": false, "age": 0.0, "heal": 0.0, "need": 2}]
+	p.inv.add("bandage", 2)
+	p.treat_wound(p.wounds[0])
+	check("one bandage of two leaves it bleeding", not p.wounds[0]["treated"] and p.wound_bleed(p.wounds[0]) > 0.0)
+	p.treat_wound(p.wounds[0])
+	check("the second closes it", p.wounds[0]["treated"] and p.inv.count_of("bandage") == 0)
+	p.bandage_luck = false
 	p.wounds.clear()
 	var gained := regen({})
 	check("health comes back by itself", near(gained, 100.0 * p.REGEN_RATE), str(gained))
@@ -183,6 +199,11 @@ func _check_regen() -> void:
 	check("a bandaged wound lets health come back", gained > 0.0, str(gained))
 	p.wounds.clear()
 	p.health = 100.0
+
+
+func check_quiet(name: String, cond: bool) -> void:
+	if not cond:
+		check(name, cond)
 
 
 ## Health gained over 100 seconds from half health, fed 50 and well otherwise but for `state`.

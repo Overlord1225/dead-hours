@@ -85,6 +85,8 @@ const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
 const INFECT_CHANCE := 0.1  # that a bite wound infects
+const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
+const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
 const HEAVY_SPEED := 0.85
 
@@ -1659,8 +1661,16 @@ func _add_wound(part: String, type: String) -> void:
 		for wd in wounds:
 			if wd["type"] == "fracture":
 				return
-	wounds.append({"part": part, "type": type, "treated": false, "age": 0.0, "heal": 0.0})
+	wounds.append({"part": part, "type": type, "treated": false, "age": 0.0, "heal": 0.0, "need": _bandages_for(type)})
 	toast("%s on your %s" % [type.capitalize(), part])
+
+
+## How many bandages it takes to close a new wound.
+func _bandages_for(type: String) -> int:
+	if not bandage_luck or type not in ["laceration", "bite"]:
+		return 1
+	var r := randf()
+	return 3 if r < BANDAGES_THREE else (2 if r < BANDAGES_THREE + BANDAGES_TWO else 1)
 
 
 func rest() -> void:
@@ -1716,6 +1726,12 @@ func treat_wound(wd: Dictionary) -> void:
 	else:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
+			return
+		wd["need"] = int(wd.get("need", 1)) - 1
+		if wd["need"] > 0:
+			toast("It still bleeds through. %d more bandage%s." % [wd["need"], "" if wd["need"] == 1 else "s"])
+			show_emote("bandage")
+			inv.changed.emit()
 			return
 	wd["treated"] = true
 	show_emote("bandage")
@@ -2124,6 +2140,7 @@ func _targets() -> Array:
 var headshots := true  # tests turn these two chances off
 var _leg_hit := false  # the last hit rolled was a head shot gone down to a leg
 var sure_wear := false
+var bandage_luck := true  # tests turn it off: every wound then takes one bandage
 
 
 ## `amount`, or more if this hit on a zombie takes it in the head.
@@ -3172,7 +3189,7 @@ func to_save() -> Dictionary:
 	var wl: Array = []
 	for wd in wounds:
 		wl.append({"part": wd["part"], "type": wd["type"], "treated": wd["treated"],
-			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false)})
+			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false), "need": wd.get("need", 1)})
 	var at := position
 	var car: Node3D = driving if driving else riding
 	if car != null:  # saved standing beside it: on loading they are on foot
@@ -3208,7 +3225,8 @@ func load_save(d: Dictionary) -> void:
 	wounds = []
 	for wd in d.get("wounds", []):
 		wounds.append({"part": str(wd["part"]), "type": str(wd["type"]), "treated": bool(wd["treated"]),
-			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false))})
+			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false)),
+			"need": maxi(1, int(wd.get("need", 1)))})
 	infected_part = _bitten_part(str(d.get("infected_part", ""))) if infected else ""
 	inv.load_save(d.get("inv", {}))
 	created = bool(d.get("created", not profession.is_empty()))

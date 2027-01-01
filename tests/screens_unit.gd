@@ -152,6 +152,7 @@ func lines_of(side: Node) -> Array:
 func _status() -> void:
 	_heal()
 	p.inv.clear()
+	p.bandage_luck = false
 	p._add_wound("head", "scratch")
 	p._add_wound("arms", "bite")
 	p._add_wound("legs", "fracture")
