@@ -34,6 +34,7 @@ func touch(pos: Vector2, down: bool) -> void:
 	e.position = pos
 	e.pressed = down
 	Input.parse_input_event(e)
+	Input.flush_buffered_events()  # several physics frames can pass before the next input flush
 
 
 func kinds() -> Array:
