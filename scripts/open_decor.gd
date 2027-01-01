@@ -5,7 +5,7 @@ extends RefCounted
 
 const Exterior := preload("res://scripts/exterior.gd")
 
-const LOOKS := ["bale", "granary", "view_deck", "trail_shed", "carving_workshop", "sawmill_shed"]
+const LOOKS := ["bale", "granary", "view_deck", "trail_shed", "carving_workshop", "sawmill_shed", "cabin"]
 const POST_H := 2.5
 const TIMBER := Color("#5e3a22")
 const PALE := Color("#a8814e")  # fresh cut wood
@@ -34,6 +34,12 @@ static func build(b: Dictionary, area: Rect2) -> Dictionary:
 					_box(at, Rect2(x - 0.24, z - 0.24, 0.48, 0.48), 0.0, 0.18, STONE)  # the footing stone
 					if look == "granary":  # the wooden discs that keep rats out
 						_box(at, Rect2(x - 0.34, z - 0.34, 0.68, 0.68), 1.75, 1.87, PALE.darkened(0.25))
+		"cabin":  # the ends of the wall logs, crossed at every corner
+			for x: float in [0.0, w]:
+				for z: float in [0.0, d]:
+					for i in 8:
+						var log := Rect2(x - 0.32, z - 0.14, 0.64, 0.28) if i % 2 == 0 else Rect2(x - 0.14, z - 0.32, 0.28, 0.64)
+						_box(at, log, i * 0.31, i * 0.31 + 0.27, TIMBER.lightened(0.06 * (i % 3)))
 		"view_deck":
 			_posts(at, [0.15, w * 0.5, w - 0.15], [0.15, d - 0.15])
 			_rail(at, Vector2(0, 0), Vector2(w, 0))
