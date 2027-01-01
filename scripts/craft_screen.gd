@@ -405,9 +405,9 @@ func _make() -> void:
 	else:
 		for i in times:
 			if e["kind"] == "recipe":
-				player.craft(e["data"])
+				player.start_craft(e["data"])
 			else:
 				player.cook(e["data"])
 		if times > 1:
-			hud.toast("%s %d x %s" % ["Crafted" if e["kind"] == "recipe" else "Cooking", times * int(e["data"].get("count", 1)), ItemDB.item_name(e["data"]["out"])])
+			hud.toast("%s %d x %s" % ["Crafting" if e["kind"] == "recipe" else "Cooking", times * int(e["data"].get("count", 1)), ItemDB.item_name(e["data"]["out"])])
 	refresh()

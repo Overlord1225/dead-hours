@@ -573,7 +573,7 @@ func _animate(delta: float) -> void:
 	match state:
 		"climb":
 			_model.held_seconds = Windows.CLIMB_SECONDS
-		"eat", "drink":
+		"eat", "drink", "craft":
 			_model.held_seconds = Anim.seconds(state)
 		"cook":
 			_model.held_seconds = COOK_SECONDS
@@ -2836,6 +2836,10 @@ func finish_use() -> void:
 	stop_use()
 	if done.has("tap"):
 		_drink_from_tap()
+	elif done.has("make"):
+		craft(done["make"])
+		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
+			_start_use("craft", done["total"], {"make": done["make"], "more": int(done["more"]) - 1})
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
 		if int(done.get("more", 0)) > 0 and inv.count_of(done["recipe"]["in"]) > 0:
@@ -3079,8 +3083,17 @@ func craft(r: Dictionary) -> void:
 	if r.has("xp"):
 		skills.add_xp(r["xp"], 8.0)
 	Sfx.play("craft")
-	show_emote("craft")
 	toast("Crafted " + ItemDB.item_name(r["out"]))
+
+
+## Makes one once the ring over the head is full, as eating does. Asked again meanwhile, one more follows it.
+func start_craft(r: Dictionary) -> void:
+	if not can_craft(r):
+		return
+	if _use.get("make", {}) == r:
+		_use["more"] = int(_use.get("more", 0)) + 1
+		return
+	_start_use("craft", Anim.seconds("craft"), {"make": r})
 
 
 ## Repairs a damaged weapon or piece of clothing with one repair kit. It gets a little less repairable each time.

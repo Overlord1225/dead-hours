@@ -13,7 +13,7 @@ const ACTS := ["swing", "shot", "stomp", "shove"]
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab", "reach", "reach_up", "crouch"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
-const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook", "fall", "getup"]
+const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook", "fall", "getup", "craft"]
 ## The hands-only actions: a ring fills over the head.
 const RING := ["eat", "drink", "craft", "bandage", "cook"]
 ## Those down on one knee.

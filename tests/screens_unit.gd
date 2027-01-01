@@ -340,6 +340,10 @@ func _craft() -> void:
 	check("Max takes all there is for", craft._amount == 7 / need, str(craft._amount))
 	button_in(craft._detail, "Make").pressed.emit()
 	await frames(2)
+	check("crafting closes the menu, like eating", not hud.panel_open() and p._state_now() == "craft")
+	check("nothing is made before the ring fills", p.inv.count_of("bandage") == 0)
+	for i in 7 / need:  # one at a time: not waited out here
+		p.finish_use()
 	check("Craft N makes N", p.inv.count_of("bandage") == 7 / need and p.inv.count_of("cloth") == 7 % need, str(p.inv.count_of("bandage")))
 	hud.toggle_panel(false)
 
