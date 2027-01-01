@@ -2169,7 +2169,7 @@ func is_known_empty(cid: String) -> bool:
 
 
 func _scarcity() -> float:
-	return clampf((GameState.day - 1) * 0.05, 0.0, 0.6)
+	return clampf((GameState.day - 1) * 0.02, 0.0, 0.4)
 
 
 ## Loot from a container: the survival skill gives 6% per level to find one extra of a stackable item.

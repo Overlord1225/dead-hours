@@ -8,7 +8,7 @@ const NEW := ["heavy_pistol", "compact_pistol", "compact_smg", "tactical_smg", "
 	"pump_shotgun", "light_mg", "improvised_mg", "crossbow", "flare_gun"]
 const MILITARY := ["assault_rifle", "compact_rifle", "military_rifle", "marksman_rifle", "light_mg"]
 ## Share (%) of a table's picks that were firearms before this change.
-const OLD_SHARE := {"police": 20.4, "garage": 4.26, "store": 3.2}
+const OLD_SHARE := {"police": 20.4, "garage": 4.26, "store": 3.2}  # police leans to guns since, per pick still no more
 var fails := 0
 
 

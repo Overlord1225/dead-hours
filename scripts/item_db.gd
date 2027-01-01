@@ -326,7 +326,7 @@ func freshness(s: Dictionary) -> String:
 const LOOT_MIN_CONDITION := 30
 
 
-## Roll 1-3 stacks from a table plus the extra entries of the building's tags.
+## Roll the table's picks (LOOT_TABLES.PICKS) from a table plus the extra entries of the building's tags.
 ## scarcity (0..1) is the chance each roll finds nothing.
 func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags: Array = []) -> Array:
 	var entries: Array = (LOOT.get(table, []) as Array).duplicate()
@@ -342,7 +342,8 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 	for k in entries.size():
 		weights.append(int(entries[k][1]) * (1 if k < own else scale))
 		total += weights[k]
-	var rolls := rng.randi_range(1, 3)
+	var picks: Array = LOOT_TABLES.BETTER_PICKS.get(table, LOOT_TABLES.PICKS)
+	var rolls := rng.randi_range(int(picks[0]), int(picks[1]))
 	for i in rolls:
 		if rng.randf() < scarcity:
 			continue
