@@ -149,6 +149,9 @@ func _check_windows() -> void:
 	p.controls._use_id = 3
 	p.controls._interact_flag = true
 	await frames(60)
+	check("holding USE starts breaking, with its progress", not p._window_task.is_empty()
+		and p.hud._vehicle.text.begins_with("Breaking "), p.hud._vehicle.text)
+	await frames(90)
 	p.controls._use_id = -9
 	check("holding USE breaks the glass", world.window_info(win["id"])["broken"])
 	check("a broken one lets noise through", not Senses.blocked(space, outside + low, inside + low, true))
@@ -186,6 +189,8 @@ func _check_windows() -> void:
 	await frames(3)
 	check("a weapon bashes the boards", p.near_verb == "BASH", p.near_verb)
 	p.window_tap(win)
+	await frames(3)
+	check("bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing "), p.hud._vehicle.text)
 	for i in 1800:
 		await physics_frame
 		if world.window_info(win["id"])["barricade"] == 0:

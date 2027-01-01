@@ -151,6 +151,8 @@ func _check_locked() -> void:
 	door.interact(p)
 	await frames(60)
 	check("the first blow does not open it", not door.open and p._break_door != null)
+	check("and bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing ")
+		and p.hud._vehicle.text.to_int() > 0, p.hud._vehicle.text)
 	for i in 3600:
 		await physics_frame
 		p.stamina = 100.0

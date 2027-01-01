@@ -13,14 +13,24 @@ const DARK := Color(0.12, 0.12, 0.13)
 const LAMP := Color(1.0, 0.95, 0.75)
 const TAIL := Color(0.8, 0.1, 0.1)
 
+enum {NEW, WORN, BATTERED}
+
 static var _mats := {}
+static var _wear := WORN  # of the model being built
+
+
+## How worn the vehicle `id` is: 1 in 10 brand new, 6 worn, 3 badly worn. It follows from the id alone, so it is the
+## same for every player and after a load.
+static func wear_of(id: String) -> int:
+	var n := posmod(("wear:" + id).hash(), 10)
+	return NEW if n == 0 else (BATTERED if n >= 7 else WORN)
 
 
 ## Worn paint (grit.gd); what glows stays clean.
 static func _mat(c: Color, glow: bool = false) -> Material:
-	var key := str(c) + ("g" if glow else "")
+	var key := str(c) + ("g" if glow else str(_wear))
 	if not _mats.has(key) and not glow:
-		_mats[key] = Grit.car_material(c)
+		_mats[key] = Grit.car_material(c, _wear)
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
@@ -93,7 +103,8 @@ static func _lamps(root: Node3D, body: Node3D, front_z: float, back_z: float, x:
 	root.add_child(r)
 
 
-static func build(type: String, paint: Color) -> Node3D:
+static func build(type: String, paint: Color, wear: int = WORN) -> Node3D:
+	_wear = wear
 	var root := Node3D.new()
 	var body := Node3D.new()
 	body.name = "Body"
@@ -115,7 +126,20 @@ static func build(type: String, paint: Color) -> Node3D:
 			_jeep(root, body, paint)
 		_:
 			_sedan(root, body, paint)
+	if wear == BATTERED:
+		_batter(body)
 	return root
+
+
+## Bumpers, racks and rails knocked askew: what is long, thin and chrome no longer sits straight.
+static func _batter(body: Node3D) -> void:
+	var tilt := 0.07
+	for m in body.get_children():
+		var box := (m as MeshInstance3D).mesh as BoxMesh
+		if box != null and m.material_override == _mat(CHROME) and box.size.x > 0.7 and box.size.y < 0.2:
+			m.rotation.z = tilt
+			m.position.y -= 0.05
+			tilt = -tilt * 0.6
 
 
 static func _sedan(root: Node3D, body: Node3D, paint: Color) -> void:

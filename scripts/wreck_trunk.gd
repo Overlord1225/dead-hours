@@ -47,6 +47,18 @@ func interact(player: Node) -> void:
 		if not player._has_pry_tool():
 			player.toast("The lid is jammed. A hammer or crowbar would open it")
 			return
-		world.opened_trunks[cid] = true
+		player.start_break(self, "trunk")
+		return
+	_search(player)
+
+
+## The jammed lid has given (player.gd).
+func open_lid(player: Node) -> void:
+	get_tree().current_scene.opened_trunks[cid] = true
+	_search(player)
+
+
+func _search(player: Node) -> void:
+	var world := get_tree().current_scene
 	player.show_emote("search")
 	world.open_container.rpc_id(1, cid, "trunk")

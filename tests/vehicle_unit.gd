@@ -37,6 +37,7 @@ func _process(_delta: float) -> bool:
 	if not booted:
 		booted = true
 		_check_types_and_maths()
+		_check_wear()
 		_check_key_container()
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
@@ -56,6 +57,18 @@ func _process(_delta: float) -> bool:
 	print("vehicle unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true
+
+
+func _check_wear() -> void:
+	var count := [0, 0, 0]
+	var same := true
+	for i in 3000:
+		var id := "v%d" % i
+		count[VehicleModel.wear_of(id)] += 1
+		same = same and VehicleModel.wear_of(id) == VehicleModel.wear_of(id)
+	check("how worn a vehicle is follows from its id", same)
+	check("about 1 in 10 are new, 6 worn, 3 badly worn", count[0] > 210 and count[0] < 390
+		and count[1] > 1650 and count[1] < 1950 and count[2] > 750 and count[2] < 1050, str(count))
 
 
 func _check_types_and_maths() -> void:

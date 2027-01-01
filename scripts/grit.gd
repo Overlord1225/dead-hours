@@ -167,32 +167,51 @@ shader_type spatial;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 paint : source_color;
+uniform float wear = 1.0;  // 0 brand new, 1 worn, 2 badly worn (vehicle_model.gd wear_of)
 
 varying vec3 on_part;
+varying vec3 facing;
 varying float height;
 
 void vertex() {
 	on_part = VERTEX;
+	facing = abs(NORMAL);
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
 void fragment() {
-	vec2 p = vec2(on_part.x + on_part.z * 0.7, on_part.y + on_part.z * 0.7);
+	// laid flat on each face, so that nothing is drawn out into streaks
+	vec2 p = facing.x > 0.5 ? on_part.zy : (facing.y > 0.5 ? on_part.xz + 0.37 : on_part.xy + 0.71);
 	float mid = texture(grain, p * 0.55 + 0.2).r;
 	float fine = texture(grain, p * 2.4).g;
 	float blot = texture(grain, p * 0.4 + 0.45).b;
-	vec3 color = mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))), 0.1);
-	color *= 0.86 + 0.28 * fine;
-	// road dust, more of it low down
-	float dust = (1.0 - smoothstep(0.35, 1.15, mod(height, 2.8) + (mid - 0.5) * 0.7)) * 0.55 + smoothstep(0.55, 0.75, mid) * 0.25;
-	color = mix(color, vec3(0.14, 0.105, 0.065) * (0.7 + 0.6 * fine), dust);
-	// a few chips and scratches
+	float low = 1.0 - smoothstep(0.5, 1.4, mod(height, 2.8));
+	float used = min(wear, 1.0);
+	float bad = max(wear - 1.0, 0.0);
+	float grey = dot(paint, vec3(0.3, 0.59, 0.11));
+	// paint faded by the sun: greyer and duller the older, chalky in patches on the worst
+	vec3 color = mix(paint, vec3(grey), 0.28 * used + 0.22 * bad) * (1.0 - 0.14 * used - 0.04 * bad);
+	color = mix(color, vec3(grey * 0.8 + 0.1), smoothstep(0.48, 0.68, mid) * 0.45 * bad);
+	color *= 1.0 + (fine - 0.5) * 0.28 * used;
+	// dents: shaded on one side and catching the light on the other
+	float hollow = texture(grain, p * 0.45 + 0.7).r;
+	float slope = hollow - texture(grain, p * 0.45 + vec2(0.7, 0.74)).r;
+	color *= 1.0 + clamp(slope * 7.0, -0.45, 0.5) * smoothstep(0.58, 0.7, hollow) * (0.3 * used + 0.6 * bad);
+	// road dirt, more of it low down
+	float dust = (1.0 - smoothstep(0.35, 1.15 + 0.35 * bad, mod(height, 2.8) + (mid - 0.5) * 0.7)) * 0.75
+			+ smoothstep(0.55 - 0.08 * bad, 0.75, mid) * 0.35;
+	color = mix(color, vec3(0.14, 0.105, 0.065) * (0.7 + 0.6 * fine), clamp(dust, 0.0, 0.9) * used);
+	// chips and scratches
 	float scratch = texture(grain, vec2(p.x * 2.6, p.y * 0.3)).g;
-	color = mix(color, color * 1.5 + 0.03, smoothstep(0.72, 0.78, scratch) * step(0.55, mid) * 0.5);
-	color = mix(color, vec3(0.1, 0.038, 0.012), smoothstep(0.77, 0.83, blot) * 0.6);
+	color = mix(color, color * 1.6 + 0.04, smoothstep(0.7 - 0.06 * bad, 0.78, scratch) * step(0.5, mid) * 0.6 * used);
+	// rust: spots on the worn, eaten-through patches with an orange edge on the worst
+	float rusting = blot + (fine - 0.5) * 0.12 + low * 0.05;
+	float rust = smoothstep(0.8 - 0.1 * bad, 0.86 - 0.09 * bad, rusting);
+	vec3 rusted = mix(vec3(0.23, 0.085, 0.022), vec3(0.075, 0.03, 0.012), smoothstep(0.75, 0.85, blot + 0.1 * bad));
+	color = mix(color, rusted * (0.75 + 0.5 * fine), rust * 0.85 * used);
 	ALBEDO = color;
-	ROUGHNESS = 0.8;
-	SPECULAR = 0.3;
+	ROUGHNESS = mix(0.28, 0.72 + 0.18 * used, used);
+	SPECULAR = mix(0.55, 0.3, used);
 }
 """
 
@@ -221,7 +240,7 @@ static func roof_material() -> ShaderMaterial:
 	return _roof
 
 
-static func car_material(paint: Color) -> ShaderMaterial:
+static func car_material(paint: Color, wear: float = 1.0) -> ShaderMaterial:
 	if _car_shader == null:
 		_car_shader = Shader.new()
 		_car_shader.code = CAR_CODE
@@ -229,6 +248,7 @@ static func car_material(paint: Color) -> ShaderMaterial:
 	mat.shader = _car_shader
 	mat.set_shader_parameter("grain", noise())
 	mat.set_shader_parameter("paint", paint)
+	mat.set_shader_parameter("wear", wear)
 	return mat
 
 

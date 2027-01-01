@@ -84,9 +84,9 @@ func _build_body() -> void:
 	col.shape = shape
 	col.position.y = size.y * 0.5 + 0.1
 	add_child(col)
-	# Bright and whole, each its own colour: nothing like the burnt and rusted wrecks at the roadsides.
+	# Whole and each its own colour, however worn: nothing like the burnt and rusted wrecks at the roadsides.
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.9)
-	_model = VehicleModel.build(type, paint)
+	_model = VehicleModel.build(type, paint, VehicleModel.wear_of(id))
 	add_child(_model)
 	for lamp_name in ["LampL", "LampR"]:
 		var spot := SpotLight3D.new()

@@ -35,7 +35,7 @@ const PICK_BREAK := 0.3
 
 static var pick_break := PICK_BREAK  # tests make the pick sure to hold or to snap
 
-const SECONDS := {"pry": 4.0, "planks": 5.0, "pick": 6.0}
+const SECONDS := {"pry": 4.0, "planks": 5.0, "pick": 6.0, "break": 1.5}
 const NOISE := {"pry": 10.0, "planks": 8.0, "bash": 30.0, "pick": 3.0}
 const BASH_PERIOD := 1.2
 const BASH_STAMINA := 4.0

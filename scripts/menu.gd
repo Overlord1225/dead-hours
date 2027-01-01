@@ -14,6 +14,7 @@ const CommunityList := preload("res://scripts/community_list.gd")
 const Saves := preload("res://scripts/save_slots.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
+const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
 const MAP_IDS := ["suburb", "city", "ulap"]  # in the order shown
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
@@ -167,12 +168,12 @@ func _area(box: Control, parent: Control, left: float, top: float, right: float,
 	return box
 
 
-## The big button in the bottom right corner.
-func _go_button(parent: Control, text: String) -> Button:
-	var b := UI.button(text, 240, 100, "Primary", "", 40)
+## One of the pair of big buttons in the bottom right corner, `place` buttons in from the right. Both are the same size.
+func _go_button(parent: Control, text: String, place := 0) -> Button:
+	var b := UI.button(text, GO_W, 100, "Primary", "", 32)
 	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	b.offset_left = -288
-	b.offset_right = -48
+	b.offset_right = -48 - place * (GO_W + 12)
+	b.offset_left = b.offset_right - GO_W
 	b.offset_top = -140
 	b.offset_bottom = -40
 	parent.add_child(b)
@@ -186,30 +187,37 @@ func _menu_item(text: String, icon_name: String, w: float, kind: String, action:
 	return b
 
 
-## The logo and the four ways on; Quit on a PC.
+## The logo and the four ways on, down the right side; Quit on a PC.
 func _fill_main() -> void:
 	var root: Control = _screens["main"]
 	for c in root.get_children():
 		c.queue_free()
+	# Everything hangs in one column, 684 wide, that keeps to the right edge on any screen.
+	var side := Control.new()
+	side.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	side.offset_left = -748
+	side.offset_right = -64
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(side)
 	var logo := TextureRect.new()
 	logo.texture = load("res://assets/ui/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.position = Vector2(101, 38)
+	logo.position = Vector2(331, 38)
 	logo.size = Vector2(316, 290)
 	# the logo on its own black sign, on two poles that run off the screen
-	root.add_child(UI.post(Rect2(118, 20, 34, 2000)))
-	root.add_child(UI.post(Rect2(606, 330, 34, 2000)))
+	side.add_child(UI.post(Rect2(598, 20, 34, 2000)))
+	side.add_child(UI.post(Rect2(110, 330, 34, 2000)))
 	var sign_panel := Panel.new()
 	sign_panel.add_theme_stylebox_override("panel", UI.plate("black", UI.BONE, 0))
-	sign_panel.position = Vector2(64, 24)
+	sign_panel.position = Vector2(294, 24)
 	sign_panel.size = Vector2(390, 318)
-	root.add_child(sign_panel)
-	root.add_child(logo)
+	side.add_child(sign_panel)
+	side.add_child(logo)
 
 	var col := UI.vbox(12)
-	col.position = Vector2(64, 356)
-	root.add_child(col)
+	col.position = Vector2(0, 356)
+	side.add_child(col)
 	var first := _menu_item("Solo", "", 684, "Primary", _show.bind("maps"))
 	first.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(first)
@@ -313,10 +321,7 @@ func _build_maps() -> Control:
 func _start_buttons(s: Control, kind: String, start: Callable) -> void:
 	_go[kind] = _go_button(s, "Start")
 	_go[kind].pressed.connect(start.bind(false))
-	var b := _go_button(s, "Continue")
-	b.custom_minimum_size = Vector2(420, 100)
-	b.offset_left = -732
-	b.offset_right = -312
+	var b := _go_button(s, "Continue", 1)
 	b.pressed.connect(start.bind(true))
 	_continue[kind] = b
 

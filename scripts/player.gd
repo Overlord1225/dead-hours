@@ -205,6 +205,7 @@ var _task_total := 0.0
 var _break_door: Node3D  # door being broken in
 var _break_how := ""  # "pry", "pick", "planks" or "bash"
 var _break_t := 0.0  # s of work done, or until the next hit
+var _break_from := 0  # what the boards of a door could take when the bashing began
 var _body: Node3D  # corpse being burned or buried
 var _body_how := ""
 var _body_t := 0.0
@@ -218,7 +219,8 @@ var _things_until := 0
 var _window := {}  # the window in reach, when nothing else is (world.window_near)
 var _window_press := {}  # the window USE is being held at: a tap looks, a hold forces the way
 var _window_hold := 0.0
-var _window_task := {}  # {how: "climb", "planks" or "bash", window, t, to}, standing still until done
+var _window_task := {}  # {how: "climb", "break", "planks" or "bash", window, t, to}, standing still until done
+var _bashed := {}  # door id -> blows this player has landed on its lock
 var _door_press: Node3D  # the door USE is being held at: a tap opens, a hold turns the lock
 var _door_hold := 0.0
 var _lock_hinted := false  # told once how to turn a lock
@@ -1792,7 +1794,7 @@ func _window_words(w: Dictionary) -> Array:
 			return ["PLANKS", "Pull the boards off the window"]
 		return ["BASH", "Bash the boards off the window"] if has_melee() else ["PLANKS", "Pull the boards off by hand"]
 	if not w["outside"]:
-		return ["CLIMB", "Climb through the window"] if info["broken"] else ["BREAK", "Hold to break the window"]
+		return ["CLIMB", "Climb through the window"] if info["broken"] else ["BREAK", "Break the window"]
 	var hold := "climb through" if info["broken"] else "break it"
 	if _world().is_peeking():
 		return ["STOP", "Stop looking (hold: %s)" % hold]
@@ -1803,6 +1805,9 @@ func _window_words(w: Dictionary) -> Array:
 func _tick_window_use(delta: float, pressed: bool, held: bool) -> void:
 	if _window_press.is_empty():
 		if pressed and not _window.is_empty():
+			if _world().window_info(_window["id"])["barricade"] > 0:
+				window_force(_window)  # boards come off at the press, as a lock is picked
+				return
 			_window_press = _window
 			_window_hold = 0.0
 		return
@@ -1831,19 +1836,22 @@ func window_tap(w: Dictionary) -> void:
 	elif info["broken"]:
 		window_force(w)
 	else:
-		toast("Hold USE to break the window")
+		window_force(w)
 
 
 ## Breaks a whole window, climbs through a broken one, or pulls the boards off.
 func window_force(w: Dictionary) -> void:
+	if not _window_task.is_empty():
+		return  # already at it
 	var info: Dictionary = _world().window_info(w["id"])
 	if info["barricade"] > 0:
 		var how := "planks" if _has_pry_tool() or not has_melee() else "bash"
-		_window_task = {"how": how, "window": w, "t": 0.0, "from": position}
+		_window_task = {"how": how, "window": w, "t": 0.0, "from": position,
+			"of": maxi(BreakIn.BOARD_HP, int(info["barricade"]))}
 		toast("Bashing the boards... stand still, it is very loud" if how == "bash" else "Pulling the planks off... stand still")
 	elif not info["broken"]:
-		_show_move(0)
-		_world().request_window.rpc_id(1, w["id"], "break")
+		_window_task = {"how": "break", "window": w, "t": 0.0, "from": position}
+		toast("Breaking the window... stand still")
 	else:
 		var to := _climb_to(w)
 		if not to.is_finite():
@@ -1891,11 +1899,12 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 	if input.length() > 0.3 or position.distance_to(_window_task["from"]) > 0.5:
 		stop_window_task("You stopped")
 		return
-	if (info["barricade"] > 0) != (how != "climb"):
+	if (info["barricade"] > 0) != (how in ["planks", "bash"]) or how == "break" and info["broken"]:
 		stop_window_task()  # the boards gave, or someone else got there first
 		return
 	rotation.y = atan2(w["at"].x - position.x, w["at"].z - position.z)
 	if how == "bash":
+		hud.set_vehicle_text("Bashing %d%%" % _done_percent(_window_task["of"] - info["barricade"], _window_task["of"]))
 		_window_task["t"] -= delta
 		if _window_task["t"] > 0.0:
 			return
@@ -1915,14 +1924,20 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 	var total: float = Windows.CLIMB_SECONDS
 	if how == "planks":
 		total = BreakIn.SECONDS["planks"] if _has_pry_tool() else BreakIn.BARE_PLANK_SECONDS
+	elif how == "break":
+		total = BreakIn.SECONDS["break"]
 	var t: float = _window_task["t"]
-	hud.set_vehicle_text("%s %d%%" % ["Climbing" if how == "climb" else "Pulling planks", int(minf(t / total, 1.0) * 100.0)])
+	var doing: String = {"climb": "Climbing", "break": "Breaking", "planks": "Pulling planks"}[how]
+	hud.set_vehicle_text("%s %d%%" % [doing, _done_percent(t, total)])
 	if t < total:
 		return
 	if how == "climb":
 		position = _window_task["to"]
 		position.y = _world().height_at(position)
 		report_state()
+	elif how == "break":
+		_show_move(0)
+		_world().request_window.rpc_id(1, w["id"], "break")
 	else:
 		_world().request_window.rpc_id(1, w["id"], "planks" + _pry_slip())
 	stop_window_task()
@@ -2338,7 +2353,12 @@ func _tick_dispose(delta: float, input: Vector2) -> void:
 	_stop_dispose()
 
 
-## Starts breaking in: "pry" and "planks" take a while standing still, "bash" hits until the door gives.
+static func _done_percent(done: float, total: float) -> int:
+	return clampi(int(done / total * 100.0), 0, 99 if done < total else 100)
+
+
+## Starts breaking in: "pry" and "planks" take a while standing still, "bash" hits until the door gives. "trunk" is
+## the jammed lid of a wreck (wreck_trunk.gd), `door` being that point.
 func start_break(door: Node3D, how: String) -> void:
 	if _break_door != null or _task_car != null:
 		return
@@ -2347,7 +2367,10 @@ func start_break(door: Node3D, how: String) -> void:
 	_break_t = 0.0
 	toast({"pry": "Prying... stand still", "pick": "Picking the lock... stand still",
 		"planks": "Pulling the planks off... stand still",
+		"trunk": "Prying the trunk... stand still",
 		"bash": "Bashing the door... stand still, it is very loud"}[how])
+	if how == "bash":
+		_break_from = maxi(BreakIn.BOARD_HP, int(_world().door_info(door.id)["barricade"]))
 
 
 func _stop_break(said: String = "") -> void:
@@ -2368,13 +2391,24 @@ func _tick_break(delta: float, input: Vector2) -> void:
 		_stop_break("You stopped")
 		return
 	var w := _world()
+	if _break_how == "trunk":
+		_break_t += delta
+		hud.set_vehicle_text("Prying %d%%" % _done_percent(_break_t, BreakIn.SECONDS["pry"]))
+		if _break_t >= BreakIn.SECONDS["pry"]:
+			_break_door.open_lid(self)
+			_stop_break()
+		return
 	var info: Dictionary = w.door_info(_break_door.id)
 	var boarded: bool = info["barricade"] > 0
 	if info["open"] or not {"pry": info["locked"], "pick": info["locked"], "planks": boarded,
 			"bash": info["locked"] or boarded}[_break_how]:
+		_bashed.erase(_break_door.id)
 		_stop_break()  # it gave, or someone else got there first
 		return
 	if _break_how == "bash":
+		# Boards say what is left of them; a lock only the host knows, so its blows are counted here.
+		var blows: int = _break_from - info["barricade"] if boarded else _bashed.get(_break_door.id, 0)
+		hud.set_vehicle_text("Bashing %d%%" % _done_percent(blows, _break_from if boarded else BreakIn.LOCKED_HP))
 		_break_t -= delta
 		if _break_t > 0.0:
 			return
@@ -2387,6 +2421,8 @@ func _tick_break(delta: float, input: Vector2) -> void:
 		_spend_stamina(BreakIn.BARE_BASH_STAMINA if bare else BreakIn.BASH_STAMINA)
 		_show_move(0)
 		w.play_fx.rpc("swing", position)
+		if not boarded:
+			_bashed[_break_door.id] = _bashed.get(_break_door.id, 0) + 1
 		w.request_break.rpc_id(1, _break_door.id, "bash")
 		if bare:
 			if randf() < BreakIn.BARE_BASH_HURT:

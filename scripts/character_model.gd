@@ -328,7 +328,7 @@ func _overlay() -> void:
 		_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
 		_outline_mat.grow = true
 		_outline_mat.grow_amount = 0.025
-		_outline_mat.albedo_color = Color(0.95, 0.42, 0.18)
+		_outline_mat.albedo_color = Color(0.93, 0.06, 0.05)
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
