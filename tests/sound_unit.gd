@@ -3,7 +3,8 @@ extends SceneTree
 ## Run: godot --headless --path <project> --script res://tests/sound_unit.gd
 
 const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
-	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder"]
+	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder",
+	"car_door", "engine_start", "engine_stop"]
 const LOOPS := ["wind", "rain", "day", "night", "menu"]
 
 var fails := 0

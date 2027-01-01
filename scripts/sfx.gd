@@ -7,10 +7,12 @@ const POOL := 10
 const HEAR_DISTANCE := 28.0
 ## One-shot sounds: sfx/<name>_1.ogg, _2 and so on; one of them is picked each time.
 const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
-	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder", "bow", "sling", "blow"]
+	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder", "bow", "sling", "blow",
+	"car_door", "engine_start", "engine_stop"]
 ## dB on top of the caller's: every file is recorded equally loud, and these set them apart.
 const LEVEL := {"step": -9.0, "swing": -6.0, "reload": -5.0, "door": -3.0, "locked": -4.0, "pickup": -8.0,
-	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "hurt_female": -4.0, "groan": -3.0}
+	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "hurt_female": -4.0, "groan": -3.0,
+	"car_door": -4.0, "engine_start": -6.0, "engine_stop": -5.0}
 ## Sounds with no recording of their own are another's at their own pitch: name -> [recordings, pitch]. The quiet
 ## weapons take their own the moment sfx/bow_1.ogg, sling_1.ogg or blow_1.ogg is there.
 const ALIAS := {"shot_big": ["shot", 0.72], "shot_small": ["shot", 1.22], "bow": ["swing", 1.7], "sling": ["swing", 1.5],

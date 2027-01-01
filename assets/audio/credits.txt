@@ -11,6 +11,7 @@ sfx/blow_2.ogg | https://bigsoundbank.com/blow-hard-2-s1603.html | Joseph SARDIN
 sfx/bow_1.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
 sfx/bow_2.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
 sfx/bow_3.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
+sfx/car_door_1.ogg | https://archive.org/details/Red_Library_Cars_1 | Craig Smith (USC sound effects library) | CC0
 sfx/craft_1.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
 sfx/craft_2.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
 sfx/craft_3.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
@@ -24,6 +25,8 @@ sfx/eat_2.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck
 sfx/eat_3.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
 sfx/eat_4.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
 sfx/engine_1.ogg | https://opengameart.org/content/car-sound-effects-pack-low-quality | GGBotNet | CC0
+sfx/engine_start_1.ogg | https://archive.org/details/Red_Library_Cars_2 | Craig Smith (USC sound effects library) | CC0
+sfx/engine_stop_1.ogg | https://archive.org/details/Red_Library_Cars_1 | Craig Smith (USC sound effects library) | CC0
 sfx/fall_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
 sfx/fall_2.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
 sfx/glass_1.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0

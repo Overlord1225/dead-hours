@@ -26,6 +26,7 @@ var stats: Dictionary = {}  # VehicleDB stats of `type`
 var speed := 0.0
 
 var _engine: AudioStreamPlayer
+var _running := false  # a driver and an engine that can run, as of the last frame
 var _last := Vector3.ZERO
 var _est_speed := 0.0
 var _wheels: Array = []  # the model's wheel pivots
@@ -281,7 +282,11 @@ func _process(delta: float) -> void:
 		_smoke.emitting = state != "ok"
 		_smoke.amount = 14 if state == "damaged" else 30
 		(_smoke.mesh.material as StandardMaterial3D).albedo_color = Color(0.55, 0.55, 0.55, 0.6) if state == "damaged" else Color(0.12, 0.12, 0.12, 0.75)
-	if driver != 0 and engine_ok():
+	var running := driver != 0 and engine_ok()
+	if running != _running:  # every player sees the driver come and go, so each plays it for themselves
+		_running = running
+		Sfx.play("engine_start" if running else "engine_stop", position)
+	if running:
 		if not _engine.playing:
 			_engine.play()
 		_engine.pitch_scale = 0.6 + clampf(_est_speed / float(stats["max_speed"]), 0.0, 1.0) * 1.2

@@ -2792,6 +2792,7 @@ func _apply_seat(vid: String, seat: int, peer: int) -> void:
 	var seats: Array = st["seats"]
 	if seat < 0 or seat >= seats.size():
 		return
+	var moved: bool = int(seats[seat]) != peer
 	seats[seat] = peer
 	st["touched"] = true
 	if seat == 0:
@@ -2799,6 +2800,8 @@ func _apply_seat(vid: String, seat: int, peer: int) -> void:
 	var v: Node3D = _vehicle_nodes.get(vid)
 	if v:
 		v.set_seat(seat, peer)
+		if moved and not bool(v.stats.get("open", false)):
+			Sfx.play("car_door", v.position)  # in or out; open seats have no door
 		if seat == 0 and peer != 0 and multiplayer.is_server() and v.engine_ok():
 			noise(v.position, VehicleSim.start_noise_radius(v.stats))  # starting the engine is heard
 	if peer == 0 and multiplayer.is_server() and bool(st["keyed"]) and not bool(st["locked"]) and seats.count(0) == seats.size():
