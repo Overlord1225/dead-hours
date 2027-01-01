@@ -699,7 +699,7 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			var shown: String = "zgetup" if _zombie and name == "getup" else name
 			p = Anim.pose(shown, Anim.time_of(name, _played(name) / long), _clock)
 		"climb":
-			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
+			p = Anim.pose("zwindow" if _zombie else "window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry":
 			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0))
 		"reload":
