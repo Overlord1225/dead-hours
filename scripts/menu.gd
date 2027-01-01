@@ -201,15 +201,16 @@ func _fill_main() -> void:
 	logo.texture = load("res://assets/ui/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.position = Vector2(-117, 20)
-	logo.size = Vector2(234, 214)
+	# the picture has no margin of its own: keep it well inside the painted frame, 9 px in from the sign's edge
+	logo.position = Vector2(-111, 32)
+	logo.size = Vector2(222, 194)
 	# the logo on its own black sign, on two poles that run off the screen
 	side.add_child(UI.post(Rect2(-132, 20, 34, 2000)))
 	side.add_child(UI.post(Rect2(98, 20, 34, 2000)))
 	var sign_panel := Panel.new()
 	sign_panel.add_theme_stylebox_override("panel", UI.plate("black", UI.BONE, 0))
-	sign_panel.position = Vector2(-145, 12)
-	sign_panel.size = Vector2(290, 232)
+	sign_panel.position = Vector2(-145, 8)
+	sign_panel.size = Vector2(290, 240)
 	side.add_child(sign_panel)
 	side.add_child(logo)
 
