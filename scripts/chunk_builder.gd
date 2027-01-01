@@ -19,6 +19,7 @@ const STONE := Color("#9a917f")  # the ground floor of an ancestral house
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
 const FENCE_H := 1.2  # free standing walls: mesh and collision
+const FENCE_T := 0.26  # the drawn thickness of a fence, under the WALL_T of a house wall
 const FENCE_COLOR := Color(0.45, 0.47, 0.42)
 const POST := Vector3(0.4, 1.6, 0.4)  # at each end of a gate; only drawn
 const STEPS := 10  # per flight
@@ -186,7 +187,7 @@ func begin(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 
 
 func _build_fences(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
-	_build_walls(chunk, plan["walls"], solid)
+	_build_walls(chunk, plan["walls"], plan["buildings"], solid)
 	_add_boxes(chunk, "Posts", plan["posts"].map(func(p): return AABB(Vector3(p.x - POST.x * 0.5, 0.0, p.y - POST.z * 0.5), POST)),
 		world._mat(FENCE_COLOR))
 
@@ -280,8 +281,9 @@ func _build_water(chunk: Node3D, water: Array, solid: Array) -> void:
 	_add_body(chunk, "WaterBody", walls).add_to_group("see_through")
 
 
-## The free standing walls of a chunk are fences: lower than the walls of buildings, as one mesh and one body.
-func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
+## The free standing walls of a chunk are fences: lower than the walls of buildings, as one mesh and one body. The
+## mesh is a little thinner than a house wall, and is not drawn where it runs along one: two faces in one place flicker.
+func _build_walls(chunk: Node3D, walls: Array, buildings: Array, solid: Array) -> void:
 	var boxes: Array = []
 	for w in walls:
 		var size := _wall_size(w[0], w[1])
@@ -293,7 +295,16 @@ func _build_walls(chunk: Node3D, walls: Array, solid: Array) -> void:
 		solid.append_array(GEOM.segment_cells(w[0], w[1]))
 	if boxes.is_empty():
 		return
-	_add_boxes(chunk, "Walls", boxes, world._mat(FENCE_COLOR))
+	var house: Array = []
+	for b in buildings:
+		house.append_array(GEOM.wall_segments(b))
+	var drawn: Array = GEOM.trim_segments(walls, house).map(func(w):
+		var length := Vector2(w[1] - w[0]).length()
+		var size := Vector3(length + FENCE_T, FENCE_H, FENCE_T) if w[0].y == w[1].y \
+			else Vector3(FENCE_T, FENCE_H, length + FENCE_T)
+		var mid: Vector2 = Vector2(w[0] + w[1]) * 0.5
+		return AABB(Vector3(mid.x, FENCE_H * 0.5, mid.y) - size * 0.5, size))
+	_add_boxes(chunk, "Walls", drawn, world._mat(FENCE_COLOR))
 	_add_body(chunk, "WallBody", boxes).add_to_group("barriers")
 
 
