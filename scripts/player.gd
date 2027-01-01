@@ -2258,7 +2258,7 @@ func _use_weapon(dir: Vector3) -> void:
 	var combat: int = skills.lvl("combat")
 	var dmg: float = st["damage"]
 	var noise_r: float = st["noise"] * (1.0 - 0.06 * combat)
-	var chance := Combat.knock_chance(st["class"], combat)
+	var chance := maxf(Combat.knock_chance(st["class"], combat), float(st.get("knockdown", 0.0)))
 	var w := _world()
 	var landed := false
 
@@ -2824,12 +2824,14 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		toast("You treat your wounds")
 		return
 	if info.get("cure_sick", false):
-		if sick <= 0.0:
+		var drink := float(info.get("thirst", 0.0))  # rehydration salts also help one who is only thirsty
+		if sick <= 0.0 and (drink <= 0.0 or thirst >= 100.0):
 			toast("You are not sick")
 			return
+		toast("Your stomach settles" if sick > 0.0 else "You feel less thirsty")
 		sick = 0.0
+		thirst = minf(100.0, thirst + drink)
 		show_emote("eat")
-		toast("Your stomach settles")
 		inv.remove_ref(s, 1)
 		return
 	if info.get("cure_infection", false):

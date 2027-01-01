@@ -77,7 +77,7 @@ func open(source: String) -> void:
 ## Picks the recipe that makes `id`.
 func show_recipe(id: String) -> void:
 	open("")
-	for r in ItemDB.RECIPES:
+	for r in _recipes():
 		if r["out"] == id:
 			_pick = {"kind": "recipe", "data": r}
 
@@ -97,10 +97,37 @@ func _entries() -> Array:
 	for s in player.inv.stacks:
 		if _category in ["All", "Repair"] and ItemDB.info(str(s["id"])).has("durability") and ItemDB.can_repair(str(s["id"]), int(s["dur"])):
 			out.append({"kind": "repair", "data": s})
-	for r in ItemDB.RECIPES:
+	for r in _recipes():
 		if _category == "All" or CATEGORY_OF.get(r["out"], "") == _category:
 			out.append({"kind": "recipe", "data": r})
 	return out
+
+
+## One recipe for each thing made: of several ways, the one that scores best. A tie above nothing goes to the later.
+static func one_per_out(recipes: Array, score: Callable) -> Array:
+	var best := {}  # out -> [score, recipe], in the order first met
+	for r in recipes:
+		var s: float = score.call(r)
+		if not best.has(r["out"]) or s > best[r["out"]][0] or (s == best[r["out"]][0] and s > 0.0):
+			best[r["out"]] = [s, r]
+	return best.values().map(func(b): return b[1])
+
+
+func _recipes() -> Array:
+	return one_per_out(ItemDB.RECIPES, _nearness)
+
+
+## 2 for a recipe that can be made now, else the share of its things and tool in the bag.
+func _nearness(r: Dictionary) -> float:
+	if player.can_craft(r):
+		return 2.0
+	var need: Dictionary = player.recipe_ins(r)
+	if str(r["tool"]) != "":
+		need[r["tool"]] = 1
+	var got := 0.0
+	for id in need:
+		got += minf(1.0, float(player.inv.count_of(id)) / int(need[id]))
+	return got / need.size()
 
 
 func _out(e: Dictionary) -> String:
@@ -149,7 +176,9 @@ func _lacks(e: Dictionary) -> String:
 
 
 func _chosen(e: Dictionary) -> bool:
-	return not _pick.is_empty() and _pick["kind"] == e["kind"] and is_same(_pick["data"], e["data"])
+	if _pick.is_empty() or _pick["kind"] != e["kind"]:
+		return false
+	return _pick["data"]["out"] == e["data"]["out"] if e["kind"] == "recipe" else is_same(_pick["data"], e["data"])
 
 
 func _choose(e: Dictionary) -> void:
@@ -214,8 +243,9 @@ func _row(e: Dictionary) -> Button:
 func refresh() -> void:
 	_columns = _column_count()
 	var entries := _entries()
-	if not _pick.is_empty() and not entries.any(_chosen):
-		_pick = {}
+	if not _pick.is_empty():
+		var now := entries.filter(_chosen)
+		_pick = {} if now.is_empty() else now[0]
 	var ready: Array = entries.filter(func(e): return _times(e) > 0)
 	var rest: Array = entries.filter(func(e): return _times(e) == 0)
 	if _pick.is_empty() and not entries.is_empty():

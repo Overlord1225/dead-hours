@@ -133,6 +133,7 @@ static func stats(info: Dictionary) -> Dictionary:
 		"close_damage": float(info.get("close_damage", 1.0)),
 		"jam": float(info.get("jam", 0.0)),
 		"lure": float(info.get("lure", 0.0)),
+		"knockdown": float(info.get("knockdown", 0.0)),  # the least chance, over the class's own
 	}
 	return s
 
