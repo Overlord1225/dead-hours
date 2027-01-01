@@ -81,6 +81,7 @@ const ABOUT := {
 	"repair_kit": "Repairs a weapon, clothing or a car.",
 	"first_aid_kit": "Treats every wound at once.",
 	"water_bottle_empty": "Fill it with water at a tap or barrel.",
+	"kettle": "Boils tap water to drink or pour into bottles.",
 	"dirty_tap_water": "Boil this tap water, or it may make you sick.",
 	"dirty_water": "Boil it before you drink it, or it makes you sick.",
 	"crate_kit": "Places a crate to store things in.",

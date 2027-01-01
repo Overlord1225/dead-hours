@@ -147,6 +147,8 @@ func _times(e: Dictionary) -> int:
 		return 0
 	if e["kind"] == "recipe" and not player.can_craft(e["data"]):
 		return 0
+	if e["kind"] == "cook" and e["data"].get("boil", false):
+		return player.cook_count(e["data"])
 	var n := 999
 	var ins := _ins(e)
 	for id in ins:
@@ -161,6 +163,8 @@ func _lacks(e: Dictionary) -> String:
 	var r: Dictionary = e["data"]
 	if e["kind"] == "recipe" and not player.has_station(str(r.get("station", ""))):
 		return "Needs a %s" % r["station"]
+	if e["kind"] == "cook" and r.get("boil", false) and player.cook_count(r) <= 0:
+		return "Fill a kettle at a tap"
 	var ins := _ins(e)
 	for id in ins:
 		var short: int = int(ins[id]) - player.inv.count_of(id)
@@ -224,6 +228,8 @@ func _row(e: Dictionary) -> Button:
 	var called := ItemDB.item_name(_out(e))
 	if e["kind"] == "repair":
 		called = "Repair " + called.to_lower()
+	elif e["data"].get("boil", false):
+		called = "Boil kettle"
 	var name_label := UI.label(called, 26, ink)
 	name_label.position = Vector2(72, 12)
 	b.add_child(name_label)
@@ -286,7 +292,8 @@ func _draw_detail() -> void:
 	var made := ""
 	match kind:
 		"recipe": made = "Makes %d. You have %d." % [int(_pick["data"]["count"]) * _amount, player.inv.count_of(id)]
-		"cook": made = "Cooks %d. You have %d." % [_amount, player.inv.count_of(id)]
+		"cook": made = "Boils the water in the kettle." if _pick["data"].get("boil", false) \
+			else "Cooks %d. You have %d." % [_amount, player.inv.count_of(id)]
 		"repair":
 			var s: Dictionary = _pick["data"]
 			made = "%d of %d left." % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]

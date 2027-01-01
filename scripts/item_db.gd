@@ -129,6 +129,7 @@ const ITEMS := {
 	"water_bottle_empty": {"name": "Empty bottle", "type": "material", "weight": 0.05, "stack": 9, "color": "#9fc4dd"},
 	"dirty_tap_water": {"name": "Dirty tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "sick": 0.1, "color": "#8a8456"},
 	"dirty_water": {"name": "Dirty water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "color": "#7a6a45"},
+	"kettle": {"name": "Kettle", "type": "tool", "weight": 1.2, "stack": 1, "durability": 30, "color": "#9aa0a6"},  # see kettle.gd
 	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
@@ -210,6 +211,7 @@ const COOK := [
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
 	{"in": "dirty_tap_water", "out": "water_bottle"},
+	{"in": "kettle", "out": "kettle", "boil": true},  # boils the water in it
 ]
 
 ## How near (metres) a workbench must be to count as the "workbench" station.

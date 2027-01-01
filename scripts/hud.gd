@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
+const Kettle := preload("res://scripts/kettle.gd")
 const Combat := preload("res://scripts/combat.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
@@ -1032,8 +1033,10 @@ func _facts(s: Dictionary) -> String:
 		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
 		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(Combat.attached(Combat.stats(info), ItemDB.mods_of(int(s["dur"])))["mag"])])
+	if id == Kettle.ID:
+		parts.append(Kettle.holds(s))
 	for part: String in Combat.ATTACHMENT_BITS:
-		if ItemDB.mods_of(int(s["dur"])) & int(Combat.ATTACHMENT_BITS[part]):
+		if id != Kettle.ID and ItemDB.mods_of(int(s["dur"])) & int(Combat.ATTACHMENT_BITS[part]):
 			parts.append(ItemDB.item_name(part).to_lower())
 	var fresh := ItemDB.freshness(s)
 	if fresh != "":
@@ -1076,6 +1079,9 @@ func _refresh_action(held: Dictionary) -> void:
 	else:
 		if t in ["food", "drink", "medical", "kit", "seed", "attachment"]:
 			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_stack.bind(s)])
+		if id == Kettle.ID and Kettle.servings(s) > 0:
+			acts.append(["Drink", player.drink_kettle.bind(s)])
+			acts.append(["Pour", player.pour_kettle.bind(s)])
 		if t == "clothing":
 			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])
 			if int(ItemDB.info(id).get("tear", 0)) > 0 and not player.inv.is_worn(s):
