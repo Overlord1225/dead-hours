@@ -38,6 +38,10 @@ const SIZES := {
 	"monobloc": Vector3(0.5, 0.9, 0.5),
 }
 const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern", "sack", "monobloc"]  # only there to look at
+# What the screen and the search prompt call a kind; player storage, bodies and trunks too.
+const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Medicine cabinet",
+	"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
+	"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk"}
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")
@@ -53,6 +57,10 @@ const Exterior := preload("res://scripts/exterior.gd")
 const Grit := preload("res://scripts/grit.gd")
 
 static var _meshes := {}  # [kind, variant] -> Mesh, drawn with grit.gd's furniture material
+
+
+static func title_of(kind: String) -> String:
+	return TITLES.get(kind, "Container")
 
 
 ## {pos, yaw, size} of a container entry of the map: where it really stands, turned how, and the ground it covers.
@@ -443,7 +451,7 @@ func prompt() -> String:
 			return "Drink or fill a bottle at the sink"
 		"pump":
 			return get_tree().current_scene.pump_prompt(id)
-	return ("Search %s (empty)" if _known_empty() else "Search %s") % kind
+	return ("Search %s (empty)" if _known_empty() else "Search %s") % title_of(kind).to_lower()
 
 
 ## Short action word for the USE button (at most 8 characters).

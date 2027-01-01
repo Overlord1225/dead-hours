@@ -1959,7 +1959,18 @@ func _show_container(cid: String, contents: Array, cap: float) -> void:
 		_empty_seen.erase(cid)
 	var p := local_player()
 	if p:
-		p.hud.show_container(cid, contents, cap)
+		p.hud.show_container(cid, contents, cap, container_kind(cid))
+
+
+## The kind of the container `cid`, "" if unknown here. Told from what every peer has, so it is not sent.
+func container_kind(cid: String) -> String:
+	if cid.begins_with("s_"):
+		return str(built.get(int(cid.substr(2)), {}).get("type", ""))
+	if cid.begins_with("body_"):
+		return "body"
+	if cid.begins_with("wreck_") or cid.ends_with("_trunk"):
+		return "trunk"
+	return str(container_meta.get(cid, {}).get("kind", ""))
 
 
 @rpc("any_peer", "call_local", "reliable")

@@ -115,6 +115,7 @@ func _process(_delta: float) -> bool:
 	_clothing_durability()
 	_death_loss()
 	_death_damage()
+	_container_names()
 	# Recipes are consistent.
 	for rec in db.RECIPES:
 		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))
@@ -132,6 +133,27 @@ func _process(_delta: float) -> bool:
 	print("loot unit done: ", fails, " failure(s)")
 	quit(fails)
 	return true
+
+
+## What the container screen and the search prompt call each kind.
+func _container_names() -> void:
+	var c = load("res://scripts/container.gd")
+	var names := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Medicine cabinet",
+		"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
+		"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk", "": "Container", "nope": "Container"}
+	var bad := ""
+	for kind in names:
+		if c.title_of(kind) != names[kind]:
+			bad += "%s=%s " % [kind, c.title_of(kind)]
+	check("containers have their names", bad == "", bad)
+	var unnamed: Array = c.SIZES.keys().filter(func(k): return not k in c.FURNITURE and not k in ["bed", "stove", "sink", "pump"] and c.title_of(k) == "Container")
+	check("every searchable furniture kind has a name", unnamed.is_empty(), str(unnamed))
+	var w = load("res://scripts/world.gd").new()
+	w.container_meta["c1"] = {"kind": "gondola"}
+	w.built[3] = {"type": "lootbag"}
+	var got: Array = ["c1", "s_3", "s_4", "body_2", "v1_trunk", "wreck_1_2", "gone"].map(func(id): return w.container_kind(id))
+	check("the kind of a container is told from its id", got == ["gondola", "lootbag", "", "body", "trunk", "trunk", ""], str(got))
+	w.free()
 
 
 ## Clothing has durability. A 0 (every save up to 0.9.0) is read as new; wear and loaded rounds are never touched.
