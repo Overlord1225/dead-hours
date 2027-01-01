@@ -5,6 +5,7 @@ extends StaticBody3D
 const WALL := preload("res://scripts/wall.gd")
 
 const SIZE := Vector3(2.0, 2.4, 0.2)
+const LEAF_H := 2.39  # of the leaf and the posts as drawn: just under the wall top, so the two do not flicker
 # Looks only. The walls reach 0.15 m into each side of the 2 m gap, so the leaf hangs inside that.
 const LEAF_W := 1.62
 # m from the middle of the doorway to the hinge: open, the leaf and its knobs stand clear of the wall beside it.
@@ -83,13 +84,13 @@ func _ready() -> void:
 	_pivot.position = Vector3(hinge * HANG, 0, 0)
 	add_child(_pivot)
 	var mid := -hinge * HANG  # of the leaf, from its hinge
-	_part(_pivot, Vector3(LEAF_W, SIZE.y, SIZE.z), Vector3(mid, SIZE.y * 0.5, 0), LEAF_COLOR)
+	_part(_pivot, Vector3(LEAF_W, LEAF_H, SIZE.z), Vector3(mid, LEAF_H * 0.5, 0), LEAF_COLOR)
 	# A bright top edge and a knob on both sides: they show on a leaf that is shut, open or cut down.
-	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, SIZE.y - 0.05, 0), TRIM_COLOR)
+	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, LEAF_H - 0.05, 0), TRIM_COLOR)
 	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.08), Vector3(mid - hinge * (LEAF_W * 0.5 - 0.2), 1.1, 0), TRIM_COLOR)
 	# The frame: two posts, a lintel and a threshold that stays when the leaf has swung away.
 	for x in [-1.0, 1.0]:
-		_jambs.append(_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR))
+		_jambs.append(_part(self, Vector3(JAMB_W, LEAF_H, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, LEAF_H * 0.5, 0), TRIM_COLOR))
 	# Under the wall top, not on it: it reaches past the wall and would stick out of a low roof.
 	_lintel = _part(self, Vector3(LEAF_W + JAMB_W * 2.0, 0.16, 0.42), Vector3(0, SIZE.y - 0.11, 0), TRIM_COLOR)
 	_part(self, Vector3(LEAF_W, 0.08, 0.7), Vector3(0, 0.04, 0), TRIM_COLOR.darkened(0.25))
@@ -226,8 +227,8 @@ func set_cut(on: bool) -> void:
 	_planks.scale.y = share
 	_planks.position.y = 1.2 * share
 	for jamb in _jambs:
-		jamb.scale.y = JAMB_CUT_H / SIZE.y if on else 1.0
-		jamb.position.y = (JAMB_CUT_H if on else SIZE.y) * 0.5
+		jamb.scale.y = JAMB_CUT_H / LEAF_H if on else 1.0
+		jamb.position.y = (JAMB_CUT_H if on else LEAF_H) * 0.5
 	_lintel.visible = not on
 
 
