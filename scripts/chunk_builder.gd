@@ -124,7 +124,7 @@ static func draw_ahead(c: Vector2i, plan: Dictionary, map: RefCounted) -> Dictio
 	var props := Exterior.yards(outdoors, plan, area)
 	for t in plan["trees"]:
 		Exterior.tree(trees, t, plan["forest"] if plan["theme"] == "mountain" else -1)
-	props.append_array(Exterior.ruin(outdoors, plan, area))
+	props.append_array(Exterior.ruin(outdoors, plan, area, props))
 	var beyond: Array = []
 	for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
 		beyond.append_array(map.ground_rects(c + off)["roads"].map(func(r): return Rect2(r)))

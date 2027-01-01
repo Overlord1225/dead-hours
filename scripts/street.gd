@@ -74,12 +74,17 @@ static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array,
 			var wide := Vector2(way.y, way.x).abs() * (0.6 if b["kind"] in Exterior.HOMES else 1.2)
 			taken.append(Rect2(Vector2(d["pos"]) - wide, Vector2.ZERO).expand(Vector2(d["pos"]) + way * 8.0 + wide))
 	taken.append_array(built)
+	taken.append_array(Exterior._trodden(plan))
 	for w in plan["walls"]:
 		taken.append(Rect2(Vector2(w[0]), Vector2(w[1] - w[0])).abs().grow(0.4))
 	for t in plan["trees"]:
 		taken.append(Rect2(t - Vector2(0.6, 0.6), Vector2(1.2, 1.2)))
 	for b in busy:
 		var half := Vector2.ONE * maxf(b["size"].x, b["size"].z) * 0.5
+		var yaw: float = b.get("yaw", 0.0)  # a wreck lies at a slant and reaches further
+		var turned := Vector2(absf(cos(yaw)) * b["size"].x + absf(sin(yaw)) * b["size"].z,
+				absf(sin(yaw)) * b["size"].x + absf(cos(yaw)) * b["size"].z) * 0.5
+		half = half.max(turned)
 		taken.append(Rect2(b["at"] - half, half * 2.0))
 
 	# The verge: cells off the road with the road beside them, each with the way to it. A corner has road on two sides.

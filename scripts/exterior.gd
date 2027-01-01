@@ -611,6 +611,7 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 		taken.append(Rect2(b["full"]).grow(0.2))
 	for t in plan["trees"]:
 		taken.append(Rect2(t - Vector2(0.6, 0.6), Vector2(1.2, 1.2)))
+	taken.append_array(_trodden(plan))
 	var buildings: Array = plan["buildings"].filter(func(b): return b["rect"] == b["full"] and not b["doors"].is_empty())
 	# Camp shelters get the remains of a cooking fire instead of a path and yard things.
 	for b in buildings:
@@ -653,6 +654,7 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 			s.box(Rect2(at - Vector2(0.75, 0.06), Vector2(1.5, 0.12)), 6.0, 6.12, WOOD)
 			solids.append(_solid(at, Vector2(0.28, 0.28), 6.4))
 			poles.append(at)
+			taken.append(Rect2(at - Vector2(0.3, 0.3), Vector2(0.6, 0.6)))
 	poles.sort()
 	for i in poles.size() - 1:
 		var a: Vector2 = poles[i]
@@ -665,6 +667,11 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 				Vector3(b.x + side.x, high, b.y + side.y), Vector3(a.x + side.x, high, a.y + side.y),
 				Color(0.07, 0.07, 0.07), Vector3.UP)
 	taken.append_array(roads)
+	for b in plan["buildings"]:  # and the step out of every door, not only the one with the path
+		for d in b["doors"]:
+			var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "w": Vector2(-1, 0), "e": Vector2(1, 0)}[d["side"]]
+			var across := Vector2(out.y, out.x).abs() * 0.6
+			taken.append(Rect2(Vector2(d["pos"]) - across, Vector2.ZERO).expand(Vector2(d["pos"]) + out * 2.5 + across))
 	for b in buildings:
 		if not b["kind"] in HOMES:
 			continue
@@ -703,6 +710,17 @@ static func yards(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 					_bench(s, at, along_x)
 					solids.append(_solid(at, Vector2(1.8, 0.5) if along_x else Vector2(0.5, 1.8), 0.55))
 	return solids
+
+
+## Where people and carts go on a mountain map, and the rice fields: nothing is set down there.
+static func _trodden(plan: Dictionary) -> Array:
+	var out: Array = []
+	for r in plan.get("paddy", []):
+		out.append(Rect2(r[0]))
+	for key in ["trails", "tracks"]:
+		for r in plan.get(key, []):
+			out.append(Rect2(r))
+	return out
 
 
 ## A solid box of `size` on the ground, its middle at `at`.
@@ -873,8 +891,8 @@ static func tree(s: Shape, p: Vector2, forest: int = -1) -> void:
 
 ## What the outbreak left in one chunk: wrecked cars at the roadsides, rubbish, blood, rubble and tall weeds. All of it
 ## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns what is solid (wrecks, rubbish
-## bags, tyres and drums): [{at: Vector2, yaw: float, size: Vector3}].
-static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
+## bags, tyres and drums): [{at: Vector2, yaw: float, size: Vector3}]. `yard` is what yards() set down: no rubbish in it.
+static func ruin(s: Shape, plan: Dictionary, area: Rect2, yard: Array = []) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("ruin/%d,%d" % [area.position.x, area.position.y])
 	var roads: Array = plan["roads"].map(func(r): return Rect2(r))
@@ -883,11 +901,7 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 		built.append(Rect2(r))
 	for b in plan["buildings"]:
 		built.append(Rect2(b["full"]).grow(0.3))
-	for r in plan.get("paddy", []):
-		built.append(Rect2(r[0]))
-	for key in ["trails", "tracks"]:
-		for r in plan.get(key, []):
-			built.append(Rect2(r))
+	built.append_array(_trodden(plan))
 	# Far from any road or house in the mountains, nothing was left behind.
 	var wild: bool = plan.get("theme", "") == "mountain" and plan["buildings"].is_empty() and plan["roads"].is_empty()
 	var keep: Array = built.duplicate()  # also what a wreck must leave free
@@ -967,6 +981,9 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 			_tuft(s, p, rng)
 	# Bags, tyres and drums are solid: never on a road, a door, a gate or loot.
 	var clear: Array = keep + _ways(plan)
+	for y in yard:
+		var size := Vector2(y["size"].x, y["size"].z)
+		clear.append(Rect2(y["at"] - size * 0.5, size).grow(0.1))
 	var fits := func(room: Rect2) -> bool:
 		return area.encloses(room) and not clear.any(func(r): return r.intersects(room)) \
 				and not roads.any(func(r): return r.intersects(room)) \
@@ -978,7 +995,11 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 			var r: Rect2 = roads[rng.randi() % roads.size()]
 			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
 		if free.call(p):
-			solids.append_array(_junk(s, p, rng, on_road.call(p), fits))
+			var heap := _junk(s, p, rng, on_road.call(p), fits)
+			for h in heap:  # the next heap does not go into this one
+				var size := Vector2(h["size"].x, h["size"].z)
+				clear.append(Rect2(h["at"] - size * 0.5, size))
+			solids.append_array(heap)
 	for i in (0 if wild else 4):  # blood on the ground
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 2 and not roads.is_empty():

@@ -108,6 +108,7 @@ func _run() -> void:
 		await _check_windows()
 	await _check_sleep()
 	await _check_street()
+	_check_props()
 	_end()
 
 
@@ -329,6 +330,53 @@ func _check_street() -> void:
 	world._update_building_lights()
 	check("until the power fails", glows.all(func(g): return not g.visible)
 		and world._street_lamps.all(func(l): return not l.visible))
+
+
+## Yard things, rubbish, wrecks and street things keep out of each other and off the mountain paths and paddies. The
+## places are ones where they once did not.
+func _check_props() -> void:
+	var MapData = load("res://scripts/map_data.gd")
+	var Street = load("res://scripts/street.gd")
+	var Exterior = load("res://scripts/exterior.gd")
+	var spots := {"suburb": [Vector2(-1893, -18), Vector2(-2477, 269), Vector2(-2643, -2830), Vector2(-2717, 1545),
+			Vector2(-2947, 976), Vector2(-2971, -109), Vector2(-502, 2597)],
+		"ulap": [Vector2(397, -1455), Vector2(-2488, -504), Vector2(-767, -475), Vector2(-1776, 3496)]}
+	var clashes: Array = []
+	var trodden: Array = []
+	var seen := 0
+	for name: String in spots:
+		var m = MapData.load_map(name)
+		for spot: Vector2 in spots[name]:
+			var c := Vector2i((spot / 32.0).floor())
+			var plan: Dictionary = m.plan(c)
+			var area := Rect2(Vector2(c * 32), Vector2(32, 32))
+			var beyond: Array = []
+			for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+				beyond.append_array(m.ground_rects(c + off)["roads"].map(func(r): return Rect2(r)))
+			var s = Exterior.Shape.new()
+			var props: Array = Exterior.yards(s, plan, area)
+			props.append_array(Exterior.ruin(s, plan, area, props))
+			var made: Dictionary = Street.build(s, plan, area, props, beyond)
+			for label in made["labels"]:
+				label.free()
+			var rects: Array = []  # [Rect2, bool a flower pot: the three of one clump touch]
+			for thing in props + made["solids"]:
+				var size: Vector3 = thing["size"]
+				var yaw: float = thing["yaw"]
+				var wide := Vector2(absf(cos(yaw)) * size.x + absf(sin(yaw)) * size.z,
+						absf(sin(yaw)) * size.x + absf(cos(yaw)) * size.z)
+				rects.append([Rect2(thing["at"] - wide * 0.5, wide).grow(-0.03), is_equal_approx(size.x, 0.36)])
+			seen += rects.size()
+			for i in rects.size():
+				for j in range(i + 1, rects.size()):
+					if not (rects[i][1] and rects[j][1]) and rects[i][0].intersects(rects[j][0]):
+						clashes.append(rects[i][0].get_center())
+				var ways: Array = Exterior._trodden(plan)
+				if ways.any(func(w): return w.intersects(rects[i][0])):
+					trodden.append(rects[i][0].get_center())
+	check("yard things, rubbish and street things keep out of each other", seen > 40 and clashes.is_empty(),
+			"%d %s" % [seen, clashes])
+	check("nothing solid stands on a mountain path or in a paddy", trodden.is_empty(), str(trodden))
 
 
 func _chunks_around(m) -> Array:
