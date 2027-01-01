@@ -101,7 +101,8 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 1. Banaue map (`2026-12-31-banaue-design.md`).
 2. Batch 5, then 4, 3, 2, 1. Bugs come last so that anything broken along the way is fixed there.
 3. A round of its own for the maps, houses and interior design, after the bug fixes (owner, 2027-01-01). Includes props placed where they do not belong, such as basketball hoops, and the loot of all maps, the Forest map's places included (discuss loot with the owner first).
-4. Leftovers, on their own day: save-and-quit loses up to 10 s, city drive test fails, join-client updates, barricade and bed ignore walls, gun fires before aim, the two unclear 0.20 items (ask).
+4. A round of its own for multiplayer: assign each player a colour and outline players in it (owner, 2027-01-01).
+5. Leftovers, on their own day: save-and-quit loses up to 10 s, city drive test fails, join-client updates, barricade and bed ignore walls, gun fires before aim, the two unclear 0.20 items (ask).
 
 The round of additional features and changes was removed by the owner (2027-01-01).
 
