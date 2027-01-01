@@ -1,5 +1,5 @@
 # Cross-City drive test (Phase 7.8): a dedicated City server, a driver and a passenger. The driver pours a can into a
-# pickup on the west highway, drives to the gas station pump, fills up, drives on to the CBD and parks. Then the server
+# pickup near a gas station, drives to the pump, fills up, drives about 500 m on into unloaded streets and parks. Then the server
 # stops (saves), restarts from its save, and a third client checks the vehicle stands where it was left.
 # Usage: powershell -File tests/run_city_drive.ps1 [-Godot <path>]  (or set GODOT)
 param(

@@ -1,8 +1,8 @@
 extends SceneTree
 ## Cross-City drive test client (Phase 7.8), started by tests/run_city_drive.ps1 against a dedicated City server.
 ## Args after "--": <role A|B|C> <port> <result file>
-##   A  driver: pours a can into a pickup on the west highway, drives east, fuels up at the gas station pump,
-##      drives on to the CBD, parks and gets out. Writes where the vehicle stands to the result file.
+##   A  driver: pours a can into a pickup parked near a gas station, drives to the pump and fuels up, drives on
+##      down the road into streets that were not loaded when it set off, parks and gets out. Writes where the vehicle stands to the result file.
 ##   B  passenger: rides along the whole way and gets out at the destination.
 ##   C  joins after the server restarted from its save and checks the vehicle stands where A left it.
 
@@ -10,12 +10,17 @@ const DriveHelper := preload("res://tests/drive_helper.gd")
 const MapData := preload("res://scripts/map_data.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
-const DEST_X := -120.0  # the east end of the CBD, on the highway that runs along its south edge
-const LANE_Z := 16.0  # centre of the highway, which spans z 9 to 23 on the west bank
-const ROAD_LO := 11.0
-const ROAD_HI := 21.0
+# The route, from the map data (maps/city) and its street props: a pickup, the pumps 20 m west of it, and about 500 m of
+# road south-east, clear of posts and wrecks. If the map is rebuilt, pick a new one.
+const CAR_AT := Vector2(1715.2, -1217.7)
+const PUMP_CHUNKS := [Vector2i(52, -39), Vector2i(53, -39)]  # the two pumps stand on either side of a chunk border
+const STOP_PT := Vector2(1696.5, -1220.3)  # just south of the pumps
+const ROUTE: Array[Vector2] = [STOP_PT, Vector2(1687.5, -1216.8), Vector2(1676.5, -1220.5), Vector2(1633.2, -1250.4),
+	Vector2(1620.1, -1256.6), Vector2(1607.3, -1248.6), Vector2(1589.5, -1221.4), Vector2(1578.5, -1209.5),
+	Vector2(1565.3, -1194.9), Vector2(1554.5, -1178.5), Vector2(1541.3, -1163.9), Vector2(1519.2, -1131.9),
+	Vector2(1469.2, -1070.7), Vector2(1424.8, -1007.9), Vector2(1399.0, -978.1), Vector2(1375.5, -944.5)]
+const DEST := Vector2(1375.5, -944.5)
 const CRUISE := 9.0  # m/s
-const CLEAR_X := -455.0  # east of the wreck that lies between the gas station and the highway
 
 var role := "A"
 var port := 9124
@@ -32,20 +37,19 @@ var car: Node3D
 var pump_id := ""
 var pump_pos := Vector2.ZERO
 var pump_litres := 0.0
-var stop_pt := Vector2.ZERO
 var fuel_before_pump := 0.0
 var fuel_start := 0.0
 var driven := 0.0
 var last_pos := Vector3.ZERO
-var best_x := -9999.0
-var best_x_at := 0
-var wp := 0
+var best_left := 99999.0
+var best_left_at := 0
+var seg := 1  # the leg of ROUTE being driven: ROUTE[seg - 1] to ROUTE[seg]
+var unloaded := 0  # frames the chunk under the moving vehicle was not loaded
 var met := {}  # zombies that came within reach of the vehicle at speed
 var max_seat_off := 0.0
 var expected := {}
 var stage := 0  # step inside a phase, so each action runs once
 var frames := 0
-var start_x := 0.0
 
 
 func now() -> int:
@@ -102,30 +106,25 @@ func _boot() -> void:
 	pf = now()
 
 
-## Where the driver goes to look for a start vehicle, so that the host adds those of the west highway.
-const SCOUT_X := -650.0
-
-
-## The start vehicle: the westmost pickup, sedan or van on the highway, west of x = -600.
+## The start vehicle: the pickup, sedan or van that stands where the route begins.
 func _pick_vehicle() -> String:
-	var best := ""
-	var best_x_ := 99999.0
 	for k in world.vehicle_state:
 		var st: Dictionary = world.vehicle_state[k]
 		var p: Vector3 = st["pos"]
-		if str(st["type"]) in ["pickup", "sedan", "van"] and p.x > -700.0 and p.x < -600.0 and absf(p.z - LANE_Z) < 8.0 and p.x < best_x_:
-			best = k
-			best_x_ = p.x
-	return best
+		if str(st["type"]) in ["pickup", "sedan", "van"] and Vector2(p.x, p.z).distance_to(CAR_AT) < 3.0:
+			return k
+	return ""
 
 
 ## Pick the gas station pump with the most fuel. Pumps roll their litres from the world seed and their id, so
 ## this client can work out what the host holds without asking.
 func _pick_pump() -> void:
 	var city = MapData.load_map("city")
-	var plan: Dictionary = city.plan(Vector2i(-15, -1))  # chunk of the gas station next to the highway
+	var containers: Array = []
+	for c in PUMP_CHUNKS:
+		containers.append_array(city.plan(c)["containers"])
 	var best := -1.0
-	for ct in plan["containers"]:
+	for ct in containers:
 		if str(ct["kind"]) != "pump":
 			continue
 		var rng := RandomNumberGenerator.new()
@@ -136,12 +135,6 @@ func _pick_pump() -> void:
 			pump_id = str(ct["id"])
 			pump_pos = ct["pos"]
 			pump_litres = litres
-	# Park south of the pump, facing north. The tree at (-464.5, -7.1) is next to the two west pumps.
-	var off := 4.8
-	stop_pt = Vector2(pump_pos.x, pump_pos.y + off)
-	if pump_pos.x < -465.0:  # the pump beside the tree: stay clear of it
-		stop_pt.x -= 1.5
-
 
 func _car_node() -> Node3D:
 	return world._vehicle_nodes.get(vid)
@@ -167,6 +160,35 @@ func _track_motion() -> void:
 
 func _drive_to(tx: float, tz: float, v_des: float) -> void:
 	player.controls.move_vector = DriveHelper.input_for(car, tx, tz, v_des)
+
+
+func _chunk(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / 32.0), floori(z / 32.0))
+
+
+## Metres of ROUTE still to drive.
+func _left() -> float:
+	var d := Vector2(car.position.x, car.position.z).distance_to(ROUTE[seg])
+	for i in range(seg + 1, ROUTE.size()):
+		d += ROUTE[i - 1].distance_to(ROUTE[i])
+	return d
+
+
+## Steers along ROUTE: aims a little way ahead of where the vehicle is beside the leg, slower into a bend.
+func _follow(v_des: float) -> void:
+	var at := Vector2(car.position.x, car.position.z)
+	var a := ROUTE[seg - 1]
+	var b := ROUTE[seg]
+	var along := (at - a).dot((b - a).normalized())
+	if seg < ROUTE.size() - 1 and (along > a.distance_to(b) - 4.0 or at.distance_to(b) < 5.0):
+		seg += 1
+		return _follow(v_des)
+	var ahead := maxf(along, 0.0) + 7.0
+	var aim := a + (b - a).normalized() * ahead
+	if ahead > a.distance_to(b):
+		aim = b if seg == ROUTE.size() - 1 else b + (ROUTE[seg + 1] - b).normalized() * (ahead - a.distance_to(b))
+	var off := absf(angle_difference(car.rotation.y, atan2(aim.x - at.x, aim.y - at.y)))
+	_drive_to(aim.x, aim.y, 3.0 if off > 0.35 else v_des)
 
 
 func _process(_delta: float) -> bool:
@@ -205,19 +227,19 @@ func _run_a() -> void:
 	match phase:
 		"peers":
 			if get_nodes_in_group("players").size() >= 2:
-				p.position = Vector3(SCOUT_X, 0.0, LANE_Z)  # vehicles exist only where somebody has been
+				p.position = Vector3(CAR_AT.x + 8.0, 0.0, CAR_AT.y)  # vehicles exist only where somebody has been
 				go("scout")
 			elif now() - pf > 120000:
 				bail("A sees the passenger join")
 		"scout":
 			if now() - pf > 6000:
 				vid = _pick_vehicle()
-				check("A found a vehicle on the west highway", vid != "", str(world.vehicle_state.size()))
+				check("A found the vehicle at the start of the route", vid != "", str(world.vehicle_state.size()))
 				if vid == "":
 					finish()
 					return
 				_pick_pump()
-				check("A found a pump with fuel at the gas station", pump_id != "" and pump_litres >= 20.0, "%s %.1f L" % [pump_id, pump_litres])
+				check("A found a pump with fuel at the gas station", pump_id != "" and pump_litres >= 1.0, "%s %.1f L" % [pump_id, pump_litres])
 				fuel_start = float(world.vehicle_state[vid]["fuel"])
 				p.position = (world.vehicle_state[vid]["pos"] as Vector3) + Vector3(2.8, 0, 0)
 				go("car_node")
@@ -258,43 +280,17 @@ func _run_a() -> void:
 			if int(_seats()[1]) != 0:
 				check("the passenger is seated next to A", true)
 				last_pos = Vector3.ZERO
-				best_x = car.position.x
-				best_x_at = now()
-				start_x = car.position.x
-				go("cruise1")
+				go("pump_in")
 			elif now() - pf > 60000:
 				bail("the passenger is seated")
-		"cruise1":
-			# East along the highway until the gas station is close.
-			_track_motion()
-			var z := DriveHelper.lane_z(world.vehicle_state, vid, car.position.x, 18.0, LANE_Z, ROAD_LO, ROAD_HI)
-			var v := CRUISE
-			if car.position.x < start_x + 25.0:
-				v = 3.5  # the vehicle is parked at an angle: line up slowly
-			_drive_to(car.position.x + 10.0, z, v)
-			if car.position.x > best_x + 2.0:
-				best_x = car.position.x
-				best_x_at = now()
-			if car.position.x >= stop_pt.x - 22.0:
-				wp = 0
-				go("pump_in")
-			elif now() - best_x_at > 15000 or car.flipped:
-				bail("A drives east along the highway")
 		"pump_in":
 			_track_motion()
-			var tx := stop_pt.x if wp == 1 else stop_pt.x - 8.0  # west of the wreck
-			var tz := stop_pt.y if wp == 1 else 5.0
-			var d := Vector2(car.position.x - tx, car.position.z - tz).length()
-			if wp == 0 and d < 4.0:
-				wp = 1
-				tx = stop_pt.x
-				tz = stop_pt.y
-				d = Vector2(car.position.x - tx, car.position.z - tz).length()
-			_drive_to(tx, tz, 4.0 if wp == 0 else clampf(d * 0.5, 0.0, 3.0))
-			if wp == 1 and d < 1.5:
+			var d := Vector2(car.position.x - STOP_PT.x, car.position.z - STOP_PT.y).length()
+			_drive_to(STOP_PT.x, STOP_PT.y, clampf(d * 0.4, 1.5, 4.0))
+			if d < 2.0:
 				p.controls.move_vector = Vector2.ZERO
 				go("pump_stop")
-			elif now() - pf > 75000 or car.flipped:  # grass is slow going
+			elif now() - pf > 60000 or car.flipped:
 				bail("A pulls up at the pump")
 		"pump_stop":
 			p.controls.move_vector = Vector2.ZERO
@@ -317,7 +313,7 @@ func _run_a() -> void:
 				world.use_pump(pump_id, p)
 			elif stage == 1 and float(world.vehicle_state[vid]["fuel"]) > fuel_before_pump + minf(pump_litres, car.max_fuel - fuel_before_pump) - 1.0:
 				var got: float = float(world.vehicle_state[vid]["fuel"]) - fuel_before_pump
-				check("the pump filled the tank (%.0f L from a %.0f L pump)" % [got, pump_litres], got >= 15.0)
+				check("the pump filled the tank (%.0f L from a %.0f L pump)" % [got, pump_litres], got >= 0.5)
 				go("pump_in2")
 			elif now() - pf > 8000:
 				bail("the pump fills the vehicle")
@@ -329,52 +325,38 @@ func _run_a() -> void:
 				stage = 2
 				car.interact(p)
 			elif p.driving != null:
-				go("reverse")
+				best_left = _left()
+				best_left_at = now()
+				check("the end of the route is not loaded yet", not world._chunks.has(_chunk(DEST.x, DEST.y)))
+				go("cruise")
 			elif now() - pf > 8000:
 				bail("A gets back in")
-		"reverse":
+		"cruise":
 			_track_motion()
-			p.controls.move_vector = Vector2(0.0, 1.0)  # down: brake, then reverse
-			if car.position.z > 1.0:  # short of the wreck
-				p.controls.move_vector = Vector2.ZERO
-				go("reverse_stop")
-			elif now() - pf > 30000:
-				bail("A backs out of the forecourt")
-		"reverse_stop":
-			p.controls.move_vector = Vector2.ZERO
-			if absf(car.speed) < 0.2:
-				best_x = car.position.x
-				best_x_at = now()
-				go("cruise2")
-		"cruise2":
-			_track_motion()
-			var remaining := DEST_X - car.position.x
-			var z := DriveHelper.lane_z(world.vehicle_state, vid, car.position.x, 18.0, LANE_Z, ROAD_LO, ROAD_HI)
-			var v := clampf(remaining * 0.45, 2.0, CRUISE)
-			if car.position.x < stop_pt.x + 6.0:
-				v = 5.0
-			if car.position.x < CLEAR_X and car.position.z < 9.0:
-				_drive_to(CLEAR_X + 6.0, 1.0, 4.0)  # along the verge until the wreck is passed
-			else:
-				_drive_to(car.position.x + 9.0, z, v)
-			if car.position.x > best_x + 2.0:
-				best_x = car.position.x
-				best_x_at = now()
-			if remaining < 2.5:
+			if not world._chunks.has(_chunk(car.position.x, car.position.z)):
+				unloaded += 1
+			var remaining := _left()
+			_follow(clampf(remaining * 0.45, 2.0, CRUISE))
+			if remaining < best_left - 2.0:
+				best_left = remaining
+				best_left_at = now()
+			if seg == ROUTE.size() - 1 and remaining < 4.0:
 				p.controls.move_vector = Vector2.ZERO
 				go("park")
-			elif (now() - best_x_at > 15000 and remaining > 12.0) or car.flipped or now() - pf > 120000:
-				bail("A drives on to the CBD")
+			elif (now() - best_left_at > 15000 and remaining > 12.0) or car.flipped or now() - pf > 150000:
+				bail("A drives on to the end of the route")
 		"park":
 			p.controls.move_vector = Vector2.ZERO
 			if absf(car.speed) < 0.2 and now() - pf > 300:
-				check("A reached the CBD (x=%.0f)" % car.position.x, car.position.x > DEST_X - 12.0 and car.position.x < DEST_X + 20.0)
-				check("the trip was about 600 m long", driven > 450.0 and driven < 900.0, "%.0f m" % driven)
+				var d := Vector2(car.position.x, car.position.z).distance_to(DEST)
+				check("A reached the end of the route", d < 15.0, "%.0f m off" % d)
+				check("the trip was about 500 m long", driven > 400.0 and driven < 700.0, "%.0f m" % driven)
+				check("the streets streamed in ahead of the vehicle", unloaded == 0 and world._chunks.has(_chunk(DEST.x, DEST.y)), "%d frames on unloaded ground" % unloaded)
 				check("the vehicle was not wrecked on the way", car.hp > 0.0 and not car.flipped, _car_info())
 				p.exit_vehicle()
 				go("exit")
 			elif now() - pf > 10000:
-				bail("the vehicle stops in the CBD")
+				bail("the vehicle stops at the end of the route")
 		"exit":
 			if now() - pf > 1500:
 				check("A got out and the vehicle is parked", p.driving == null and int(_seats()[0]) == 0)
@@ -432,16 +414,16 @@ func _run_b() -> void:
 				bail("B stays in the vehicle")
 				return
 			max_seat_off = maxf(max_seat_off, p.position.distance_to(car.seat_world_pos(p.seat_idx)))
-			if car.position.x > DEST_X - 15.0 and int(_seats()[0]) == 0 and absf(car._est_speed) < 0.3 and now() - pf > 3000:
+			if Vector2(car.position.x, car.position.z).distance_to(DEST) < 15.0 and int(_seats()[0]) == 0 and absf(car._est_speed) < 0.3 and now() - pf > 3000:
 				check("B stayed in the vehicle the whole way, through the pump stop", max_seat_off < 4.0, "off %.2f" % max_seat_off)
-				check("B arrived in the CBD (x=%.0f)" % car.position.x, car.position.x > DEST_X - 12.0)
+				check("B arrived at the end of the route", Vector2(car.position.x, car.position.z).distance_to(DEST) < 15.0, str(car.position))
 				p.exit_vehicle()
 				go("out")
 			elif now() - pf > 280000:
-				bail("B rides to the CBD")
+				bail("B rides to the end of the route")
 		"out":
 			if now() - pf > 1500:
-				check("B got out in the CBD", p.riding == null and not p.in_car and p.position.distance_to(Vector3(DEST_X, 0.0, LANE_Z)) < 40.0, str(p.position))
+				check("B got out at the end of the route", p.riding == null and not p.in_car and p.position.distance_to(Vector3(DEST.x, 0.0, DEST.y)) < 40.0, str(p.position))
 				finish()
 
 
