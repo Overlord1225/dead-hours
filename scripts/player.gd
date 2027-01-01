@@ -18,6 +18,8 @@ const UI := preload("res://scripts/ui.gd")
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const Anim := preload("res://scripts/anim.gd")
+const PlayerBadge := preload("res://scripts/player_badge.gd")
+const BADGE_M := 0.5  # across, of the badge over another player's head
 const LIMP_HEALTH := 0.35  # of full health: below it one walks with a limp
 const BED_REACH := 2.5  # m to the bed a sleeper is drawn on
 
@@ -243,6 +245,9 @@ var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
 var _report_t := REPORT_SECONDS
 var _label: Label3D
+var _badge: Sprite3D  # left of the name, filled with the player's colour
+var _badge_letter: Label3D
+var _badge_for := ""  # the name and colour the badge is laid out for
 var _bubble: Label3D
 var _bubble_t := 0.0
 var _enter_was := false
@@ -355,6 +360,33 @@ func _build_body() -> void:
 	_label.no_depth_test = true
 	add_child(_label)
 
+	# The badge and its letter are billboards at the name's own place, moved aside by `offset`, which is in the
+	# plane of the screen: they stay side by side however the view is turned.
+	_badge = Sprite3D.new()
+	_badge.texture = PlayerBadge.texture(Color.WHITE)  # tinted with the colour by `modulate`
+	_badge.pixel_size = BADGE_M / PlayerBadge.SIZE
+	_badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_badge.no_depth_test = true
+	_badge.shaded = false
+	_badge.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_badge.position.y = _label.position.y
+	add_child(_badge)
+	_badge_letter = Label3D.new()
+	_badge_letter.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_badge_letter.pixel_size = 0.005
+	_badge_letter.font_size = 68
+	_badge_letter.outline_size = 0
+	_badge_letter.no_depth_test = true
+	_badge_letter.position.y = _label.position.y
+	add_child(_badge_letter)
+	# Above the darkness indoors (indoor_view.gd), as friends are seen through walls.
+	_label.render_priority = 110
+	_label.outline_render_priority = 109
+	_badge.render_priority = 110
+	_badge_letter.render_priority = 111
+	_badge.visible = false
+	_badge_letter.visible = false
+
 	_bubble = Label3D.new()
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_bubble.pixel_size = 0.01
@@ -366,10 +398,8 @@ func _build_body() -> void:
 	_bubble.position.y = 3.05
 	_bubble.no_depth_test = true
 	_bubble.visible = false
-	if is_multiplayer_authority():  # their own stay above the darkness indoors (indoor_view.gd)
-		for label in [_label, _bubble]:
-			label.render_priority = 110
-			label.outline_render_priority = 109
+	_bubble.render_priority = 113  # over the darkness indoors and over badges: what is said is read
+	_bubble.outline_render_priority = 112
 	add_child(_bubble)
 
 	# Night light so the area around each survivor stays readable.
@@ -472,6 +502,7 @@ func _process(_delta: float) -> void:
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
+	_show_colour()
 	if _look_key() != _applied_look:
 		_apply_look_to_model()
 	if is_multiplayer_authority():
@@ -481,6 +512,34 @@ func _process(_delta: float) -> void:
 			look_held += ":%d" % mods
 	_model.hold("" if dead or in_car else look_held)
 	_model.lamp(GameState.daylight() < 0.5)
+
+
+## The player's colour: a badge beside the name and a rim on the body. One's own rim only shows in company.
+func _show_colour() -> void:
+	var world := _world()
+	var id := name.to_int()
+	var has: bool = world.peer_colors.has(id)
+	var color: Color = world.color_of(id)
+	var mine := is_multiplayer_authority()
+	_model.set_team(color if has and not dead and (not mine or world.peer_colors.size() > 1) else null)
+	_badge.visible = has and _label.visible
+	_badge_letter.visible = _badge.visible
+	if not _badge.visible:
+		return
+	var key := "%s|%d|%s" % [display_name, int(health), color.to_html()]
+	if key == _badge_for:
+		return
+	_badge_for = key
+	_badge.modulate = color
+	_badge_letter.text = PlayerBadge.initial(display_name)
+	_badge_letter.modulate = PlayerBadge.letter_color(color)
+	var font := ThemeDB.fallback_font
+	var wide := 0.0  # m, of the wider of the two lines
+	for line in _label.text.split("\n"):
+		wide = maxf(wide, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * _label.pixel_size)
+	var aside := -(wide * 0.5 + 0.08 + BADGE_M * 0.5)  # m
+	_badge.offset.x = aside / _badge.pixel_size
+	_badge_letter.offset.x = aside / _badge_letter.pixel_size
 
 
 ## What goes on at the moment, one of Anim.STATES. Owner only.

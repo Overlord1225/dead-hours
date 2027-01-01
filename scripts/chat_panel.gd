@@ -7,6 +7,8 @@ signal line_added(text: String)
 const EMOJI := ["😀", "😂", "😊", "😍", "😎", "😢", "😭", "😡", "😱", "🤔", "👍", "👎",
 	"👋", "🙏", "💪", "👀", "❤", "💀", "🧟", "🔫", "🔪", "🍞", "💧", "🚗"]
 const HISTORY := 50
+const PlayerBadge := preload("res://scripts/player_badge.gd")
+const BADGE_PX := 24
 
 var chat: Node  # World/Chat
 var input: LineEdit
@@ -64,7 +66,7 @@ func setup(chat_node: Node) -> void:
 	close_btn.pressed.connect(func(): closed.emit())
 	row.add_child(close_btn)
 
-	chat.message.connect(func(speaker, _peer, text): add_line("%s: %s" % [speaker, text]))
+	chat.message.connect(func(speaker, peer, text): add_line(text, speaker, chat.world.color_of(peer)))
 	chat.notice.connect(add_line)
 
 
@@ -83,25 +85,56 @@ func submit() -> void:
 	emoji_grid.visible = false
 
 
-## Shown with Label, never RichTextLabel: what players type is text, not markup.
-func add_line(text: String) -> void:
-	var l := Label.new()
-	l.text = text
+## What players type is text, not markup: it only ever goes in with add_text, never as BBCode. A line said by
+## `who` starts with their badge and their name in `color`.
+func add_line(text: String, who := "", color := Color.WHITE) -> void:
+	var runs: Array = [[text, null]] if who.is_empty() else [[who, color], [": " + text, null]]
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = false
+	l.fit_content = true
+	l.scroll_active = false
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_theme_font_size_override("font_size", 20)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS  # a drag on a line scrolls the list
+	l.add_theme_font_size_override("normal_font_size", 20)
+	if not who.is_empty():
+		_add_badge(l, who, color)
+	for run in runs:
+		if run[1] != null:
+			l.push_color(run[1])
+		l.add_text(run[0])
+		if run[1] != null:
+			l.pop()
+	l.set_meta("runs", runs)
 	_lines.add_child(l)
 	while _lines.get_child_count() > HISTORY:
 		var oldest := _lines.get_child(0)
 		_lines.remove_child(oldest)
 		oldest.queue_free()
-	line_added.emit(text)
+	line_added.emit(text if who.is_empty() else "%s: %s" % [who, text])
 	_to_bottom()
+
+
+## The badge in a line of text: the circle, and its letter drawn over it.
+func _add_badge(l: RichTextLabel, who: String, color: Color) -> void:
+	var img := PlayerBadge.texture(color)
+	l.add_image(img, BADGE_PX, BADGE_PX, Color.WHITE, INLINE_ALIGNMENT_CENTER)
+	l.add_text(" ")
+	var letter := Label.new()
+	letter.text = PlayerBadge.initial(who)
+	letter.size = Vector2(BADGE_PX, BADGE_PX)
+	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	letter.add_theme_font_size_override("font_size", 16)
+	letter.add_theme_color_override("font_color", PlayerBadge.letter_color(color))
+	letter.add_theme_constant_override("outline_size", 0)
+	letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_child(letter)
 
 
 ## Every listed line, newest last.
 func text() -> String:
-	return "\n".join(PackedStringArray(_lines.get_children().map(func(l): return l.text)))
+	return "\n".join(PackedStringArray(_lines.get_children().map(func(l): return l.get_parsed_text())))
 
 
 func open() -> void:

@@ -3,11 +3,11 @@ extends RefCounted
 ## Never red: red marks the zombies in attack reach.
 
 const COLORS: Array[Color] = [
-	Color("#2f6fe8"),  # blue
+	Color("#4484fa"),  # blue
 	Color("#36a845"),  # green
 	Color("#f2d23a"),  # yellow
 	Color("#f0861f"),  # orange
-	Color("#9b4fd6"),  # purple
+	Color("#b066ea"),  # purple
 	Color("#25c6d6"),  # cyan
 	Color("#f577b8"),  # pink
 	Color("#f2f2f2"),  # white

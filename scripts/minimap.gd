@@ -3,6 +3,7 @@ extends Control
 ## the camera is, so that up on the map is up on the screen; the player, teammates and the loot bag of the last death
 ## are drawn over it. The picture is one texture (map_renderer.gd), so a redraw is a few quads.
 
+const PlayerBadge := preload("res://scripts/player_badge.gd")
 const UI := preload("res://scripts/ui.gd")
 const MapData := preload("res://scripts/map_data.gd")
 const MapRenderer := preload("res://scripts/map_renderer.gd")
@@ -241,13 +242,13 @@ func _on_big_input(e: InputEvent) -> void:
 
 # ---------------------------------------------------------------- what is on it
 
-## The player, the others and the bag, as [kind, world position, facing on screen or name].
+## The player, the others and the bag, as [kind, world position, facing on screen or name]; others add their colour.
 func marks() -> Array:
 	var out: Array = []
 	var me = hud.player
 	for p in get_tree().get_nodes_in_group("players"):
 		if p != me and not p.dead:
-			out.append(["mate", Vector2(p.position.x, p.position.z), p.display_name])
+			out.append(["mate", Vector2(p.position.x, p.position.z), p.display_name, world.color_of(p.name.to_int())])
 	var bag: Dictionary = world.built.get(world.my_bag, {})
 	if not bag.is_empty() and bag["type"] == "lootbag":
 		out.append(["bag", Vector2(bag["pos"].x, bag["pos"].z), ""])
@@ -315,11 +316,13 @@ class View extends Control:
 			var at := to_screen(m[1])
 			match m[0]:
 				"mate":
-					draw_circle(at, 9.0, UI.INK)
-					draw_circle(at, 6.0, UI.GOOD)
+					var r := 15.0 if full else 13.0
+					draw_texture_rect(PlayerBadge.texture(m[3]), Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), false)
+					draw_string(font, at + Vector2(-r, r * 0.46), PlayerBadge.initial(m[2]), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0,
+						int(r * 1.35), PlayerBadge.letter_color(m[3]))
 					if full:
-						draw_string_outline(font, at + Vector2(-100, -14), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, 6, UI.INK)
-						draw_string(font, at + Vector2(-100, -14), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
+						draw_string_outline(font, at + Vector2(-100, -r - 6), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, 6, UI.INK)
+						draw_string(font, at + Vector2(-100, -r - 6), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
 				"bag":
 					_bag(at)
 				"car":

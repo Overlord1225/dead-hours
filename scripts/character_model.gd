@@ -97,6 +97,8 @@ static var _meshes := {}
 static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
 static var _outline_mat: StandardMaterial3D
+var team: Variant  # the Color of this player's rim, null for none (player.gd)
+var _team_mat: StandardMaterial3D
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
 
@@ -318,24 +320,41 @@ func set_outline(on: bool) -> void:
 	_overlay()
 
 
-## The two share the overlay of the parts; the silhouette, which is for the hidden, wins.
+## A thin rim in the player's colour around their body, null to take it off.
+func set_team(color: Variant) -> void:
+	if typeof(color) == typeof(team) and color == team:
+		return
+	team = color
+	if team != null:
+		if _team_mat == null:
+			_team_mat = _rim(team, 0.02)
+		_team_mat.albedo_color = team
+	_overlay()
+
+
+static func _rim(color: Color, grow: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_FRONT
+	m.grow = true
+	m.grow_amount = grow
+	m.albedo_color = color
+	return m
+
+
+## All share the overlay of the parts; the silhouette, which is for the hidden, wins, then the attack's red.
 func _overlay() -> void:
 	if _torso == null:
 		return
 	if outlined and _outline_mat == null:
-		_outline_mat = StandardMaterial3D.new()
-		_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
-		_outline_mat.grow = true
-		_outline_mat.grow_amount = 0.025
-		_outline_mat.albedo_color = Color(0.93, 0.06, 0.05)
+		_outline_mat = _rim(Color(0.93, 0.06, 0.05), 0.025)
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
-	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else null)
+	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else (_team_mat if team != null else null))
 	if _torso.material_overlay == want:
 		return
 	for m in _parts():
