@@ -353,7 +353,11 @@ func _ready() -> void:
 		if not restore.is_empty():
 			load_save(restore)
 		if not created:
-			hud.show_creation()
+			if GameState.new_character.is_empty():
+				hud.show_creation()
+			else:  # chosen in the menu, before the world loaded
+				create_character.call_deferred(GameState.new_character)
+				GameState.new_character = {}
 
 
 func _world() -> Node:

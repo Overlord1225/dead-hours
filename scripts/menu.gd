@@ -13,6 +13,7 @@ const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const Saves := preload("res://scripts/save_slots.gd")
 const CreditsRoll := preload("res://scripts/credits_roll.gd")
+const CharacterEditor := preload("res://scripts/character_editor.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
@@ -71,10 +72,13 @@ var _solo_difficulty: Control
 var _host_filled := ""  # "map/slot" whose settings the Host a game screen shows
 var _host_where: Label  # which map and slot the settings are for
 var _asking: Control  # the "are you sure" box, over everything
+var _creation: Control  # the character screen, made when a new survivor is needed
+var _creation_from := "maps"  # the screen its Back returns to
 
 
 func _ready() -> void:
 	theme = UI.theme()
+	GameState.new_character = {}
 	for child in get_tree().root.get_children():
 		if child.name == "Loading":
 			child.queue_free()  # left over from a world that did not open
@@ -728,6 +732,9 @@ func _show(screen: String) -> void:
 		_status.text = ""
 	_current = screen
 	_close_ask()
+	if _creation and screen != "creation":
+		_creation.queue_free()
+		_creation = null
 	if screen == "main":
 		_fill_main()
 		_background.set_map(Settings.last_map)
@@ -759,6 +766,8 @@ func _notification(what: int) -> void:
 			_end_connecting()
 		elif _current == "password":
 			_leave_password()
+		elif _current == "creation":
+			_show(_creation_from)
 		elif _current != "main":
 			_show(BACK.get(_current, "main"))
 		else:
@@ -1032,10 +1041,41 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 			"New game", _start_local.bind(kind, slot, {}))
 
 
+## The character screen, before anything of the world is loaded. `start` runs once the survivor is confirmed.
+func _make_survivor(start: Callable) -> void:
+	_creation_from = _current
+	_show("creation")
+	_creation = _screen()
+	_creation.add_child(UI.steel())
+	var editor: CharacterEditor = CharacterEditor.new()
+	editor.setup(Net.character, Net.player_name)
+	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	editor.offset_left = 32
+	editor.offset_top = 16
+	editor.offset_right = -32
+	editor.offset_bottom = -20
+	_creation.add_child(editor)
+	editor.back_pressed.connect(func(): _show(_creation_from))
+	editor.start_pressed.connect(func():
+		Net.character = editor.get_data()
+		var chosen: String = editor.name_edit.text.strip_edges()
+		if not chosen.is_empty():
+			Net.player_name = chosen
+		Net.save_identity()
+		start.call(Net.character))
+	add_child(_creation)
+	move_child(_status_card, -1)  # a message stays over it
+
+
 ## data is the save to continue, or {} for a new game in the slot. On the host screen what is chosen there wins
 ## over what the save holds. Solo takes the difficulty picker for a new game and the save's rules for Continue;
-## in both cases the difficulty alone decides whether the character can respawn.
-func _start_local(kind: String, slot: int, data: Dictionary) -> void:
+## in both cases the difficulty alone decides whether the character can respawn. A world that has no character of
+## this player yet asks for one first; `survivor` is that character.
+func _start_local(kind: String, slot: int, data: Dictionary, survivor: Dictionary = {}) -> void:
+	var players: Variant = data.get("players", {})
+	if survivor.is_empty() and not (players is Dictionary and players.has(Net.player_uid)):
+		_make_survivor(func(made: Dictionary): _start_local(kind, slot, data, made))
+		return
 	var solo := kind == "solo"
 	var rules := {}
 	var password := str(data.get("password", ""))
@@ -1060,5 +1100,6 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
-	SaveSystem.replacing = data.is_empty()  # the old world is kept until a character is made for the new one
+	SaveSystem.replacing = data.is_empty()  # the old world is kept until the new one is written
+	GameState.new_character = survivor
 	_enter_world()

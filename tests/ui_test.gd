@@ -312,12 +312,21 @@ func _enter_world() -> void:
 			break
 
 
-func _make_character() -> void:
+## A world without a character of this player asks for one in the menu, before anything of it is loaded.
+func _confirm_survivor(before: String) -> void:
+	var net = root.get_node("/root/Net")
+	check("a new world shows the character screen first " + before, menu._current == "creation" and menu._creation != null
+		and not menu._entering and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer, menu._current)
+	menu._creation.find_children("*", "HBoxContainer", false, false)[0].start_pressed.emit()
+
+
+func _in_world_as_made() -> void:
 	for i in 600:
 		await process_frame
 		if current_scene.local_player() != null and not current_scene.loading:
 			break
-	current_scene.local_player().create_character({})
+	var p: Node = current_scene.local_player()
+	check("and the world starts with that survivor", p.created and not p.hud._create.visible)
 
 
 ## The Game settings screen of a local host, and the difficulty picker of Solo.
@@ -396,12 +405,17 @@ func _host_settings() -> void:
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()
+	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check("Back on the character screen returns to the setup and starts nothing", menu._current == "host" and menu._creation == null
+		and not menu._entering and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	menu._start_host()
+	_confirm_survivor("(host)")
 	var first: String = slots.dir(menu_root, "town", 0, "host")
 	check("the chosen settings are in force, in slot 1", net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
 		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
 		"%s %s" % [net.rules, saves.dir])
 	await _enter_world()
-	await _make_character()  # a world nobody played in is not saved
+	await _in_world_as_made()
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["host"] = "town"
@@ -444,13 +458,14 @@ func _host_settings() -> void:
 	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
 	menu._start_solo(false)
+	_confirm_survivor("(solo)")
 	var hard: Dictionary = net.rules.duplicate()
 	hard["difficulty"] = "normal"
 	check("a new hardcore solo game is permadeath with every other setting at its default", net.solo and net.rules["difficulty"] == "hardcore"
 		and not net.rules["respawn"] and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
 	var seed_one: int = state.world_seed
-	await _make_character()  # a world nobody played in is not saved
+	await _in_world_as_made()
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["solo"] = "city"
