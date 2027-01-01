@@ -9,7 +9,7 @@ const MAX_DIST := 46.0  # spawn ring outer radius around a player
 const COUNT_RADIUS := 40.0  # zombies within this of the spot count toward the local population
 const SLEEP_DIST := 60.0  # a zombie farther than this from every player sleeps
 const CHUNK_AREA := 1024.0
-const INDOOR_CHANCE := 0.15  # a building has a zombie waiting inside, before the difficulty's multiplier
+const INDOOR_CHANCE := 0.2  # a building has a zombie waiting inside, before the difficulty's multiplier
 
 
 ## Zombies the zone wants within COUNT_RADIUS of a spot.

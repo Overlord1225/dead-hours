@@ -70,7 +70,7 @@ Names (ours): fridge "Fridge", cupboard "Cupboard", wardrobe "Wardrobe", cabinet
 
 **Interfaces:** Produces `static func indoor_spots(world_seed: int, buildings: Array, chunk: Vector2i, chance: float) -> Array` (Vector3, y = 0) and `world.haunted_chunks := {}` (saved, like `stone_chunks`).
 
-Chance 0.15 per building (ours), times the difficulty's zombie multiplier. At most one per building, in a room, on a free cell. Only buildings whose `full` rect starts in that chunk. Never within 26 m (`VIEW_DIST`) of a player, never past `GameState.zombie_cap`, never in the spawn house.
+Chance 0.2 per building (owner), times the difficulty's zombie multiplier. At most one per building, in a room, on a free cell. Only buildings whose `full` rect starts in that chunk. Never within 26 m (`VIEW_DIST`) of a player, never past `GameState.zombie_cap`, never in the spawn house.
 
 - [ ] Failing tests: same seed and chunk give the same spots; `chance 1.0` gives one spot inside a room of each building; `chance 0.0` gives none; a building starting in the next chunk gives none.
 - [ ] Run `zone_unit.gd`: FAIL.
