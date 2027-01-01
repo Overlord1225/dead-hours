@@ -61,8 +61,10 @@ static func _item(st: SurfaceTool, id: String) -> void:
 			_can(st, 0.09, 0.17, Vector3.ZERO, tint)
 		"soda":
 			_can(st, 0.07, 0.24, Vector3.ZERO, tint)
-		"water_bottle", "tap_water":
+		"water_bottle":
 			_bottle(st, Color("#6d93a8"), Color("#3f5f8a"))
+		"tap_water":  # paler, with a red cap: not to be taken for clean water
+			_bottle(st, Color("#93b3a8"), Color("#a3472f"))
 		"dirty_water":
 			_bottle(st, Color("#7a6a45"), Color("#4a4438"))
 		"water_bottle_empty":
