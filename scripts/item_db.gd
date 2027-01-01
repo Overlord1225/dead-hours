@@ -127,6 +127,7 @@ const ITEMS := {
 	"repair_kit": {"name": "Repair kit", "type": "tool", "weight": 0.8, "stack": 9, "color": "#4f6d7a"},
 	"first_aid_kit": {"name": "First aid kit", "type": "medical", "weight": 0.6, "stack": 9, "treat_all": true, "color": "#d9534f"},
 	"water_bottle_empty": {"name": "Empty bottle", "type": "material", "weight": 0.05, "stack": 9, "color": "#9fc4dd"},
+	"dirty_tap_water": {"name": "Dirty tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "sick": 0.1, "color": "#8a8456"},
 	"dirty_water": {"name": "Dirty water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "color": "#7a6a45"},
 	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
@@ -208,6 +209,7 @@ const COOK := [
 	{"in": "raw_fish", "out": "cooked_fish"},
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
+	{"in": "dirty_tap_water", "out": "water_bottle"},
 ]
 
 ## How near (metres) a workbench must be to count as the "workbench" station.

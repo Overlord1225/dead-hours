@@ -2839,7 +2839,7 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		else:
 			toast("Raw food. You got away with it.")
 	elif info.get("dirty", false):
-		if randf() < DIRTY_SICK:
+		if randf() < float(info.get("sick", DIRTY_SICK)):
 			toast("Dirty water... you feel sick. Boil it first.")
 			sick = maxf(sick, SICK_RISKY)
 		else:
@@ -2847,7 +2847,7 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "dirty_water", "soda", "juice_box", "energy_drink"]:
+	if s["id"] in ["water_bottle", "dirty_water", "dirty_tap_water", "soda", "juice_box", "energy_drink"]:
 		inv.add("water_bottle_empty", 1)
 
 
@@ -2868,7 +2868,7 @@ func use_tap() -> void:
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)
-	inv.add("dirty_water", 1)
+	inv.add("dirty_tap_water", 1)
 	toast("You fill a bottle with dirty water. Boil it first.")
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")

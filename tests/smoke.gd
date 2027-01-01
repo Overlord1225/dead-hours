@@ -718,12 +718,12 @@ func _tap_limit() -> void:
 	check("full with no bottle: nothing happens", player._use.is_empty() and player.tap_uses == 1)
 	player.tap_uses = 0
 	player.inv.add("water_bottle_empty", player.TAP_SAFE + 1)
-	var before: int = player.inv.count_of("dirty_water")
+	var before: int = player.inv.count_of("dirty_tap_water")
 	for i in player.TAP_SAFE + 1:
 		player.use_tap()
 		player.finish_use()
 	check("the tap gives a day's water, then nothing",
-		player.inv.count_of("dirty_water") == before + player.TAP_SAFE
+		player.inv.count_of("dirty_tap_water") == before + player.TAP_SAFE
 		and player.inv.count_of("water_bottle_empty") >= 1)
 	check("the tap count is saved", player.to_save()["tap_uses"] == player.TAP_SAFE)
 	gs.day += 1
@@ -738,8 +738,8 @@ func _tap_limit() -> void:
 		player._drink_from_tap()
 		ill += int(player.sick > 0.0)
 	check("about 15 in 100 drinks at the tap sicken", ill > 10 and ill < 55, str(ill))
-	check("dirty water can be boiled", root.get_node("/root/ItemDB").COOK.any(func(c): return c["in"] == "dirty_water" and c["out"] == "water_bottle"))
-	player.inv.remove("dirty_water", player.TAP_SAFE)
+	check("dirty water can be boiled", root.get_node("/root/ItemDB").COOK.any(func(c): return c["in"] == "dirty_tap_water" and c["out"] == "water_bottle"))
+	player.inv.remove("dirty_tap_water", player.TAP_SAFE)
 	player.inv.remove("water_bottle_empty", 1)
 	player.tap_day = saved[0]
 	player.tap_uses = saved[1]
