@@ -19,7 +19,8 @@ const SHADE_END := 3.0  # over this the shading of a line that ends dies away
 
 # One mesh for all the walls of a chunk. UV is the unit vector from the wall to its low side. Seen from the low side
 # the wall shows its stone face; from the high side it is only a low mud edge with a shadow beyond it, so that the eye
-# can tell which side is higher from any camera turn. `camera_toward` is the ground direction towards the camera.
+# can tell which side is higher from any camera turn. `camera_toward` is the ground direction towards the camera. A wall
+# seen nearly end on is part way between the two, so that nothing pops as the view turns.
 const CODE := """
 shader_type spatial;
 render_mode cull_disabled;
@@ -32,12 +33,8 @@ varying vec2 low;
 
 void vertex() {
 	low = UV;
-	face = step(0.0, dot(UV, camera_toward));
-	if (UV2.x > 0.5) {  // the shadow on the lower side, only where no stone face shows
-		VERTEX.y = mix(VERTEX.y, -0.2, face);
-	} else if (face < 0.5) {
-		VERTEX.y *= 0.22;
-	}
+	face = smoothstep(-0.25, 0.25, dot(UV, normalize(camera_toward)));
+	VERTEX.y *= mix(0.22, 1.0, face);
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -63,7 +60,28 @@ void fragment() {
 }
 """
 
+# The shadow beyond the mud edge, only where no stone face shows: dark at the wall, gone 0.9 m out. COLOR.a is 1 at
+# the wall and 0 at the far edge; UV as above.
+const SHADOW_CODE := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, depth_draw_never;
+
+global uniform vec2 camera_toward;
+
+varying float face;
+
+void vertex() {
+	face = smoothstep(-0.25, 0.25, dot(UV, normalize(camera_toward)));
+}
+
+void fragment() {
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ALPHA = 0.65 * COLOR.a * (1.0 - face);
+}
+"""
+
 static var _mat: ShaderMaterial
+static var _wall_shadow: ShaderMaterial
 static var _shade: StandardMaterial3D
 
 
@@ -76,6 +94,15 @@ static func wall_material() -> ShaderMaterial:
 		_mat = ShaderMaterial.new()
 		_mat.shader = shader
 	return _mat
+
+
+static func _wall_shadow_material() -> ShaderMaterial:
+	if _wall_shadow == null:
+		var shader := Shader.new()
+		shader.code = SHADOW_CODE
+		_wall_shadow = ShaderMaterial.new()
+		_wall_shadow.shader = shader
+	return _wall_shadow
 
 
 static func _shade_material() -> StandardMaterial3D:
@@ -111,6 +138,9 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 	var colors := PackedColorArray()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
+	var shadow_verts := PackedVector3Array()
+	var shadow_colors := PackedColorArray()
+	var shadow_uv := PackedVector2Array()
 	var body := StaticBody3D.new()
 	body.name = "TerraceBody"
 	body.add_to_group("see_through")  # low enough to look and shoot over
@@ -140,8 +170,11 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 		for end in [[a0, -d], [b0, d]]:
 			quad.call([at.call(end[0] + h, 0.0), at.call(end[0] - h, 0.0), at.call(end[0] - h, WALL_H), at.call(end[0] + h, WALL_H)],
 				STONE.darkened(0.15), Vector3(end[1].x, 0.0, end[1].y), Vector2(0, 1))
-		quad.call([at.call(a0 + h, 0.06), at.call(b0 + h, 0.06), at.call(b0 + low * 0.9, 0.06), at.call(a0 + low * 0.9, 0.06)],
-			Color(0.12, 0.11, 0.07), Vector3.UP, Vector2(1, 0))
+		var shadow := [at.call(a0 + h, 0.06), at.call(b0 + h, 0.06), at.call(b0 + low * 0.9, 0.06), at.call(a0 + low * 0.9, 0.06)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			shadow_verts.append(shadow[i])
+			shadow_colors.append(Color(0.08, 0.07, 0.04, 1.0 if i < 2 else 0.0))
+			shadow_uv.append(low)
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(a.distance_to(b), WALL_H, WALL_T)
@@ -158,10 +191,17 @@ static func _terraces(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, wall_material())
+	arrays = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = shadow_verts
+	arrays[Mesh.ARRAY_COLOR] = shadow_colors
+	arrays[Mesh.ARRAY_TEX_UV] = shadow_uv
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(1, _wall_shadow_material())
 	var m := MeshInstance3D.new()
 	m.name = "Terraces"
 	m.mesh = mesh
-	m.material_override = wall_material()
 	chunk.add_child(m)
 	chunk.add_child(body)
 	solid.append_array(MAP.terrace_cells(walls, plan["steps"]))
