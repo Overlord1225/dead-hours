@@ -2627,7 +2627,7 @@ func request_enter(vid: String, has_key: bool) -> void:
 		return
 	var pl := entities.get_node_or_null(str(who))
 	var vpos := _vehicle_pos(vid)
-	if pl == null or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
+	if pl == null or pl.dead or Vector2(pl.position.x - vpos.x, pl.position.z - vpos.z).length() > VEHICLE_ENTER_RANGE:
 		return
 	var vst: Dictionary = vehicle_state[vid]
 	if bool(vst["flipped"]):
