@@ -28,6 +28,9 @@ const THINGS := {"hoop": [1.4, 1.4, 0.3], "shed": [2.6, 1.6, 0.25], "cart": [1.8
 const NARROW := 8  # m: a road this wide or less is a side street
 const MAIN_RUN := 40  # m of straight road, 6 m wide or more, for a waiting shed
 const FRONT_YARD := 14  # m a home may stand back from the street it lines
+const HOOP_HOMES := 14.0  # m: a hoop is put up where at least two homes stand this close
+# m kept between a lamp and a thing with a face to read or a board, so that the pole does not run across it
+const LAMP_ROOM := {"hoop": 2.0, "shed": 2.0, "water": 1.6, "tarp": 2.4, "street_sign": 1.0, "warning": 1.6}
 const DIRS := [Vector2.DOWN, Vector2.RIGHT, Vector2.UP, Vector2.LEFT]
 const CROWDS := ["school", "church", "market"]  # where a fishball cart waits and drivers are told to slow down
 const PUBLIC := ["school", "church", "market", "civic"]  # the middle of a neighbourhood
@@ -122,6 +125,11 @@ static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array,
 			if not area.grow(-0.2).encloses(foot) or taken.any(func(r): return r.intersects(foot)) \
 					or not _off_road(at_cell, foot):
 				continue
+			var room := foot.grow(LAMP_ROOM.get(id, 0.0))
+			if out["lamps"].any(func(l):
+					var head := Vector2(l["head"].x, l["head"].z)
+					return room.has_point(head) or room.has_point(head - l["along"] * LAMP_ARM)):
+				continue
 			if id == "banderitas":
 				var far: Vector2 = p + n * (_across(at_cell, p, n) + 1)
 				var post := Rect2(far - Vector2(0.25, 0.25), Vector2(0.5, 0.5))
@@ -132,7 +140,7 @@ static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array,
 			else:
 				_thing(s, id, mid, n, rng, out, _warnings_at(p, n, plan))
 			out["placed"].append({"id": id, "at": mid, "toward": n})
-			taken.append(foot.grow(0.6))
+			taken.append(foot.grow(1.5))  # room between one thing and the next
 			break
 	return out
 
@@ -233,9 +241,11 @@ static func _spot_suits(id: String, spot: Array, plan: Dictionary, area: Rect2, 
 			var far := p + n * (across + 1)
 			return 1.0 if across >= 3 and across <= NARROW and at_cell.call(far) == 0 \
 					and _homes_on(plan, road, -n) and _homes_on(plan, road, n) else 0.0
-		"hoop":  # where a side street ends: the road goes on ahead of it, and nowhere to its sides
+		"hoop":  # where a side street of a barangay ends: homes around, the road ahead of it and nowhere to its sides
 			var q := p + n * 3.0
-			return 1.0 if across >= 14 and at_cell.call(p - n) != 1 \
+			var homes: Array = plan["buildings"].filter(func(b): return b["kind"] in Exterior.HOMES \
+					and Rect2(b["full"]).grow(HOOP_HOMES).has_point(p))
+			return 1.0 if homes.size() >= 2 and across >= 14 and at_cell.call(p - n) != 1 \
 					and _across(at_cell, q, along) + _across(at_cell, q, -along) < NARROW else 0.0
 	return 0.0
 
@@ -299,16 +309,20 @@ static func _thing(s: Exterior.Shape, id: String, at: Vector2, n: Vector2, rng: 
 			words.call("WAITING SHED", 0.0, 0.61, 2.32, 0.24, Color("#171411"), -1.0)
 			solid.call(0.0, -0.45, 2.05, 0.1, 1.9)
 		"hoop":
-			box.call(-0.07, -0.47, 0.07, -0.33, 0.0, 2.9, WOOD)
+			box.call(-0.07, -0.44, 0.07, -0.3, 0.0, 2.9, WOOD)
 			box.call(-0.6, -0.3, 0.6, -0.24, 2.2, 3.0, Color("#d8d2c2"))
 			box.call(-0.23, -0.24, 0.23, -0.235, 2.35, 2.65, RED)
 			box.call(-0.19, -0.235, 0.19, -0.23, 2.39, 2.61, Color("#d8d2c2"))
-			for k in 10:  # the rim and what is left of the net
-				var a := Vector2(sin(TAU * k / 10.0), cos(TAU * k / 10.0)) * 0.23 + Vector2(0, 0.0)
-				box.call(a.x - 0.04, a.y - 0.04, a.x + 0.04, a.y + 0.04, 2.28, 2.32, Color("#c9702f"))
-				if k % 2 == 0:
-					box.call(a.x * 0.75 - 0.008, a.y * 0.75 - 0.008, a.x * 0.75 + 0.008, a.y * 0.75 + 0.008, 1.95, 2.28, WHITE)
-			drum.call(0.45, 0.3, 0.0, 0.2, 0.12, Color("#c9702f"))
+			var rim := Color("#c9702f")  # one ring, fixed to the board
+			box.call(-0.23, -0.24, -0.18, 0.22, 2.28, 2.34, rim)
+			box.call(0.18, -0.24, 0.23, 0.22, 2.28, 2.34, rim)
+			box.call(-0.23, -0.24, 0.23, -0.19, 2.28, 2.34, rim)
+			box.call(-0.23, 0.17, 0.23, 0.22, 2.28, 2.34, rim)
+			for u in [-0.2, 0.0, 0.2]:  # what is left of the net
+				box.call(u - 0.012, 0.18, u + 0.012, 0.204, 2.04 if u != 0.0 else 2.14, 2.29, WHITE)
+			box.call(-0.2, 0.18, 0.2, 0.2, 2.16, 2.18, WHITE)
+			Exterior._blob(s, Vector3(at.x + t.x * 0.45 + n.x * 0.3, 0.13, at.y + t.y * 0.45 + n.y * 0.3),
+					Vector3(0.13, 0.13, 0.13), rim)
 			solid.call(0.0, -0.4, 0.14, 0.14, 2.9)
 		"cart":
 			box.call(-0.65, -0.35, 0.65, 0.35, 0.35, 0.95, BLUE)

@@ -128,6 +128,10 @@ static func _posts(at: Dictionary, xs: Array, zs: Array) -> void:
 			var on_map := _box(at, Rect2(x - 0.11, z - 0.11, 0.22, 0.22), 0.0, POST_H, TIMBER)
 			if on_map.has_area():
 				at["out"]["boxes"].append(AABB(Vector3(on_map.position.x, 0.0, on_map.position.y), Vector3(0.22, POST_H, 0.22)))
+				# Its cell too: a path cut diagonally through a post leaves a walker pushing against its corner.
+				var cell := Vector2i(on_map.get_center().floor())
+				if at["area"].has_point(Vector2(cell) + Vector2(0.5, 0.5)):
+					at["out"]["cells"].append(cell)
 
 
 ## A waist high wooden rail along an edge of the template, `a` the end with the smaller numbers.

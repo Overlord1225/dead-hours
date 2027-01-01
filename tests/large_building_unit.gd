@@ -36,6 +36,7 @@ class StubWorld:
 	const ROOM_COLORS := {}
 	var door_state := {}
 	var door_barricade := {}
+	var door_locks := {}
 	var container_meta := {}
 	var map: RefCounted = load("res://scripts/map_data.gd").new()
 

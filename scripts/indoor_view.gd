@@ -29,7 +29,6 @@ var _texture: ImageTexture
 var _building := Rect2()
 var _floor := 0
 var _eye := Vector2.ZERO
-var _reach_rect := Rect2()  # the building and the ends of the sight lines
 var _lit: Array[Rect2] = []  # rooms in sight now
 var _dark: Array[Rect2] = []  # rooms of this floor that are not
 var _timer := 0.0
@@ -133,7 +132,6 @@ func _show_peek(player: Node3D) -> void:
 	if _lit.is_empty() and room.has_area():
 		_lit.append(room)
 	_eye = Vector2(behind.x, behind.z)
-	_reach_rect = _peeked
 	_tell_rooms(0)
 	_bins.fill(0.0)
 	_texture.update(_image())
@@ -161,11 +159,6 @@ func sees(pos: Vector3) -> bool:
 	return d.length() <= _bins[_bin(d.angle())]
 
 
-## Bounds of the lit ground: the building and the ends of the sight lines.
-func lit_rect() -> Rect2:
-	return _reach_rect
-
-
 static func _in(rooms: Array[Rect2], p: Vector2) -> bool:
 	return rooms.any(func(r): return r.grow(WALL_T * 0.5).has_point(p))
 
@@ -185,7 +178,6 @@ func _image() -> Image:
 func _look(player: Node3D) -> void:
 	_bins.fill(0.0)
 	_eye = Vector2(player.position.x, player.position.z)
-	_reach_rect = _building
 	_find_rooms(player)
 	var near := PackedVector3Array()
 	if _floor == 0:  # upstairs there is no view out
@@ -217,7 +209,6 @@ func _look(player: Node3D) -> void:
 				rays += 1
 				var dir := Vector2.from_angle((i + 0.5) * TAU / SIGHT_BINS)
 				_bins[i] = _reach(space, from, Vector3(dir.x, 0.0, dir.y))
-				_reach_rect = _reach_rect.expand(_eye + dir * _bins[i])
 	_mat.set_shader_parameter("open_door_count", near.size())
 	near.resize(MAX_DOORS)
 	_mat.set_shader_parameter("open_doors", near)

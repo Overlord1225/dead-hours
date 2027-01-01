@@ -98,7 +98,7 @@ func _check_body() -> void:
 		await process_frame
 	check("walking off stops it", not model.playing("eat") and not model._ring.visible)
 	model.set_dead(true, true)
-	await frames(180)
+	await create_timer(3.0).timeout  # game time, not frames: without --fixed-fps frames are much shorter
 	check("death lays the body down", model.rotation.x < -1.5, str(model.rotation.x))
 	model.set_dead(false)
 	await frames(30)

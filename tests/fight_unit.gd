@@ -722,6 +722,7 @@ func _check_lock() -> void:
 	first.hp = 1000
 	await frames(2)
 	hold(EAST, pixels_for(6.0, 14.0))
+	p._attack_cd = 100.0  # no shot yet: one may knock the zombie down by luck, and the lock rightly leaves it
 	await frames(30)
 	var other := zombie(SPOT + EAST * 6.0)
 	other.hp = 1000

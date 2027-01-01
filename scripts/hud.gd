@@ -146,7 +146,7 @@ func _bar(parent: Control, h: float, color: Color) -> ProgressBar:
 
 ## A pill holding an optional icon and a line of text. Returns [card, icon, label].
 func _pill(size := 28) -> Array:
-	var card := UI.card(UI.GLASS, 10, "white")
+	var card := UI.card(UI.GLASS, 18, "white")  # clear of the painted frame, or a last letter hides under it
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := UI.hbox(10)
 	card.add_child(row)
@@ -525,9 +525,10 @@ func set_vehicle_text(text: String) -> void:
 	_vehicle.text = text
 
 
-## Escape: close the bag if it is open, else pause or resume. Does nothing during character creation.
+## Escape or the phone's back: close the bag if it is open, else pause or resume. During character creation it leaves.
 func escape() -> void:
 	if _create.visible:
+		get_tree().current_scene.leave_game()
 		return
 	if _sleep_ask != null and _sleep_ask.visible:
 		hide_sleep()

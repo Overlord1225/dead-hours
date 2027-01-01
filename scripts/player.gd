@@ -66,6 +66,7 @@ const SLEEP_THIRST := 25.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
+const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health and no healing
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
 const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
@@ -1408,8 +1409,8 @@ func _tick_corpses(delta: float) -> void:
 	if _corpse_t >= CORPSE.SICK_AFTER:
 		_corpse_t = 0.0
 		if sick <= 0.0:
-			toast("The stench of the bodies... you feel sick.")
-		sick = maxf(sick, SICK_RISKY)
+			toast("The stench of the bodies makes you sick. Get away from them.")
+		sick = maxf(sick, SICK_CORPSE)
 
 
 func _tick_wounds_and_survival(delta: float) -> void:

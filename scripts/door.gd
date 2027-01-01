@@ -85,12 +85,13 @@ func _ready() -> void:
 	var mid := -hinge * HANG  # of the leaf, from its hinge
 	_part(_pivot, Vector3(LEAF_W, SIZE.y, SIZE.z), Vector3(mid, SIZE.y * 0.5, 0), LEAF_COLOR)
 	# A bright top edge and a knob on both sides: they show on a leaf that is shut, open or cut down.
-	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, SIZE.y, 0), TRIM_COLOR)
+	_part(_pivot, Vector3(LEAF_W, 0.08, SIZE.z + 0.04), Vector3(mid, SIZE.y - 0.05, 0), TRIM_COLOR)
 	_part(_pivot, Vector3(0.14, 0.14, SIZE.z + 0.08), Vector3(mid - hinge * (LEAF_W * 0.5 - 0.2), 1.1, 0), TRIM_COLOR)
 	# The frame: two posts, a lintel and a threshold that stays when the leaf has swung away.
 	for x in [-1.0, 1.0]:
 		_jambs.append(_part(self, Vector3(JAMB_W, SIZE.y, 0.42), Vector3(x * (LEAF_W + JAMB_W) * 0.5, SIZE.y * 0.5, 0), TRIM_COLOR))
-	_lintel = _part(self, Vector3(LEAF_W + JAMB_W * 2.0, 0.16, 0.42), Vector3(0, SIZE.y, 0), TRIM_COLOR)
+	# Under the wall top, not on it: it reaches past the wall and would stick out of a low roof.
+	_lintel = _part(self, Vector3(LEAF_W + JAMB_W * 2.0, 0.16, 0.42), Vector3(0, SIZE.y - 0.11, 0), TRIM_COLOR)
 	_part(self, Vector3(LEAF_W, 0.08, 0.7), Vector3(0, 0.04, 0), TRIM_COLOR.darkened(0.25))
 
 	_planks = MeshInstance3D.new()

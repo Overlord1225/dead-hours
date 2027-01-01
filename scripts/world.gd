@@ -97,7 +97,7 @@ var corpses := {}  # cid -> {name, pos: Vector3, rot: float, born: float}
 var _corpse_nodes := {}  # cid -> corpse.gd node
 var key_slots := {}  # host: container id -> key item ids waiting inside it for its first opening
 var stone_chunks := {}  # host: chunk -> true once its roadside stones were put down (saved)
-var opened_trunks := {}  # wreck trunks the local player pried open
+var opened_trunks := {}  # wreck trunks that have been opened, by anyone: their lids are no longer jammed
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 ## vehicle id -> {type, pos: Vector3, rot, fuel, hp, seats, driver, keyed, locked, flipped, touched: bool}. A vehicle
@@ -663,10 +663,10 @@ func _update_roofs(delta: float) -> void:
 	var gone := {}  # footprint -> true for every building opened up
 	if _building.has_area():
 		gone[_building] = true
-		var lit: Rect2 = _building if _indoor_view == null else _building.merge(_indoor_view.lit_rect())
+		# Only what hides the player's own building: the ends of sight lines reach far and would open the whole street.
 		for roof in get_tree().get_nodes_in_group("roofs"):
 			var r := _footprint(roof)
-			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, lit, not roof.visible):
+			if not gone.has(r) and _covers(r, roof.position.y + roof.get_meta("rise") - floor_y, _building, not roof.visible):
 				gone[r] = true
 	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
 		gone[_indoor_view.peeked_building()] = true
@@ -762,7 +762,8 @@ func _covers(rect: Rect2, height: float, lit: Rect2, gone: bool) -> bool:
 
 ## Cuts down the walls and doors towards the camera. In the player's building that is the outer walls on the
 ## sides facing the camera, the walls on those sides of the room they are in and any inner wall covering them, on their floor. In
-## other opened buildings it is every ground floor wall. Only changes are applied.
+## a building in front of it, only the ground floor walls that stand in the way; the one looked into through a window
+## loses them all. Only changes are applied.
 func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
 	var room := _room_at(at, here) if _building.has_area() else Rect2()
@@ -779,7 +780,7 @@ func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 						continue
 					var id: int = e["node"].get_instance_id()
 					if rect != _building:
-						if e["floor"] == 0:
+						if e["floor"] == 0 and (not _building.has_area() or _covers(e["rect"], WALL_H, _building, _cut.has(id))):
 							wanted[id] = e["node"]
 						continue
 					if e["floor"] != here:
@@ -831,7 +832,9 @@ func _update_silhouettes(delta: float) -> void:
 	_silhouette_timer = SILHOUETTE_EVERY
 	var outdoors := local_player() != null and not _building.has_area()
 	for n in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("zombies"):
-		n._model.set_silhouette(outdoors and n.visible and _behind_building(n.position))
+		# The local player also shows through a yard fence that covers its legs.
+		n._model.set_silhouette(outdoors and n.visible and (_behind_building(n.position)
+				or n == local_player() and camera_hides(n.position + Vector3(0.0, 0.5, 0.0))))
 
 
 func _behind_building(pos: Vector3) -> bool:
@@ -1185,6 +1188,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state, corpses)
 	_window_state.rpc_id(id, window_broken, window_bars)
+	_wrecks_opened.rpc_id(id, container_state.keys().filter(func(c): return str(c).begins_with("wreck_")))
 	_door_lock_state.rpc_id(id, door_locks)
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
@@ -1850,6 +1854,12 @@ func _fire(pos: Vector3) -> void:
 
 # ---------------------------------------------------------------- containers, items, water
 
+@rpc("authority", "call_local", "reliable")
+func _wrecks_opened(cids: Array) -> void:
+	for cid in cids:
+		opened_trunks[str(cid)] = true
+
+
 @rpc("any_peer", "call_local", "reliable")
 func open_container(cid: String, table: String) -> void:
 	if not multiplayer.is_server():
@@ -1881,6 +1891,8 @@ func open_container(cid: String, table: String) -> void:
 			items.append(ItemDB.make_stack(str(kid), 1))  # a vehicle key hidden here
 		key_slots.erase(cid)
 		container_state[cid] = {"items": items}
+		if cid.begins_with("wreck_"):
+			_wrecks_opened.rpc([cid])
 	var st: Dictionary = container_state[cid]
 	if not meta.is_empty() and not st.has("pos"):
 		var mp: Vector2 = meta["pos"]
@@ -3106,6 +3118,8 @@ func _load_save(data: Dictionary) -> void:
 	container_state = {}
 	for k in data.get("containers", {}):
 		container_state[k] = _norm_container(data["containers"][k])
+		if str(k).begins_with("wreck_"):
+			opened_trunks[str(k)] = true
 	ground = {}
 	for k in data.get("ground", {}):
 		var e: Dictionary = data["ground"][k]
@@ -3176,7 +3190,10 @@ func _notification(what: int) -> void:
 		if lp and lp.hud.is_chat_open():
 			lp.hud.toggle_chat(false)
 		elif lp:
-			lp.hud.toggle_pause()
+			if lp.created:
+				lp.hud.toggle_pause()
+			else:
+				lp.hud.escape()
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		var p := local_player()

@@ -50,7 +50,8 @@ func _process(_delta: float) -> bool:
 		booted = true
 		_boot()
 		return false
-	if frames < wait_until:
+	# Loading goes by the clock, not by frames: after Continue the player may not be there yet.
+	if frames < wait_until or step == 23 and (get_first_node_in_group("local_player") == null or current_scene.loading):
 		return false
 	world = current_scene
 	match step:
@@ -143,7 +144,7 @@ func _process(_delta: float) -> bool:
 		6:
 			player.controls.move_vector = Vector2.ZERO
 			var moved: float = player.position.distance_to(get_meta("start_pos"))
-			check("player moves with joystick", moved > 2.0, "moved=%.2f" % moved)
+			check("player moves with joystick", moved > 2.0, "moved=%.2f speed=%.2f crouching=%s loading=%s pos=%s" % [moved, player._move_speed(), player.crouching, world.loading, player.position])
 			# Wounds and clothing.
 			player.inv.add("jacket", 1)
 			for s in player.inv.stacks:

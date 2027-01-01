@@ -356,7 +356,7 @@ static func _pitched(s: Shape, b: Dictionary, y: float) -> float:
 		if wear < 3:
 			shade = shade.lerp(RUST.darkened(0.25), 0.4 + wear * 0.25)
 		elif wear == 3:
-			shade = color.darkened(0.7)
+			shade = color.darkened(0.45)  # a sheet gone: much darker and it reads as a cut in the roof
 		s.quad(at.call(u0, 0.0, 0.0), at.call(u1, 0.0, 0.0), at.call(u1, t1, up.call(t1)), at.call(u0, t0, up.call(t0)),
 			shade, Vector3.UP - across)
 		s.quad(at.call(u0, half * 2.0, 0.0), at.call(u1, half * 2.0, 0.0), at.call(u1, half * 2.0 - t1, up.call(t1)),
@@ -1085,9 +1085,10 @@ static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator, on_road: boo
 				var at := p + Vector2.from_angle(yaw + i * 2.1) * 0.35
 				_blob(s, Vector3(at.x, 0.2, at.y), Vector3(0.35, 0.3, 0.35), Color(0.09, 0.09, 0.1) if i else Color(0.16, 0.2, 0.22))
 		2:  # broken planks
-			for i in 4:
-				_turned(s, p, yaw + rng.randf_range(-1.2, 1.2), Vector2(rng.randf_range(-0.3, 0.3), 0), Vector2(1.6, 0.16),
-					0.0, 0.03 + i * 0.005, WOOD.lerp(GRIME, rng.randf()))
+			for i in 4:  # a dropped stack, lying much the same way: crossed at one point they read as a star
+				var at := p + Vector2.from_angle(yaw) * rng.randf_range(-0.5, 0.5)
+				_turned(s, at, -yaw + rng.randf_range(-0.25, 0.25), Vector2(0, (i - 1.5) * 0.27),
+					Vector2(rng.randf_range(0.6, 1.3), 0.13), 0.0, 0.05 + i * 0.004, WOOD.lerp(GRIME, rng.randf()))
 		3:  # rubble
 			for i in 9:
 				var at := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.9
@@ -1109,13 +1110,19 @@ static func _junk(s: Shape, p: Vector2, rng: RandomNumberGenerator, on_road: boo
 ## A ragged dark stain at height y, sometimes with a smear that leads away.
 static func _blood(s: Shape, p: Vector2, y: float, rng: RandomNumberGenerator) -> void:
 	var centre := Vector3(p.x, y, p.y)
-	var size := rng.randf_range(0.35, 0.85)
+	var size := rng.randf_range(0.25, 0.55)
 	var ring: Array = []
-	for i in 9:
-		var v := Vector2.from_angle(TAU * i / 9.0) * size * rng.randf_range(0.45, 1.2)
+	var turn := rng.randf() * TAU
+	for i in 18:  # a round pool with a wavy edge: few long sides read as a cut-out shape
+		var reach := size * (1.0 + 0.22 * sin(i * TAU * 2.0 / 18.0 + turn) + rng.randf_range(-0.1, 0.1))
+		var v := Vector2.from_angle(TAU * i / 18.0) * reach
 		ring.append(centre + Vector3(v.x, 0, v.y))
-	for i in 9:
-		s.tri(centre, ring[i], ring[(i + 1) % 9], BLOOD, Vector3.UP)
+	for i in 18:
+		s.tri(centre, ring[i], ring[(i + 1) % 18], BLOOD, Vector3.UP)
+	for i in 7:  # drops around it
+		var at := p + Vector2.from_angle(rng.randf() * TAU) * size * rng.randf_range(1.3, 2.2)
+		var drop := rng.randf_range(0.04, 0.11)
+		_turned(s, at, rng.randf() * TAU, Vector2.ZERO, Vector2(drop, drop * 0.7), y - 0.01, y, BLOOD)
 	var way := Vector2.from_angle(rng.randf() * TAU)
 	for i in rng.randi() % 7:
 		var at := p + way * (size + i * 0.4) + way.orthogonal() * rng.randf_range(-0.2, 0.2)
