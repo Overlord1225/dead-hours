@@ -188,6 +188,7 @@ var _dust_t := 0.0
 var _bands: Array = []  # the slingshot's two, while drawn
 var _mag: MeshInstance3D  # the fresh magazine on its way from the belt
 var downed := false
+var lurking := false  # a zombie lying as if dead until someone is near
 var arm_room := INF  # m of free space ahead of a zombie's shoulders, set by zombie.gd
 var _arm_lift := PI * 0.5  # rad the arms may be raised now
 var _up_mats := {}  # mesh -> the material it had before going down
@@ -342,6 +343,16 @@ func set_downed(on: bool) -> void:
 		for m in _up_mats:
 			m.material_override = _up_mats[m]
 		_up_mats.clear()
+
+
+## Lies as the dead do, with nothing to give it away, until it gets up.
+func set_lurking(on: bool) -> void:
+	if on == lurking or _torso == null:
+		return
+	lurking = on
+	_rising = not on
+	_clip = ""
+	_clip_t = 60.0 if on else 0.0  # it was lying there before anyone saw it
 
 
 ## A flat shape drawn where something stands in front of the body.
@@ -571,7 +582,7 @@ func _gait_name() -> String:
 
 ## Moves the clip on and drops it when it is over or walked away from.
 func _advance(delta: float, moving: bool) -> void:
-	if dead or downed or _rising:
+	if dead or downed or lurking or _rising:
 		_clip_t += delta
 		if _rising and _clip_t >= Anim.seconds("getup"):
 			_rising = false
@@ -626,7 +637,7 @@ func _set_joints() -> void:
 ## The pose the body should be in now: the animation's name and its values.
 func _target(moving: bool, gait: Dictionary) -> Array:
 	var cls := _weapon_class()
-	var name: String = Anim.select({"dead": dead, "downed": downed, "rising": _rising, "crawler": crawler, "zombie": _zombie,
+	var name: String = Anim.select({"dead": dead, "downed": downed, "rising": _rising, "lurking": lurking, "crawler": crawler, "zombie": _zombie,
 		"clip": _clip, "held": held, "stance": stance, "cls": cls, "speed": _speed, "crouching": crouching,
 		"running": running, "limping": limping})
 	var cycle := _phase / TAU

@@ -680,15 +680,16 @@ func _haunt(c: Vector2i) -> void:
 			break
 		if players.any(func(p): return Vector2(p.position.x - pos.x, p.position.z - pos.z).length() < ZONES.VIEW_DIST):
 			continue
-		_add_zombie(pos)
+		_add_zombie(pos, randf() < ZONES.LURK_SHARE)
 		count += 1
 
 
-func _add_zombie(pos: Vector3) -> void:
+func _add_zombie(pos: Vector3, lurking := false) -> void:
 	var z := ZOMBIE_SCENE.instantiate()
 	_zombie_counter += 1
 	z.name = "Z%d" % _zombie_counter
 	z.position = pos
+	z.lurking = lurking
 	z.set_meta("kind", "zombie")
 	entities.add_child(z, true)
 	_announce_entity(z, "zombie")
@@ -3559,7 +3560,7 @@ func _physics_process(delta: float) -> void:
 	var spots: Array = ZONES.plan(map, players, positions, cap, GameState.is_night(), _rng, 2,
 		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell), mult)
 	for pos in spots:
-		_add_zombie(pos)
+		_add_zombie(pos, _rng.randf() < ZONES.LURK_SHARE)
 
 
 ## Kicked, banned or refused: back to the menu, which shows Net.notice.

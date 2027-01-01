@@ -938,7 +938,7 @@ func _tick_lock(delta: float) -> void:
 		held = locked
 	var found := held
 	if found == null or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
-		var open := _targets().filter(func(t): return _lockable(t, reach))
+		var open := _targets().filter(func(t): return t.get("lurking") != true and _lockable(t, reach))
 		var i := Combat.pick_target(crosshair, open.map(func(t): return _flat_to(t.position)), reach)
 		found = open[i] if i >= 0 else null
 		_lock_at = crosshair
@@ -2061,7 +2061,7 @@ func _tick_outlines(delta: float) -> void:
 	if gun:
 		reach *= 1.0 + 0.06 * skills.lvl("combat")
 	for z in get_tree().get_nodes_in_group("zombies"):
-		z._model.set_outline((readying or not gun) and not dead and z.visible
+		z._model.set_outline((readying or not gun) and not dead and z.visible and z.get("lurking") != true
 			and GEOM.same_level(z.position.y, position.y) and _flat_to(z.position).length() <= reach
 			and _line_clear(z.position))
 

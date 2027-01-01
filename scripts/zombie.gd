@@ -23,6 +23,7 @@ const DOWN_MIN := 2.5  # s a knocked down zombie lies, at least
 const DOWN_MAX := 4.0
 const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
+const WAKE_DIST := 3.0  # m: a lurking zombie gets up for a player this near, with nothing between
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
 const ARM_PROBE := 0.75  # m, a little past the reach of an outstretched arm
@@ -32,6 +33,7 @@ const MAX_HP := 100
 var hp := MAX_HP
 var downed := false  # replicated: lying on the ground, set on the host
 var crawler := false  # replicated: lost a leg and crawls, set on the host
+var lurking := false  # replicated: lies as if dead until a player is near, set on the host
 var moves := 0:  # replicated: counts moves seen once, the last two bits say which (MOVES). Looks only.
 	set(v):
 		if v != moves and _heard_move and _model:
@@ -76,7 +78,7 @@ func _ready() -> void:
 	_heard_move = multiplayer.is_server()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves"]:
+	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves", ^".:lurking"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -106,6 +108,7 @@ func _process(delta: float) -> void:
 	# The model shows it on every peer: down on its back, up again, or crawling.
 	_model.set_crawler(crawler)
 	_model.set_downed(downed)
+	_model.set_lurking(lurking)
 	var lp := get_tree().get_first_node_in_group("local_player")
 	if lp == null:
 		return
@@ -122,7 +125,7 @@ func _process(delta: float) -> void:
 		_arm_t = ARM_CHECK
 		_model.arm_room = _arm_room()
 	_groan_t -= delta
-	if _groan_t <= 0.0:
+	if _groan_t <= 0.0 and not lurking:
 		_groan_t = randf_range(6.0, 14.0)
 		if d < 22.0:
 			Sfx.play("groan", position, -4.0)
@@ -130,7 +133,7 @@ func _process(delta: float) -> void:
 
 ## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
 func _arm_room() -> float:
-	if downed or crawler:
+	if downed or crawler or lurking:
 		return INF
 	var space := get_world_3d().direct_space_state
 	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
@@ -222,6 +225,19 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 	var world := get_tree().current_scene
+
+	if lurking:
+		_noticed.clear()
+		_target = null
+		_sense_t -= delta
+		if _sense_t <= 0.0:
+			_sense_t = Senses.SENSE_EVERY
+			for p in get_tree().get_nodes_in_group("players"):
+				if not p.dead and GEOM.same_level(p.position.y, position.y) \
+						and Vector2(p.position.x - position.x, p.position.z - position.z).length() < WAKE_DIST and _sees_past(p):
+					rise()
+					break
+		return
 
 	# Before the search for players: a fallen zombie gets up even with nobody alive near.
 	if downed or _stagger_t > 0.0 or _rise_t > 0.0:
@@ -380,7 +396,7 @@ func _reel(delta: float, world: Node) -> void:
 
 ## Host only. A zombie already down is left alone, so more hits do not keep it there.
 func knock_down() -> void:
-	if not multiplayer.is_server() or downed or crawler:
+	if not multiplayer.is_server() or downed or crawler or lurking:
 		return
 	downed = true
 	_rise_t = 0.0
@@ -396,6 +412,15 @@ func get_up() -> void:
 	_rise_t = Anim.seconds("getup")
 
 
+## Host only. A lurking zombie gets up.
+func rise() -> void:
+	if not lurking:
+		return
+	lurking = false
+	_bite_cd = 0.5
+	_rise_t = Anim.seconds("getup")
+
+
 ## Shows a move on every peer.
 func _show(move: String) -> void:
 	@warning_ignore("integer_division")
@@ -407,6 +432,7 @@ func lose_leg() -> void:
 	if not multiplayer.is_server() or crawler or hp <= 0:
 		return
 	downed = false
+	lurking = false
 	_down_t = 0.0
 	_rise_t = 0.0
 	crawler = true
@@ -439,6 +465,7 @@ func damage(amount: int) -> void:
 	if not multiplayer.is_server() or hp <= 0:
 		return
 	hp -= amount
+	rise()
 	if hp <= 0:
 		var world := get_tree().current_scene
 		if world != null and world.has_method("add_corpse"):
@@ -465,7 +492,7 @@ func strike(amount: int, chance: float) -> void:
 ## Pushed back and dazed by a player, without harm.
 @rpc("any_peer", "call_local", "reliable")
 func shove(push: Vector3, chance: float) -> void:
-	if not multiplayer.is_server() or downed or hp <= 0 or not push.is_finite():
+	if not multiplayer.is_server() or downed or lurking or hp <= 0 or not push.is_finite():
 		return
 	_push = Vector3(push.x, 0.0, push.z).limit_length(2.0)
 	_push_t = PUSH_SECONDS

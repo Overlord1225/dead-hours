@@ -75,10 +75,10 @@ static func stance_pose(stance: int, cls: String) -> String:
 	return "ready_" + ("blunt" if cls == "blunt" else ("thrust" if cls == "polearm" else "blade"))
 
 
-## Which animation a body shows. `s` may hold: dead, downed, rising, crawler, zombie (bools), clip and held (names,
+## Which animation a body shows. `s` may hold: lurking, dead, downed, rising, crawler, zombie (bools), clip and held (names,
 ## "" for none), stance, cls (weapon class), speed (m/s), crouching, running, limping.
 static func select(s: Dictionary) -> String:
-	if s.get("dead", false):
+	if s.get("dead", false) or s.get("lurking", false):
 		return "death"
 	if s.get("crawler", false):
 		return "crawl"  # it has lost a leg: down for good

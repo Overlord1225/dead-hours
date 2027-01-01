@@ -52,6 +52,7 @@ func _run() -> void:
 		await frames(60)
 		_clear_zombies()
 		await _check_use()
+		await _check_ambush()
 	print("%d failed" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -111,3 +112,31 @@ func _check_use() -> void:
 	p.controls.move_vector = Vector2.ZERO
 	await seconds(21.0)
 	check("moving stops cooking, nothing lost", p.inv.count_of("raw_chicken") == 1)
+
+
+func _check_ambush() -> void:
+	_clear_zombies()
+	var at: Vector3 = p.position
+	world._add_zombie(at + Vector3(12, 0, 0), true)
+	var z: Node3D = get_first_node_in_group("zombies")
+	await seconds(2.0)
+	check("one lying in wait stays down while nobody is near", z.lurking and z.position.distance_to(at + Vector3(12, 0, 0)) < 0.5)
+	check("it looks dead: no red tint, lying flat", z._model.lurking and not z._model.downed and z._model.rotation.x < -1.4,
+		str(z._model.rotation.x))
+	z.shove(Vector3(1, 0, 0), 1.0)
+	z.knock_down()
+	check("a shove does not move what lies", z.lurking and not z.downed)
+	z.position = p.position + Vector3(1.6, 0, 0)
+	await seconds(0.8)
+	check("it rises when a player is near", not z.lurking and not z._model.lurking)
+	await seconds(2.0)
+	check("and stands", z._model.rotation.x > -0.3, str(z._model.rotation.x))
+	z.free()
+	world._add_zombie(at + Vector3(12, 0, 0), true)
+	z = get_first_node_in_group("zombies")
+	z.damage(5)
+	check("hitting it wakes it", not z.lurking and z.hp == z.MAX_HP - 5)
+	z.knock_down()
+	await seconds(z.DOWN_MAX + 0.3)
+	check("a knocked down one gets up again", not z.downed)
+	z.free()
