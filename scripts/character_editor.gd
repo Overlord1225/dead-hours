@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## The character creation screen: the person stays in view on the left, the choices are on the right in four
 ## tabs (profession, body, hair, clothes). Hair, beard, clothes and hats take their colour from a strip
-## that opens over the choices. A drag on the person turns them. Emits `changed` after every edit; get_data() returns a valid dictionary.
+## in their row. A drag on the person turns them. Emits `changed` after every edit; get_data() returns a valid dictionary.
 
 signal changed
 signal start_pressed
@@ -26,7 +26,7 @@ const FACING := 0.35  # rad: a little to one side, so the face reads as solid
 var _tabs: UI.Segmented
 var _pages: Array[VBoxContainer] = []
 var _styles := {}  # data key -> [label, style names]
-var _color_buttons := {}  # data key -> the button that opens the strip
+var _strips := {}  # data key -> its colour strip
 var _shape_picks := {}  # data key -> [Segmented, values]
 var _job_buttons := {}
 var _job_name: Label
@@ -35,8 +35,6 @@ var _job_buff: Label
 var _job_debuff: Label
 var _job_line: Label
 var _next: Button
-var _strip: ColorStrip  # over the choices while open
-var _strip_key := ""
 
 
 func setup(initial: Dictionary, player_name := "") -> void:
@@ -76,11 +74,6 @@ func setup(initial: Dictionary, player_name := "") -> void:
 	_next.pressed.connect(_go_on)
 	bottom.add_child(_next)
 
-	_strip = ColorStrip.new()
-	_strip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_strip.offset_top = 88.0  # the tabs stay in sight, and in reach
-	_strip.picked.connect(func(c: String): _choose(_strip_key, c))
-	right.add_child(_strip)
 	_refresh()
 	show_tab(0)
 
@@ -94,7 +87,6 @@ func show_tab(at: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == at
 	_next.text = "Start surviving" if at == TABS.size() - 1 else "Next"
-	_strip.close()
 	_preview_root.rotation.y = FACING
 	_look_at(at == 2)
 
@@ -228,10 +220,10 @@ func _build_body(page: VBoxContainer) -> void:
 func _build_hair(page: VBoxContainer) -> void:
 	var hair := _row(page, "Hair")
 	_flipper(hair, "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS)
-	_color_button(hair, "hair_color", "Hair colour")
+	_color_strip(hair, "hair_color")
 	var beard := _row(page, "Beard")
 	_flipper(beard, "beard", CharData.BEARDS, CharData.BEARD_LABELS)
-	_color_button(beard, "beard_color", "Beard colour")
+	_color_strip(beard, "beard_color")
 
 
 func _build_clothes(page: VBoxContainer) -> void:
@@ -243,7 +235,7 @@ func _build_clothes(page: VBoxContainer) -> void:
 		var row := _row(page, r[0])
 		_flipper(row, r[1], r[2], r[3])
 		if r[4] != "":
-			_color_button(row, r[4], str(r[0]) + " colour")
+			_color_strip(row, r[4])
 		else:
 			var gap := Control.new()  # so that the arrows line up with the rows above
 			gap.custom_minimum_size.x = 68
@@ -275,7 +267,7 @@ func _shape_row(page: VBoxContainer, title: String, key: String, names: Array, v
 ## < name >: styles, one at a time.
 func _flipper(row: HBoxContainer, key: String, values: Array, labels: Dictionary) -> void:
 	var l := UI.label("", 26)
-	l.custom_minimum_size.x = 260  # the arrows sit by the name, not across the whole page
+	l.custom_minimum_size.x = 200  # the arrows sit by the name, not across the whole page
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -296,10 +288,6 @@ func _swatch(c: String, side: float) -> Button:
 
 
 func _paint(b: Button, c: Color) -> void:
-	if b.has_meta("ring"):  # a colour button: a ring in the colour worn, nothing inside
-		b.set_meta("ring", c)
-		b.queue_redraw()
-		return
 	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 		var chosen: bool = state.contains("pressed")
 		var s := UI.box(c, int(b.custom_minimum_size.y / 2), 0, 5 if chosen else 3, UI.YELLOW if chosen else UI.BONE)
@@ -312,34 +300,15 @@ func _paint(b: Button, c: Color) -> void:
 		b.add_theme_stylebox_override(state, s)
 
 
-func _color_button(row: HBoxContainer, key: String, title: String) -> void:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(68, 68)
-	b.set_meta("ring", Color.BLACK)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	b.draw.connect(func():
-		var mid := b.size * 0.5
-		var shade := 0.35 if b.disabled else 1.0
-		b.draw_arc(mid, 24.0, 0.0, TAU, 64, Color(UI.BONE, shade), 18.0, true)
-		b.draw_arc(mid, 24.0, 0.0, TAU, 64, Color(b.get_meta("ring"), shade), 12.0, true))
-	b.name = key
-	b.tooltip_text = title
-	b.pressed.connect(open_strip.bind(key, title))
-	row.add_child(b)
-	_color_buttons[key] = b
+func _color_strip(row: HBoxContainer, key: String) -> void:
+	var strip := ColorStrip.new()
+	strip.name = key
+	strip.picked.connect(func(c: String): _choose(key, c))
+	row.add_child(strip)
+	_strips[key] = strip
 
 
 # ---------------------------------------------------------------- colours
-
-func open_strip(key: String, title: String) -> void:
-	_strip_key = key
-	var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
-	var button: Control = _color_buttons[key]
-	var centre := button.get_global_transform_with_canvas() * (button.size * 0.5)
-	var row_y := (_strip.get_global_transform_with_canvas().affine_inverse() * centre).y
-	_strip.open(title, choices, "#" + _color_of(key).to_html(false), row_y)
-
 
 ## The colour shown for `key`; a hat not yet painted has its own.
 func _color_of(key: String) -> Color:
@@ -362,7 +331,6 @@ func random_look() -> void:
 	data["legs"] = CharData.LEG_COLORS.pick_random()
 	data["shoe_color"] = CharData.SHOE_COLORS.pick_random()
 	data["hat_color"] = ""
-	_strip.close()
 	_refresh()
 	changed.emit()
 
@@ -387,9 +355,10 @@ func _refresh() -> void:
 		row[0].text = "Bald" if d[key] == "bald" else str(row[1][d[key]])
 	if d["top_style"] == "duster":
 		_styles["legs_style"][0].text = "Covered by the duster"
-	for key in _color_buttons:
-		_paint(_color_buttons[key], _color_of(key))
-	_color_buttons["hat_color"].disabled = d["hat"] == "none"
+	for key in _strips:
+		var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
+		_strips[key].show_color(choices, "#" + _color_of(key).to_html(false))
+	_strips["hat_color"].disabled = d["hat"] == "none"
 	var p: Dictionary = CharData.PROFESSIONS[d["profession"]]
 	for id in _job_buttons:
 		_job_buttons[id].set_pressed_no_signal(id == d["profession"])
