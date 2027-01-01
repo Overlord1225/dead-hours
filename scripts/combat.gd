@@ -95,6 +95,8 @@ const CROSSHAIR_MIN := 1.0  # m from the player
 const LOCK_RADIUS := 1.8  # m around the crosshair in which it locks onto a target
 const LOCK_HOLD := 1.5  # m the crosshair may move before the lock is looked for again
 const LOCK_SECONDS := 0.35  # on the same target before the first shot
+const LOCK_CONE := 0.6  # rad either side of the drag in which a target is taken, when none is by the crosshair
+const LOCK_BREAK := 0.35  # rad the drag must turn from where it was to take the lock off a target
 
 const VIEW_CROSSHAIR := 0.92  # furthest the crosshair goes from the middle to the edge of the screen
 const VIEW_SELF := 0.7  # and the character
@@ -163,6 +165,32 @@ static func pick_target(spot: Vector3, offsets: Array, reach: float) -> int:
 		var o: Vector3 = offsets[i]
 		var d := Vector2(o.x - spot.x, o.z - spot.z).length()
 		if d <= LOCK_RADIUS and Vector2(o.x, o.z).length() <= reach and d < best_d:
+			best = i
+			best_d = d
+	return best
+
+
+## Index of the offset within `reach` that is closest in bearing to `dir`, at most `cone` off it. -1 for none.
+static func pick_bearing(dir: Vector3, offsets: Array, reach: float, cone: float) -> int:
+	var best := -1
+	var best_a := cone
+	var flat := Vector2(dir.x, dir.z)
+	for i in offsets.size():
+		var o := Vector2(offsets[i].x, offsets[i].z)
+		var a := absf(flat.angle_to(o))
+		if o.length() <= reach and a <= best_a:
+			best = i
+			best_a = a
+	return best
+
+
+## Index of the offset nearest to the player, at most `reach` away. -1 for none.
+static func pick_nearest(offsets: Array, reach: float) -> int:
+	var best := -1
+	var best_d := reach
+	for i in offsets.size():
+		var d := Vector2(offsets[i].x, offsets[i].z).length()
+		if d <= best_d:
 			best = i
 			best_d = d
 	return best

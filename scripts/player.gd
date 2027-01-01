@@ -174,6 +174,8 @@ var crosshair := Vector3.ZERO  # flat offset from the player, while a gun is aim
 var locked: Node3D  # the zombie a gun aimed by touch is locked on
 var _lock_t := 0.0  # s on that target
 var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
+var _lock_dir := Vector3.ZERO  # and the way of the drag
+var _lock_free := false  # the drag was turned off a target: no taking the nearest until the aim is let go
 var _view_shift := Vector3.ZERO  # camera, away from the player
 var _view_zoom := 1.0
 var _cam_size := CAM_SIZE  # as zoomed by wheel or pinch
@@ -987,23 +989,38 @@ func _read_mouse(reach: float) -> bool:
 	return click
 
 
-## A gun aimed by touch locks onto the target the crosshair is put on. The lock stays while the crosshair stays
-## near where it locked, wherever the target walks.
+## A gun aimed by touch locks on by itself: onto the target by the crosshair, else the one nearest the way of the
+## drag, else the nearest. It holds, wherever the target walks, until the drag is turned away from where it was; onto
+## another target if one lies that way, else the aim is free until one does.
 func _tick_lock(delta: float) -> void:
 	var st := weapon_stats()
 	if not (readying and controls and controls.aiming and Combat.is_ranged(st["class"])):
 		locked = null
+		_lock_free = false
 		return
 	var reach: float = st["range"]
+	var drag := aim_dir  # as the thumb has it: a lock turns aim_dir below
 	var held: Node3D = null
 	if is_instance_valid(locked) and _lockable(locked, reach):
 		held = locked
 	var found := held
-	if found == null or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
+	var turned := held != null and drag.angle_to(_lock_dir) > Combat.LOCK_BREAK
+	if found == null or turned or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
 		var open := _targets().filter(func(t): return t.get("lurking") != true and _lockable(t, reach))
-		var i := Combat.pick_target(crosshair, open.map(func(t): return _flat_to(t.position)), reach)
-		found = open[i] if i >= 0 else null
+		var offsets := open.map(func(t): return _flat_to(t.position))
+		var i := Combat.pick_target(crosshair, offsets, reach)
+		if i < 0:
+			i = Combat.pick_bearing(drag, offsets, reach, Combat.LOCK_CONE)
+		if i < 0 and held == null and not _lock_free:
+			i = Combat.pick_nearest(offsets, reach)
+		if i >= 0:
+			found = open[i]
+			_lock_free = false
+		elif turned:  # dragged away from it into the open
+			found = null
+			_lock_free = true
 		_lock_at = crosshair
+		_lock_dir = drag
 	_lock_t = _lock_t + delta if found != null and found == held else 0.0
 	if found != held:
 		_dry_told = false

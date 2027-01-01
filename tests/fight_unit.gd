@@ -718,6 +718,24 @@ func _check_lock() -> void:
 		t.free()
 
 	await rest_with("pistol")
+	var off := zombie(SPOT + EAST.rotated(Vector3.UP, 1.3) * 6.0)  # well off the drag, and off the crosshair
+	await frames(2)
+	hold(EAST, pixels_for(6.0, 14.0))
+	p._attack_cd = 100.0
+	await frames(5)
+	check("with nothing by the crosshair it locks the nearest by itself", p.locked == off)
+	steer(EAST.rotated(Vector3.UP, -1.3), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("dragging away takes the lock off", p.locked == null)
+	steer(EAST.rotated(Vector3.UP, -0.9), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("and it stays off while nothing lies that way", p.locked == null)
+	steer(EAST.rotated(Vector3.UP, 0.9), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("dragging back towards it takes it again", p.locked == off)
+	off.free()
+
+	await rest_with("pistol")
 	var first := zombie(SPOT + EAST * 6.0)
 	first.hp = 1000
 	await frames(2)
