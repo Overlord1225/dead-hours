@@ -1267,7 +1267,7 @@ func _tick_controls() -> void:
 	for s in carried.slice(0, 7):
 		wheel.append({"id": str(s["id"]), "text": _rounds(s), "held": player.inv.is_equipped(s)})
 	controls.weapons = wheel
-	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "")
+	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "", player.near_prompt)
 
 	var playing: bool = not is_panel_open() and not player.dead
 	var weapon: int = controls.take_weapon()

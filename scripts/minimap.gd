@@ -21,6 +21,7 @@ var big: Control
 var _small_view: View
 var _big_view: View
 var _thread: Thread
+var _hint: Label
 var _wait := 0.0
 var _seen: Array = []  # what the last redraw showed
 var _seen_turn := 0.0
@@ -92,7 +93,8 @@ func _build_big() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(b[2])
 		buttons.add_child(button)
-	var hint := UI.label("Drag to move, pinch or scroll to zoom, tap to close", 24, UI.TEXT)
+	_hint = UI.label("", 24, UI.TEXT)
+	var hint := _hint
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	big.add_child(hint)
@@ -150,6 +152,7 @@ func open() -> void:
 	if is_open() or hud.is_panel_open() or hud.player.dead or world.loading:
 		return
 	big.visible = true
+	_hint.text = Settings.words("Drag to move, pinch to zoom, tap to close", "Drag to move, scroll to zoom, click or M to close")
 	_fingers.clear()
 	hud.controls.enabled = false
 	_big_view.ppm = minf(ZOOM_MAX, maxf(OPEN_PPM, _fit() * 2.0))

@@ -3,10 +3,15 @@ extends Node
 ## buses at startup (so it must be listed before Sfx in the autoload order) and applies options live.
 
 signal changed
+signal device_changed  # the player went from the touch screen to the keyboard and mouse, or back
 
 const PATH := "user://settings.cfg"
 const VIEW_RADII := [1, 2, 3]  # chunk radius loaded around the player for near / medium / far
 const BUTTON_LAYOUT := 2  # raise when the default button places change: moved ones are then put back, once
+## The keys the game answers to. A phone's own keys (back, volume) are not among them.
+const GAME_KEYS := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_E, KEY_R, KEY_C, KEY_Q, KEY_I,
+	KEY_M, KEY_H, KEY_L, KEY_SPACE, KEY_SHIFT, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]
+const AFTER_TOUCH := 800  # ms: a mouse event this soon after a finger may be the phone's own echo of it
 
 var master := 1.0
 var music := 0.7
@@ -28,12 +33,45 @@ var button_pos := {}  # button name -> [from the right edge, from the bottom], w
 var last_map := "suburb"  # shown behind the main menu
 var stick_shown := false  # the moving hand has taught the stick
 var attack_shown := false
+var touch := true  # the device last used, not saved: true for the touch screen, false for keyboard and mouse
+var _touched_at := -AFTER_TOUCH
 
 
 func _ready() -> void:
 	_setup_buses()
 	load_settings()
 	apply()
+	# A headless run (the tests) has no screen to ask: it starts as a phone does.
+	touch = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or DisplayServer.get_name() == "headless"
+	get_tree().root.window_input.connect(watch_input)  # sees everything, before anything takes it
+
+
+## Follows which device is in use. The mouse Godot makes of a finger does not count, nor does typing a name.
+func watch_input(e: InputEvent) -> void:
+	if e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		_touched_at = Time.get_ticks_msec()
+		_use_touch(true)
+	elif e is InputEventKey:
+		var focus := get_viewport().gui_get_focus_owner()
+		if e.pressed and not e.echo and not (focus is LineEdit or focus is TextEdit) \
+				and (e.keycode in GAME_KEYS or e.physical_keycode in GAME_KEYS):
+			_use_touch(false)
+	elif Time.get_ticks_msec() - _touched_at >= AFTER_TOUCH:
+		if e is InputEventMouseButton and e.pressed or e is InputEventMouseMotion and e.relative.length() >= 3.0:
+			_use_touch(false)
+
+
+func _use_touch(on: bool) -> void:
+	if on != touch:
+		touch = on
+		device_changed.emit()
+
+
+## The wording for the device in use.
+func words(for_touch: String, for_keys: String) -> String:
+	return for_touch if touch else for_keys
 
 
 func _setup_buses() -> void:

@@ -1,5 +1,5 @@
 extends HBoxContainer
-## Settings, shared by the main menu and the in-game pause menu: four pages. Every change is applied at once
+## Settings, shared by the main menu and the in-game pause menu: four pages, and a fifth listing the keys. Every change is applied at once
 ## and saved through the Settings autoload.
 
 const UI := preload("res://scripts/ui.gd")
@@ -8,7 +8,16 @@ const DragScroll := preload("res://scripts/drag_scroll.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
 const BLOOD_NAMES := ["Off", "Reduced", "Full"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
-const KEYS := "WASD move, mouse aims, left click fires, Shift run, C sneak, E use, R reload, Space shove, Tab bag, Q swap weapon (hold for all), wheel zoom, drag with the middle button to turn the view, Enter chat, Esc pause, H horn, L lights"
+## The keyboard and mouse shortcuts, in two columns: [group, [[what, key], ...]].
+const KEYS := [
+	[["Moving", [["Move", "W A S D or arrows"], ["Run", "Shift"], ["Sneak", "C"]]],
+		["Fighting", [["Aim", "Mouse"], ["Take aim", "Right button"], ["Attack", "Left click"], ["Shove", "Space"],
+			["Reload", "R"], ["Last weapon", "Q"], ["All weapons", "Hold Q"]]],
+		["Doors and things", [["Use, search, open", "E"], ["Lock or unlock a door", "Hold E"], ["Climb or break a window", "Hold E"]]]],
+	[["View", [["Zoom", "Mouse wheel"], ["Turn the view", "Middle button drag"], ["Map", "M"]]],
+		["Screens", [["Bag", "Tab or I"], ["Chat", "Enter"], ["Pause or back", "Esc"]]],
+		["Driving", [["Gas", "W"], ["Brake and reverse", "S"], ["Steer", "A and D"], ["Horn", "H"], ["Lights", "L"], ["Get out", "E"]]]],
+]
 
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
@@ -55,10 +64,6 @@ func _ready() -> void:
 	move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	move.pressed.connect(_move_buttons)
 	_page.add_child(move)
-	if OS.has_feature("pc"):
-		var keys := UI.wrapped("Keyboard: " + KEYS, 18)
-		keys.custom_minimum_size.x = 400
-		_page.add_child(keys)
 	# This page fits the screen: no scroll bar, and closer rows.
 	(_pages.back() as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_page.add_theme_constant_override("separation", 6)
@@ -78,7 +83,43 @@ func _ready() -> void:
 	_row("Blood", blood)
 	_toggle("Always show needs", Settings.always_needs, func(on): Settings.always_needs = on)
 	_page.add_child(UI.label("Version " + Net.GAME_VERSION, 24, UI.DIM))
+	_keys_page()
 	show_page(0)
+	_show_keys()
+	Settings.device_changed.connect(_show_keys)
+
+
+func _keys_page() -> void:
+	var b := UI.button("Keys", 340, 84, "", "pad", 36)
+	b.toggle_mode = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(show_page.bind(_pages.size()))
+	_tabs[0].get_parent().add_child(b)
+	_tabs.append(b)
+	_new_page()
+	var columns := UI.hbox(40)
+	_page.add_child(columns)
+	for groups: Array in KEYS:
+		var column := UI.vbox(0)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		columns.add_child(column)
+		for group: Array in groups:
+			column.add_child(UI.label(group[0], 24, UI.YELLOW, true))
+			for line: Array in group[1]:
+				var row := UI.hbox(8)
+				var what := UI.label(line[0], 20)
+				what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				row.add_child(what)
+				row.add_child(UI.label(line[1], 20, UI.BONE))
+				column.add_child(row)
+
+
+## The keys are listed on a PC, and on anything once a keyboard or mouse is used.
+func _show_keys() -> void:
+	var last := _tabs.size() - 1
+	_tabs[last].visible = OS.has_feature("pc") or not Settings.touch
+	if not _tabs[last].visible and _pages[last].visible:
+		show_page(2)
 
 
 func _name_row() -> void:

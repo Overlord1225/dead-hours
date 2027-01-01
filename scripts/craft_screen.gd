@@ -241,7 +241,7 @@ func refresh() -> void:
 func _draw_detail() -> void:
 	_clear(_detail)
 	if _pick.is_empty():
-		_detail.add_child(UI.wrapped("A damaged weapon or piece of clothing shows here." if _category == "Repair" else "Tap something to make.", 28, UI.DIM))
+		_detail.add_child(UI.wrapped("A damaged weapon or piece of clothing shows here." if _category == "Repair" else Settings.words("Tap something to make.", "Click something to make."), 28, UI.DIM))
 		return
 	var kind: String = _pick["kind"]
 	var id := _out(_pick)

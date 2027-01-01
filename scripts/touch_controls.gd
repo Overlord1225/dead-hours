@@ -6,6 +6,8 @@ extends Control
 ## in hand. USE stands apart from the others and is greyed with nothing in reach. Driving, there is no stick: gas and
 ## brake arrows on one side, steering arrows, HORN, LIGHTS and EXIT on the other (Settings swaps the sides). The arrows
 ## set move_vector. The buttons can be resized, and those on foot moved, in Settings. Colours come from ui.gd.
+## With a keyboard and mouse (Settings.touch) the buttons are not drawn: only the weapon, in the corner, what E does
+## and the wheel.
 
 const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
@@ -48,7 +50,11 @@ var vehicle_mode := false:  # driving: arrows, HORN, LIGHTS and EXIT
 			vehicle_mode = v
 			_reset()  # a finger held on the stick or an arrow does not carry over
 var lights_on := false
-var crouch_on := false  # shown highlighted; the player owns the real state
+var crouch_on := false:  # shown highlighted; the player owns the real state
+	set(v):
+		if v != crouch_on:
+			crouch_on = v
+			queue_redraw()
 var gun_mode := false:  # a gun is in hand: the RELOAD button shows
 	set(v):
 		if v != gun_mode:
@@ -100,6 +106,7 @@ var use_held: bool:
 		return _use_id != -9
 var use_label := "USE"  # the action for what is in reach
 var use_active := false  # something is in reach
+var use_prompt := ""  # the same in a sentence, shown beside the E key
 var _crouch_flag := false
 var _horn_flag := false
 var _lights_flag := false
@@ -270,10 +277,18 @@ func _reload_pos() -> Vector2:
 
 ## True if a mouse click there is for the controls, not a shot.
 func on_weapon(at: Vector2) -> bool:
-	return not vehicle_mode and (wheel_open or at.distance_to(_at("weapon")) < _r("weapon"))
+	return not vehicle_mode and (wheel_open or at.distance_to(_weapon_pos()) < _r("weapon"))
 
 
-func set_use(label: String) -> void:
+## WEAPON's place: with no buttons around it, the corner.
+func _weapon_pos() -> Vector2:
+	return _at("weapon") if Settings.touch else get_viewport_rect().size - Vector2.ONE * (_r("weapon") + 30.0)
+
+
+func set_use(label: String, prompt := "") -> void:
+	if prompt != use_prompt:
+		use_prompt = prompt
+		queue_redraw()
 	var active := label != ""
 	if label == "":
 		label = "USE"
@@ -352,7 +367,7 @@ func _move_weapon(at: Vector2) -> void:
 ## The wheel stands around WEAPON (or the mouse, for the Q key), pushed in from the screen's edges.
 func _wheel_middle() -> Vector2:
 	var edge := Vector2.ONE * (WHEEL + 66.0)
-	var at := _held_from if _holder == -2 else _at("weapon")
+	var at := _held_from if _holder == -2 else _weapon_pos()
 	return at.clamp(edge, get_viewport_rect().size - edge)
 
 
@@ -424,9 +439,17 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Settings.changed.connect(queue_redraw)
+	Settings.device_changed.connect(_device_changed)
 	var eye: Control = preload("res://scripts/detect_eye.gd").new()
 	eye.name = "Eye"
 	add_child(eye)
+
+
+func _device_changed() -> void:
+	if not Settings.touch:
+		_reset()
+		sprint_held = false  # there is no RUN to turn off
+	queue_redraw()
 
 
 func _reset() -> void:
@@ -462,7 +485,7 @@ func _process(delta: float) -> void:
 	if not Settings.attack_shown and aiming:
 		Settings.attack_shown = true
 		Settings.save_settings()
-	if enabled and not (Settings.stick_shown and Settings.attack_shown):
+	if enabled and Settings.touch and not (Settings.stick_shown and Settings.attack_shown):
 		_hint_t += delta
 		queue_redraw()
 
@@ -477,7 +500,7 @@ func _input(e: InputEvent) -> void:
 		if e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index == MOUSE_BUTTON_LEFT and not vehicle_mode:
 			if not e.pressed and _holder == -1:
 				_release_weapon()
-			elif e.pressed and _holder == -3 and e.position.distance_to(_at("weapon")) < _r("weapon"):
+			elif e.pressed and _holder == -3 and e.position.distance_to(_weapon_pos()) < _r("weapon"):
 				_hold_weapon(-1, e.position)
 		return
 	if e is InputEventMouseMotion:
@@ -621,6 +644,9 @@ func _round(at: Vector2, r: float, icon_name: String, word: String, on := false)
 
 
 func _draw() -> void:
+	if not Settings.touch:
+		_draw_keys()
+		return
 	if vehicle_mode:
 		_draw_driving()
 		return
@@ -645,18 +671,58 @@ func _draw() -> void:
 	var grip := atk
 	if _aim_id != -1:
 		grip += (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL) * (ar / AIM_TRAVEL)
-	_sign(grip, ar * 1.5, "red", UI.BONE, "octagon")
-	_weapon_picture(weapon_id, grip, ar * 0.9, UI.BONE)
+	_sign(grip, ar * 2.0, "red", UI.BONE, "octagon")  # as large as the ground a thumb has for it
+	_weapon_picture(weapon_id, grip, ar * 1.2, UI.BONE)
 
-	var wp := _at("weapon")
+	_draw_weapon()
+	_draw_hint(center)
+	if wheel_open:
+		_draw_wheel()
+
+
+func _draw_weapon() -> void:
+	var wp := _weapon_pos()
 	var wr := _r("weapon")
 	_sign(wp, wr * 1.85, "yellow" if _holder != -3 else "white", UI.INK)
 	_weapon_picture(weapon_id, wp - Vector2(0, wr * 0.2 if ammo_text != "" else 0.0), wr * 1.05, UI.INK)
 	if ammo_text != "":
 		_text(ammo_text, wp + Vector2(0, wr * 0.52), int(maxf(22.0, wr * 0.48)), UI.INK)
-	_draw_hint(center)
+
+
+## Keyboard and mouse: the weapon with its key, sneaking, and what the keys do here.
+func _draw_keys() -> void:
+	var view := get_viewport_rect().size
+	if not vehicle_mode:
+		var wp := _weapon_pos()
+		var wr := _r("weapon")
+		_draw_weapon()
+		if gun_mode and reload_part > 0.0:
+			draw_arc(wp, wr + 8.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, UI.YELLOW, 7.0, true)
+		_key_card(Vector2(wp.x, wp.y - wr - 30.0), "Q  R" if gun_mode else "Q", "")
+		if crouch_on:
+			_round(wp - Vector2(wr * 2.4, 0), wr * 0.7, "sneak", "", true)
+	if vehicle_mode:
+		_key_card(Vector2(view.x * 0.5, view.y - 150.0), "", "W gas   S brake   A D steer   H horn   L lights")
+	if use_active:
+		var said := use_prompt if use_prompt != "" else use_label.capitalize()
+		_key_card(Vector2(view.x * 0.5, view.y - (210.0 if vehicle_mode else 60.0)), "Press E", said)
 	if wheel_open:
 		_draw_wheel()
+
+
+## A dark card centred on `at`: a key in yellow, then what it does.
+func _key_card(at: Vector2, key: String, said: String) -> void:
+	var f := UI.font(true)
+	var key_w := f.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x if key != "" else 0.0
+	var said_w := f.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x if said != "" else 0.0
+	var gap := 18.0 if key != "" and said != "" else 0.0
+	var w := key_w + gap + said_w
+	draw_style_box(UI.box(Color(UI.INK, 0.82), 8, 0, 2, Color(UI.BONE, 0.5)), Rect2(at - Vector2(w * 0.5 + 16.0, 24.0), Vector2(w + 32.0, 48.0)))
+	var x := at.x - w * 0.5
+	if key != "":
+		draw_string(f, Vector2(x, at.y + 10.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UI.YELLOW)
+	if said != "":
+		draw_string(f, Vector2(x + key_w + gap, at.y + 10.0), said, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UI.TEXT)
 
 
 ## USE, or EXIT while driving.

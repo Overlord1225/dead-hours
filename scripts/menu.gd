@@ -669,6 +669,14 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 
 
+## Escape goes back as the phone's back does, but never quits.
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE \
+			and (_current != "main" or _asking or _connecting):
+		get_viewport().set_input_as_handled()
+		_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+
+
 func _process(delta: float) -> void:
 	_status_card.visible = _status.text != ""
 	if _connecting:
