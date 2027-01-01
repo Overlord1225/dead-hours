@@ -36,7 +36,7 @@ The server log is printed to the console and also saved to `server_data/server.l
 [server]
 name="A Dead Hours server"
 description=""
-map="town"
+map="suburb"
 port=8910
 max_players=8
 admins=""
@@ -56,7 +56,7 @@ whitelist="off"
 |---|---|
 | `name` | Shown in the server list. 40 characters at most. |
 | `description` | Short text. 120 characters at most. |
-| `map` | `town` (small test map, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data), `suburb` (Villa Sampaguita, 6 km, from OpenStreetMap data) or `ulap` (Hagdang Ulap, mountains, 8 km, from OpenStreetMap data). |
+| `map` | `suburb` (Villa Sampaguita, 6 km, from OpenStreetMap data, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `ulap` (Hagdang Ulap, mountains, 8 km, from OpenStreetMap data). The Town map was removed: `town` starts the suburb, and an old Town save is left on disk. |
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |

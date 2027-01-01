@@ -93,8 +93,6 @@ func _build_big() -> void:
 		button.pressed.connect(b[2])
 		buttons.add_child(button)
 	var hint := UI.label("Drag to move, pinch or scroll to zoom, tap to close", 24, UI.TEXT)
-	if world.map.map_name in UI.CREDIT_MAPS:
-		hint.text += "   " + UI.CREDIT
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	big.add_child(hint)

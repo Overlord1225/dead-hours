@@ -7,7 +7,7 @@ const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "s
 ## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, minimap, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
 const BAG_AT := Rect2(-128, 135, 96, 96)  # x from the right edge
-const CHAT_AT := Rect2(396, 24, 96, 96)  # beside the bars: RUN stands where it was
+const CHAT_AT := Rect2(440, 24, 96, 96)  # beside the bars: RUN stands where it was
 const BARS_AT := Rect2(0, 0, 380, 200)
 const MAP_AT := Rect2(-352, 24, 200, 200)  # x from the right edge
 
@@ -49,6 +49,10 @@ func _draw() -> void:
 		var paint: String = {"attack": "red", "use": "yellow"}.get(button, "white")
 		var shape: String = {"attack": "octagon", "use": "diamond"}.get(button, "")
 		var side: float = b["r"] * (2.0 if button == "attack" else (2.25 if button == "use" else 1.85))
+		if button == "attack":  # a joystick: its ring around the knob
+			draw_circle(b["pos"], b["r"], Color(UI.INK, 0.36))
+			draw_arc(b["pos"], b["r"] - 4.0, 0.0, TAU, 64, UI.RED, 8.0, true)
+			side = b["r"] * 1.5
 		draw_style_box(UI.plate(paint, UI.BONE if button == "attack" else UI.INK, 0, true, shape), Rect2(b["pos"] - Vector2.ONE * side * 0.5, Vector2.ONE * side))
 		draw_texture_rect(UI.icon(ICONS[button], 96), Rect2(b["pos"] - Vector2.ONE * b["r"] * 0.5, Vector2.ONE * b["r"]), false, UI.BONE if button == "attack" else UI.INK)
 

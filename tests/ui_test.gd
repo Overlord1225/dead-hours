@@ -60,10 +60,10 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "character", "settings"], str(screens.keys()))
+	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "settings", "credits"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
-	check("the main menu offers solo, multiplayer, character and settings, and no Continue",
-		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Character") and offered.has("Settings")
+	check("the main menu offers solo, multiplayer, settings and credits, and no Continue",
+		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Credits") and offered.has("Settings") and not offered.has("Character")
 		and not offered.any(func(t): return t.begins_with("Continue")), str(offered))
 	var net = root.get_node("/root/Net")
 	check("solo host starts on loopback only", net.host(net.GAME_PORT, 1, true) == OK and net._broadcaster == null)
@@ -75,7 +75,21 @@ func _process(_delta: float) -> bool:
 	check("servers screen shows", screens["servers"].visible and not screens["main"].visible)
 	menu._show("settings")
 	check("settings screen shows", screens["settings"].visible)
+	check("the name is set in Settings", screens["settings"].find_child("PlayerName", true, false) != null)
+	var said := func(screen: String) -> Array: return screens[screen].find_children("*", "Label", true, false).map(func(l): return l.text)
+	var ui = load("res://scripts/ui.gd")
+	check("the map credit is on the Credits screen only", said.call("credits").has(ui.CREDIT)
+		and not screens.keys().any(func(k): return k != "credits" and said.call(k).any(func(t): return t.contains(ui.CREDIT))))
 	menu._show("main")
+	check("the maps are Suburb, City and Forest, in that order", menu._map_cards["solo"].keys() == ["suburb", "city", "ulap"]
+		and menu._map_cards["host"].keys() == ["suburb", "city", "ulap"])
+	var old_map: String = settings.last_map
+	settings.last_map = "town"
+	settings.save_settings()
+	settings.load_settings()
+	check("a saved Town choice becomes the suburb", settings.last_map == "suburb", settings.last_map)
+	settings.last_map = old_map
+	settings.save_settings()
 
 	# Settings persistence.
 	var old_master: float = settings.master

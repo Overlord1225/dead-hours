@@ -11,6 +11,7 @@ $port = 9143
 $data = Join-Path $work "data"
 $cfg = Join-Path $work "server.cfg"
 $dataToml = $data.Replace("\", "/")
+$env:DEAD_HOURS_TEST_MAPS = "1"  # lets the server run the Town map
 Set-Content $cfg "[server]`nname=`"Rules Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"rules-test-A`"`nsave_dir=`"$dataToml`"`npassword=`"open sesame`"`n"
 $fails = 0
 

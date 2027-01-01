@@ -8,7 +8,6 @@ const UI := preload("res://scripts/ui.gd")
 const ServerStore := preload("res://scripts/server_store.gd")
 const Rules := preload("res://scripts/server_rules.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
-const CharacterEditor := preload("res://scripts/character_editor.gd")
 const Background := preload("res://scripts/menu_background.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
@@ -16,7 +15,7 @@ const Saves := preload("res://scripts/save_slots.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
-const MAP_IDS := ["town", "city", "suburb", "ulap"]
+const MAP_IDS := ["suburb", "city", "ulap"]  # in the order shown
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
@@ -35,9 +34,8 @@ var _entering := false
 var _background: Control
 @warning_ignore("unused_private_class_variable")
 var _main_box: Control
-var _maps := {"solo": "town", "host": "town"}  # map picked for a new game
+var _maps := {"solo": "suburb", "host": "suburb"}  # map picked for a new game
 var _map_cards := {}  # "solo"/"host" -> {map: Button}
-var _credit: Control
 var _server_list: VBoxContainer
 var _community: Node
 var _probe: Node
@@ -77,7 +75,7 @@ func _ready() -> void:
 	add_child(_background)
 	_background.set_map(Settings.last_map)
 	for k in _maps:
-		_maps[k] = Settings.last_map if MAP_IDS.has(Settings.last_map) else "town"
+		_maps[k] = Settings.last_map if MAP_IDS.has(Settings.last_map) else "suburb"
 
 	_servers = ServerStore.load_all()
 	_screens["main"] = _screen()
@@ -85,8 +83,8 @@ func _ready() -> void:
 	_screens["servers"] = _build_servers()
 	_screens["host"] = _build_host()
 	_screens["password"] = _build_password()
-	_screens["character"] = _build_character()
 	_screens["settings"] = _build_settings()
+	_screens["credits"] = _build_credits()
 	for k in _screens:
 		add_child(_screens[k])
 
@@ -221,8 +219,8 @@ func _fill_main() -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	col.add_child(grid)
 	grid.add_child(_menu_item("Multiplayer", "", 336, "", _show.bind("servers")))
-	grid.add_child(_menu_item("Character", "", 336, "", _show.bind("character")))
 	grid.add_child(_menu_item("Settings", "", 336, "", _show.bind("settings")))
+	grid.add_child(_menu_item("Credits", "", 336, "", _show.bind("credits")))
 	if OS.has_feature("pc"):
 		grid.add_child(_menu_item("Quit", "", 336, "", func(): get_tree().quit()))
 
@@ -285,12 +283,6 @@ func _pick_map(kind: String, map: String, show := true) -> void:
 	if show:
 		_show_slots(kind)
 		_background.set_map(map)
-		_show_credit()
-
-
-func _show_credit() -> void:
-	if _credit:
-		_credit.visible = _current == "maps" and _maps["solo"] in UI.CREDIT_MAPS
 
 
 func _difficulty_pick() -> Control:
@@ -314,11 +306,6 @@ func _build_maps() -> Control:
 	_start_buttons(s, "solo", _start_solo)
 	_solo_go = _go["solo"]
 	_solo_continue = _continue["solo"]
-	_credit = UI.card(UI.PAN, 14, "white")
-	_credit.add_child(UI.label(UI.CREDIT, 24, UI.INK))
-	_credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
-	_credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	s.add_child(_credit)
 	return s
 
 
@@ -614,26 +601,19 @@ func _build_password() -> Control:
 	return s
 
 
-func _build_character() -> Control:
-	var s := _screen()
-	var editor := CharacterEditor.new()
-	var name_edit := LineEdit.new()
-	name_edit.text = Net.player_name
-	name_edit.placeholder_text = "Your name"
-	name_edit.max_length = 14
-	name_edit.custom_minimum_size = Vector2(0, 76)
-	name_edit.add_theme_font_size_override("font_size", 34)
-	name_edit.text_changed.connect(func(t: String):
-		Net.player_name = t.strip_edges() if not t.strip_edges().is_empty() else "Survivor"
-		Net.save_identity())
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 100)  # the title bar sits over it
-	editor.setup(Net.character, name_edit, spacer)
-	editor.changed.connect(func():
-		Net.character = editor.get_data()
-		Net.save_identity())
-	_area(editor, s, 48, 24, 48, 24)
-	s.add_child(UI.title_bar("Character", _show.bind("main")))
+## The one place for credits. The map licence (ODbL) requires the OpenStreetMap line, so keep it easy to find.
+func _build_credits() -> Control:
+	var s := _screen_titled("Credits", _show.bind("main"))
+	var card := UI.card(UI.GLASS, 32)
+	card.position = Vector2(48, 170)
+	s.add_child(card)
+	var col := UI.vbox(14)
+	card.add_child(col)
+	col.add_child(UI.label("Map data", 34, UI.BONE, true))
+	col.add_child(UI.label(UI.CREDIT, 30, UI.TEXT))
+	var names: Array = UI.CREDIT_MAPS.map(func(id): return UI.MAPS[id][0])
+	col.add_child(UI.label("Used for " + ", ".join(names) + ".", 26, UI.DIM))
+	col.add_child(UI.label("Open Database License: openstreetmap.org/copyright", 26, UI.DIM))
 	return s
 
 
@@ -660,7 +640,6 @@ func _show(screen: String) -> void:
 		_show_slots("host")
 	for k in _screens:
 		_screens[k].visible = k == screen
-	_show_credit()
 	if screen == "servers":
 		Net.start_listening()
 		_refresh_all()

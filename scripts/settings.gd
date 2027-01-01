@@ -17,7 +17,6 @@ var render_scale := 1.0
 var joystick_size := 1.0
 var left_handed := false
 var lock_stick := false  # the move stick stays in its place
-var lock_zoom := false  # pinching does not zoom
 var drive_swapped := false  # driving: gas and brake on the right, steering on the left
 var chat_enabled := true
 var button_size := 1.0
@@ -26,7 +25,7 @@ var less_motion := false  # the pictures behind the menus hold still
 var blood := 1  # in fighting: 0 off, 1 reduced, 2 full (fx.gd)
 var view_yaw := PI / 4.0  # rad, where the camera was last turned to (player.gd)
 var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
-var last_map := "town"  # shown behind the main menu
+var last_map := "suburb"  # shown behind the main menu
 var stick_shown := false  # the moving hand has taught the stick
 var attack_shown := false
 
@@ -71,9 +70,10 @@ func load_settings() -> void:
 	if int(cfg.get_value("controls", "layout", 1)) < BUTTON_LAYOUT:
 		button_pos = {}
 	lock_stick = bool(cfg.get_value("controls", "lock_stick", lock_stick))
-	lock_zoom = bool(cfg.get_value("controls", "lock_zoom", lock_zoom))
 	drive_swapped = bool(cfg.get_value("controls", "drive_swapped", drive_swapped))
 	last_map = str(cfg.get_value("game", "last_map", last_map))
+	if last_map == "town":  # a map that has been removed
+		last_map = "suburb"
 	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
 	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
 	view_yaw = wrapf(float(cfg.get_value("controls", "view_yaw", view_yaw)), -PI, PI)
@@ -97,7 +97,6 @@ func save_settings() -> void:
 	cfg.set_value("controls", "button_pos", button_pos)
 	cfg.set_value("controls", "layout", BUTTON_LAYOUT)
 	cfg.set_value("controls", "lock_stick", lock_stick)
-	cfg.set_value("controls", "lock_zoom", lock_zoom)
 	cfg.set_value("controls", "drive_swapped", drive_swapped)
 	cfg.set_value("game", "last_map", last_map)
 	cfg.set_value("controls", "stick_shown", stick_shown)

@@ -11,6 +11,7 @@ $port = 9133
 $data = Join-Path $work "data"
 $cfg = Join-Path $work "server.cfg"
 $dataToml = $data.Replace("\", "/")
+$env:DEAD_HOURS_TEST_MAPS = "1"  # lets the server run the Town map
 Set-Content $cfg "[server]`nname=`"Chat Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nadmins=`"srv-test-A`"`nsave_dir=`"$dataToml`"`n"
 $fails = 0
 

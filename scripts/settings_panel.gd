@@ -50,19 +50,25 @@ func _ready() -> void:
 	_slider("Stick size", Settings.joystick_size, 0.7, 1.5, func(v): Settings.joystick_size = v)
 	_toggle("Left-handed", Settings.left_handed, func(on): Settings.left_handed = on)
 	_toggle("Lock joystick", Settings.lock_stick, func(on): Settings.lock_stick = on)
-	_toggle("Lock zoom", Settings.lock_zoom, func(on): Settings.lock_zoom = on)
 	_toggle("Swap driving sides", Settings.drive_swapped, func(on): Settings.drive_swapped = on)
-	_toggle("Always show needs", Settings.always_needs, func(on): Settings.always_needs = on)
 	var move := UI.button("Move the buttons", 360, 84)
 	move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	move.pressed.connect(_move_buttons)
 	_page.add_child(move)
 	if OS.has_feature("pc"):
-		var keys := UI.wrapped("Keyboard: " + KEYS, 22)
+		var keys := UI.wrapped("Keyboard: " + KEYS, 18)
 		keys.custom_minimum_size.x = 400
 		_page.add_child(keys)
+	# This page fits the screen: no scroll bar, and closer rows.
+	(_pages.back() as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_page.add_theme_constant_override("separation", 6)
+	for row: Control in _page.get_children():
+		if row is HBoxContainer:
+			row.custom_minimum_size.y = 68
 
 	_new_page()
+	if get_tree().get_first_node_in_group("local_player") == null:
+		_name_row()  # the name goes to the host on joining, so it is not changed in a game
 	_toggle("Text chat", Settings.chat_enabled, func(on): Settings.chat_enabled = on)
 	var blood := UI.Segmented.new()
 	blood.setup(BLOOD_NAMES, Settings.blood, 64)
@@ -70,9 +76,23 @@ func _ready() -> void:
 		Settings.blood = i
 		Settings.apply())
 	_row("Blood", blood)
-	_page.add_child(UI.label("Map data " + UI.CREDIT, 24, UI.DIM))
+	_toggle("Always show needs", Settings.always_needs, func(on): Settings.always_needs = on)
 	_page.add_child(UI.label("Version " + Net.GAME_VERSION, 24, UI.DIM))
 	show_page(0)
+
+
+func _name_row() -> void:
+	var edit := LineEdit.new()
+	edit.name = "PlayerName"
+	edit.text = Net.player_name
+	edit.placeholder_text = "Your name"
+	edit.max_length = 14
+	edit.custom_minimum_size = Vector2(0, 68)
+	edit.add_theme_font_size_override("font_size", 32)
+	edit.text_changed.connect(func(t: String):
+		Net.player_name = t.strip_edges() if not t.strip_edges().is_empty() else "Survivor"
+		Net.save_identity())
+	_row("Your name", edit)
 
 
 func show_page(i: int) -> void:

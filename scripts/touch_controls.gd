@@ -411,7 +411,7 @@ func _pinch_drag(id: int, at: Vector2) -> void:
 	var before := _pinch_span()
 	_free[id] = at
 	var after := _pinch_span()
-	if before > DRAG_PIXELS and after > DRAG_PIXELS and not Settings.lock_zoom:
+	if before > DRAG_PIXELS and after > DRAG_PIXELS:
 		_zoom *= before / after
 
 
@@ -639,15 +639,16 @@ func _draw() -> void:
 		if reload_part > 0.0:
 			draw_arc(_reload_pos(), _r("reload") + 8.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, UI.YELLOW, 7.0, true)
 
+	# ATTACK is one joystick: its ring, and the stop sign as the knob that follows the thumb's drag.
 	var atk := _attack_pos()
 	var ar := _r("attack")
-	if aiming:
-		draw_circle(_aim_origin, AIM_TRAVEL, Color(UI.RED, 0.18))
-	# the stop sign
-	_sign(atk, ar * 2.0, "red", UI.BONE, "octagon")
-	_weapon_picture(weapon_id, atk, ar, UI.BONE)
-	if aiming:
-		draw_circle(_aim_origin + (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL), 40.0, Color(UI.BONE, 0.7))
+	draw_circle(atk, ar, Color(UI.RED, 0.28) if aiming else Color(UI.INK, 0.36))
+	draw_arc(atk, ar - 4.0, 0.0, TAU, 64, UI.RED, 8.0, true)
+	var grip := atk
+	if _aim_id != -1:
+		grip += (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL) * (ar / AIM_TRAVEL)
+	_sign(grip, ar * 1.5, "red", UI.BONE, "octagon")
+	_weapon_picture(weapon_id, grip, ar * 0.9, UI.BONE)
 
 	var wp := _at("weapon")
 	var wr := _r("weapon")

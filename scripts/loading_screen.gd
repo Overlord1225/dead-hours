@@ -73,12 +73,6 @@ func _ready() -> void:
 	_bar.offset_bottom = -32
 	_root.add_child(_bar)
 
-	if map_name in UI.CREDIT_MAPS:
-		var credit := UI.card(UI.PAN, 14, "white")
-		credit.add_child(UI.label(UI.CREDIT, 24, UI.INK))
-		credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-		credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		_root.add_child(credit)
 	_animate()
 
 

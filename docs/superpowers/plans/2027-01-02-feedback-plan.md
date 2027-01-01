@@ -41,6 +41,8 @@ Task-level plan. Nothing here is built yet. "Now" notes come from reading the co
 - Move the detection eye beside the status bars.
 - Remake and reorganize character creation. Show a picture of the layout before building.
 
+- Remove the Town map from the game; order the maps Suburb, City, Forest (Hagdang Ulap); the suburb is the default (owner, 2027-01-01). The Town files stay for the tests and are left out of the APK; old Town saves stay on disk, hidden.
+
 ## Batch 3: professions, health and balance
 | Profession | Now | New |
 |---|---|---|

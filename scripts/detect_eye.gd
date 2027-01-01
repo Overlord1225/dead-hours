@@ -1,5 +1,5 @@
 extends Control
-## The small faint eye above the sneak button. Hidden until a zombie starts to notice the player, it fills from
+## The small faint eye beside the health and stamina bars. Hidden until a zombie starts to notice the player, it fills from
 ## below in white, then yellow. It turns red only when the player is seen, and fades out a moment later.
 ## No frame, no words, no flashing, no sound. A child of touch_controls.gd, which it takes the place from.
 
@@ -10,6 +10,7 @@ const FILL_SPEED := 2.5  # of the whole eye a second
 const FADE_SPEED := 2.0
 const RED_SECONDS := 1.0
 const HALF := Vector2(26, 15)
+const AT := Vector2(400, 48)  # right of the bars (hud.gd), left of the chat button
 
 var level := 0.0  # how full it is drawn, 0..1
 var alpha := 0.0
@@ -50,8 +51,7 @@ func color() -> Color:
 func _draw() -> void:
 	if alpha <= 0.0:
 		return
-	var controls := get_parent()
-	var at: Vector2 = controls._crouch_pos() - Vector2(0, controls._r("sneak") * 1.45)
+	var at := AT
 	var eye := PackedVector2Array()
 	for i in 24:
 		var x := cos(TAU * i / 24.0)

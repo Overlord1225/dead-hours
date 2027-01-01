@@ -4,12 +4,14 @@ extends RefCounted
 const Rules := preload("res://scripts/server_rules.gd")
 const PASSWORD_MAX := 32
 const FATAL_TEXT := "The config file is not valid and it sets a password or whitelist. Fix the file: the server will not start open to everyone."
-const MAPS := ["town", "city", "suburb", "ulap"]  # maps this build can run. More arrive with the handcrafted maps.
+const MAPS := ["suburb", "city", "ulap"]  # maps this build can run. More arrive with the handcrafted maps.
+## The removed Town map stays in the project for the tests, which set this variable to run servers on it.
+const TEST_ENV := "DEAD_HOURS_TEST_MAPS"
 const DEFAULT_TEXT := """; Dead Hours dedicated server. Edit, then restart the server.
 [server]
 name="A Dead Hours server"
 description=""
-map="town"
+map="suburb"
 ; UDP. Players connect here. The info/ping query listens on this port + 1, so open both.
 port=8910
 max_players=8
@@ -38,7 +40,7 @@ whitelist="off"
 
 
 static func defaults() -> Dictionary:
-	var out := {"name": "A Dead Hours server", "description": "", "map": "town", "port": 8910,
+	var out := {"name": "A Dead Hours server", "description": "", "map": "suburb", "port": 8910,
 		"max_players": 8, "admins": [], "save_dir": "server_data", "password": ""}
 	out.merge(Rules.DEFAULTS)
 	return out
@@ -59,7 +61,7 @@ static func parse(text: String) -> Dictionary:
 	out["name"] = _clean(str(cf.get_value("server", "name", out["name"])), 40, out["name"])
 	out["description"] = _clean(str(cf.get_value("server", "description", "")), 120, "")
 	var map := str(cf.get_value("server", "map", out["map"])).strip_edges().to_lower()
-	if MAPS.has(map):
+	if MAPS.has(map) or map == "town" and OS.has_environment(TEST_ENV):
 		out["map"] = map
 	else:
 		errors.append("Unknown map '%s'. Available: %s. Using '%s'." % [map, ", ".join(MAPS), out["map"]])

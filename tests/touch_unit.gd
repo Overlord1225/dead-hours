@@ -100,14 +100,13 @@ func _run() -> void:
 	root.get_node("/root/GameState").map_name = "lab"
 	settings = root.get_node("/root/Settings")
 	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown", "view_yaw",
-			"lock_stick", "lock_zoom", "drive_swapped"]:
+			"lock_stick", "drive_swapped"]:
 		kept[key] = settings.get(key)
 	settings.button_pos = {}
 	settings.button_size = 1.0
 	settings.left_handed = false
 	settings.joystick_size = 1.0
 	settings.lock_stick = false
-	settings.lock_zoom = false
 	settings.drive_swapped = false
 	settings.view_yaw = PI / 4.0  # the angles below are for the starting view, not where it was last left
 	var net = root.get_node("/root/Net")
@@ -659,6 +658,9 @@ func _check_world() -> void:
 func _check_eye() -> void:
 	var eye = c.get_node("Eye")
 	eye.set_process(false)
+	check("the eye sits beside the bars, clear of the chat button",
+		eye.AT.x - eye.HALF.x >= 362.0 and eye.AT.x + eye.HALF.x <= load("res://scripts/layout_editor.gd").CHAT_AT.position.x,
+		str(eye.AT))
 	var run := func(seconds: float, notice: float):
 		for i in roundi(seconds * 20.0):
 			eye.step(0.05, notice)
@@ -693,7 +695,7 @@ func _check_look() -> void:
 	p.look_base = saved
 
 
-## A locked stick stays where it rests; a locked zoom does not answer a pinch.
+## A locked stick stays where it rests.
 func _check_locks() -> void:
 	await calm()
 	for left in [false, true]:
@@ -725,19 +727,6 @@ func _check_locks() -> void:
 	touch(0, Vector2(600, 200), false)
 	await frames(2)
 	settings.lock_stick = false
-	settings.lock_zoom = true
-	var at := Vector2(900, 300)
-	var zoom: float = p._cam_size
-	touch(5, at, true)
-	touch(6, at + Vector2(200, 0), true)
-	await frames(2)
-	drag(6, at + Vector2(400, 0), Vector2(200, 0))
-	await frames(3)
-	touch(6, at + Vector2(400, 0), false)
-	touch(5, at, false)
-	await frames(3)
-	check("a locked zoom ignores a pinch", is_equal_approx(p._cam_size, zoom), "%s %s" % [zoom, p._cam_size])
-	settings.lock_zoom = false
 	p.cam_yaw = p.CAM_YAW
 
 

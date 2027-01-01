@@ -52,6 +52,7 @@ if (-not $h.HasExited) { Stop-Process -Id $h.Id -Force }
 Write-Output "== dedicated server =="
 $sp = $Port + 10
 $data = (Join-Path $work "data").Replace("\", "/")
+$env:DEAD_HOURS_TEST_MAPS = "1"  # lets the server run the Town map
 Set-Content "$work\server.cfg" "[server]`nname=`"Late`"`nmap=`"town`"`nport=$sp`nmax_players=4`nsave_dir=`"$data`"`n"
 $s = Start-Game "server" @("--", "--server", "--config", "`"$work\server.cfg`"")
 Wait-Text "server" "Ready\."
