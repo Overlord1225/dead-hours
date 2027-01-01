@@ -179,6 +179,7 @@ var inv = load("res://scripts/inventory.gd").new()
 var hud := Hud.new()
 var skills := Skills.new()
 func toast(_text) -> void: pass
+func open_thing(_id, _secs := 0.0) -> void: pass
 """
 const STUB_MAP := """extends RefCounted
 func chunk_of(_pos) -> Vector2i: return Vector2i.ZERO
