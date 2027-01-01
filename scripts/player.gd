@@ -93,6 +93,8 @@ const RECOVER_EVERY := 30.0  # s between the body's chances to get over things b
 const BLEED_STOP_CHANCE := 0.15  # each time, that an unbandaged scratch or laceration stops bleeding
 const SCRATCH_HEAL_CHANCE := 0.1  # each time, that a scratch is healed
 const INFECTION_CLEAR_CHANCE := 0.02  # each time, that an early infection goes by itself
+const SCRATCH_FESTERS_AT := 60.0  # s an unbandaged scratch is left before it may turn bad
+const SCRATCH_INFECT_CHANCE := 0.08  # and the chance that it does then
 const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
 const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
@@ -207,7 +209,8 @@ var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
-var infected_part := ""  # the part whose bite brought the infection
+var infected_part := ""  # the part whose wound brought the infection
+var infected_from := "bite"  # "bite" or "scratch"
 var infection_t := 0.0  # s since infection
 var infection_doses := 0  # taken against a serious infection
 var wounds: Array = []
@@ -1509,7 +1512,7 @@ func status_effects() -> Array:
 			stage = "serious"
 			cure = "Take two doses of antibiotics."
 		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": UI.GOOD,
-			"cause": "A zombie bite on your %s." % infected_part, "cure": cure})
+			"cause": "A zombie %s on your %s." % [infected_from, infected_part], "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": UI.GOOD,
 			"cause": "Rotten or raw food, tap or dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
@@ -1608,13 +1611,17 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	var bleed := 0.0
 	var heal_mult: float = 1.0 + 0.2 * skills.lvl("survival")
 	for wd in wounds.duplicate():
-		wd["age"] = float(wd["age"]) + delta
+		var was := float(wd["age"])
+		wd["age"] = was + delta
 		var t: String = wd["type"]
 		if wd["treated"]:
 			wd["heal"] = float(wd["heal"]) + delta * heal_mult
 			if float(wd["heal"]) >= float(WOUND_HEAL[t]):
 				wounds.erase(wd)
 		else:
+			if t == "scratch" and was < SCRATCH_FESTERS_AT and float(wd["age"]) >= SCRATCH_FESTERS_AT \
+					and wound_luck and not infected and randf() < SCRATCH_INFECT_CHANCE:
+				infect(wd["part"], "scratch")
 			if t == "scratch" and float(wd["age"]) > 120.0:
 				wounds.erase(wd)
 				continue
@@ -1673,18 +1680,20 @@ func infection_serious() -> bool:
 	return infected and infection_t >= INFECTION_SERIOUS_AFTER
 
 
-## The bite on `part` infects the whole body.
-func infect(part: String) -> void:
+## The wound on `part` infects the whole body.
+func infect(part: String, from: String = "bite") -> void:
 	clear_infection()
 	infected = true
 	infected_part = part
-	toast("The bite on your %s is infected! Use antibiotics." % part)
+	infected_from = from
+	toast("The %s on your %s is infected! Use antibiotics." % [from, part])
 
 
 ## Cured, dead or respawned: nothing of the infection stays.
 func clear_infection() -> void:
 	infected = false
 	infected_part = ""
+	infected_from = "bite"
 	infection_t = 0.0
 	infection_doses = 0
 
@@ -3277,6 +3286,7 @@ func to_save() -> Dictionary:
 		"fall_t": _fall_t, "pos": [at.x, at.y, at.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick, "tap_day": tap_day, "tap_uses": tap_uses,
 		"infection_t": infection_t, "infection_doses": infection_doses, "infected_part": infected_part,
+		"infected_from": infected_from,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
@@ -3307,6 +3317,7 @@ func load_save(d: Dictionary) -> void:
 			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false)),
 			"need": maxi(1, int(wd.get("need", 1)))})
 	infected_part = _bitten_part(str(d.get("infected_part", ""))) if infected else ""
+	infected_from = "scratch" if infected and str(d.get("infected_from", "")) == "scratch" else "bite"
 	inv.load_save(d.get("inv", {}))
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()

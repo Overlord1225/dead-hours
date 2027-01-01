@@ -465,6 +465,24 @@ func _check_ailments() -> void:
 		check_quiet("a bite never gets better by itself", p.wounds.any(func(w): return w["type"] == "bite" and p.wound_bleed(w) > 0.0))
 	check("bleeding, scratches and an early infection sometimes clear", stopped > 30 and stopped < 100 and healed > 15
 		and healed < 75 and cleared > 0 and cleared < 30, "%d %d %d" % [stopped, healed, cleared])
+	p.clear_infection()
+	p.wound_luck = true
+	var festered := 0
+	for i in 500:
+		p.wounds = [{"part": "legs", "type": "scratch", "treated": false, "age": 59.0, "heal": 0.0}]
+		p.health = 100.0
+		p._recover_t = 0.0
+		p._tick_wounds_and_survival(2.0)
+		if p.infected:
+			festered += 1
+			check_quiet("and says a scratch did it", p.infected_from == "scratch" and p.infected_part == "legs")
+			p.clear_infection()
+		p.wounds[0]["treated"] = true
+		p.wounds[0]["age"] = 59.0
+		p._tick_wounds_and_survival(2.0)
+		check_quiet("a bandaged scratch never does", not p.infected)
+	p.wound_luck = false
+	check("an unbandaged scratch sometimes infects", festered > 15 and festered < 80, str(festered))
 	p.infect("arms")
 	p.infection_t = p.INFECTION_SERIOUS_AFTER
 	for i in 400:
