@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## The character creation screen: the person stays in view on the left, the choices are on the right in three
-## tabs (profession, body and hair, clothes). Hair, beard, clothes and hats take any colour from a wheel that
-## opens over the choices. Emits `changed` after every edit; get_data() returns a valid dictionary.
+## tabs (profession, body and hair, clothes). Hair, beard, clothes and hats take their colour from a wheel
+## that opens over the choices. A drag on the person turns them. Emits `changed` after every edit; get_data() returns a valid dictionary.
 
 signal changed
 signal start_pressed
@@ -23,6 +23,7 @@ var _model
 var _preview_root: Node3D
 var _camera: Camera3D
 var _close_up := false  # the head fills the preview
+var _turned := false  # a finger has turned the person, who then holds still
 var _turn_t := 0.0
 var _tabs: UI.Segmented
 var _pages: Array[VBoxContainer] = []
@@ -36,12 +37,8 @@ var _job_buff: Label
 var _job_debuff: Label
 var _job_line: Label
 var _next: Button
-var _picker: Control  # the wheel's card, over the choices
-var _picker_title: Label
-var _picker_key := ""
-var _wheel
-var _bright: HSlider
-var _presets: HBoxContainer
+var _wheel: ColorWheel  # over the choices while open
+var _wheel_key := ""
 
 
 func setup(initial: Dictionary, player_name := "") -> void:
@@ -80,7 +77,10 @@ func setup(initial: Dictionary, player_name := "") -> void:
 	_next.pressed.connect(_go_on)
 	bottom.add_child(_next)
 
-	_build_picker(right)
+	_wheel = ColorWheel.new()
+	_wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wheel.picked.connect(func(c: String): _choose(_wheel_key, c))
+	right.add_child(_wheel)
 	_refresh()
 	show_tab(0)
 
@@ -94,7 +94,8 @@ func show_tab(at: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == at
 	_next.text = "Start surviving" if at == TABS.size() - 1 else "Next"
-	_picker.visible = false
+	_wheel.close()
+	_turned = false
 	_look_at(at == 1)
 
 
@@ -136,8 +137,12 @@ func _build_preview(parent: Control) -> void:
 	var box := SubViewportContainer.new()
 	box.stretch = true
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.custom_minimum_size = Vector2(280, 320)
+	box.custom_minimum_size = Vector2(280, 300)
+	box.gui_input.connect(_turn)
 	parent.add_child(box)
+	var hint := UI.label("Drag to turn", 22, UI.DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(hint)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
@@ -172,8 +177,15 @@ func _look_at(close: bool) -> void:
 	_camera.position = Vector3(0, 1.62 if close else 1.0, 4.0)
 
 
+## A finger slid across the person turns them; they stay as left until another tab is opened.
+func _turn(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_turned = true
+		_preview_root.rotation.y += e.relative.x * 0.015
+
+
 func _process(delta: float) -> void:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or _turned:
 		return
 	_turn_t += delta
 	# close up the face stays towards the viewer
@@ -308,88 +320,21 @@ func _color_button(row: HBoxContainer, key: String, title: String) -> void:
 	b.custom_minimum_size.x = 120
 	b.name = key
 	b.tooltip_text = title
-	b.pressed.connect(open_picker.bind(key, title))
+	# opened by the press itself: it says where the finger is, to tell a slide from a tap
+	b.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not b.disabled:
+			open_wheel(key, title, e.global_position))
 	row.add_child(b)
 	_color_buttons[key] = b
 
 
-func _build_picker(parent: Control) -> void:
-	_picker = UI.card(UI.GLASS, 20)
-	_picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_picker.offset_top = 88  # below the tabs
-	_picker.visible = false
-	parent.add_child(_picker)
-	var col := UI.vbox(12)
-	_picker.add_child(col)
-	var head := UI.hbox(16)
-	col.add_child(head)
-	_picker_title = UI.label("", 34, UI.BONE, true)
-	_picker_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_picker_title)
-	var done := UI.button("Done", 200, 72, "Primary")
-	done.pressed.connect(func(): _picker.visible = false)
-	head.add_child(done)
-
-	var middle := UI.hbox(24)
-	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(middle)
-	_wheel = ColorWheel.new()
-	_wheel.custom_minimum_size = Vector2(340, 340)
-	_wheel.picked.connect(_from_wheel)
-	middle.add_child(_wheel)
-	var side := UI.vbox(12)
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.alignment = BoxContainer.ALIGNMENT_CENTER
-	middle.add_child(side)
-	side.add_child(UI.label("Brightness", 28))
-	_bright = HSlider.new()
-	_bright.min_value = 0.08  # never quite black: the folds would be lost
-	_bright.max_value = 1.0
-	_bright.step = 0.01
-	_bright.custom_minimum_size = Vector2(0, 64)
-	_bright.value_changed.connect(func(v: float):
-		_wheel.value = v
-		_from_wheel())
-	side.add_child(_bright)
-	side.add_child(UI.label("Common colours", 28))
-	_presets = UI.hbox(8)
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 10)
-	flow.add_theme_constant_override("v_separation", 10)
-	side.add_child(flow)
-	_presets.set_meta("flow", flow)
-
-
 # ---------------------------------------------------------------- colours
 
-func open_picker(key: String, title: String) -> void:
-	_picker_key = key
-	_picker_title.text = title
-	var flow: HFlowContainer = _presets.get_meta("flow")
-	for c in flow.get_children():
-		flow.remove_child(c)
-		c.queue_free()
-	var common: Array = {"hair_color": CharData.HAIR_COLORS, "beard_color": CharData.HAIR_COLORS,
-		"top": CharData.TOP_COLORS, "legs": CharData.LEG_COLORS, "shoe_color": CharData.SHOE_COLORS,
-		"hat_color": CharData.HAT_COLORS}[key]
-	for c: String in common:
-		var b := _swatch(c, 56)
-		b.pressed.connect(func():
-			_choose(key, c)
-			_show_in_picker(Color(c)))
-		flow.add_child(b)
-	_show_in_picker(_color_of(key))
-	_picker.visible = true
-
-
-func _show_in_picker(c: Color) -> void:
-	_wheel.set_color(c)
-	_bright.set_value_no_signal(_wheel.value)
-
-
-func _from_wheel() -> void:
-	_bright.set_value_no_signal(_wheel.value)  # a touch on the wheel may have brightened a dark colour
-	_choose(_picker_key, "#" + _wheel.color().to_html(false))
+## `at` is the finger, on the screen: it may slide to a slice and let go.
+func open_wheel(key: String, title: String, at: Vector2) -> void:
+	_wheel_key = key
+	var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
+	_wheel.open(title, choices, "#" + _color_of(key).to_html(false), at)
 
 
 ## The colour shown for `key`; a hat not yet painted has its own.
@@ -413,7 +358,7 @@ func random_look() -> void:
 	data["legs"] = CharData.LEG_COLORS.pick_random()
 	data["shoe_color"] = CharData.SHOE_COLORS.pick_random()
 	data["hat_color"] = ""
-	_picker.visible = false
+	_wheel.close()
 	_refresh()
 	changed.emit()
 

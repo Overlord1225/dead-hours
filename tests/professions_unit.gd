@@ -537,6 +537,26 @@ func _check_looks() -> void:
 	capped["hat_color"] = "#2a3f6b"
 	model.dress(capped)
 	check("each glasses and each hat colour has its own head", seen.size() == data.GLASSES.size() and model._head.mesh != own)
+	var through := ""
+	var styles_seen := {}
+	for hair in data.HAIR_STYLES:
+		var look: Dictionary = data.defaults()
+		look["hair_style"] = hair
+		model.dress(look)
+		styles_seen[model._head.mesh] = true
+		look["hat"] = "cap"
+		model.dress(look)
+		if model._head.mesh.get_aabb().end.y > 0.17:  # the cap's crown is the highest thing
+			through += hair + " "
+	check("no hair stands through a cap", through == "", through)
+	check("each hair style has its own head", styles_seen.size() == data.HAIR_STYLES.size() and data.HAIR_STYLES.all(
+		func(h): return data.HAIR_STYLE_LABELS.has(h) and data.sanitize({"hair_style": h})["hair_style"] == h))
+	var wheels := ""
+	for pair in [[data.HAIR_WHEEL, data.HAIR_COLORS], [data.CLOTH_WHEEL, data.TOP_COLORS + data.LEG_COLORS + data.SHOE_COLORS]]:
+		for color in pair[1]:
+			if not pair[0].has(color):
+				wheels += color + " "
+	check("the wheels hold every colour there was before", wheels == "", wheels)
 	model.free()
 
 

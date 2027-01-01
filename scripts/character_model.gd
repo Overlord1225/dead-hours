@@ -1484,6 +1484,42 @@ func _build_hair(st: SurfaceTool, xf: Transform3D) -> void:
 		"braid":
 			thick = 0.015
 			front = 0.074
+		"side_part":
+			front = 0.074
+		"center_part":
+			front = 0.082
+		"slick":
+			thick = 0.010
+			front = 0.088
+			temple = 0.0
+		"crew":
+			thick = 0.010
+			front = 0.080
+			temple = 0.018
+			nape = -0.052
+		"mullet":
+			thick = 0.014
+			front = 0.076
+		"top_knot":
+			thick = 0.008
+			front = 0.078
+			temple = 0.012
+			nape = -0.05
+		"pixie":
+			thick = 0.020
+			temple = -0.03
+			nape = -0.062
+		"shoulder", "bangs":
+			thick = 0.019
+			front = 0.074
+		"high_pony", "twin_braids", "twin_buns":
+			thick = 0.013
+			front = 0.076
+			temple = 0.0
+	var hatted: bool = _look.get("hat", "none") != "none"
+	if hatted:  # a hat presses the hair down: nothing of it may stand through
+		thick = minf(thick, 0.010)
+	var drop := Vector3(0, -0.045 if hatted else 0.0, 0)  # tied hair sits under the rim
 	_cap(st, xf, c, thick, front, temple, nape)
 	var light := c.lightened(0.07)
 	match style:
@@ -1491,51 +1527,107 @@ func _build_hair(st: SurfaceTool, xf: Transform3D) -> void:
 			_curtain(st, xf, c, thick, [0.045, 0.0, -0.06, -0.13, -0.19, -0.225], [1.0, 1.05, 1.07, 1.07, 1.0, 0.86])
 		"bob":
 			_curtain(st, xf, c, thick, [0.045, 0.0, -0.04, -0.07, -0.09, -0.098], [1.0, 1.1, 1.18, 1.22, 1.15, 0.95])
-		"undercut":
+		"undercut" when not hatted:
 			var full := _color("hair_color")
 			for p in [[0.0, 0.118, 0.035], [0.0, 0.122, -0.015], [0.0, 0.11, -0.06], [-0.04, 0.108, 0.025], [0.04, 0.108, 0.025]]:
 				_lump(st, xf, Vector3(p[0], p[1], p[2]), Vector3(0.046, 0.026, 0.05), full)
-		"mohawk":
+		"mohawk" when not hatted:
 			var full := _color("hair_color")
 			for p in [[0.098, 0.078], [0.13, 0.045], [0.145, 0.0], [0.135, -0.048], [0.108, -0.085], [0.068, -0.103]]:
 				_lump(st, xf, Vector3(0, p[0], p[1]), Vector3(0.018, 0.038, 0.032), full)
 		"afro":
-			for row in [[0.13, 6, 0.055], [0.09, 9, 0.095], [0.035, 9, 0.105]]:
+			for row in ([[0.0, 9, 0.088]] if hatted else [[0.13, 6, 0.055], [0.09, 9, 0.095], [0.035, 9, 0.105]]):
 				for i in row[1]:
 					var a: float = TAU * (i + 0.5) / row[1]
 					if cos(a) > (0.75 if row[0] > 0.06 else 0.1):
 						continue
 					_lump(st, xf, Vector3(sin(a) * row[2], row[0], cos(a) * row[2] - 0.012), Vector3.ONE * 0.048, light if i % 2 == 0 else c)
-			_lump(st, xf, Vector3(0, 0.14, -0.01), Vector3(0.075, 0.048, 0.075), c)
+			if not hatted:
+				_lump(st, xf, Vector3(0, 0.14, -0.01), Vector3(0.075, 0.048, 0.075), c)
 		"braid":
-			var at := Vector3(0, 0.02, -0.108)
+			var at := Vector3(0, 0.02, -0.108) + drop
 			for i in 7:
 				_lump(st, xf, at, Vector3(0.032 - i * 0.002, 0.026, 0.024), light if i % 2 == 0 else c)
 				at += Vector3(0, -0.036, -0.006 if i < 2 else 0.001)
 			_lump(st, xf, at + Vector3(0, 0.012, 0), Vector3(0.016, 0.012, 0.016), DARK)
 		"bun":
-			_lump(st, xf, Vector3(0, 0.112, -0.112), Vector3(0.046, 0.044, 0.044), light)
-			_lump(st, xf, Vector3(0, 0.092, -0.088), Vector3(0.034, 0.034, 0.034), DARK)
+			var low := Vector3(0, -0.11 if hatted else 0.0, 0)
+			_lump(st, xf, Vector3(0, 0.112, -0.112) + low, Vector3(0.046, 0.044, 0.044), light)
+			_lump(st, xf, Vector3(0, 0.092, -0.088) + low, Vector3(0.034, 0.034, 0.034), DARK)
 		"ponytail":
-			_lump(st, xf, Vector3(0, 0.05, -0.105), Vector3(0.028, 0.028, 0.028), DARK)
-			_lump(st, xf, Vector3(0, 0.03, -0.138), Vector3(0.042, 0.052, 0.038), light)
-			_lump(st, xf, Vector3(0, -0.035, -0.148), Vector3(0.036, 0.058, 0.032), c)
-			_lump(st, xf, Vector3(0, -0.098, -0.14), Vector3(0.022, 0.044, 0.022), c)
+			_lump(st, xf, Vector3(0, 0.05, -0.105) + drop, Vector3(0.028, 0.028, 0.028), DARK)
+			_lump(st, xf, Vector3(0, 0.03, -0.138) + drop, Vector3(0.042, 0.052, 0.038), light)
+			_lump(st, xf, Vector3(0, -0.035, -0.148) + drop, Vector3(0.036, 0.058, 0.032), c)
+			_lump(st, xf, Vector3(0, -0.098, -0.14) + drop, Vector3(0.022, 0.044, 0.022), c)
 		"pigtails":
 			for side in [-1.0, 1.0]:
 				_lump(st, xf, Vector3(side * 0.088, 0.0, -0.042), Vector3(0.022, 0.022, 0.022), DARK)
 				_lump(st, xf, Vector3(side * 0.112, -0.04, -0.045), Vector3(0.034, 0.052, 0.034), light)
 				_lump(st, xf, Vector3(side * 0.124, -0.1, -0.038), Vector3(0.026, 0.042, 0.026), c)
 		"curly":
-			for row in [[0.105, 6], [0.07, 10], [0.025, 10], [-0.025, 9]]:
+			for row in ([[0.0, 10], [-0.035, 9]] if hatted else [[0.105, 6], [0.07, 10], [0.025, 10], [-0.025, 9]]):
 				for i in row[1]:
 					var a: float = TAU * (i + 0.5) / row[1]
 					if cos(a) > (0.8 if row[0] > 0.06 else 0.2):  # the face stays clear
 						continue
 					var v := _skull(row[0], a)
 					_lump(st, xf, v + Vector3(v.x, row[0] * 0.3, v.z) * 0.22, Vector3.ONE * 0.034, light if i % 2 == 0 else c)
-			_lump(st, xf, Vector3(0, 0.128, 0.0), Vector3(0.048, 0.034, 0.048), light)
-		"spiky":
+			if not hatted:
+				_lump(st, xf, Vector3(0, 0.128, 0.0), Vector3(0.048, 0.034, 0.048), light)
+		"side_part" when not hatted:  # swept over from a parting on the left
+			_lump(st, xf, Vector3(0.014, 0.096, 0.044), Vector3(0.068, 0.036, 0.052), c)
+			_lump(st, xf, Vector3(0.046, 0.084, 0.044), Vector3(0.040, 0.034, 0.046), light)
+			_lump(st, xf, Vector3(-0.046, 0.090, 0.032), Vector3(0.032, 0.026, 0.046), c)
+		"center_part":
+			for side in [-1.0, 1.0]:
+				if not hatted:
+					_lump(st, xf, Vector3(side * 0.040, 0.092, 0.050), Vector3(0.042, 0.032, 0.046), light)
+				_lump(st, xf, Vector3(side * 0.078, 0.050, 0.060), Vector3(0.018, 0.040, 0.024), c)
+		"slick" when not hatted:
+			_lump(st, xf, Vector3(0, 0.090, -0.004), Vector3(0.074, 0.040, 0.088), c)
+			_lump(st, xf, Vector3(0, 0.070, -0.088), Vector3(0.060, 0.042, 0.028), light)
+		"crew" when not hatted:
+			_lump(st, xf, Vector3(0, 0.090, 0.018), Vector3(0.068, 0.034, 0.072), c)
+		"mullet":
+			_curtain(st, xf, c, thick, [0.02, -0.04, -0.08, -0.12, -0.155, -0.175], [0.95, 1.02, 1.1, 1.18, 1.16, 1.0], 2.15)
+		"top_knot" when not hatted:
+			var full := _color("hair_color")
+			_lump(st, xf, Vector3(0, 0.130, -0.012), Vector3(0.028, 0.018, 0.028), DARK)
+			_lump(st, xf, Vector3(0, 0.158, -0.018), Vector3(0.040, 0.034, 0.040), full)
+		"pixie":
+			if not hatted:
+				_lump(st, xf, Vector3(-0.028, 0.095, 0.066), Vector3(0.058, 0.024, 0.032), light)
+				_lump(st, xf, Vector3(0, 0.110, -0.030), Vector3(0.062, 0.028, 0.062), c)
+			for side in [-1.0, 1.0]:  # a wisp before each ear
+				_lump(st, xf, Vector3(side * 0.080, -0.030, 0.034), Vector3(0.012, 0.030, 0.016), c)
+		"shoulder":
+			_curtain(st, xf, c, thick, [0.045, 0.0, -0.05, -0.10, -0.14, -0.158], [1.0, 1.07, 1.12, 1.18, 1.22, 1.08])
+		"bangs":
+			_curtain(st, xf, c, thick, [0.045, 0.0, -0.06, -0.13, -0.19, -0.225], [1.0, 1.05, 1.07, 1.07, 1.0, 0.86])
+			for i in 5:  # cut straight across the brow
+				var x := (i - 2) * 0.030
+				_lump(st, xf, Vector3(x, 0.060 if hatted else 0.076, 0.092 - absf(x) * 0.22),
+					Vector3(0.019, 0.015 if hatted else 0.028, 0.010), c if i % 2 == 0 else light)
+		"high_pony":
+			var at := [Vector3(0, 0.096, -0.080), Vector3(0, 0.092, -0.114), Vector3(0, 0.048, -0.134), Vector3(0, -0.008, -0.138),
+				Vector3(0, -0.058, -0.128)]
+			var big := [0.028, 0.040, 0.040, 0.032, 0.020]
+			for i in at.size():
+				_lump(st, xf, at[i] + (Vector3(0, -0.08, 0.01) if hatted else Vector3.ZERO),
+					Vector3(big[i], big[i] * 1.2, big[i]), DARK if i == 0 else (light if i % 2 == 1 else c))
+		"twin_braids":
+			for side in [-1.0, 1.0]:
+				var at := Vector3(side * 0.078, -0.030, -0.062)
+				for i in 6:
+					_lump(st, xf, at, Vector3(0.026 - i * 0.002, 0.024, 0.022), light if i % 2 == 0 else c)
+					at += Vector3(side * 0.007, -0.033, 0.006 if i > 1 else 0.0)
+				_lump(st, xf, at + Vector3(0, 0.010, 0), Vector3(0.014, 0.010, 0.014), DARK)
+		"twin_buns":
+			for side in [-1.0, 1.0]:
+				var at := Vector3(side * 0.076, -0.028, -0.078) if hatted else Vector3(side * 0.064, 0.125, -0.028)
+				_lump(st, xf, at, Vector3(0.040, 0.038, 0.040), light)
+				_lump(st, xf, at * Vector3(0.85, 0.86, 0.8), Vector3(0.030, 0.026, 0.030), DARK)
+		"spiky" when not hatted:
 			for row in [[0.11, 4], [0.09, 8], [0.055, 9]]:
 				for i in row[1]:
 					var a: float = TAU * (i + 0.25) / row[1]
@@ -1563,7 +1655,8 @@ func _hairline(a: float, front: float, temple: float, nape: float) -> float:
 
 ## The hair on the skull: a shell that starts at the hairline. Lifted a little to one side over the brow.
 func _cap(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, front: float, temple: float, nape: float) -> void:
-	var segs := SEGS if _look["hair_style"] == "buzz" else SEGS + 4
+	# a thin shell takes the sides of the skull under it, or skin shows through in specks
+	var segs := SEGS if thick <= 0.011 else SEGS + 4
 	var rows := 6
 	var pts := []
 	var cols := []
@@ -1592,8 +1685,8 @@ func _cap(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, front: float
 	_grid(st, pts, cols)
 
 
-## Hair that hangs: a curtain with an inside, from ear to ear behind the head, `levels` high to low.
-func _curtain(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, levels: Array, flare: Array) -> void:
+## Hair that hangs: a curtain with an inside, behind the head from `from` rad each side of the face, `levels` high to low.
+func _curtain(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, levels: Array, flare: Array, from := 1.32) -> void:
 	var n := 11
 	var pts := []
 	var cols := []
@@ -1603,7 +1696,7 @@ func _curtain(st: SurfaceTool, xf: Transform3D, c: Color, thick: float, levels: 
 			var row := []
 			var crow := []
 			for i in n:
-				var a := lerpf(1.32, TAU - 1.32, float(i) / (n - 1))
+				var a := lerpf(from, TAU - from, float(i) / (n - 1))
 				var edge := i == 0 or i == n - 1
 				var v := _skull(0.045, a)
 				var r := Vector3(v.x, 0, v.z)

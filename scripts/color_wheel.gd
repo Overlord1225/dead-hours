@@ -1,89 +1,144 @@
 extends Control
-## A colour wheel: hue around, strength out from the middle. Brightness is `value`, set by a slider beside it.
-## A finger works it as the mouse does (the engine makes mouse events of touches).
+## The colour wheel: a ring of square swatches, worked as the WEAPON wheel is (touch_controls.gd): hold a colour button, slide to a slice
+## and let go; or tap the button and then tap a colour. A press off the wheel closes it. A finger works it as
+## the mouse does (the engine makes mouse events of touches). Only the direction from the middle counts, as on
+## the WEAPON wheel, so a thumb has much more to hit than the swatch itself.
 
-signal picked
+signal picked(color: String)
 
 const UI := preload("res://scripts/ui.gd")
-const SIZE_PX := 256  # of the drawn picture
-const KNOB := 14.0
-const LIT := 0.6  # the wheel is never drawn darker, and a touch on it brightens a colour at least this far
+const SLID := 30.0  # pixels from where it was pressed before letting go counts as a pick
+const SWATCH := 56.0  # the side of a square, where there is room
+const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
 
-static var _picture: ImageTexture
-
-var hue := 0.0
-var strength := 0.0
-var value := 1.0:
-	set(v):
-		value = v
-		queue_redraw()
-var _held := false
+var colors: Array = []  # around the ring from the top, as "#rrggbb"
+var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
+var title := ""
+var _over := ""  # the colour under the finger
+var _from := Vector2.ZERO  # where the opening press was
+var _opening := false  # that press has not been let go yet
+var _pressed := false  # a later press on the wheel
+var _plate: StyleBox = UI.plate("white", UI.INK, 0, true, "octagon")
 
 
 func _ready() -> void:
-	resized.connect(queue_redraw)
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-## Shows `c` on the wheel. Nothing is emitted.
-func set_color(c: Color) -> void:
-	hue = c.h
-	strength = c.s
-	value = c.v
+## `at` is where the finger is, on the screen.
+func open(new_title: String, choices: Array, now: String, at: Vector2) -> void:
+	title = new_title
+	colors = choices
+	current = now.to_lower()
+	_over = ""
+	_from = at
+	_opening = true
+	_pressed = false
+	visible = true
+	queue_redraw()
 
 
-func color() -> Color:
-	return Color.from_hsv(hue, strength, value)
+func close() -> void:
+	visible = false
+
+
+func _middle() -> Vector2:
+	return Vector2(size.x * 0.5, size.y * 0.5 + 22.0)  # under the title
 
 
 func _radius() -> float:
-	return minf(size.x, size.y) * 0.5 - KNOB
+	return minf(size.x * 0.5 - 8.0, size.y * 0.5 - 30.0)
 
 
-func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		var near: bool = e.position.distance_to(size * 0.5) <= _radius() + KNOB
-		_held = e.pressed and near
-		if _held:
-			_take(e.position)
-		accept_event()
-	elif e is InputEventMouseMotion and _held:
-		_take(e.position)  # a finger that slides off the edge stays at the strongest colour
-		accept_event()
+## The distance from the middle to the swatches.
+func _ring() -> float:
+	return _radius() - SWATCH * 0.75
 
 
-func _take(at: Vector2) -> void:
-	var off := at - size * 0.5
-	value = maxf(value, LIT)  # else a finger on a near-black colour would seem to do nothing
-	hue = fposmod(off.angle() / TAU, 1.0)
-	strength = clampf(off.length() / _radius(), 0.0, 1.0)
-	queue_redraw()
-	picked.emit()
+## Where the middle of swatch `i` is, in the wheel's own pixels.
+func slice_at(i: int) -> Vector2:
+	return _middle() + Vector2.UP.rotated(TAU * i / colors.size()) * _ring()
 
 
-static func _wheel_picture() -> ImageTexture:
-	if _picture == null:
-		var img := Image.create(SIZE_PX, SIZE_PX, false, Image.FORMAT_RGBA8)
-		var half := SIZE_PX * 0.5
-		for y in SIZE_PX:
-			for x in SIZE_PX:
-				var off := Vector2(x + 0.5 - half, y + 0.5 - half)
-				var r := off.length()
-				if r <= half:
-					var c := Color.from_hsv(fposmod(off.angle() / TAU, 1.0), minf(r / (half - 1.0), 1.0), 1.0)
-					c.a = clampf(half - r, 0.0, 1.0)  # a smooth edge
-					img.set_pixel(x, y, c)
-		_picture = ImageTexture.create_from_image(img)
-	return _picture
+## The colour a finger at `at` stands for, "" off the ring.
+func color_at(at: Vector2) -> String:
+	var off := at - _middle()
+	var share := off.length() / _radius()
+	if share < HUB or share > 1.12:  # a finger a little past the rim still counts
+		return ""
+	return colors[posmod(roundi((off.angle() + PI * 0.5) / TAU * colors.size()), colors.size())]
+
+
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var mouse := e as InputEventMouse
+	if mouse == null:
+		return
+	var at: Vector2 = get_global_transform_with_canvas().affine_inverse() * mouse.position
+	if mouse is InputEventMouseMotion:
+		_over = color_at(at)
+		queue_redraw()
+		return
+	var button := mouse as InputEventMouseButton
+	if button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _opening:
+		# the press that opened it: its release goes on to the button, which holds the mouse
+		if not button.pressed:
+			_opening = false
+			if mouse.position.distance_to(_from) > SLID:
+				_release(at)
+		return
+	get_viewport().set_input_as_handled()  # nothing under the wheel answers while it is open
+	if button.pressed:
+		_pressed = true
+		_over = color_at(at)
+		queue_redraw()
+	elif _pressed:
+		_pressed = false
+		_release(at)
+
+
+## Picks the colour let go over; anywhere else, the wheel just closes.
+func _release(at: Vector2) -> void:
+	var c := color_at(at)
+	close()
+	if c != "":
+		picked.emit(c)
+
+
+## One square, turned to face the middle.
+func _swatch(i: int, side: float, fill: Color, edge: Color, width: float) -> void:
+	draw_set_transform(slice_at(i), TAU * i / colors.size())
+	var r := Rect2(-Vector2.ONE * side * 0.5, Vector2.ONE * side)
+	draw_rect(r.grow(width), UI.INK)
+	draw_rect(r.grow(width - 2.0), edge)
+	draw_rect(r, fill)
+	draw_set_transform(Vector2.ZERO, 0.0)
 
 
 func _draw() -> void:
-	var mid := size * 0.5
+	var mid := _middle()
 	var r := _radius()
-	# dimming the whole picture is the same as lowering the brightness
-	var light := maxf(value, LIT)
-	draw_texture_rect(_wheel_picture(), Rect2(mid - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, Color(light, light, light))
-	draw_arc(mid, r + 2.0, 0.0, TAU, 96, UI.BONE, 3.0, true)
-	var at := mid + Vector2.from_angle(hue * TAU) * strength * r
-	draw_circle(at, KNOB, color())
-	draw_arc(at, KNOB, 0.0, TAU, 32, UI.INK, 6.0, true)
-	draw_arc(at, KNOB, 0.0, TAU, 32, UI.BONE, 2.5, true)
+	draw_circle(mid, r + 8.0, Color(UI.INK, 0.94))
+	draw_arc(mid, r + 5.0, 0.0, TAU, 96, UI.YELLOW, 6.0, true)
+	var side := minf(SWATCH, TAU * _ring() / colors.size() - 8.0)
+	for i in colors.size():
+		var worn: bool = colors[i] == current
+		_swatch(i, side, Color(colors[i]), UI.BONE if worn else UI.INK, 6.0 if worn else 3.0)
+	# the one under the finger stands out, as the weapon wheel's yellow sign does
+	var over := colors.find(_over)
+	if over >= 0:
+		_swatch(over, side * 1.5, Color(_over), UI.YELLOW, 8.0)
+	var hub := r * HUB - 12.0
+	draw_style_box(_plate, Rect2(mid - Vector2.ONE * hub, Vector2.ONE * hub * 2.0))
+	var shown := _over if _over != "" else current
+	if shown != "":
+		draw_rect(Rect2(mid - Vector2.ONE * hub * 0.45, Vector2.ONE * hub * 0.9).grow(5.0), UI.INK)
+		draw_rect(Rect2(mid - Vector2.ONE * hub * 0.45, Vector2.ONE * hub * 0.9), Color(shown))
+	var f := UI.font(true)
+	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	draw_style_box(UI.box(UI.INK, 8, 0, 3, UI.YELLOW), Rect2(mid.x - w * 0.5 - 18.0, mid.y - r - 50.0, w + 36.0, 44.0))
+	draw_string(f, Vector2(mid.x - w * 0.5, mid.y - r - 18.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.TEXT)

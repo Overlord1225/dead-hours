@@ -5,10 +5,16 @@ extends RefCounted
 
 const GENDERS := ["male", "female"]
 const HAIR_STYLES := ["short", "long", "bob", "ponytail", "pigtails", "bun", "curly", "spiky", "buzz", "bald", "undercut", "mohawk",
-	"afro", "braid"]
+	"afro", "braid",
+	# new ones go at the end: the order of the ones before is what saved looks and the arrows know
+	"side_part", "center_part", "slick", "crew", "mullet", "top_knot",
+	"pixie", "shoulder", "bangs", "high_pony", "twin_braids", "twin_buns"]
 const HAIR_STYLE_LABELS := {"short": "Short", "long": "Long", "bob": "Bob", "ponytail": "Ponytail",
 	"pigtails": "Pigtails", "bun": "Bun", "curly": "Curly", "spiky": "Spiky", "buzz": "Buzz cut", "bald": "Bald", "undercut": "Undercut",
-	"mohawk": "Mohawk", "afro": "Afro", "braid": "Braid"}
+	"mohawk": "Mohawk", "afro": "Afro", "braid": "Braid",
+	"side_part": "Side part", "center_part": "Curtains", "slick": "Slicked back", "crew": "Crew cut", "mullet": "Mullet",
+	"top_knot": "Top knot", "pixie": "Pixie cut", "shoulder": "Shoulder length", "bangs": "Long with bangs",
+	"high_pony": "High ponytail", "twin_braids": "Twin braids", "twin_buns": "Twin buns"}
 const BEARDS := ["none", "stubble", "moustache", "goatee", "beard"]
 const BEARD_LABELS := {"none": "No facial hair", "stubble": "Stubble", "moustache": "Moustache", "goatee": "Goatee",
 	"beard": "Full beard"}
@@ -34,7 +40,15 @@ const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "rou
 	"shades": "Shades", "aviator": "Aviators", "sport": "Sport visor"}
 ## What a hat looks like until it is given a colour of its own (see "hat_color").
 const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232")}
-const HAT_COLORS := ["#b9964f", "#2e6f40", "#a83232", "#2a3f6b", "#211f1f", "#d6d6d6", "#e07a2a", "#8e5ac2"]
+## The choices around the colour wheel, from the top. Any #rrggbb stays valid in a saved look.
+const HAIR_WHEEL := ["#0b0a0a", "#1b1410", "#3a2616", "#4e3220", "#6b4423", "#8a5a30", "#a8793a", "#c49a52",
+	"#d8b45c", "#ecd79a", "#f4f1ea", "#d9d4cb", "#b4b4b4", "#8c8c8c", "#55524f", "#5b2a1a",
+	"#7a1f14", "#a8321c", "#b8602a", "#d97a34", "#e0c83a", "#9ac24a", "#4fa05a", "#2f6b5a",
+	"#3aa8a0", "#3f7ac4", "#2a3f6b", "#5a3a7a", "#8a4fc0", "#c4628a", "#e882b4", "#d93a3a"]
+const CLOTH_WHEEL := ["#c24a4a", "#a83232", "#7a2e3a", "#b05a78", "#d88aa0", "#8e5ac2", "#2a3f6b", "#26345c",
+	"#2f4a7a", "#4a78c2", "#5a7fa8", "#18998a", "#4ac27a", "#2e6f40", "#5a5a3a", "#b9964f",
+	"#c59b34", "#e0b020", "#e07a2a", "#8a6a48", "#6b4a2e", "#4a3320", "#4a2a2a", "#a89674",
+	"#e2d9bd", "#eeeeee", "#d6d6d6", "#7a7a82", "#3a3a3a", "#35384f", "#1c1c24", "#211f1f"]
 const TOWELS := ["none", "towel"]
 const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
 const BACKS := ["none", "sling", "backpack", "hiking"]

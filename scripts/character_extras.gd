@@ -5,6 +5,7 @@ extends RefCounted
 
 const TORSO_Y := 1.15  # height of the torso part; the heights here are from the ground
 const HEAD_K := 0.86  # head accessories were drawn for a head this much bigger
+const DOME_AT := Vector3(0, 0.056, -0.004)  # m: the middle of the rim of a cap or beanie, from the head's middle
 
 const CAP := Color("#2e6f40")
 const BEANIE := Color("#a83232")
@@ -63,11 +64,18 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 			tube(m, st, Vector3(0, 0.165, 0) * k, 0.30 * k, 0.015 * k, 0.17 * k, straw, Basis.IDENTITY, 14)
 			tube(m, st, Vector3(0, 0.08, 0) * k, 0.305 * k, 0.305 * k, 0.014 * k, STRAW_DARK if painted == "" else straw.darkened(0.35), Basis.IDENTITY, 14)
 		"cap":
-			m._ball(st, Vector3(0, 0.074, -0.006) * k, Vector3(0.145, 0.115, 0.162) * k, cap, 8, 5)
-			box(m, st, Vector3(0, 0.082, 0.19) * k, Vector3(0.16, 0.014, 0.12) * k, cap.darkened(0.3), Basis(Vector3.RIGHT, 0.12))
+			_dome(m, st, cap, -0.17)
+			var peak := Basis(Vector3.RIGHT, 0.16)  # rounded, and down a little at the front
+			m._loft(st, [[-0.004, 0.0, 0.0, 0.0, cap.darkened(0.3)], [-0.004, 0.070, 0.074, 0.0, cap.darkened(0.3)],
+				[0.004, 0.070, 0.074, 0.0, cap.darkened(0.15)], [0.004, 0.0, 0.0, 0.0, cap.darkened(0.15)]],
+				12, 2.0, Transform3D(peak, Vector3(0, 0.068, 0.112)))
+			m._ball(st, Vector3(0, 0.146, -0.022), Vector3(0.012, 0.008, 0.012), cap.darkened(0.3), 6, 3)
 		"beanie":
-			m._ball(st, Vector3(0, 0.082, -0.012) * k, Vector3(0.143, 0.112, 0.158) * k, beanie, 8, 5)
-			tube(m, st, Vector3(0, 0.072, -0.008) * k, 0.150 * k, 0.147 * k, 0.04 * k, beanie.darkened(0.3), Basis.from_scale(Vector3(1, 1, 1.08)), 10)
+			_dome(m, st, beanie, -0.22)
+			var tilt := Transform3D(Basis(Vector3.RIGHT, -0.22), DOME_AT)
+			var cuff := beanie.darkened(0.3)
+			m._loft(st, [[-0.014, 0.106, 0.118, 0.0, cuff], [-0.008, 0.111, 0.123, 0.0, cuff],
+				[0.020, 0.108, 0.120, 0.0, cuff], [0.026, 0.102, 0.114, 0.0, cuff]], 10, 2.0, tilt)
 		"nurse":
 			box(m, st, Vector3(0, 0.15, 0.05) * k, Vector3(0.16, 0.05, 0.07) * k, WHITE)
 			box(m, st, Vector3(0, 0.15, 0.087) * k, Vector3(0.04, 0.012, 0.006) * k, RED)
@@ -76,7 +84,26 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 			tube(m, st, Vector3(0, 0.125, 0) * k, 0.125 * k, 0.155 * k, 0.06 * k, POLICE, Basis.IDENTITY, 10)
 			box(m, st, Vector3(0, 0.095, 0.15) * k, Vector3(0.17, 0.012, 0.08) * k, Color("#18191d"), Basis(Vector3.RIGHT, 0.2))
 			m._ball(st, Vector3(0, 0.125, 0.145) * k, Vector3(0.02, 0.022, 0.012) * k, GOLD, 6, 3)
-	_glasses(m, st, str(look.get("glasses", "none")))
+	_glasses(m, st, str(look.get("glasses", "none")), _arm_x(look))
+
+
+## The crown of a cap or beanie, over the skull and the pressed hair; `tilt` lifts its front off the brow.
+## Its sizes are in metres, and it is closed underneath.
+static func _dome(m, st: SurfaceTool, color: Color, tilt: float) -> void:
+	var low := color.darkened(0.12)
+	m._loft(st, [[-0.012, 0.0, 0.0, 0.0, low], [-0.012, 0.103, 0.115, 0.0, low], [0.022, 0.100, 0.112, 0.0, color],
+		[0.052, 0.085, 0.095, 0.0, color], [0.077, 0.054, 0.060, 0.0, color], [0.090, 0.0, 0.0, 0.0, color]],
+		10, 2.0, Transform3D(Basis(Vector3.RIGHT, tilt), DOME_AT))
+
+
+## How far out from the middle, in metres, the arms of glasses run to lie over the hair at the temples.
+static func _arm_x(look: Dictionary) -> float:
+	var hair: String = look.get("hair_style", "short")
+	if hair == "bald":
+		return 0.091
+	if str(look.get("hat", "none")) != "none" or hair in ["undercut", "mohawk", "top_knot"]:
+		return 0.098
+	return 0.117 if hair in ["long", "bob", "curly", "afro", "shoulder", "bangs", "pixie"] else 0.111
 
 
 ## A lens facing forward: a flat disc, `wide` by `high` across.
@@ -86,7 +113,22 @@ static func _lens(m, st: SurfaceTool, at: Vector3, wide: float, high: float, col
 	tube(m, st, at * HEAD_K, wide * 0.5 * HEAD_K, wide * 0.5 * HEAD_K, 0.006 * HEAD_K, color, shape, 12)
 
 
-static func _glasses(m, st: SurfaceTool, kind: String) -> void:
+## A thin bar from `a` to `b`, in metres.
+static func _bar(m, st: SurfaceTool, a: Vector3, b: Vector3, thick: float, color: Color) -> void:
+	box(m, st, (a + b) * 0.5, Vector3(thick, thick, a.distance_to(b) + thick * 0.5), color, Basis.looking_at(b - a))
+
+
+## One arm: from the corner of the frame back along the head to the ear, with a hook down behind it.
+static func _arm(m, st: SurfaceTool, side: float, corner: float, out: float, y: float, color: Color) -> void:
+	var hinge := Vector3(side * corner, y, 0.105)
+	var temple := Vector3(side * out, y, 0.068)
+	var ear := Vector3(side * out, y - 0.002, -0.004)
+	_bar(m, st, hinge, temple, 0.010, color)
+	_bar(m, st, temple, ear, 0.010, color)
+	_bar(m, st, ear, ear + Vector3(0, -0.026, -0.016), 0.010, color)
+
+
+static func _glasses(m, st: SurfaceTool, kind: String, out: float) -> void:
 	if kind == "none":
 		return
 	var k := HEAD_K
@@ -97,13 +139,15 @@ static func _glasses(m, st: SurfaceTool, kind: String) -> void:
 		var tint := Color("#d2571f")
 		box(m, st, Vector3(0, 0.022, 0.126) * k, Vector3(0.13, 0.04, 0.008) * k, tint)
 		box(m, st, Vector3(0, 0.046, 0.126) * k, Vector3(0.135, 0.01, 0.012) * k, dark)
-		for x in [-1.0, 1.0]:
-			box(m, st, Vector3(x * 0.082, 0.022, 0.108) * k, Vector3(0.05, 0.04, 0.008) * k, tint, Basis(Vector3.UP, x * 0.75))
-			box(m, st, Vector3(x * 0.103, 0.032, 0.04) * k, Vector3(0.01, 0.016, 0.11) * k, dark)
+		for side in [-1.0, 1.0]:
+			box(m, st, Vector3(side * 0.082, 0.022, 0.115) * k, Vector3(0.05, 0.04, 0.008) * k, tint, Basis(Vector3.UP, side * 0.5))
+			_arm(m, st, side, 0.087, out, 0.027, dark)
 		return
 	box(m, st, Vector3(0, 0.028 if kind == "aviator" else 0.02, 0.122) * k, Vector3(0.03, 0.008, 0.008) * k, frame)
 	for side in [-1.0, 1.0]:
 		var x: float = side * 0.046
+		var edge := 0.077  # the outer edge of a lens, where its arm starts
+		var high := 0.02
 		match kind:
 			"glasses":
 				box(m, st, Vector3(x, 0.02, 0.119) * k, Vector3(0.062, 0.042, 0.008) * k, dark)
@@ -111,13 +155,17 @@ static func _glasses(m, st: SurfaceTool, kind: String) -> void:
 			"round":
 				_lens(m, st, Vector3(x, 0.02, 0.121), 0.064, 0.064, frame)
 				_lens(m, st, Vector3(x, 0.02, 0.124), 0.048, 0.048, clear)
+				edge = 0.078
 			"shades":
 				box(m, st, Vector3(x, 0.022, 0.122) * k, Vector3(0.07, 0.042, 0.01) * k, dark)
 				box(m, st, Vector3(x - 0.012, 0.031, 0.128) * k, Vector3(0.022, 0.007, 0.002) * k, Color("#6f7682"))  # a glint
+				edge = 0.081
+				high = 0.032
 			"aviator":
 				_lens(m, st, Vector3(x, 0.012, 0.121), 0.072, 0.064, frame)
 				_lens(m, st, Vector3(x, 0.012, 0.125), 0.060, 0.052, Color("#2f4a3a"))
-		box(m, st, Vector3(side * 0.103, 0.025, 0.055) * k, Vector3(0.008, 0.01, 0.13) * k, frame)
+				edge = 0.080
+		_arm(m, st, side, edge * k, out, high * k, frame)
 
 
 # ---------------------------------------------------------------- torso
