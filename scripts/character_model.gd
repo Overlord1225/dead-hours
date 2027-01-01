@@ -99,6 +99,9 @@ static var _silhouette_mat: StandardMaterial3D
 static var _outline_mat: StandardMaterial3D
 var team: Variant  # the Color of this player's rim, null for none (player.gd)
 var _team_mat: StandardMaterial3D
+var friend_shape := 0  # see set_friend_shape
+var _friend_mat: StandardMaterial3D
+var _solid := {}  # part -> its own material, while only the shape is drawn
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
 
@@ -271,6 +274,7 @@ func hold(spec: String) -> void:
 	grip.add_child(item)
 	_held_node = grip
 	grip.set_meta("carry", grip.rotation.x)
+	grip.visible = friend_shape != 2
 	_lamp = null
 	if spec.get_slice(":", 1).to_int() & WeaponModels.FLASHLIGHT:
 		_lamp = SpotLight3D.new()
@@ -332,6 +336,36 @@ func set_team(color: Variant) -> void:
 	_overlay()
 
 
+## A faint shape in the team colour, by which a friend is found: 0 none, 1 where something stands in front of the
+## body (which is drawn as usual), 2 the shape and nothing else, for one who would not be drawn at all.
+func set_friend_shape(mode: int) -> void:
+	if _torso == null:
+		return
+	var color := Color(team if team != null else Color.WHITE, 0.45)
+	if mode == friend_shape and (mode == 0 or _friend_mat.albedo_color == color):
+		return
+	for m in _solid:
+		m.material_override = _solid[m]
+	_solid.clear()
+	friend_shape = mode
+	if mode != 0:
+		if _friend_mat == null:
+			_friend_mat = StandardMaterial3D.new()
+			_friend_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_friend_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_friend_mat.render_priority = 105  # over the darkness indoors (indoor_view.gd, 100)
+		_friend_mat.albedo_color = color
+		_friend_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED if mode == 1 else BaseMaterial3D.DEPTH_TEST_DEFAULT
+		_friend_mat.no_depth_test = mode == 2
+	if mode == 2:
+		for m in _parts():
+			_solid[m] = m.material_override
+			m.material_override = _friend_mat
+	if _held_node != null:
+		_held_node.visible = mode != 2
+	_overlay()
+
+
 static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -355,6 +389,12 @@ func _overlay() -> void:
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
 	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else (_team_mat if team != null else null))
+	if friend_shape == 1:  # the rim is drawn with it, as usual
+		_friend_mat.next_pass = _team_mat if team != null else null
+		want = _friend_mat
+	elif friend_shape == 2:
+		_friend_mat.next_pass = null
+		want = null
 	if _torso.material_overlay == want:
 		return
 	for m in _parts():

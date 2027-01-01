@@ -832,7 +832,8 @@ func _near_side(r: Rect2, room: Rect2) -> bool:
 
 
 ## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:
-## anything else would give an interior away.
+## anything else would give an interior away. Other players are not among them: they have their own shape in their
+## colour (player.gd shows_through), and none at all with PvP on.
 func _update_silhouettes(delta: float) -> void:
 	_silhouette_timer -= delta
 	if _silhouette_timer > 0.0:
@@ -841,7 +842,8 @@ func _update_silhouettes(delta: float) -> void:
 	var outdoors := local_player() != null and not _building.has_area()
 	for n in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("zombies"):
 		# The local player also shows through a yard fence that covers its legs.
-		n._model.set_silhouette(outdoors and n.visible and (_behind_building(n.position)
+		var friend: bool = n != local_player() and n.is_in_group("players")
+		n._model.set_silhouette(not friend and outdoors and n.visible and (_behind_building(n.position)
 				or n == local_player() and camera_hides(n.position + Vector3(0.0, 0.5, 0.0))))
 
 

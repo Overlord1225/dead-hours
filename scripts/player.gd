@@ -497,10 +497,13 @@ func _process(_delta: float) -> void:
 	_tick_bubble(_delta)
 	# Someone more than half a storey above the local player is not drawn, name and light included.
 	var lp := get_tree().get_first_node_in_group("local_player")
-	visible = lp == null or position.y - lp.position.y <= GEOM.STOREY * 0.5 \
-		and (lp == self or get_tree().current_scene.can_see(position))
+	var unseen: bool = lp != null and (position.y - lp.position.y > GEOM.STOREY * 0.5
+		or lp != self and not get_tree().current_scene.can_see(position))
+	var through := shows_through()
+	visible = through or not unseen
+	_model.set_friend_shape((2 if unseen else 1) if through else 0)
 	collision_layer = 0 if (dead or in_car) else 1
-	_light.visible = (not dead) and GameState.daylight() < 0.5
+	_light.visible = (not dead) and not unseen and GameState.daylight() < 0.5
 	_label.text = "%s\n%d" % [display_name, int(health)]
 	_show_colour()
 	if _look_key() != _applied_look:
@@ -512,6 +515,11 @@ func _process(_delta: float) -> void:
 			look_held += ":%d" % mods
 	_model.hold("" if dead or in_car else look_held)
 	_model.lamp(GameState.daylight() < 0.5)
+
+
+## True for another player who is seen through walls and floors: friends are, unless players can hurt each other.
+func shows_through() -> bool:
+	return not is_multiplayer_authority() and not dead and not in_car and not Net.rules["pvp"]
 
 
 ## The player's colour: a badge beside the name and a rim on the body. One's own rim only shows in company.

@@ -4,6 +4,7 @@ extends SceneTree
 ## A conducts: it runs the checks and asks the others to act through a Link node every process has.
 
 const PlayerBadge := preload("res://scripts/player_badge.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
 
 var role := ""
 var port := 0
@@ -137,7 +138,16 @@ func act(what: String, args: Array) -> Variant:
 		"say":
 			world.get_node("Chat").send(args[0])
 		"move":
+			player.set_physics_process(true)
 			player.position = args[0]
+		"float":  # held up in the air, where the world would put them back on the ground
+			player.set_physics_process(false)
+			player.position = args[0]
+		"pvp":  # the host by itself, a server's admin by command
+			if role == "host":
+				world.set_rule("pvp", args[0])
+			else:
+				world.get_node("Chat").send("/pvp on" if args[0] else "/pvp off")
 		"bye":
 			create_timer(1.0).timeout.connect(_end)
 	return true
@@ -171,6 +181,7 @@ func _conduct() -> void:
 	await sleep(3.0)
 	var mate := "host" if hosted else "B"
 	await _check_colours(mate)
+	await _check_walls(mate)
 	for who in _others():
 		await on(who, "bye")
 	await sleep(0.5)
@@ -200,3 +211,56 @@ func _check_colours(mate: String) -> void:
 	var last: Node = panel._lines.get_child(panel._lines.get_child_count() - 1)
 	check("chat name only is coloured", last.get_meta("runs", []) == [["Late" + mate, world.color_of(him)], [": hi [b]x", null]],
 			str(last.get_meta("runs", [])))
+
+
+## The middle of the ground floor room of the two buildings nearest `from`, nearest first.
+func _rooms_near(from: Vector3) -> Array:
+	var c := Vector2i((Vector2(from.x, from.z) / 32.0).floor())
+	var found: Array = []  # [distance, point, building]
+	for x in range(-3, 4):
+		for z in range(-3, 4):
+			for b in world.map.plan(c + Vector2i(x, z))["buildings"]:
+				if b["rooms"].is_empty():
+					continue
+				var mid := Rect2(b["rooms"][0]["rect"]).get_center()
+				var at := Vector3(mid.x, 0.0, mid.y)
+				if found.all(func(f): return Rect2(f[2]) != Rect2(b["full"])):
+					found.append([at.distance_to(from), at, b["full"]])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	return found.slice(0, 2).map(func(f): return f[1])
+
+
+func _check_walls(mate: String) -> void:
+	var friend := body(mate)
+	var shape := func() -> int: return friend._model.friend_shape
+	# out in the open, both of them
+	check("friend shape behind things", await until(func(): return friend.visible and shape.call() == 1), "%s %s" % [friend.visible, shape.call()])
+	# two storeys over one's head: not drawn before, only their shape now
+	await on(mate, "float", [player.position + Vector3(2, GEOM.STOREY * 2.0, 0)])
+	await sleep(1.5)
+	check("friend above still shows", friend.visible and shape.call() == 2, "%s %s y=%.1f" % [friend.visible, shape.call(), friend.position.y])
+	# each in another building
+	var rooms := _rooms_near(player.position)
+	check("two buildings near", rooms.size() == 2, str(rooms))
+	if rooms.size() < 2:
+		return
+	player.collision_mask = 0  # a room's middle may be taken by furniture
+	player.position = rooms[0]
+	await on(mate, "move", [rooms[1]])
+	check("friend in another building is out of sight", await until(func(): return not world.can_see(friend.position)), str(friend.position))
+	await sleep(0.5)
+	check("friend still drawn", friend.visible)
+	check("friend shape on", shape.call() == 2, str(shape.call()))
+	check("only the shape is drawn", friend._model._torso.material_override.no_depth_test)
+	check("no blue silhouette on a friend", not friend._model._shaded)
+	await on("host" if hosted else role, "pvp", [true])
+	check("pvp reaches everyone", await until(func(): return net.rules["pvp"]))
+	await sleep(0.3)
+	check("pvp: no shape", shape.call() == 0, str(shape.call()))
+	check("pvp: not drawn out of sight", not friend.visible)
+	check("pvp: the body is itself again", not friend._model._torso.material_override.no_depth_test)
+	await on("host" if hosted else role, "pvp", [false])
+	check("pvp off: shows again", await until(func(): return friend.visible and shape.call() == 2))
+	player.position = rooms[1] + Vector3(1, 0, 0)
+	check("in the same room: drawn as usual", await until(func(): return world.can_see(friend.position) and shape.call() == 1), str(shape.call()))
+	player.collision_mask = 1
