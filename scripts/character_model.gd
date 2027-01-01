@@ -438,7 +438,7 @@ func _overlay() -> void:
 	if _torso == null:
 		return
 	if outlined and _outline_mat == null:
-		_outline_mat = _rim(Color(0.93, 0.06, 0.05), 0.025)
+		_outline_mat = _rim(Color(0.93, 0.06, 0.05), 0.04)
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

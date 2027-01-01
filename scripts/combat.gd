@@ -8,6 +8,7 @@ const PVP_DAMAGE := 0.5  # of what the same hit does to a zombie: no single hit 
 const PVP_MAX_HIT := 170.0  # the most a hit may claim; no weapon reaches it
 const PVP_MAX_DIST := 35.0
 const MAX_SPREAD := 0.6
+const MELEE_EXTRA := 0.2  # m every blow reaches past its weapon's own range: a zombie is a body, not a point
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
 const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50,
@@ -16,7 +17,7 @@ const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "
 const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
 
-const STOMP_RANGE := 1.2  # m to a downed zombie
+const STOMP_RANGE := 1.4  # m to a downed zombie
 const STOMP_DAMAGE := 25.0
 const STOMP_COOLDOWN := 0.7
 const STOMP_STAMINA := 6.0
@@ -120,12 +121,14 @@ static func stats(info: Dictionary, throwing: bool = false) -> Dictionary:
 		return stats(STONE_THROW if throwing else STONE_STRIKE)
 	var t: String = str(info.get("type", ""))
 	if t != "melee" and t != "firearm":
-		return FIST.duplicate()
+		var bare := FIST.duplicate()
+		bare["range"] = float(bare["range"]) + MELEE_EXTRA
+		return bare
 	var cls: String = str(info.get("class", "blunt" if t == "melee" else "pistol"))
 	var s := {
 		"class": cls,
 		"damage": float(info["damage"]),
-		"range": float(info["range"]),
+		"range": float(info["range"]) + (MELEE_EXTRA if t == "melee" else 0.0),
 		"noise": float(info["noise"]),
 		"cooldown": float(info.get("cooldown", 0.5)),
 		"targets": int(info.get("targets", 1)),

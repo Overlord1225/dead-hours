@@ -34,10 +34,10 @@ const WALK_NOISE_RADIUS := 4.0  # crouching is silent
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const RECOIL_UNSETTLE := 0.4  # of its settling time, what a shot takes back from the aim
-const INTERACT_RANGE := 2.1
-const SINK_RANGE := 1.6
+const INTERACT_RANGE := 2.3
+const SINK_RANGE := 1.8
 const VEHICLE_RANGE := 2.4
-const ANY_WAY_RANGE := 0.9  # m: this near, USE works whichever way one faces
+const ANY_WAY_RANGE := 1.2  # m: this near, USE works whichever way one faces
 const USE_CONE := 0.25  # further off: the cosine of the widest angle from straight ahead
 const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
 const CAM_YAW := PI / 4.0  # 45 degrees: the view at the start, turned by dragging from there (cam_yaw)
@@ -51,9 +51,9 @@ const CAM_SIZE_MAX := 16.0
 const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 
 # Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
-const HUNGER_RATE := 100.0 / (45.0 * 60.0)  # full to empty in 45 real minutes
-const THIRST_RATE := 100.0 / (30.0 * 60.0)  # in 30
-const FATIGUE_RATE := 100.0 / (60.0 * 60.0)  # in 60
+const HUNGER_RATE := 100.0 / (55.0 * 60.0)  # full to empty in 55 real minutes
+const THIRST_RATE := 100.0 / (35.0 * 60.0)  # in 35
+const FATIGUE_RATE := 100.0 / (75.0 * 60.0)  # in 75
 const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
 # Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
@@ -77,13 +77,16 @@ const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
 const COOK_SECONDS := 14.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
-const SICK_ROTTEN := 30.0  # seconds sick after rotten food
-const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
+const SICK_ROTTEN := 60.0  # seconds sick after rotten food
+const SICK_RISKY := 40.0  # after raw food, tap or dirty water (when it makes you sick)
 const TAP_SICK := 0.15  # chance that tap water, from the tap or from a bottle filled there, makes one sick
 const DIRTY_SICK := 0.6  # and dirty water
 const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
+const STARVE_DRAIN := 0.2  # health per second with no food left
+const PARCHED_DRAIN := 0.4  # with no water
+const SPENT_DRAIN := 0.05  # with no rest
 const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
 const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
@@ -109,7 +112,7 @@ const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
-const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.075, "bite": 0.125, "fracture": 0.0}
+const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.06, "bite": 0.1, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso"], "arms": ["torso"], "legs": ["legs", "feet"]}
@@ -1218,7 +1221,7 @@ func weapon_stats(throwing: bool = false) -> Dictionary:
 func _wants_throw() -> bool:
 	if not readying or not ItemDB.info(str(inv.equipped.get("id", ""))).get("throwable", false):
 		return false
-	var reach: float = Combat.STONE_STRIKE["range"]
+	var reach: float = Combat.stats(Combat.STONE_STRIKE)["range"]
 	for t in _targets():
 		if t.visible and not _is_down(t) and _flat_to(t.position).length() <= reach and _line_clear(t.position):
 			return false
@@ -1635,11 +1638,11 @@ func _tick_wounds_and_survival(delta: float) -> void:
 
 	var drain := bleed
 	if hunger <= 0.0:
-		drain += 0.3
+		drain += STARVE_DRAIN
 	if thirst <= 0.0:
-		drain += 0.6
+		drain += PARCHED_DRAIN
 	if fatigue <= 0.0:
-		drain += 0.1
+		drain += SPENT_DRAIN
 	if infected:
 		var was_serious := infection_serious()
 		infection_t += delta

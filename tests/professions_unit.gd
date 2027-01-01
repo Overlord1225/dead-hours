@@ -164,7 +164,7 @@ func _check_regen() -> void:
 	p.wounds.clear()
 	p.bandage_luck = false
 	p._add_wound("arms", "bite")
-	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
+	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.1))
 	p.bandage_luck = true
 	var needs := {}
 	for i in 200:
@@ -491,11 +491,11 @@ func _check_ailments() -> void:
 	p.clear_infection()
 	p.wounds.clear()
 	check("a scratch bleeds 0.02 a second for 60 s", near(wound_lost("scratch", 0.0), 0.2) and wound_lost("scratch", 60.0) <= 0.0)
-	check("a laceration bleeds 0.075 a second", near(wound_lost("laceration", 0.0), 0.75) and near(wound_lost("laceration", 169.0), 0.75))
+	check("a laceration bleeds 0.06 a second", near(wound_lost("laceration", 0.0), 0.6) and near(wound_lost("laceration", 169.0), 0.6))
 	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
-	check("a bite wound bleeds 0.125 a second and does not stop", near(wound_lost("bite", 0.0), 1.25) and near(wound_lost("bite", 250.0), 1.25))
+	check("a bite wound bleeds 0.1 a second and does not stop", near(wound_lost("bite", 0.0), 1.0) and near(wound_lost("bite", 250.0), 1.0))
 	check("sickness drains 0.05 a second", near(health_lost(func(): p.sick = 100.0), 0.5))
-	check("sickness times and infection chance", p.SICK_ROTTEN == 30.0 and p.SICK_RISKY == 22.5 and p.INFECT_CHANCE == 0.1)
+	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 40.0 and p.INFECT_CHANCE == 0.1)
 	p.sick = 1.0
 	p.heat = 1.0
 	check("sickness raises thirst by half", near(p._thirst_mult(), 1.5))
