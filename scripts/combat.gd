@@ -11,7 +11,7 @@ const MAX_SPREAD := 0.6
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
 const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50,
-	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0,
+	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0, "throw": 0.08,
 	"smg": 0.08, "mg": 0.25, "crossbow": 0.25, "flare": 0.2}
 const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
@@ -105,8 +105,19 @@ const VIEW_SPEED := 5.0  # per second, how fast the view follows
 const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1, "stamina": 5}
 
 
-## Normalised stats for an item info dictionary. Empty or unknown input means bare fists.
-static func stats(info: Dictionary) -> Dictionary:
+## A stone in the hand: a blow with it up close, and thrown, when it is lost.
+const STONE_STRIKE := {"type": "melee", "class": "fist", "damage": 16, "range": 1.5, "arc": 0.7, "cooldown": 0.45, "noise": 3.0,
+	"stamina": 5}
+const STONE_THROW := {"type": "firearm", "class": "throw", "damage": 18, "range": 8.0, "cooldown": 1.0, "spread": 0.08,
+	"move_spread": 0.12, "recoil": 0.02, "noise": 2.0, "lure": 8.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08,
+	"settle": 0.6, "full_to": 4.0, "far_damage": 0.6}
+
+
+## Normalised stats for an item info dictionary. Empty or unknown input means bare fists. `throwing` is of a thing
+## that can be both.
+static func stats(info: Dictionary, throwing: bool = false) -> Dictionary:
+	if info.get("throwable", false):
+		return stats(STONE_THROW if throwing else STONE_STRIKE)
 	var t: String = str(info.get("type", ""))
 	if t != "melee" and t != "firearm":
 		return FIST.duplicate()

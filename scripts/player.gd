@@ -171,6 +171,7 @@ var fatigue := 100.0
 var stamina := 100.0
 var exhausted := false  # out of breath: no sprinting until stamina recovers
 var aiming := false  # aim stick or mouse is active this frame
+var _throwing := false  # what is in hand is for throwing just now, see _wants_throw
 var aim_dir := Vector3(0, 0, 1)
 var readying := false  # in the stance: ATTACK dragged, or the right mouse button
 var on_target := false  # in the stance with something to hit
@@ -671,7 +672,8 @@ func _physics_process(delta: float) -> void:
 	var reload_asked: bool = (r_down and not _r_was) or reload_tap
 	_r_was = r_down
 	if controls:
-		controls.gun_mode = Combat.is_ranged(weapon_stats()["class"])
+		var cls: String = weapon_stats()["class"]
+		controls.gun_mode = Combat.is_ranged(cls) and cls != "throw"
 	var i_down := Input.is_key_pressed(KEY_I) and not typing
 	if i_down and not _i_was and hud.bag_key_allowed():
 		hud.toggle_panel()
@@ -725,6 +727,7 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, cam_yaw)
 	_moving = dir.length() > 0.1
 	var click := _read_aim()  # before the stance: it sets the walking speed
+	_throwing = _wants_throw()
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
@@ -732,7 +735,8 @@ func _physics_process(delta: float) -> void:
 	_tick_lock(delta)
 	_tick_settle(delta)
 	_tick_reload(delta, reload_asked)  # after the stance: sprinting cancels it
-	stance = 0 if not readying else (2 if Combat.is_ranged(weapon_stats()["class"]) else 1)
+	var held_class: String = weapon_stats()["class"]
+	stance = 0 if not readying else (2 if Combat.is_ranged(held_class) and held_class != "throw" else 1)
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
 	elif _moving:
@@ -946,7 +950,7 @@ func _input(e: InputEvent) -> void:
 func _read_aim() -> bool:
 	aiming = false
 	readying = false
-	var reach: float = weapon_stats()["range"]
+	var reach: float = weapon_stats(true)["range"]
 	if controls and controls.aiming and not hud.is_panel_open():
 		var v: Vector2 = controls.aim_vector
 		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, cam_yaw).normalized()
@@ -1046,6 +1050,7 @@ func _lockable(t: Node3D, reach: float) -> bool:
 ## Out of the stance: a menu, a vehicle, resting or death.
 func _stand_down() -> void:
 	readying = false
+	_throwing = false
 	stance = 0
 	aiming = false
 	on_target = false
@@ -1178,9 +1183,10 @@ const STONES_AT_ONCE := 5
 const STONES_ENOUGH := 10  # with fewer than this in the bag, USE picks more up
 
 
-## A tirador's owner outdoors with few stones left, and nothing else in reach.
+## A tirador's owner, or one with a stone in hand, outdoors with few stones left, and nothing else in reach.
 func _can_gather() -> bool:
-	return inv.count_of("tirador") > 0 and inv.count_of("stone") < STONES_ENOUGH and not in_car \
+	return (inv.count_of("tirador") > 0 or inv.equipped.get("id", "") == "stone") and inv.count_of("stone") < STONES_ENOUGH \
+		and not in_car \
 		and _window.is_empty() and _world().can_bury(position)
 
 
@@ -1191,8 +1197,20 @@ func _gather_stones() -> void:
 		toast("Picked up stones")
 
 
-func weapon_stats() -> Dictionary:
-	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", "")))), ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
+func weapon_stats(throwing: bool = false) -> Dictionary:
+	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", ""))), throwing or _throwing),
+		ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
+
+
+## A thing that can be thrown is, in the stance with no zombie near enough to hit with it.
+func _wants_throw() -> bool:
+	if not readying or not ItemDB.info(str(inv.equipped.get("id", ""))).get("throwable", false):
+		return false
+	var reach: float = Combat.STONE_STRIKE["range"]
+	for t in _targets():
+		if t.visible and not _is_down(t) and _flat_to(t.position).length() <= reach and _line_clear(t.position):
+			return false
+	return true
 
 
 ## Fits an attachment from the bag to the gun in hand.
@@ -2373,7 +2391,8 @@ func _use_weapon(dir: Vector3) -> void:
 			w.play_fx.rpc("reload", position)
 			return
 		if fed:
-			inv.remove(st["ammo"], 1)
+			if st["class"] != "throw":  # the one thrown leaves the hand below, once the throw is worked out
+				inv.remove(st["ammo"], 1)
 		else:
 			weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		var fitted: int = ItemDB.mods_of(int(weapon["dur"]))
@@ -2402,8 +2421,8 @@ func _use_weapon(dir: Vector3) -> void:
 			var far := _wall_dist(dirs[0])
 			if far <= reach:
 				w.fx_impact.rpc(position + Vector3(0, 1.25, 0) + (dirs[0] as Vector3) * far, dirs[0])
-		_show_move(1)
-		var bang: String = {"crossbow": "bow", "blowgun": "blow"}.get(st["class"], "sling")
+		_show_move(0 if st["class"] == "throw" else 1)
+		var bang: String = {"crossbow": "bow", "blowgun": "blow", "throw": "swing"}.get(st["class"], "sling")
 		if float(st["noise"]) >= 10.0:
 			bang = "shot_big" if st["class"] in ["rifle", "shotgun", "mg"] else "shot_small"
 		w.play_fx.rpc(bang, position)
@@ -2416,9 +2435,23 @@ func _use_weapon(dir: Vector3) -> void:
 			skills.add_xp("combat", 7.0)
 		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
 		_settle_t = maxf(0.0, _settle_t - float(st["settle"]) * RECOIL_UNSETTLE)
+		if st["class"] == "throw":
+			_lose_thrown()
 	w.noise.rpc_id(1, position, noise_r)
 
 	_wear_weapon(weapon, winfo)
+
+
+## The one in hand is gone; another of the stack, or of another, takes its place.
+func _lose_thrown() -> void:
+	var thrown: String = inv.equipped["id"]
+	inv.remove_ref(inv.equipped, 1)
+	if inv.equipped.is_empty():
+		for s in inv.stacks:
+			if s["id"] == thrown:
+				inv.equipped = s
+				inv.changed.emit()
+				return
 
 
 ## One use of the weapon in hand, which costs a point of condition 1 time in its "wear"; true if that broke it.

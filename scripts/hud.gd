@@ -1080,7 +1080,7 @@ func _refresh_action(held: Dictionary) -> void:
 			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])
 			if int(ItemDB.info(id).get("tear", 0)) > 0 and not player.inv.is_worn(s):
 				acts.append(["Tear", _tear.bind(s)])
-		if t in ["melee", "firearm"]:
+		if ItemDB.is_weapon(str(s["id"])):
 			acts.append(["Unequip" if player.inv.is_equipped(s) else "Equip", player.equip_stack.bind(s)])
 		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
 			acts.append(["Store", _store.bind(s)])
@@ -1213,7 +1213,7 @@ func _refresh_status(effects: Array) -> void:
 
 
 func _weapons() -> Array:
-	return player.inv.stacks.filter(func(s): return ItemDB.info(str(s["id"])).get("type", "") in ["melee", "firearm"])
+	return player.inv.stacks.filter(func(s): return ItemDB.is_weapon(str(s["id"])))
 
 
 ## Swaps to the weapon last in hand, or the first other one.
@@ -1231,6 +1231,8 @@ func swap_weapon() -> void:
 
 func _rounds(s: Dictionary) -> String:
 	var info: Dictionary = ItemDB.info(str(s["id"]))
+	if info.get("throwable", false):
+		return str(player.inv.count_of(str(s["id"])))
 	if info.get("type", "") != "firearm":
 		return ""
 	if int(info["mag"]) == 0:

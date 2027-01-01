@@ -107,6 +107,7 @@ func _run() -> void:
 	await _check_arms()
 	await _check_corpses()
 	await _check_disposal()
+	await _check_stones()  # last: the zombies' looks follow from how many were made before
 	_end()
 
 
@@ -414,7 +415,7 @@ func _check_falling() -> void:
 
 ## A rested fighter with no modifiers at SPOT, aiming east with `weapon` ("" for fists) and no zombie left.
 ## Nothing may be awaited before the attack: the next frame reads the controls again and drops the aim.
-func ready_up(weapon: String = "") -> void:
+func ready_up(weapon: String = "", count: int = 1) -> void:
 	clear_zombies()
 	p._cancel_reload()
 	p.profession = ""
@@ -423,7 +424,7 @@ func ready_up(weapon: String = "") -> void:
 	p.inv.clear()
 	p.inv.equipped = {}
 	if weapon != "":
-		p.inv.add(weapon, 1)
+		p.inv.add(weapon, count)
 		p.inv.equipped = p.inv.stacks[0]
 		if weapon == "pistol":
 			p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(p.inv.equipped["dur"]), 5)
@@ -579,10 +580,10 @@ func hold(dir: Vector3, pixels: float = 130.0) -> void:
 
 
 ## Lifts the thumb and sets up a rested fighter with `weapon`, with the camera at rest.
-func rest_with(weapon: String = "") -> void:
+func rest_with(weapon: String = "", count: int = 1) -> void:
 	touch(0, attack, false)
 	await frames(2)
-	ready_up(weapon)
+	ready_up(weapon, count)
 	p.mouse_aim = false
 	p.aiming = false
 	await frames(2)
@@ -668,6 +669,29 @@ func _check_mouse_and_space() -> void:
 	check("a press of space shoves", p._shove_cd > 2.0, str(p._shove_cd))
 	key(KEY_SPACE, false)
 	await frames(3)
+
+
+## A stone in hand hits what is near, and is thrown, and lost, at what is farther off.
+func _check_stones() -> void:
+	await rest_with("stone", 3)
+	check("a stone is a weapon", root.get_node("/root/ItemDB").is_weapon("stone") and p.weapon_stats()["class"] == "fist")
+	var z := zombie(SPOT + EAST * 1.2)
+	z.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(1.2, 8.0))
+	await frames(60)
+	check("up close it hits and keeps the stone", z.hp < 1000 and p.inv.count_of("stone") == 3, "%d %d" % [z.hp, p.inv.count_of("stone")])
+	z.free()
+	await rest_with("stone", 2)
+	z = zombie(SPOT + EAST * 5.0)
+	z.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(5.0, 8.0))
+	await frames(40)
+	check("farther off it is thrown and lost", p.inv.count_of("stone") == 1 and not p.inv.equipped.is_empty(), str(p.inv.stacks))
+	await frames(90)
+	check("the last one thrown leaves the hand empty", p.inv.count_of("stone") == 0 and p.inv.equipped.is_empty())
+	z.free()
 
 
 func _check_lock() -> void:

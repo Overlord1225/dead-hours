@@ -5,6 +5,9 @@ const WeaponModels := preload("res://scripts/weapon_models.gd")
 const ItemModels := preload("res://scripts/item_models.gd")
 const GROUND_SIZE := 1.25  # a little over life size, to be made out from the camera
 const STONE_SIZE := 2.4  # stones are small and the colour of the road: larger still
+const OUTLINE_WIDTH := 0.03  # m, the rim round a heap of stones
+
+static var _rim: StandardMaterial3D
 
 var gid := 0
 var item_id := ""
@@ -21,6 +24,24 @@ func _ready() -> void:
 	thing.scale = Vector3.ONE * (STONE_SIZE if item_id == "stone" else GROUND_SIZE)
 	thing.rotation.y = fmod(gid * 2.4, TAU)
 	add_child(thing)
+	if item_id == "stone":
+		_outline(thing)
+
+
+## A bright rim, so that stones are made out on the road.
+func _outline(thing: Node3D) -> void:
+	if _rim == null:
+		_rim = StandardMaterial3D.new()
+		_rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_rim.cull_mode = BaseMaterial3D.CULL_FRONT
+		_rim.grow = true
+		_rim.grow_amount = OUTLINE_WIDTH / STONE_SIZE
+		_rim.albedo_color = Color(0.96, 0.84, 0.35)
+	var meshes: Array = thing.find_children("*", "MeshInstance3D", true, false)
+	if thing is MeshInstance3D:
+		meshes.append(thing)
+	for m: MeshInstance3D in meshes:
+		m.material_overlay = _rim
 
 
 ## A weapon or an attachment, flat on the ground, turned by chance but the same for everyone.

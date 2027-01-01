@@ -63,7 +63,7 @@ const ABOUT := {
 	"flare_gun": "Fires a flare that draws zombies to where it lands.",
 	"bolt": "Ammunition for the crossbow.",
 	"flare": "Ammunition for the flare gun.",
-	"stone": "Ammunition for the slingshot.",
+	"stone": "Slingshot ammunition you can also hit with or throw.",
 	"dart": "Ammunition for the blowgun.",
 	"suppressor": "Makes a gun half as loud until it wears out.",
 	"scope": "Steadies the aim of a rifle or crossbow and sees farther.",
