@@ -53,7 +53,26 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, glow
 	return m
 
 
+## A wheel on its own pivot, so that vehicle.gd can roll it and turn the front ones: a tyre, a hub and two bars
+## across the hub, without which a turning cylinder looks still.
 static func _wheel(parent: Node3D, pos: Vector3, r: float = 0.36, w: float = 0.26) -> void:
+	var pivot := Node3D.new()
+	pivot.position = pos
+	pivot.set_meta("wheel", r)
+	parent.add_child(pivot)
+	var hub := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = r * 0.55
+	disc.bottom_radius = r * 0.55
+	disc.height = w + 0.02
+	disc.radial_segments = 10
+	hub.mesh = disc
+	hub.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+	hub.material_override = _mat(CHROME)
+	pivot.add_child(hub)
+	for i in 2:
+		var bar := _box(pivot, Vector3(w + 0.04, r * 1.05, r * 0.16), Vector3.ZERO, DARK)
+		bar.rotation.x = i * PI * 0.5
 	var m := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = r
@@ -62,9 +81,8 @@ static func _wheel(parent: Node3D, pos: Vector3, r: float = 0.36, w: float = 0.2
 	c.radial_segments = 12
 	m.mesh = c
 	m.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-	m.position = pos
 	m.material_override = _mat(TYRE)
-	parent.add_child(m)
+	pivot.add_child(m)
 
 
 ## Four wheels at the given x offset (centre line to wheel) and z positions.
@@ -135,6 +153,8 @@ static func build(type: String, paint: Color, wear: int = WORN) -> Node3D:
 static func _batter(body: Node3D) -> void:
 	var tilt := 0.07
 	for m in body.get_children():
+		if not m is MeshInstance3D:
+			continue  # a wheel's pivot
 		var box := (m as MeshInstance3D).mesh as BoxMesh
 		if box != null and m.material_override == _mat(CHROME) and box.size.x > 0.7 and box.size.y < 0.2:
 			m.rotation.z = tilt

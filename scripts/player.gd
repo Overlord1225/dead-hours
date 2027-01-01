@@ -1873,6 +1873,15 @@ func _update_near() -> void:
 		if score < best and _line_clear(n.global_position, n):
 			best = score
 			_near = n
+	# Looking straight at a window nearer than the thing found means the window: a bed or shelf under it would
+	# otherwise take USE for good.
+	var faced: Dictionary = {}
+	if _near != null and not _near.is_in_group("doors") and not _near.is_in_group("vehicles"):
+		faced = _world().window_near(self)
+		if not faced.is_empty():
+			var to := Vector2(faced["at"].x - global_position.x, faced["at"].z - global_position.z)
+			if facing.dot(to.normalized()) > 0.9 and to.length() < _near.global_position.distance_to(global_position):
+				_near = null
 	near_prompt = _near.prompt() if _near else ""
 	if _near and _near.is_in_group("doors") and _near.can_lock(self):
 		near_prompt = "Locked. Open it (hold: unlock)" if _near.locked else near_prompt + " (hold: lock)"
@@ -1963,12 +1972,16 @@ func _climb_to(w: Dictionary) -> Vector3:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.exclude = [get_rid()]
-	for depth in [0.7, 1.0]:
-		for side in [0.0, 0.4, -0.4]:
+	var space := get_world_3d().direct_space_state
+	var sill: Vector3 = w["at"] + far * 0.35 + Vector3(0, 1.3, 0)  # just through the window, over low furniture
+	for depth in [0.7, 1.0, 1.4, 1.8]:  # past or beside whatever stands under the window
+		for side in [0.0, 0.4, -0.4, 0.9, -0.9]:
 			var to: Vector3 = w["at"] + far * depth + along * side
 			query.transform = Transform3D(Basis.IDENTITY, to + Vector3(0, 0.6, 0))
-			var hits := get_world_3d().direct_space_state.intersect_shape(query)
-			if not hits.any(func(h): return h["collider"] is StaticBody3D):
+			if space.intersect_shape(query).any(func(h): return h["collider"] is StaticBody3D):
+				continue
+			var way := PhysicsRayQueryParameters3D.create(sill, to + Vector3(0, 1.3, 0), 0xFFFFFFFF, [get_rid()])
+			if space.intersect_ray(way).is_empty():  # never through an inner wall
 				return to
 	return Vector3.INF
 
@@ -2342,7 +2355,10 @@ func _use_weapon(dir: Vector3) -> void:
 			if far <= reach:
 				w.fx_impact.rpc(position + Vector3(0, 1.25, 0) + (dirs[0] as Vector3) * far, dirs[0])
 		_show_move(1)
-		w.play_fx.rpc("shot" if float(st["noise"]) >= 10.0 else "swing", position)
+		var bang := "twang"
+		if float(st["noise"]) >= 10.0:
+			bang = "shot_big" if st["class"] in ["rifle", "shotgun", "mg"] else "shot_small"
+		w.play_fx.rpc(bang, position)
 		if float(st["lure"]) > 0.0:  # the stone clatters where it lands, and draws them there
 			var far := minf(reach, _wall_dist(dir))
 			for i in hits:

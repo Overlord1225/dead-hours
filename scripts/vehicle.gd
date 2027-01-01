@@ -28,6 +28,10 @@ var speed := 0.0
 var _engine: AudioStreamPlayer
 var _last := Vector3.ZERO
 var _est_speed := 0.0
+var _wheels: Array = []  # the model's wheel pivots
+var _rolled := 0.0  # rad the wheels have turned, by a metre of radius
+var _steer := 0.0
+var _last_yaw := 0.0
 var _model: Node3D
 var _smoke: CPUParticles3D
 var _lights_override := -1  # -1 automatic (on when dark), 0 off, 1 on: the driver chose
@@ -88,6 +92,7 @@ func _build_body() -> void:
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.9)
 	_model = VehicleModel.build(type, paint, VehicleModel.wear_of(id))
 	add_child(_model)
+	_wheels = _model.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("wheel"))
 	for lamp_name in ["LampL", "LampR"]:
 		var spot := SpotLight3D.new()
 		spot.spot_range = 24.0
@@ -241,9 +246,24 @@ func drive(input: Vector2, delta: float) -> float:
 	return impact
 
 
+func _turn_wheels(delta: float) -> void:
+	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var rolled := (position - _last).dot(ahead)
+	if absf(rolled) > 3.0:
+		rolled = 0.0  # put somewhere, not driven there
+	var turned := angle_difference(_last_yaw, rotation.y)
+	_last_yaw = rotation.y
+	_rolled = fposmod(_rolled + rolled, 1000.0)
+	var lock := clampf(turned / rolled * 2.5, -0.5, 0.5) if absf(rolled) > 0.01 else 0.0
+	_steer = lerpf(_steer, lock, minf(1.0, delta * 8.0))
+	for w: Node3D in _wheels:
+		w.rotation = Vector3(_rolled / float(w.get_meta("wheel")), _steer if w.position.z > 0.3 else 0.0, 0.0)
+
+
 func _process(delta: float) -> void:
 	if delta > 0.0:
 		_est_speed = lerpf(_est_speed, (position - _last).length() / delta, 0.2)
+		_turn_wheels(delta)  # from how the car has moved, so that every player sees it
 	_last = position
 	if lights != _lamps_lit:
 		_set_lamps(lights)

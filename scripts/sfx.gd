@@ -11,6 +11,8 @@ const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "gl
 ## dB on top of the caller's: every file is recorded equally loud, and these set them apart.
 const LEVEL := {"step": -9.0, "swing": -6.0, "reload": -5.0, "door": -3.0, "locked": -4.0, "pickup": -8.0,
 	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "hurt_female": -4.0, "groan": -3.0}
+## Sounds made from another's recordings at their own pitch: name -> [recordings, pitch].
+const ALIAS := {"shot_big": ["shot", 0.72], "shot_small": ["shot", 1.22], "twang": ["swing", 1.7]}
 const QUIET := -80.0
 const MENU_MUSIC_DB := -8.0
 
@@ -89,6 +91,10 @@ func volume_db_for(pos: Vector3, hear: float = HEAR_DISTANCE) -> float:
 
 
 func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear: float = HEAR_DISTANCE) -> void:
+	var pitch := 1.0
+	if ALIAS.has(sound):
+		pitch = float(ALIAS[sound][1])
+		sound = ALIAS[sound][0]
 	if not _streams.has(sound):
 		return
 	var db: float = base_db + LEVEL.get(sound, 0.0)
@@ -100,7 +106,7 @@ func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear:
 	_pool_i = (_pool_i + 1) % POOL
 	p.stream = _streams[sound]
 	p.volume_db = db
-	p.pitch_scale = randf_range(0.92, 1.08)
+	p.pitch_scale = pitch * randf_range(0.92, 1.08)
 	p.play()
 
 

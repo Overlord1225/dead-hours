@@ -845,7 +845,10 @@ func _effects(name: String, delta: float) -> void:
 		"recoil":
 			if _held_node != null and not _weapon_class() in ["blowgun", "crossbow"] and _reached("flash", t, 0.3):
 				var muzzle := _held_node.to_global(Vector3(0, 0.047, _muzzle_length()))
-				Fx.muzzle(host, muzzle, ahead)
+				if _weapon_class() == "flare":  # a burning red ball, not a bullet's flash and streak
+					Fx.spray(host, muzzle, ahead * 14.0 + Vector3(0, 2.0, 0), 0.04, 8, Color("#ff4326"), 0.09, 3.0, 0.9)
+				else:
+					Fx.muzzle(host, muzzle, ahead)
 		"stomp":
 			if _reached("stomp", t, 0.46):
 				Fx.puff(host, floor_at + ahead * 0.3 + Vector3(0, 0.04, 0), Fx.DUST, 0.07, 0.4)

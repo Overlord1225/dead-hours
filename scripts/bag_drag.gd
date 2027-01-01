@@ -4,7 +4,8 @@ extends Node
 ## the Callable run when it is let go over the other list.
 
 const DEADZONE := 20.0  # pixels a finger may wander and still be a tap
-const GHOST := 72
+const GHOST := 104
+const ABOVE := Vector2(0.5, 1.15)  # the ghost sits over the finger, not under it
 const UI := preload("res://scripts/ui.gd")
 
 var _lists: Array = []  # the two boxes of squares, each inside a DragScroll
@@ -72,7 +73,9 @@ func _move(at: Vector2) -> void:
 		if absf(moved.x) <= DEADZONE or not is_instance_valid(_cell):
 			return
 		_pick_up()
-	_ghost.global_position = at - Vector2(GHOST, GHOST) * 0.5
+	_ghost.global_position = at - ABOVE * GHOST
+	var other: Control = _lists[1 - _side]  # the list it would land in lights up
+	other.modulate = Color(1.35, 1.35, 1.1) if _scroll_of(1 - _side).get_global_rect().has_point(at) else Color.WHITE
 
 
 func _pick_up() -> void:
@@ -80,6 +83,7 @@ func _pick_up() -> void:
 	_ghost.size = Vector2(GHOST, GHOST)
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_holder.add_child(_ghost)
+	_cell.modulate.a = 0.3  # it has left its square
 	for side in 2:
 		var scroll := _scroll_of(side)
 		scroll.release()
@@ -97,6 +101,10 @@ func _release(at: Vector2) -> void:
 
 
 func _drop_it() -> void:
+	if is_instance_valid(_cell):
+		_cell.modulate.a = 1.0
+	for list: Control in _lists:
+		list.modulate = Color.WHITE
 	_finger = -1
 	_cell = null
 	if _ghost != null:
