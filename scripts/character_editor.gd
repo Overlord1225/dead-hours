@@ -240,7 +240,6 @@ func _build_clothes(page: VBoxContainer) -> void:
 			var gap := Control.new()  # so that the arrows line up with the rows above
 			gap.custom_minimum_size.x = 68
 			row.add_child(gap)
-	_shape_row(page, "Towel", "towel", ["No face towel", "Face towel"], CharData.TOWELS)
 
 
 ## A named row, for the caller to fill.

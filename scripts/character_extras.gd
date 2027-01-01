@@ -1,5 +1,5 @@
 extends RefCounted
-## What is worn over the body: hats, glasses, skirts, the towel, belts, bags and the weapon on the back.
+## What is worn over the body: hats, glasses, skirts, belts, bags and the weapon on the back.
 ## All of it goes into the torso or head mesh of character_model.gd (`m`), so a body stays 6 draw calls and
 ## the downed tint and the silhouette cover it too.
 
@@ -223,17 +223,9 @@ static func torso(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
 		skirt(m, st, 1.04, 0.52, 0.19, 0.25, Color("#7d5a6a"), hang)
 		box(m, st, hang * Vector3(0, 0.82 - TORSO_Y, 0.205), Vector3(0.26, 0.46, 0.012), Color("#b9b39c"), hang.basis * Basis(Vector3.RIGHT, -0.1))
 		m._ball(st, hang * Vector3(0.04, 0.82 - TORSO_Y, 0.225), Vector3(0.06, 0.08, 0.01), m.BLOOD, 6, 4)
-	_towel(m, st, rings, look)
 	_belt(m, st, str(look.get("belt", "none")))
 	_back(m, st, rings, str(look.get("back", "none")))
 	_slung(m, st, str(look.get("slung", "none")), str(look.get("back", "none")))
-
-
-static func _towel(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
-	if str(look.get("towel", "none")) != "towel":
-		return
-	m._strap(st, rings, -0.11, 1.17 - TORSO_Y, 1.19 - TORSO_Y, 0.042, WHITE, 0.016)
-	box(m, st, m._surface(rings, 1.19 - TORSO_Y, -0.11, 1.0) + Vector3(0, 0, 0.019), Vector3(0.084, 0.022, 0.006), RED)
 
 
 static func _ring(m, st: SurfaceTool, y: float, high: float, w: float, d: float, color: Color) -> void:

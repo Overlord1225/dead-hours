@@ -49,12 +49,12 @@ const CLOTH_WHEEL := ["#c24a4a", "#a83232", "#7a2e3a", "#b05a78", "#d88aa0", "#8
 	"#2f4a7a", "#4a78c2", "#5a7fa8", "#18998a", "#4ac27a", "#2e6f40", "#5a5a3a", "#b9964f",
 	"#c59b34", "#e0b020", "#e07a2a", "#8a6a48", "#6b4a2e", "#4a3320", "#4a2a2a", "#a89674",
 	"#e2d9bd", "#eeeeee", "#d6d6d6", "#7a7a82", "#3a3a3a", "#35384f", "#1c1c24", "#211f1f"]
-const TOWELS := ["none", "towel"]
 const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
 const BACKS := ["none", "sling", "backpack", "hiking"]
 const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun", "golf_club", "sledgehammer", "pitchfork", "carbine",
 	"assault_rifle", "compact_rifle", "military_rifle", "improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow"]
 ## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
+## "towel" (the face towel, no longer worn) keeps its place, sent as "none": saves and other devices go by position.
 const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color"]  # new ones at the end
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
@@ -130,7 +130,7 @@ static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
 		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
-		"build": "average", "hat": "none", "glasses": "none", "towel": "none", "belt": "none", "back": "none", "slung": "none",
+		"build": "average", "hat": "none", "glasses": "none", "belt": "none", "back": "none", "slung": "none",
 		"hat_color": ""}
 
 
@@ -141,7 +141,7 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	if GENDERS.has(str(d.get("gender", ""))):
 		out["gender"] = str(d["gender"])
 	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES],
-			["beard", BEARDS], ["build", BUILDS], ["hat", HATS], ["glasses", GLASSES], ["towel", TOWELS], ["belt", BELTS],
+			["beard", BEARDS], ["build", BUILDS], ["hat", HATS], ["glasses", GLASSES], ["belt", BELTS],
 			["back", BACKS], ["slung", SLUNGS]]:
 		if pair[1].has(str(d.get(pair[0], ""))):
 			out[pair[0]] = str(d[pair[0]])
