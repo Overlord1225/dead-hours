@@ -114,6 +114,15 @@ func _check_use() -> void:
 	await seconds(21.0)
 	check("moving stops cooking, nothing lost", p.inv.count_of("raw_chicken") == 1)
 
+	p.inv.add("raw_chicken", 1)
+	p.cook(idb.COOK[0])
+	p.cook(idb.COOK[0])
+	await seconds(20.5)
+	check("two asked for: one done, the next under way", p.inv.count_of("raw_chicken") == 1
+		and p.Anim.STATES[p.pose_state] == "cook")
+	await seconds(20.0)
+	check("then the other", p.inv.count_of("raw_chicken") == 0)
+
 
 func _check_ambush() -> void:
 	_clear_zombies()

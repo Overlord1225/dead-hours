@@ -2771,6 +2771,8 @@ func finish_use() -> void:
 		_drink_from_tap()
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
+		if int(done.get("more", 0)) > 0 and inv.count_of(done["recipe"]["in"]) > 0:
+			_start_use("cook", COOK_SECONDS, {"recipe": done["recipe"], "more": int(done["more"]) - 1})
 	elif inv.stacks.any(func(s): return is_same(s, done["stack"])):
 		_eat(done["stack"], ItemDB.info(done["stack"]["id"]))
 
@@ -3012,9 +3014,12 @@ func repair_stack(s: Dictionary) -> void:
 	inv.changed.emit()
 
 
-## Cook one item at the campfire/stove the HUD opened.
+## Cook one item at the campfire/stove the HUD opened. Asked again while it cooks, one more follows it.
 func cook(r: Dictionary) -> void:
 	if inv.count_of(r["in"]) <= 0:
+		return
+	if _use.get("recipe", {}) == r:
+		_use["more"] = int(_use.get("more", 0)) + 1
 		return
 	_start_use("cook", COOK_SECONDS, {"recipe": r})
 

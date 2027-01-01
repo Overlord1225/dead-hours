@@ -341,6 +341,8 @@ func _craft() -> void:
 	button_in(craft._detail, "Max").pressed.emit()
 	button_in(craft._detail, "Make").pressed.emit()
 	await frames(2)
+	for i in 3:  # one at a time, 20 s each: not waited out here
+		p.finish_use()
 	check("Cook N cooks N", p.inv.count_of("cooked_chicken") == 3 and p.inv.count_of("raw_chicken") == 0)
 	hud.toggle_panel(false)
 
