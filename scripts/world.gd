@@ -95,7 +95,7 @@ var door_hp := {}  # door id -> int (host only)
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
 var container_state := {}
 var container_meta := {}  # id -> {kind, table, tags, pos, floor} of containers in loaded chunks (set by the chunk builder)
-var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills)
+var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills, but a player can store in it)
 var ground := {}  # gid -> {id, count, dur, pos: Vector3}
 var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dictionary}
 var corpses := {}  # cid -> {name, pos: Vector3, rot: float, born: float}
@@ -1942,10 +1942,12 @@ func open_container(cid: String, table: String) -> void:
 		st["table"] = meta["table"]
 		st["tags"] = meta["tags"]
 		st["pos"] = [mp.x, mp.y]
+	if str(meta.get("kind", st.get("kind", ""))) in CONTAINER_SCRIPT.STORABLE:
+		st["cap"] = CONTAINER_SCRIPT.FURNITURE_CAP  # also one searched before furniture could hold things
 	_send_container(_sender(), cid)
 
 
-## Sends a container's contents to one player. `cap` is the carrying capacity in kg of player storage, 0 otherwise.
+## Sends a container's contents to one player. `cap` is the carrying capacity in kg of player storage and searchable furniture, 0 otherwise.
 func _send_container(who: int, cid: String) -> void:
 	var st: Dictionary = container_state.get(cid, {})
 	_show_container.rpc_id(who, cid, st.get("items", []), float(st.get("cap", 0.0)))
@@ -2079,14 +2081,14 @@ func _open_storage(who: int, cid: String) -> void:
 	_send_container(who, cid)
 
 
-## A player puts items into a crate or locker. The client has already taken them out of its bag.
+## A player puts items into a crate, locker or searchable furniture. The client has already taken them out of its bag.
 ## What does not fit goes back to the player.
 @rpc("any_peer", "call_local", "reliable")
 func store_in_container(cid: String, item_id: String, count: int, dur: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var who := _sender()
-	var st: Dictionary = _storage_state(cid) if cid.begins_with("s_") else {}
+	var st: Dictionary = _storage_state(cid) if cid.begins_with("s_") else container_state.get(cid, {})
 	var inf := ItemDB.info(item_id)
 	if inf.is_empty() or count <= 0:
 		return
@@ -2098,10 +2100,17 @@ func store_in_container(cid: String, item_id: String, count: int, dur: int) -> v
 	var fit: int = count if unit <= 0.0 else clampi(int(floor(room / unit + 0.0001)), 0, count)
 	if fit > 0:
 		ItemDB.add_to_stacks(st["items"], item_id, fit, dur)
+		_forget_empty.rpc(cid)
 	if fit < count:
 		_grant.rpc_id(who, item_id, count - fit, dur)
 		_toast.rpc_id(who, "Full: %d left in your bag" % (count - fit))
 	_send_container(who, cid)
+
+
+## Something was stored: whoever saw this container empty no longer knows it is.
+@rpc("authority", "call_local", "reliable")
+func _forget_empty(cid: String) -> void:
+	_empty_seen.erase(cid)
 
 
 ## A loot bag disappears once its last item is taken.

@@ -176,8 +176,18 @@ func _process(_delta: float) -> bool:
 				if player.hud._cont_items.size() > 0:
 					player.hud._take(0)
 		9:
-			if pause(1500):
+			if not entered and now() - sf > 1500:  # the taken loot has arrived
+				entered = true
 				check("client takes loot from host container", player.inv.stacks.size() >= inv_before)
+				player.inv.add("crate_kit", 1)  # in no loot table, so the host can tell it was stored
+				for s in player.inv.stacks:
+					if s["id"] == "crate_kit":
+						player.hud._store(s)
+						break
+			if pause(3000):
+				var stored: Array = player.hud._cont_items.filter(func(s): return s["id"] == "crate_kit")
+				check("client stores into host furniture", player.hud._cont_cap == 40.0 and stored.size() == 1
+					and int(stored[0]["count"]) == 1 and player.inv.count_of("crate_kit") == 0, str(player.hud._cont_items))
 				player.hud.toggle_panel(false)
 		10:
 			if not entered:

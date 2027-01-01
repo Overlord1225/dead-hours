@@ -116,6 +116,7 @@ func _process(_delta: float) -> bool:
 	_death_loss()
 	_death_damage()
 	_container_names()
+	_furniture_storage()
 	# Recipes are consistent.
 	for rec in db.RECIPES:
 		var ok: bool = db.ITEMS.has(rec["out"]) and ["", "workbench"].has(str(rec.get("station", "")))
@@ -154,6 +155,101 @@ func _container_names() -> void:
 	var got: Array = ["c1", "s_3", "s_4", "body_2", "v1_trunk", "wreck_1_2", "gone"].map(func(id): return w.container_kind(id))
 	check("the kind of a container is told from its id", got == ["gondola", "lootbag", "", "body", "trunk", "trunk", ""], str(got))
 	w.free()
+
+
+## A world that only runs the container calls: no map, no chunks, a player who only has a bag.
+const STUB_WORLD := """extends "res://scripts/world.gd"
+var stub: Node
+func _ready() -> void: pass
+func _process(_delta: float) -> void: pass
+func _physics_process(_delta: float) -> void: pass
+func local_player() -> Node: return stub
+"""
+const STUB_PLAYER := """extends Node
+class Hud:
+	var cap := -1.0
+	func show_container(_cid, _contents, c := 0.0, _kind := "") -> void: cap = c
+class Skills:
+	func lvl(_name) -> int: return 0
+var inv = load("res://scripts/inventory.gd").new()
+var hud := Hud.new()
+var skills := Skills.new()
+func toast(_text) -> void: pass
+"""
+const STUB_MAP := """extends RefCounted
+func chunk_of(_pos) -> Vector2i: return Vector2i.ZERO
+func plan(_chunk) -> Dictionary: return {"buildings": []}
+"""
+
+
+func _script(source: String) -> GDScript:
+	var s := GDScript.new()
+	s.source_code = source
+	s.reload()
+	return s
+
+
+## Searchable furniture takes what a player stores in it, up to a crate's 40 kg.
+func _furniture_storage() -> void:
+	var c = load("res://scripts/container.gd")
+	var w = _script(STUB_WORLD).new()
+	var p = _script(STUB_PLAYER).new()
+	w.stub = p
+	w.map = _script(STUB_MAP).new()
+	var entities := Node3D.new()
+	entities.name = "Entities"
+	w.add_child(entities)
+	root.add_child(w)
+	var meta := func(kind: String) -> Dictionary: return {"kind": kind, "table": "kitchen", "tags": [], "pos": Vector2.ZERO, "floor": 0}
+	for kind in ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart"]:
+		w.container_meta[kind] = meta.call(kind)
+		w.open_container(kind, "kitchen")
+		check("%s holds 40 kg" % kind, w.container_state[kind].get("cap", 0.0) == 40.0 and p.hud.cap == 40.0, str(w.container_state[kind]))
+	check("the furniture capacity is a crate's", c.FURNITURE_CAP == db.STORAGE_CAP["crate"])
+
+	var items: Array = w.container_state["cupboard"]["items"]
+	items.clear()
+	w._empty_seen["cupboard"] = true
+	w.store_in_container("cupboard", "plank", 6, 0)
+	check("storing in a cupboard adds the stack", db.stacks_weight(items) == 6.0 and p.inv.count_of("plank") == 0, str(items))
+	check("and it is not known empty any more", not w.is_known_empty("cupboard"))
+	w.store_in_container("cupboard", "plank", 45, 0)
+	check("over 40 kg the rest comes back", db.stacks_weight(items) == 40.0 and p.inv.count_of("plank") == 11, "%s %d" % [items, p.inv.count_of("plank")])
+	var saved: Dictionary = w._norm_container(JSON.parse_string(JSON.stringify(w.container_state["cupboard"])))
+	check("stored items and capacity survive a save", saved["cap"] == 40.0 and db.stacks_weight(saved["items"]) == 40.0, str(saved))
+
+	# Searched in 0.26.0: no capacity saved. One with a position, one without (its chunk data tells the kind).
+	w.container_state["old"] = w._norm_container({"items": [_stack("crackers", 2)], "pos": [1.0, 2.0], "kind": "wardrobe", "table": "living", "tags": []})
+	w.container_meta["old"] = meta.call("wardrobe")
+	w.open_container("old", "living")
+	var old: Dictionary = w.container_state["old"]
+	check("a 0.26.0 cupboard gets a capacity and keeps its items", old.get("cap", 0.0) == 40.0 and _count(old["items"], "crackers") == 2, str(old))
+	w.container_state["bare"] = w._norm_container([_stack("crackers", 2)])
+	w.container_meta["bare"] = meta.call("cupboard")
+	w.open_container("bare", "kitchen")
+	check("an oldest save too", w.container_state["bare"].get("cap", 0.0) == 40.0 and _count(w.container_state["bare"]["items"], "crackers") == 2)
+
+	# A generated pool over the capacity stays; nothing more goes in.
+	w.container_state["cupboard"]["items"] = [_stack("plank", 50)]
+	w.open_container("cupboard", "kitchen")
+	var had: int = p.inv.count_of("plank")
+	w.store_in_container("cupboard", "plank", 1, 0)
+	check("an over-full cupboard keeps its loot and takes no more",
+		_count(w.container_state["cupboard"]["items"], "plank") == 50 and p.inv.count_of("plank") == had + 1)
+
+	# Trunks, wrecks and bodies only give.
+	w.corpses[7] = {"name": "Someone"}
+	for cid in ["v1_trunk", "wreck_1_2", "body_7"]:
+		w.open_container(cid, "trunk")
+		var n: int = w.container_state[cid]["items"].size()
+		var bag: int = p.inv.count_of("stone")
+		w.store_in_container(cid, "stone", 1, 0)
+		check("nothing can be stored in " + cid, not w.container_state[cid].has("cap") and w.container_state[cid]["items"].size() == n
+			and p.inv.count_of("stone") == bag + 1, str(w.container_state[cid]))
+	w.store_in_container("never_opened", "stone", 1, 0)
+	check("storing into a container never opened makes none", not w.container_state.has("never_opened"))
+	w.free()
+	p.free()
 
 
 ## Clothing has durability. A 0 (every save up to 0.9.0) is read as new; wear and loaded rounds are never touched.

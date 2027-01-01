@@ -42,6 +42,9 @@ const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter
 const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Medicine cabinet",
 	"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
 	"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk"}
+# The searchable furniture that also takes what a player puts in it, as much as a crate does.
+const STORABLE := ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart"]
+const FURNITURE_CAP := 40.0  # kg
 const WOOD := Color("#8a6a45")
 const DARK := Color("#4a3726")
 const PALE := Color("#e8ebec")

@@ -34,6 +34,7 @@ var order := [
 	"client disconnect removes its player",
 	"client look replicates (gender, hair, skin, facial hair and its colour)",
 	"client profession replicates (the host applies its modifiers)",
+	"client item stored in furniture reaches host",
 ]
 var fails := 0
 var _disc := false
@@ -174,6 +175,8 @@ func _watch() -> void:
 	var looted := false
 	for cid in world.container_state:
 		looted = true
+		var st: Dictionary = world.container_state[cid]
+		mark(order[11], st.has("cap") and st["items"].any(func(s): return s["id"] == "crate_kit"))
 	mark(order[3], looted)
 	mark(order[4], world.built.size() > 0)
 	for vid in world.vehicle_state:
