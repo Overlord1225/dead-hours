@@ -19,6 +19,8 @@ var index := 0  # the box in the frame
 var scroll := 0.0  # where the finger has the row, in boxes, not held to the list: `index` once let go
 var disabled := false:  # nothing to colour: dimmed, and a finger does nothing
 	set(v):
+		if v == disabled:  # set again after every edit: a finger on the row must keep its hold
+			return
 		disabled = v
 		_held = false
 		queue_redraw()

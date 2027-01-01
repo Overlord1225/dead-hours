@@ -170,6 +170,21 @@ func _run() -> void:
 	check("an unpainted hat stays unpainted until slid", editor.data["hat_color"] == "")
 	slide(1.0)
 	check("and takes the slid colour", editor.data["hat_color"] == CharData.CLOTH_WHEEL[strip.index], editor.data["hat_color"])
+	# One finger, many moves: every strip must follow it the whole way.
+	var short := ""
+	for key in ["top", "legs", "shoe_color", "hat_color"]:
+		strip = editor._strips[key]
+		var start: int = strip.index
+		var from: Vector2 = strip.get_global_transform_with_canvas() * strip.frame_middle()
+		mouse(from, true)
+		for i in range(1, 21):
+			move(from - Vector2(strip.step() * 5.0 * i / 20.0, 0))
+		mouse(from - Vector2(strip.step() * 5.0, 0), false)
+		var went: int = posmod(strip.index - start, strip.colors.size())
+		if went != 5:
+			short += "%s went %d of 5; " % [key, went]
+	check("one slide carries every strip as far as the finger", short == "", short)
+	strip = editor._strips["hat_color"]
 	editor._choose("hat", "none")
 	slide(2.0)
 	check("no hat, no hat colour", strip.disabled and editor.data["hat_color"] == "")
