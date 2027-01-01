@@ -46,7 +46,7 @@ func close() -> void:
 
 func _middle() -> Vector2:
 	var r := MAX_RADIUS + 12.0
-	return Vector2(clampf(beside.x + r, r, size.x - r), clampf(beside.y, r, size.y - r))
+	return Vector2(clampf(beside.x + r, r, size.x - r), clampf(beside.y + 48.0, r, size.y - r))
 
 
 func _radius() -> float:
