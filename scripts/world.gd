@@ -3181,6 +3181,9 @@ func end_world() -> void:
 
 func save_now() -> void:
 	if multiplayer.is_server() and _world_ready and not world_over:
+		var lp := local_player()  # its last report may be seconds old
+		if lp != null and lp.created and not loading:
+			lp.report_state()
 		SaveSystem.save_world(_save_data())
 
 
