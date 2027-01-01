@@ -13,7 +13,9 @@
 ## Global Constraints
 
 - 8 colours, never red (red marks zombies in attack reach).
-- A player keeps their colour when they rejoin.
+- A joiner gets a random free colour, first come first served, and keeps it when they rejoin.
+- Colours: blue, green, yellow, orange, purple, cyan, pink, white.
+- Badge (owner, replaces coloured labels): a circle filled with the player's colour, holding the first letter of the name, upper case. The letter is dark on light fills and white on dark fills.
 - With PvP on, no other player shows through walls.
 - `Net.PROTOCOL` goes from 20 to 21 in `scripts/network.gd`. `GAME_VERSION` stays; no release.
 - Run only the tests named here. No full suite. Only one Godot test run at a time.
@@ -37,7 +39,7 @@
 - Modify: `scripts/world.gd` (`_ready` host block near line 270, `_client_ready`, `_remove_player`, save dictionary near line 3078, load near line 3160), `scripts/network.gd` (PROTOCOL)
 
 **Interfaces (produces):**
-- `player_colors.gd`: `const COLORS: Array[Color]` (blue, green, yellow, orange, purple, cyan, pink, white) and `static func pick(saved: Dictionary, uid: String, in_use: Array) -> int`. `saved` is uid -> index; `pick` does not change it.
+- `player_colors.gd`: `const COLORS: Array[Color]` (blue, green, yellow, orange, purple, cyan, pink, white) and `static func pick(saved: Dictionary, uid: String, in_use: Array, rng: RandomNumberGenerator) -> int`. `saved` is uid -> index; `pick` does not change it.
 - `world.gd`: `signal colors_changed`, `var player_colors := {}` (uid -> index, host, saved as `"colors"`), `var peer_colors := {}` (peer id -> index, everyone), `func color_of(peer: int) -> Color` (`Color.WHITE` when unknown), `@rpc("authority", "call_local", "reliable") func _apply_colors(table: Dictionary)`.
 
 - [ ] **Step 1: Write the failing test** (`extends SceneTree`, `check()` as in `tests/vehicle_unit.gd`)
@@ -45,20 +47,27 @@
 ```gdscript
 check("eight colours", P.COLORS.size() == 8)
 check("none is red", P.COLORS.all(func(c): return not (c.r > 0.6 and c.g < 0.35 and c.b < 0.35)))
-check("first joiner", P.pick({}, "a", []) == 0)
-check("next free", P.pick({"a": 0}, "b", [0]) == 1)
-check("kept on rejoin", P.pick({"a": 0, "b": 1}, "b", [0]) == 1)
-check("absent player's colour is held", P.pick({"a": 0}, "b", []) == 1)
-check("own colour taken", P.pick({"a": 0}, "a", [0]) == 1)
+var r := RandomNumberGenerator.new()
+r.seed = 1
+var firsts := {}
+for i in 60: firsts[P.pick({}, "a", [], r)] = true
+check("random for a first joiner", firsts.size() > 4 and firsts.keys().all(func(i): return i >= 0 and i < 8))
+for i in 40:
+	check("never one in use", P.pick({}, "b", [0, 1, 2], r) > 2)
+check("kept on rejoin", P.pick({"a": 0, "b": 1}, "b", [0], r) == 1)
+var held := {}
+for i in 7: held["p%d" % i] = i
+check("absent players' colours are held", P.pick(held, "new", [], r) == 7)
+check("own colour taken", P.pick({"a": 0}, "a", [0], r) != 0)
 var full := {}
 for i in 8: full["p%d" % i] = i
-check("all held, reuse an absent one", P.pick(full, "new", [0, 1]) == 2)
-check("more than eight online: fewest used", P.pick(full, "new", [0, 1, 2, 3, 4, 5, 6, 7, 0]) == 1)
-check("bad saved value ignored", P.pick({"a": 99}, "a", []) == 0)
+check("all held, reuse an absent one", P.pick(full, "new", [0, 1, 3, 4, 5, 6, 7], r) == 2)
+check("more than eight online: fewest used", P.pick(full, "new", [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6], r) == 7)
+check("bad saved value ignored", P.pick({"a": 99}, "a", [], r) < 8)
 ```
 
 - [ ] **Step 2: Run** `& $env:GODOT --headless --path . --script res://tests/player_colors_unit.gd` — expect a load failure (script missing).
-- [ ] **Step 3: Write `player_colors.gd`.** Order: saved index if valid and not in use; lowest index neither in use nor held by another uid; lowest not in use; lowest of the fewest used.
+- [ ] **Step 3: Write `player_colors.gd`.** Order: saved index if valid and not in use; else random among those neither in use nor held by another uid; else random among those not in use; else random among the fewest used.
 - [ ] **Step 4: Run again** — all PASS.
 - [ ] **Step 5: Wire into `world.gd`.** Host assigns for its own player (not on a dedicated server) and in `_client_ready` before `_spawn_player`; writes `player_colors[uid]`; sends the whole `peer_colors` table to every ready peer. `_remove_player` erases the peer and resends. Load uses `data.get("colors", {})` with values cast to `int` (JSON gives floats). Bump PROTOCOL to 21.
 - [ ] **Step 6: Run** `tests/late_join.gd` via `powershell -File tests/run_late_join.ps1` — expect `late join: 0 failure(s)`.
@@ -67,22 +76,25 @@ check("bad saved value ignored", P.pick({"a": 99}, "a", []) == 0)
 ### Task 2: Show the colour
 
 **Files:**
-- Modify: `scripts/character_model.gd` (`set_outline`/`_overlay`), `scripts/player.gd` (`_animate` caller block near line 474), `scripts/minimap.gd` (`marks` near line 248, `"mate"` draw near line 317), `scripts/chat_panel.gd` (`add_line`, `text`, the `chat.message` connect)
-- Create: `tests/ride.gd`, `tests/run_ride.ps1` (copy the process handling of `late_join.gd` / `run_late_join.ps1`; Task 4 extends them)
+- Create: `scripts/player_badge.gd`, `tests/ride.gd`, `tests/run_ride.ps1` (copy the process handling of `late_join.gd` / `run_late_join.ps1`; Task 4 extends them)
+- Modify: `scripts/character_model.gd` (`set_outline`/`_overlay`), `scripts/player.gd` (label setup near line 340, update near line 474), `scripts/minimap.gd` (`marks` near line 248, `"mate"` draw near line 317), `scripts/chat_panel.gd` (`add_line`, `text`, the `chat.message` connect)
 
 **Interfaces:**
 - Consumes: `world.color_of(peer)`, `world.peer_colors`.
-- Produces: `character_model.gd`: `func set_team(color: Variant) -> void` (a `Color`, or `null` to remove); its outline material is per model. The red `set_outline` for zombies is unchanged. `chat_panel.gd`: `func add_line(text: String, color := Color.WHITE)`. `minimap.gd` mate marks become `["mate", pos, name, color]`.
+- Produces: `player_badge.gd`: `static func initial(name: String) -> String` (first character after trimming, upper case, `"?"` when empty), `static func letter_color(fill: Color) -> Color`, `static func texture(fill: Color) -> Texture2D` (filled circle with a dark rim, cached per colour). `character_model.gd`: `func set_team(color: Variant) -> void` (a `Color`, or `null` to remove), `var team: Variant`; outline material per model; the red zombie `set_outline` is unchanged. `chat_panel.gd`: `func add_line(text: String, who := "", color := Color.WHITE)`. `minimap.gd` mate marks become `["mate", pos, name, color]`.
 
 - [ ] **Step 1: Write the failing test** in `tests/ride.gd` (host and client A), checks on A after both are up:
   - `"colours differ"`: `world.color_of(1) != world.color_of(my_peer)`
-  - `"label in host's colour"`: host body `_label.modulate == world.color_of(1)`
+  - `"initial"`: `P.initial(" lateA") == "L"` and `P.initial("") == "?"`
+  - `"letter readable"`: `P.letter_color(Color.WHITE).get_luminance() < 0.3` and `P.letter_color(Color("#1f4fd0")).get_luminance() > 0.7`
+  - `"badge over host"`: host body `_badge.visible`, `_badge.modulate == world.color_of(1)`, `_badge_letter.text == "L"`
   - `"outline on both"`: both bodies' `_model.team == world.color_of(their peer)`
   - `"map marker in colour"`: the minimap's `"mate"` mark has `m[3] == world.color_of(1)`
+  - `"chat name only"`: the last chat line's parsed text is `"Latehost: hi"`, the name run is coloured and `": hi"` is not
 - [ ] **Step 2: Run** `powershell -File tests/run_ride.ps1` — expect FAIL.
-- [ ] **Step 3: Implement.** Name label tinted by `modulate`. Outline: same grown front-culled material as the zombie one, in the team colour, `grow_amount = 0.02`. Own body gets it only while another player is in the game. The map dot uses the colour instead of `UI.GOOD`. Chat panel uses `RichTextLabel` with `push_color` + `add_text` + `pop` (never BBCode parsing: what players type is text, not markup; update that comment); `fit_content = true`; `text()` uses `get_parsed_text()`. The whole chat line takes the colour.
+- [ ] **Step 3: Implement.** Over the head: the badge sits left of the name and health text, which stays white; both billboarded with `no_depth_test`, kept side by side from any camera angle, and sharp enough to read at the default zoom. Map: the badge replaces the green dot (a smaller circle with the letter on the small map, plus the name on the big map). Chat: small badge, then the name in the colour, then the message in the normal colour. Use `RichTextLabel` with `push_color` + `add_text` + `add_image` (never BBCode parsing: what players type is text, not markup; update that comment); `fit_content = true`; `text()` uses `get_parsed_text()`. Outline: same grown front-culled material as the zombie one, in the team colour, `grow_amount = 0.02`. Own body gets the outline only while another player is in the game. If a colour is hard to read, adjust its shade and keep its name.
 - [ ] **Step 4: Run** `tests/run_ride.ps1` and `tests/run_chat.ps1` — no failures.
-- [ ] **Step 5: Screenshot** two windowed instances side by side (host and join), look at label, outline, map and chat on grass and indoors. Fix what cannot be read.
+- [ ] **Step 5: Screenshot** two windowed instances side by side (host and join), look at badge, outline, map and chat, in all 8 colours on grass and indoors. Fix what cannot be read.
 - [ ] **Step 6: Commit** "Show players in their colours"
 
 ### Task 3: Friends through walls

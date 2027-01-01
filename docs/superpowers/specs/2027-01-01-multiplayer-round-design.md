@@ -4,8 +4,8 @@
 Friends can tell each other apart, find each other, and travel in one vehicle. (The reason is Claude's reading; the owner approved the design.)
 
 ## Goals
-- Each player has a colour, given by the server to a joiner: a free one out of 8, never red (red marks zombies in attack reach). The player keeps it when they rejoin.
-- The colour shows on the name label, the map marker, the chat name and a thin outline on the body.
+- Each player has a colour, given by the server to a joiner: a random free one out of 8, first come first served, never red (red marks zombies in attack reach). The player keeps it when they rejoin.
+- The colour shows as a profile badge (a circle in the player's colour with the first letter of their name) over the head, on the map and in chat, and as a thin outline on the body. In chat only the name is coloured, never the message.
 - Friends are visible through walls, as a faint shape in their colour. With PvP on, this through-walls shape is off, so that it cannot expose anyone.
 - Riding together works in real two-player play: every seat, getting in and out, crashes and disconnects (car 4 seats, motorcycle 2).
 
