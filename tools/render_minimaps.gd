@@ -13,7 +13,9 @@ func _init() -> void:
 	var dir := "res://assets/map"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var failed := 0
-	for name in ["town", "city", "suburb"]:
+	# Names after "--" draw only those maps.
+	var names := OS.get_cmdline_user_args()
+	for name in (Array(names) if not names.is_empty() else ["town", "city", "suburb", "ulap"]):
 		var map = MapData.load_map(name)
 		var path := MapRenderer.mini_path(map)
 		for file in DirAccess.get_files_at(dir):

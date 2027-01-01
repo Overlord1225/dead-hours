@@ -16,7 +16,7 @@ const Saves := preload("res://scripts/save_slots.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
-const MAP_IDS := ["town", "city", "suburb"]
+const MAP_IDS := ["town", "city", "suburb", "ulap"]
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]

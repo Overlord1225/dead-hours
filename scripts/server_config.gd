@@ -4,7 +4,7 @@ extends RefCounted
 const Rules := preload("res://scripts/server_rules.gd")
 const PASSWORD_MAX := 32
 const FATAL_TEXT := "The config file is not valid and it sets a password or whitelist. Fix the file: the server will not start open to everyone."
-const MAPS := ["town", "city", "suburb"]  # maps this build can run. More arrive with the handcrafted maps.
+const MAPS := ["town", "city", "suburb", "ulap"]  # maps this build can run. More arrive with the handcrafted maps.
 const DEFAULT_TEXT := """; Dead Hours dedicated server. Edit, then restart the server.
 [server]
 name="A Dead Hours server"

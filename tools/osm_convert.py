@@ -1717,7 +1717,13 @@ def main():
     parser.add_argument("--cache", default=os.path.join(ROOT, "build", "osm"))
     parser.add_argument("--fuel", type=int, default=FUEL_STATIONS, help="fuel stations on the map")
     parser.add_argument("--out", default=os.path.join(ROOT, "maps", "suburb"), help="the map folder to write")
+    parser.add_argument("--map", choices=("ulap",), help="a mountain map with its own rules (tools/banaue_settle.py)")
     args = parser.parse_args()
+    if args.map == "ulap":
+        import banaue_settle  # noqa: E402  (needs numpy and Pillow, which the other maps do not)
+        out = args.out if args.out != parser.get_default("out") else os.path.join(ROOT, "maps", "ulap")
+        banaue_settle.build(sys.modules[__name__], out)
+        return
     if args.size <= 0 or args.size % (2 * CHUNK):
         parser.error("--size must be a multiple of %d" % (2 * CHUNK))
     CENTRE = tuple(args.centre)
