@@ -615,6 +615,7 @@ const SOUND_CREDITS := [  # every file, source and licence: assets/audio/credits
 	"Effects: Kenney (www.kenney.nl), rubberduck, qubodup, artisticdude",
 	"Voice: Nocturnal_Vanguard (AuraVoice)",
 	"BMacZero, GGBotNet, Ben Jaszczak and others (Free Firearm Sound Library)",
+	"Joseph SARDIN (BigSoundBank), Craig Smith (USC sound effects library)",
 	"Ambience: Ylmir, IgnasD, isaiah658, Wolfgang_",
 ]
 
@@ -635,7 +636,7 @@ func _build_credits() -> Control:
 	col.add_child(UI.label("Sounds and music", 34, UI.BONE, true))
 	for line in SOUND_CREDITS:
 		col.add_child(UI.label(line, 22, UI.TEXT))
-	col.add_child(UI.label("All CC0, from opengameart.org", 22, UI.DIM))
+	col.add_child(UI.label("All CC0", 22, UI.DIM))
 	return s
 
 
