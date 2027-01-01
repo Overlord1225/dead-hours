@@ -41,6 +41,15 @@ const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "bean
 const GLASSES := ["none", "glasses", "round", "shades", "aviator", "sport"]
 const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "round": "Round glasses",
 	"shades": "Shades", "aviator": "Aviators", "sport": "Sport visor"}
+## The creator shows styles by side, the chosen gender's first: what is listed here is shown on that side only,
+## everything else on both. Any look may still use any style.
+const ONE_SIDE := {
+	"male": {"hair_style": ["spiky", "mohawk", "side_part", "center_part", "slick", "crew", "mullet", "top_knot"],
+		"beard": ["stubble", "moustache", "goatee", "beard"], "top_style": ["sando", "barong"],
+		"legs_style": ["school_trousers"]},
+	"female": {"hair_style": ["bob", "pigtails", "bun", "braid", "pixie", "shoulder", "bangs", "high_pony", "twin_braids",
+			"twin_buns"], "top_style": ["duster"], "legs_style": ["capri", "school_skirt"]},
+}
 ## What a hat looks like until it is given a colour of its own (see "hat_color").
 const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232"),
 	"cap_back": Color("#2a3f6b"), "bandana": Color("#7a2e3a"), "bucket": Color("#5a5a3a"), "buri": Color("#c9ab66"),
@@ -131,6 +140,12 @@ static func mod(profession: String, key: String) -> float:
 static func perks_text(profession: String) -> String:
 	var p: Dictionary = PROFESSIONS[profession]
 	return "+ %s\n- %s" % [p["buff"], p["debuff"]]
+
+
+## The styles of `values` (a list for `key`) that the side of `gender` shows, in the list's order.
+static func styles_for(key: String, values: Array, gender: String) -> Array:
+	var other: Array = ONE_SIDE["female" if gender == "male" else "male"].get(key, [])
+	return values.filter(func(v): return not other.has(v))
 
 
 static func defaults() -> Dictionary:

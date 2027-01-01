@@ -219,6 +219,39 @@ func _run() -> void:
 	move(from - Vector2(strip.step() * 1.4, 0))
 	check("a finger held between two boxes still shows them whole", strip.boxes() == rest and _uneven(strip) == "")
 	mouse(from - Vector2(strip.step() * 1.4, 0), false)
+	# Styles by side: the gender's first, the other a tap away, and nothing out of reach.
+	editor._choose("gender", "female")
+	check("the gender chooses the side shown", editor._side == "female"
+		and editor._side_picks.all(func(p): return p.selected == 1))
+	var unreachable := ""
+	for pair in [["hair_style", CharData.HAIR_STYLES], ["beard", CharData.BEARDS], ["top_style", CharData.TOP_STYLES],
+			["legs_style", CharData.LEG_STYLES]]:
+		var seen := {}
+		for side in CharData.GENDERS:
+			editor.show_side(side)
+			var list := CharData.styles_for(pair[0], pair[1], side)
+			for i in list.size() + 1:
+				editor._flip(pair[0], pair[1], 1)
+				seen[editor.data[pair[0]]] = true
+				if not list.has(editor.data[pair[0]]):
+					unreachable += "%s strayed on %s; " % [editor.data[pair[0]], side]
+		if seen.size() != pair[1].size():
+			unreachable += "%s %d of %d; " % [pair[0], seen.size(), pair[1].size()]
+	check("the arrows keep to the side and the two sides reach everything", unreachable == "", unreachable)
+	editor.show_side("male")
+	editor.data["top_style"] = "duster"
+	editor._refresh()
+	check("a style of the other side stays as it is", editor.get_data()["top_style"] == "duster")
+	editor._flip("top_style", CharData.TOP_STYLES, -1)
+	check("and an arrow leaves it for this side", CharData.styles_for("top_style", CharData.TOP_STYLES, "male").has(editor.data["top_style"]))
+	editor._choose("gender", "male")
+	var strayed := ""
+	for i in 40:
+		editor.random_look()
+		for key in ["hair_style", "top_style", "legs_style"]:
+			if CharData.ONE_SIDE["female"][key].has(editor.data[key]):
+				strayed += editor.data[key] + " "
+	check("a random look keeps to the gender's side", strayed == "" and editor._side == "male", strayed.left(200))
 	editor.free()
 	print("FAILS: ", fails)
 	quit(1 if fails > 0 else 0)

@@ -28,6 +28,8 @@ var _pages: Array[VBoxContainer] = []
 var _styles := {}  # data key -> [label, style names]
 var _strips := {}  # data key -> its colour strip
 var _shape_picks := {}  # data key -> [Segmented, values]
+var _side := "male"  # whose styles the arrows go through (CharData.ONE_SIDE)
+var _side_picks: Array = []  # the switch for it, on the Hair and on the Clothes tab
 var _job_buttons := {}
 var _job_name: Label
 var _job_text: Label
@@ -39,6 +41,7 @@ var _next: Button
 
 func setup(initial: Dictionary, player_name := "") -> void:
 	data = CharData.sanitize(initial)
+	_side = data["gender"]
 	add_theme_constant_override("separation", 32)
 	_build_left(player_name)
 
@@ -222,6 +225,7 @@ func _build_body(page: VBoxContainer) -> void:
 
 
 func _build_hair(page: VBoxContainer) -> void:
+	_side_row(page)
 	var hair := _row(page, "Hair")
 	_flipper(hair, "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS)
 	_color_strip(hair, "hair_color")
@@ -231,6 +235,7 @@ func _build_hair(page: VBoxContainer) -> void:
 
 
 func _build_clothes(page: VBoxContainer) -> void:
+	_side_row(page)
 	for r in [["Top", "top_style", CharData.TOP_STYLES, CharData.TOP_STYLE_LABELS, "top"],
 			["Bottoms", "legs_style", CharData.LEG_STYLES, CharData.LEG_STYLE_LABELS, "legs"],
 			["Shoes", "shoes", CharData.SHOE_STYLES, CharData.SHOE_STYLE_LABELS, "shoe_color"],
@@ -244,6 +249,31 @@ func _build_clothes(page: VBoxContainer) -> void:
 			var gap := Control.new()  # so that the arrows line up with the rows above
 			gap.custom_minimum_size.x = 68
 			row.add_child(gap)
+
+
+## Male or female styles: the chosen gender's to begin with, the other a tap away.
+func _side_row(page: VBoxContainer) -> void:
+	var pick := UI.Segmented.new()
+	pick.setup(["Male", "Female"], CharData.GENDERS.find(_side), 68)
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.picked.connect(func(i): show_side(CharData.GENDERS[i]))
+	_row(page, "Styles").add_child(pick)
+	_side_picks.append(pick)
+
+
+func show_side(gender: String) -> void:
+	_side = gender
+	for pick in _side_picks:
+		pick.selected = CharData.GENDERS.find(gender)
+
+
+## The next style on the side shown; one from the other side goes to its first or last.
+func _flip(key: String, values: Array, step: int) -> void:
+	var list := CharData.styles_for(key, values, _side)
+	var at := list.find(data[key])
+	if at < 0:
+		at = -1 if step > 0 else 0
+	_choose(key, list[posmod(at + step, list.size())])
 
 
 ## A named row, for the caller to fill.
@@ -276,7 +306,7 @@ func _flipper(row: HBoxContainer, key: String, values: Array, labels: Dictionary
 	l.clip_text = true
 	for step in [-1, 1]:
 		var b := UI.button("", 76, 68, "Glass", "back" if step < 0 else "next")
-		b.pressed.connect(func(): _choose(key, values[posmod(values.find(data[key]) + step, values.size())]))
+		b.pressed.connect(_flip.bind(key, values, step))
 		row.add_child(b)
 		if step < 0:
 			row.add_child(l)
@@ -324,7 +354,8 @@ func _color_of(key: String) -> Color:
 
 func random_look() -> void:
 	for key in RANDOM_STYLES:
-		data[key] = RANDOM_STYLES[key].pick_random()
+		data[key] = CharData.styles_for(key, RANDOM_STYLES[key], data["gender"]).pick_random()
+	show_side(data["gender"])
 	data["hair_color"] = CharData.HAIR_COLORS.pick_random()
 	data["beard_color"] = data["hair_color"]
 	data["beard"] = CharData.BEARDS.pick_random() if data["gender"] == "male" else "none"
@@ -340,6 +371,8 @@ func random_look() -> void:
 
 func _choose(key: String, value: String) -> void:
 	data[key] = value
+	if key == "gender":
+		show_side(value)
 	if key == "hat":
 		data["hat_color"] = ""  # a new hat comes in its own colour
 	if key in ["hair_style", "hair_color", "beard", "beard_color", "hat", "hat_color", "glasses", "skin"]:
