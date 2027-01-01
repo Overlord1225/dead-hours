@@ -9,7 +9,6 @@ uniform vec2 toward = vec2(1.0);  // the ground towards the camera that 1 m of h
 uniform vec2 eye;  // where the sight distances were measured from
 uniform sampler2D sight : filter_nearest;  // one row of distances, by angle
 uniform float amount = 0.0;
-uniform float outside_open = 0.0;  // 1 while peeking through a window: only rooms are darkened
 uniform float base = 0.0;  // height of the player's floor
 uniform vec4 lit_rooms[32];  // the rooms in sight
 uniform int lit_count = 0;
@@ -71,9 +70,6 @@ void fragment() {
 		for (int k = 0; k < open_door_count; k++) {
 			open = max(open, open_doors[k].z * (1.0 - smoothstep(DOOR_LIT, DOOR_FADE, distance(ground, open_doors[k].xy))));
 		}
-	}
-	if (!found) {
-		open = max(open, outside_open);
 	}
 	ALBEDO = vec3(0.0);
 	// Like a lamp in a room: the farther from the player, the darker. Judged about 1 m above the player's floor.

@@ -92,16 +92,48 @@ const GAITS := {
 	"police": {"cadence": 0.85, "stride": 0.8, "sway": 0.0, "arms": [-1.4, -1.4], "lean": 0.02},  # stiff
 }
 
+const LINE_COLOR := Color(0.55, 0.75, 0.95)  # for one without a colour of their own
+const MASK_CODE := """
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+stencil_mode write, 2;
+
+void fragment() {
+	ALBEDO = vec3(0.0);
+	ALPHA = 0.0;
+}
+"""
+# The body swollen by the width of the line, drawn only outside the mask above: a line, never a filled shape.
+const LINE_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_front, depth_test_inverted, depth_draw_never, shadows_disabled, fog_disabled;
+stencil_mode read, compare_not_equal, 2;
+
+uniform vec4 color : source_color;
+uniform float grow = 0.025;
+
+void vertex() {
+	VERTEX += NORMAL * grow;
+}
+
+void fragment() {
+	ALBEDO = color.rgb;
+	ALPHA = 0.95;
+}
+"""
+
 static var _mats := {}
 static var _meshes := {}
 static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
 static var _outline_mat: StandardMaterial3D
-var team: Variant  # the Color of this player's rim, null for none (player.gd)
-var _team_mat: StandardMaterial3D
+static var _unseen_mat: StandardMaterial3D
+static var _line_shaders := {}  # name -> Shader
+var team: Variant  # the Color of this player's line, null for none (player.gd)
 var friend_shape := 0  # see set_friend_shape
-var _friend_mat: StandardMaterial3D
-var _solid := {}  # part -> its own material, while only the shape is drawn
+var _mask_mat: ShaderMaterial  # marks the body on screen, so that the line goes around it and never over it
+var _line_mats: Array = [null, null]  # the line of friend_shape 1 and of 2
+var _solid := {}  # part -> its own material, while only the line is drawn
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
 
@@ -324,46 +356,59 @@ func set_outline(on: bool) -> void:
 	_overlay()
 
 
-## A thin rim in the player's colour around their body, null to take it off.
+## The player's colour, null for none. It is the colour of the line around them (set_friend_shape).
 func set_team(color: Variant) -> void:
 	if typeof(color) == typeof(team) and color == team:
 		return
 	team = color
-	if team != null:
-		if _team_mat == null:
-			_team_mat = _rim(team, 0.02)
-		_team_mat.albedo_color = team
-	_overlay()
+	for line: ShaderMaterial in _line_mats:
+		if line != null:
+			line.set_shader_parameter("color", _line_color())
 
 
-## A faint shape in the team colour, by which a friend is found: 0 none, 1 where something stands in front of the
-## body (which is drawn as usual), 2 the shape and nothing else, for one who would not be drawn at all.
+## A thin line around the body, by which a hidden player is found: 0 none, 1 where something stands in front of the
+## body (which is drawn as usual), 2 the line and nothing else, for one who would not be drawn at all.
 func set_friend_shape(mode: int) -> void:
-	if _torso == null:
-		return
-	var color := Color(team if team != null else Color.WHITE, 0.45)
-	if mode == friend_shape and (mode == 0 or _friend_mat.albedo_color == color):
+	if _torso == null or mode == friend_shape:
 		return
 	for m in _solid:
 		m.material_override = _solid[m]
 	_solid.clear()
 	friend_shape = mode
 	if mode != 0:
-		if _friend_mat == null:
-			_friend_mat = StandardMaterial3D.new()
-			_friend_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			_friend_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_friend_mat.render_priority = 105  # over the darkness indoors (indoor_view.gd, 100)
-		_friend_mat.albedo_color = color
-		_friend_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED if mode == 1 else BaseMaterial3D.DEPTH_TEST_DEFAULT
-		_friend_mat.no_depth_test = mode == 2
+		if _mask_mat == null:
+			_mask_mat = _shader_mat("mask", MASK_CODE, 106)
+		if _line_mats[mode - 1] == null:
+			var code := LINE_CODE if mode == 1 else LINE_CODE.replace("depth_test_inverted", "depth_test_disabled")
+			_line_mats[mode - 1] = _shader_mat("line%d" % mode, code, 107)
+			_line_mats[mode - 1].set_shader_parameter("color", _line_color())
+		_mask_mat.next_pass = _line_mats[mode - 1]
 	if mode == 2:
+		if _unseen_mat == null:
+			_unseen_mat = StandardMaterial3D.new()
+			_unseen_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_unseen_mat.albedo_color = Color(0, 0, 0, 0)
 		for m in _parts():
 			_solid[m] = m.material_override
-			m.material_override = _friend_mat
+			m.material_override = _unseen_mat
 	if _held_node != null:
 		_held_node.visible = mode != 2
 	_overlay()
+
+
+func _line_color() -> Color:
+	return team if team != null else LINE_COLOR
+
+
+static func _shader_mat(key: String, code: String, priority: int) -> ShaderMaterial:
+	if not _line_shaders.has(key):
+		var shader := Shader.new()
+		shader.code = code
+		_line_shaders[key] = shader
+	var m := ShaderMaterial.new()
+	m.shader = _line_shaders[key]
+	m.render_priority = priority  # over the darkness indoors (indoor_view.gd, 100); every mask before every line
+	return m
 
 
 static func _rim(color: Color, grow: float) -> StandardMaterial3D:
@@ -376,7 +421,8 @@ static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 	return m
 
 
-## All share the overlay of the parts; the silhouette, which is for the hidden, wins, then the attack's red.
+## All share the overlay of the parts; a player's line wins, then the silhouette, which is for the hidden, then the
+## attack's red.
 func _overlay() -> void:
 	if _torso == null:
 		return
@@ -388,13 +434,9 @@ func _overlay() -> void:
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
-	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else (_team_mat if team != null else null))
-	if friend_shape == 1:  # the rim is drawn with it, as usual
-		_friend_mat.next_pass = _team_mat if team != null else null
-		want = _friend_mat
-	elif friend_shape == 2:
-		_friend_mat.next_pass = null
-		want = null
+	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else null)
+	if friend_shape != 0:
+		want = _mask_mat
 	if _torso.material_overlay == want:
 		return
 	for m in _parts():

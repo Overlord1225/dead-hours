@@ -731,8 +731,6 @@ func _update_roofs(delta: float) -> void:
 			var r := _footprint(roof)
 			if not gone.has(r) and _blocks(r, roof.position.y + roof.get_meta("rise") - floor_y, Vector2(lp.position.x, lp.position.z), not roof.visible):
 				gone[r] = true
-	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
-		gone[_indoor_view.peeked_building()] = true
 	if not gone.is_empty() or _was_gone:  # else every building is whole, and was
 		for roof in get_tree().get_nodes_in_group("roofs"):
 			roof.visible = not gone.has(_footprint(roof))
@@ -824,7 +822,7 @@ func _blocks(rect: Rect2, height: float, at: Vector2, gone: bool) -> bool:
 
 ## Cuts down the walls and doors towards the camera. In the player's building that is the walls on those sides of the
 ## room they are in and any wall covering them, on their floor; the rest of the house stays standing. In another
-## building, only the ground floor walls that hide the player; the one looked into through a window loses them all.
+## building, only the ground floor walls that hide the player.
 ## Only changes are applied.
 func _cut_walls(at: Vector2, here: int, gone: Dictionary) -> void:
 	var wanted := {}
@@ -885,20 +883,20 @@ func _near_side(r: Rect2, room: Rect2) -> bool:
 	return absf(mid[across] - side) < 0.1 and minf(r.end[along], room.end[along]) - maxf(r.position[along], room.position[along]) > 0.5
 
 
-## Characters behind a building show as a silhouette, but only while both they and the local player are outdoors:
-## anything else would give an interior away. Other players are not among them: they have their own shape in their
-## colour (player.gd shows_through), and none at all with PvP on.
+## Zombies behind a building show as a silhouette, but only while both they and the local player are outdoors:
+## anything else would give an interior away. Players are not among them: this only notes which of them a wall, door
+## or roof hides, and they draw a line in their colour there (player.gd).
 func _update_silhouettes(delta: float) -> void:
 	_silhouette_timer -= delta
 	if _silhouette_timer > 0.0:
 		return
 	_silhouette_timer = SILHOUETTE_EVERY
 	var outdoors := local_player() != null and not _building.has_area()
-	for n in get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("zombies"):
-		# The local player also shows through a yard fence that covers its legs.
-		var friend: bool = n != local_player() and n.is_in_group("players")
-		n._model.set_silhouette(not friend and outdoors and n.visible and (_behind_building(n.position)
-				or n == local_player() and camera_hides(n.position + Vector3(0.0, 0.5, 0.0))))
+	for p in get_tree().get_nodes_in_group("players"):
+		# Legs, body and head: a yard fence that covers the legs counts.
+		p.hidden_from_camera = [0.4, 1.1, 1.7].any(func(h): return camera_hides(p.position + Vector3(0.0, h, 0.0)))
+	for z in get_tree().get_nodes_in_group("zombies"):
+		z._model.set_silhouette(outdoors and z.visible and _behind_building(z.position))
 
 
 func _behind_building(pos: Vector3) -> bool:
@@ -1757,15 +1755,6 @@ func window_near(p: Node3D, reach: float = Windows.REACH) -> Dictionary:
 				out = {"id": Windows.id_of(spot, 0), "at": Vector3(spot.x, 0.0, spot.y), "out": w.outward,
 					"outside": w.outward.dot(at - spot) > 0.0}
 	return out
-
-
-func toggle_peek(window: Dictionary) -> void:
-	if _indoor_view != null:
-		_indoor_view.toggle_peek(window)
-
-
-func is_peeking() -> bool:
-	return _indoor_view != null and _indoor_view.is_peeking()
 
 
 ## The player within reach of the window `id`, or null.

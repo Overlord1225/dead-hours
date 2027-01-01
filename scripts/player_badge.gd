@@ -1,6 +1,6 @@
 extends RefCounted
-## The profile badge a player is known by: a circle in their colour with the first letter of their name. Used over
-## the head (player.gd), on the map (minimap.gd) and in the chat (chat_panel.gd).
+## The profile badge a player is known by: a circle in their colour with the first letter of their name. Used on the
+## map (minimap.gd) and in the chat (chat_panel.gd).
 
 const INK := Color("#171411")
 const SIZE := 128  # px of the texture

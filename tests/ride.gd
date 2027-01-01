@@ -3,7 +3,6 @@ extends SceneTree
 ##   godot --headless --path <project> --script res://tests/ride.gd -- <host|A|B|C> <port> <hosted|server>
 ## A conducts: it runs the checks and asks the others to act through a Link node every process has.
 
-const PlayerBadge := preload("res://scripts/player_badge.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
@@ -282,15 +281,12 @@ func _check_colours(mate: String) -> void:
 	var me: int = peers["A"]
 	var him: int = peers[mate]
 	check("colours differ", world.color_of(him) != world.color_of(me), "%s %s" % [world.color_of(him), world.color_of(me)])
-	check("initial", PlayerBadge.initial(" lateA") == "L" and PlayerBadge.initial("") == "?")
-	check("letter readable", PlayerBadge.letter_color(Color.WHITE).get_luminance() < 0.3
-			and PlayerBadge.letter_color(Color("#1f4fd0")).get_luminance() > 0.7)
 	await on(mate, "move", [player.position + Vector3(2, 0, 0)])
 	await sleep(1.5)
 	var friend := body(mate)
-	check("badge over them", friend._badge.visible and friend._badge.modulate == world.color_of(him)
-			and friend._badge_letter.text == "L", "%s %s" % [friend._badge.modulate, friend._badge_letter.text])
-	check("outline on both", friend._model.team == world.color_of(him) and player._model.team == world.color_of(me),
+	check("name in white, health under it", friend._label.visible and friend._label.modulate == Color.WHITE
+			and friend._label.text == "%s\n100" % friend.display_name, friend._label.text)
+	check("the colours are on both lines", friend._model.team == world.color_of(him) and player._model.team == world.color_of(me),
 			"%s %s" % [friend._model.team, player._model.team])
 	var marks: Array = player.hud.minimap.marks().filter(func(m): return m[0] == "mate" and m[2] == "Late" + mate)
 	check("map marker in colour", marks.size() == 1 and marks[0][3] == world.color_of(him), str(marks))
@@ -324,7 +320,7 @@ func _check_walls(mate: String) -> void:
 	var friend := body(mate)
 	var shape := func() -> int: return friend._model.friend_shape
 	# out in the open, both of them
-	check("friend shape behind things", await until(func(): return friend.visible and shape.call() == 1), "%s %s" % [friend.visible, shape.call()])
+	check("no line on a friend in plain sight", await until(func(): return friend.visible and shape.call() == 0), "%s %s" % [friend.visible, shape.call()])
 	# two storeys over one's head: not drawn before, only their shape now
 	await on(mate, "float", [player.position + Vector3(2, GEOM.STOREY * 2.0, 0)])
 	await sleep(1.5)
@@ -341,18 +337,18 @@ func _check_walls(mate: String) -> void:
 	await sleep(0.5)
 	check("friend still drawn", friend.visible)
 	check("friend shape on", shape.call() == 2, str(shape.call()))
-	check("only the shape is drawn", friend._model._torso.material_override.no_depth_test)
+	check("only the line is drawn", friend._model._torso.material_override.albedo_color.a == 0.0)
 	check("no blue silhouette on a friend", not friend._model._shaded)
 	await on("host" if hosted else role, "pvp", [true])
 	check("pvp reaches everyone", await until(func(): return net.rules["pvp"]))
 	await sleep(0.3)
 	check("pvp: no shape", shape.call() == 0, str(shape.call()))
 	check("pvp: not drawn out of sight", not friend.visible)
-	check("pvp: the body is itself again", not friend._model._torso.material_override.no_depth_test)
+	check("pvp: the body is itself again", friend._model._torso.material_override.albedo_color.a == 1.0)
 	await on("host" if hosted else role, "pvp", [false])
 	check("pvp off: shows again", await until(func(): return friend.visible and shape.call() == 2))
 	player.position = rooms[1] + Vector3(1, 0, 0)
-	check("in the same room: drawn as usual", await until(func(): return world.can_see(friend.position) and shape.call() == 1), str(shape.call()))
+	check("in the same room: drawn as usual", await until(func(): return world.can_see(friend.position) and shape.call() == 0), str(shape.call()))
 	player.collision_mask = 1
 
 

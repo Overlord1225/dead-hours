@@ -30,7 +30,7 @@ A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). Ra
 
 Walls between the camera and you are cut down, a building in the way loses its roof, and indoors what you cannot see is dark.
 
-Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside. Windows can be broken, climbed, peeked through and boarded.
+Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside. Windows can be broken, climbed and boarded.
 
 Killed zombies leave bodies that rot and are gone after 3 game days. Staying by them makes you sick. Burn them with matches, which draws zombies, or bury them with a shovel, outdoors and quietly.
 

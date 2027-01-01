@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test of windows (break, climb, peek, board, pry, sight), sleeping until morning, street lights and the
+## Headless test of windows (break, climb, board, pry, sight), sleeping until morning, street lights and the
 ## street things. Run: godot --headless --fixed-fps 60 --path <project> --script res://tests/windows_unit.gd
 
 const Windows := preload("res://scripts/windows.gd")
@@ -131,36 +131,26 @@ func _check_windows() -> void:
 
 	reset(Windows.WHOLE)
 	await frames(3)
-	check("outside a whole window USE peeks", p.near_verb == "PEEK", p.near_verb)
+	check("outside a whole window USE breaks", p.near_verb == "BREAK", p.near_verb)
 	check("sight goes through glass", not Senses.blocked(space, eye, head))
 	check("a head below the sill is hidden", Senses.blocked(space, eye, inside + Vector3(0, 1.2, 0)))
 	var low := Vector3(0, 1.0, 0)
 	check("glass muffles noise", Senses.blocked(space, outside + low, inside + low, true))
-	p.window_tap(win)
-	await frames(20)
-	check("peeking opens the roof", world.is_peeking() and world._indoor_view.peeked_building().has_area())
-	check("and shows the room behind the window", world.can_see(inside))
-	check("USE then stops looking", p.near_verb == "STOP", p.near_verb)
-	p.position = outside + (outside - inside).normalized() * 4.0
-	await frames(10)
-	check("walking off ends the peek", not world.is_peeking())
-
-	p.position = outside
-	p._window_press = {}
-	p.controls._use_id = 3
-	p.controls._interact_flag = true
-	await frames(60)
-	check("holding USE starts breaking, with its progress", not p._window_task.is_empty()
-		and p.hud._vehicle.text.begins_with("Breaking "), p.hud._vehicle.text)
-	await frames(90)
 	p.controls._use_id = -9
-	check("holding USE breaks the glass", world.window_info(win["id"])["broken"])
+	p.controls._interact_flag = true
+	await frames(10)
+	check("a tap breaks a whole window", not p._window_task.is_empty() and p._window_task["how"] == "break"
+		and p.hud._vehicle.text.begins_with("Breaking "), p.hud._vehicle.text)
+	await frames(100)
+	check("and the glass goes", world.window_info(win["id"])["broken"])
 	check("a broken one lets noise through", not Senses.blocked(space, outside + low, inside + low, true))
 	await frames(3)
+	check("outside a broken window USE climbs", p.near_verb == "CLIMB", p.near_verb)
 	p.controls._interact_flag = true
 	await frames(10)
-	check("a tap on a broken window looks, it does not climb", world.is_peeking() and p._window_task.is_empty())
-	world.toggle_peek(win)
+	check("a tap on a broken window climbs", not p._window_task.is_empty() and p._window_task["how"] == "climb")
+	p.stop_window_task()
+	p.position = outside
 
 	p.window_force(win)
 	check("climbing takes 2 s", not p._window_task.is_empty())
@@ -178,7 +168,7 @@ func _check_windows() -> void:
 	await frames(3)
 	check("a boarded window without a tool offers hands", p.near_verb == "PLANKS", p.near_verb)
 	check("boards block sight", Senses.blocked(space, eye, head))
-	p.window_tap(win)
+	p.window_force(win)
 	await frames(360)
 	check("by hand it is not done in 6 s", world.window_info(win["id"])["barricade"] > 0 and not p._window_task.is_empty())
 	await frames(390)
@@ -189,7 +179,7 @@ func _check_windows() -> void:
 	p.stamina = 100.0
 	await frames(3)
 	check("a weapon bashes the boards", p.near_verb == "BASH", p.near_verb)
-	p.window_tap(win)
+	p.window_force(win)
 	await frames(3)
 	check("bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing "), p.hud._vehicle.text)
 	for i in 1800:
@@ -200,7 +190,7 @@ func _check_windows() -> void:
 	check("and gets through them, keeping no planks", world.window_info(win["id"])["barricade"] == 0
 		and p.inv.count_of("plank") == 0 and p._window_task.is_empty())
 	reset(Windows.BOARDED, ["crowbar"])
-	p.window_tap(win)
+	p.window_force(win)
 	await frames(330)
 	check("a crowbar pulls the boards and gives 1 plank", world.window_info(win["id"])["barricade"] == 0
 		and p.inv.count_of("plank") == 1, str(p.inv.count_of("plank")))
