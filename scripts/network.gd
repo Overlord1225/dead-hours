@@ -5,6 +5,7 @@ signal games_changed
 signal connected
 signal connection_failed
 signal rejected(reason: String)
+@warning_ignore("unused_signal")
 signal rules_changed
 signal password_needed(wrong: bool)  # client: the server asks for a password we do not have, or ours is wrong
 
@@ -238,6 +239,7 @@ func reject_peer(id: int, reason: String) -> void:
 
 ## Client side: the server says which map it runs. This client must have the same map files.
 @rpc("authority", "reliable")
+@warning_ignore("shadowed_global_identifier")
 func _accepted(map_name: String, hash: String) -> void:
 	var problem := map_problem(map_name, hash)
 	if problem != "":
@@ -256,6 +258,7 @@ func map_hash(map_name: String) -> String:
 
 
 ## Empty if this install has the map with the same data; otherwise a message for the player.
+@warning_ignore("shadowed_global_identifier")
 func map_problem(map_name: String, hash: String) -> String:
 	var mine := map_hash(map_name)
 	if mine == "":

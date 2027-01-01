@@ -33,6 +33,7 @@ const WORLD_SCENE := "res://scenes/world.tscn"
 const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
 var _entering := false
 var _background: Control
+@warning_ignore("unused_private_class_variable")
 var _main_box: Control
 var _maps := {"solo": "town", "host": "town"}  # map picked for a new game
 var _map_cards := {}  # "solo"/"host" -> {map: Button}
@@ -274,6 +275,7 @@ func _map_column(kind: String, h: float) -> VBoxContainer:
 
 
 ## The street behind changes at once with the choice.
+@warning_ignore("shadowed_variable_base_class")
 func _pick_map(kind: String, map: String, show := true) -> void:
 	if _maps[kind] != map:
 		_slot_pick[kind] = -1
@@ -426,7 +428,9 @@ static func slot_words(data: Dictionary) -> Array:
 	if Saves.old(data):
 		var parts := [str(data.get("game", "")), "day %d" % day, who]
 		return ["Old version", "%s. Cannot be continued" % ", ".join(parts.filter(func(p): return p != ""))]
+	@warning_ignore("integer_division")
 	var minutes := int(data.get("played", 0.0)) / 60
+	@warning_ignore("integer_division")
 	var played := "%d h %d min" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d min" % minutes
 	return ["Day %d%s" % [day, "" if who.is_empty() else ", " + who],
 		"%s, played %s" % [str(Rules.sanitize(data.get("rules", {}))["difficulty"]).capitalize(), played]]
