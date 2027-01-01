@@ -93,6 +93,7 @@ const GAITS := {
 }
 
 const LINE_COLOR := Color(0.55, 0.75, 0.95)  # for one without a colour of their own
+const SPOTTED := Color(1.0, 0.62, 0.05)
 const MASK_CODE := """
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
@@ -126,7 +127,7 @@ static var _mats := {}
 static var _meshes := {}
 static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
-static var _outline_mat: StandardMaterial3D
+static var _rims := {}  # colour and whether lying -> the zombie's rim
 static var _unseen_mat: StandardMaterial3D
 static var _line_shaders := {}  # name -> Shader
 var team: Variant  # the Color of this player's line, null for none (player.gd)
@@ -136,6 +137,7 @@ var _line_mats: Array = [null, null]  # the line where something is in front, an
 var _solid := {}  # part -> its own material, while only the line is drawn
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
+var spotting := false  # a zombie that has seen the local player (zombie.gd)
 
 var variant := 0  # which clothes and tears a zombie has, an index into ZOMBIE_LOOKS
 var _look: Dictionary = {}  # a character_data dictionary
@@ -367,6 +369,13 @@ func set_outline(on: bool) -> void:
 	_overlay()
 
 
+## An amber rim on a zombie that has seen the local player. The attack's red goes over it.
+func set_spotting(on: bool) -> void:
+	if on != spotting:
+		spotting = on
+		_overlay()
+
+
 ## The player's colour, null for none. It is the colour of the line around them (set_friend_shape).
 func set_team(color: Variant) -> void:
 	if typeof(color) == typeof(team) and color == team:
@@ -424,6 +433,14 @@ static func _shader_mat(key: String, code: String, priority: int) -> ShaderMater
 	return m
 
 
+static func _flat_line(color: Color) -> ShaderMaterial:
+	var mask := _shader_mat("mask", MASK_CODE, 106)
+	var line := _shader_mat("line1", LINE_CODE.replace("depth_test_inverted", "depth_test_disabled"), 107)
+	line.set_shader_parameter("color", color)
+	mask.next_pass = line
+	return mask
+
+
 static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -439,15 +456,21 @@ static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 func _overlay() -> void:
 	if _torso == null:
 		return
-	if outlined and _outline_mat == null:
-		_outline_mat = _rim(Color(0.93, 0.06, 0.05), 0.025)
+	var rim: Material = null
+	if outlined or spotting:
+		var color := Color(0.93, 0.06, 0.05) if outlined else SPOTTED
+		var key := "%s%s" % [color.to_html(), crawler]
+		if not _rims.has(key):
+			# A body on the ground is half in it, which would eat a swollen rim: it gets a line drawn over all.
+			_rims[key] = _flat_line(color) if crawler else _rim(color, 0.025)
+		rim = _rims[key]
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
-	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else null)
+	var want: Material = _silhouette_mat if _shaded else rim
 	if friend_shape != 0:
 		want = _mask_mat
 	if _torso.material_overlay == want:
@@ -966,6 +989,7 @@ func set_crawler(on: bool) -> void:
 		_joints[2].add_child(stump)
 	stump.material_override = _mat(Color(0.29, 0.05, 0.04) if Fx.blood() > 0 else Color(0.17, 0.15, 0.14))
 	stump.visible = on
+	_overlay()
 
 
 # ---------------------------------------------------------------- meshes
