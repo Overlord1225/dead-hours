@@ -1131,10 +1131,10 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 	_resting = 0.0
 	if seat == 0:
 		driving = car
-		toast("Up is gas, down brakes, then reverses. Left and right steer.")
+		toast(Settings.words("Up is gas, down brakes, then reverses. Left and right steer.", "W is gas, S brakes, then reverses. A and D steer."))
 	else:
 		riding = car
-		toast("You are riding. USE to get out.")
+		toast(Settings.words("You are riding. USE to get out.", "You are riding. Press E to get out."))
 
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
@@ -1186,8 +1186,7 @@ func exit_vehicle() -> void:
 	var sx: float = signf((car.stats["seat_pos"][seat] as Vector3).x)
 	if sx == 0.0:
 		sx = -1.0
-	var side: Vector3 = car.global_transform.basis.x * sx * ((car.stats["size"] as Vector3).x * 0.5 + 1.2)
-	position = car.position + Vector3(side.x, 0.0, side.z)
+	position = _exit_spot(car, sx)
 	driving = null
 	riding = null
 	seat_idx = -1
@@ -1197,6 +1196,30 @@ func exit_vehicle() -> void:
 		controls.vehicle_mode = false
 	hud.set_vehicle_text("")
 	_world().request_exit.rpc_id(1, car.id, seat, car.position, car.rotation.y, car.fuel if was_driver else -1.0, car.hp)
+
+
+## Where someone steps out of `car`: beside their seat, else the first other place around it that no wall, water or post
+## stands in or before. On a footbridge that is behind or ahead.
+func _exit_spot(car: Node3D, sx: float) -> Vector3:
+	var size: Vector3 = car.stats["size"]
+	var right: Vector3 = car.global_transform.basis.x * sx
+	var ahead: Vector3 = car.global_transform.basis.z
+	var spots: Array = [right * (size.x * 0.5 + 1.2), -right * (size.x * 0.5 + 1.2), right * (size.x * 0.5 + 0.5),
+		-right * (size.x * 0.5 + 0.5), -ahead * (size.z * 0.5 + 0.8), ahead * (size.z * 0.5 + 0.8)]
+	var space := get_world_3d().direct_space_state
+	var body := SphereShape3D.new()
+	body.radius = 0.35
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body
+	query.exclude = [get_rid(), car.get_rid()]
+	for spot: Vector3 in spots:
+		var at := car.position + Vector3(spot.x, 0.0, spot.z)
+		query.transform.origin = at + Vector3(0, 0.8, 0)
+		var way := PhysicsRayQueryParameters3D.create(car.position + Vector3(0, 0.8, 0), query.transform.origin)
+		way.exclude = query.exclude
+		if space.intersect_ray(way).is_empty() and space.intersect_shape(query, 1).is_empty():
+			return at
+	return car.position + Vector3(spots[0].x, 0.0, spots[0].z)
 
 
 ## The vehicle rolled over: thrown out onto the road, hurt. The host frees the seat on its own.
@@ -1749,8 +1772,8 @@ func _update_near() -> void:
 		near_prompt = "Locked. Open it (hold: unlock)" if _near.locked else near_prompt + " (hold: lock)"
 	near_verb = _near.verb(self) if _near else ""
 	if not _lock_hinted and _near and _near.is_in_group("doors") and _near.can_lock(self):
-		_lock_hinted = true  # the prompt is not drawn by the touch screen, so say it once
-		toast("Hold USE at a shut door to lock or unlock it")
+		_lock_hinted = true  # the prompt is not drawn on a touch screen, so say it once
+		toast(Settings.words("Hold USE at a shut door to lock or unlock it", "Hold E at a shut door to lock or unlock it"))
 	if _near == null:  # nothing else in reach: a window will do
 		_window = _world().window_near(self)
 		if not _window.is_empty():
@@ -2552,7 +2575,7 @@ func use_stack(s: Dictionary) -> void:
 		"fuel":
 			toast("Use it on a car or a generator")
 		"key":
-			toast("Walk up to its vehicle and press USE")
+			toast(Settings.words("Walk up to its vehicle and press USE", "Walk up to its vehicle and press E"))
 
 
 func _eat(s: Dictionary, info: Dictionary) -> void:
