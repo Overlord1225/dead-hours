@@ -216,11 +216,13 @@ func _process(_delta: float) -> bool:
 					car.interact(player)
 				until(player.driving != null, 8000, "client enters car")
 		12:
-			if not entered:
+			# The pedals work only once the controls have turned to driving, a frame or more after getting in.
+			if not entered and (player.controls.vehicle_mode or now() - sf > 5000):
 				entered = true
+				sf = now()
 				start_pos = car.position if car else Vector3.ZERO
 				player.controls.move_vector = Vector2(0, -1)
-			if pause(2500):
+			if entered and pause(2500):
 				player.controls.move_vector = Vector2.ZERO
 				var d: float = car.position.distance_to(start_pos) if car else 0.0
 				check("client drives car", d > 1.0, "moved=%.2f" % d)
