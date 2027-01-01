@@ -104,7 +104,7 @@ const PART_SLOTS := {"head": ["head"], "torso": ["torso", "mid", "outer"], "arms
 const LAYER_PROTECT_CAP := 0.65  # the most that tops worn over one another stop
 const WARM_ENOUGH := 0.45  # warmth of the tops that the heat does not punish: one jacket
 const WARM_MOST := 0.6  # warmth above that counts no further
-const WARM_THIRST := 0.5  # extra thirst in the heat for each unit of it
+const WARM_THIRST := 1.0 / 3.0  # extra thirst in the heat for each unit of it: 20% at WARM_MOST
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 
