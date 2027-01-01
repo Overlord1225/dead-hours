@@ -192,6 +192,7 @@ var _autosave_timer := AUTOSAVE_SECONDS
 var played := 0.0  # host: seconds this world has run, shown on its save slot
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
 var beds := {}  # host: player uid -> {id, x, z, floor, sx, sz} of the bed they respawn at; sx, sz is where they stood
+var _reporters := {}  # host: peer id -> the uid its reports came under
 var has_bed_claim := false  # client: the host holds a bed for me
 var starts := {}  # host: player uid -> Vector3 where that character first started in this world
 var spawn_point := Vector3.INF  # host: where every player starts, and wakes until they have a bed (saved)
@@ -1417,8 +1418,26 @@ func _despawn_entity(ename: String) -> void:
 		n.queue_free()
 
 
+## Host. A connection that dropped: the last report may be 10 s old, the body stands where they really were.
+func _keep_place(id: int) -> void:
+	# Net has forgotten the peer's id by now, so the one its reports came under is used
+	var uid: String = _reporters.get(id, "")
+	var p := entities.get_node_or_null(str(id))
+	if p == null or p.dead or not saved_players.has(uid) or fallen.has(uid):
+		return
+	var at: Vector3 = p.position
+	for vid in vehicle_state:
+		var seat: int = (vehicle_state[vid]["seats"] as Array).find(id)
+		if seat >= 0 and _vehicle_nodes.has(vid):
+			var car: Node3D = _vehicle_nodes[vid]
+			at = p._exit_spot(car, -1.0 if (car.stats["seat_pos"][seat] as Vector3).x <= 0.0 else 1.0)
+	saved_players[uid]["pos"] = _vec_to_arr(at)
+
+
 func _remove_player(id: int) -> void:
 	_ready_peers.erase(id)
+	_keep_place(id)
+	_reporters.erase(id)
 	for vid in vehicle_state:
 		var seats: Array = vehicle_state[vid]["seats"]
 		for i in seats.size():
@@ -1747,7 +1766,10 @@ func window_near(p: Node3D, reach: float = Windows.REACH) -> Dictionary:
 			continue
 		for spot: Vector2 in Windows.spots(w.global_position, w.size):
 			var d := spot.distance_to(at)
-			if d < best and (d < 0.8 or facing.dot((spot - at).normalized()) > 0.25):
+			# just in front of the pane on their side, so that only another wall is in the way
+			var face: Vector2 = spot + w.outward * (0.35 if w.outward.dot(at - spot) > 0.0 else -0.35)
+			if d < best and (d < 0.8 or facing.dot((spot - at).normalized()) > 0.25) \
+					and (not p.has_method("_line_clear") or p._line_clear(Vector3(face.x, 0.0, face.y))):
 				best = d
 				out = {"id": Windows.id_of(spot, 0), "at": Vector3(spot.x, 0.0, spot.y), "out": w.outward,
 					"outside": w.outward.dot(at - spot) > 0.0}
@@ -2328,6 +2350,40 @@ func _built_cells(type: String, pos: Vector3, rot: float) -> Array:
 	return [Vector2i(fx - 1, fz), Vector2i(fx, fz), Vector2i(fx + 1, fz)]
 
 
+## The ground a thing of `type` at `pos` takes up, in metres.
+func _place_area(type: String, pos: Vector3, rot: float) -> Rect2:
+	var size := Vector2.ONE
+	if type == "wall":
+		size = Vector2(1, 3) if absf(sin(rot)) > 0.5 else Vector2(3, 1)
+	return Rect2(Vector2(floorf(pos.x) + 0.5, floorf(pos.z) + 0.5) - size * 0.5, size)
+
+
+## True if a wall, furniture, a vehicle or a built thing already stands where this would go. People do not count.
+func place_blocked(type: String, pos: Vector3, rot: float) -> bool:
+	var area := _place_area(type, pos, rot).grow(-0.2)  # a wall on the cell edge reaches 0.15 into it
+	for bid in built:
+		var b: Dictionary = built[bid]
+		if b["type"] != "lootbag" and GEOM.same_level(b["pos"].y, pos.y) and area.intersects(_place_area(b["type"], b["pos"], b["rot"])):
+			return true
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(area.size.x, 1.2, area.size.y)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform.origin = Vector3(area.get_center().x, pos.y + 0.9, area.get_center().y)
+	return get_world_3d().direct_space_state.intersect_shape(query).any(func(h):
+		var col: Node = h["collider"]
+		return not (col.is_queued_for_deletion() or col.is_in_group("players") or col.is_in_group("zombies")))
+
+
+## The item that places a thing of `type`, "" if none.
+func _placing_item(type: String, extra: Dictionary) -> String:
+	for id in ItemDB.ITEMS:
+		var info: Dictionary = ItemDB.ITEMS[id]
+		if info.get("action", "") == type or (type == "crop" and info.get("crop", "") == str(extra.get("kind", ""))):
+			return id
+	return ""
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra: Dictionary) -> void:
 	if not multiplayer.is_server():
@@ -2348,6 +2404,11 @@ func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra:
 			hp = BARREL_HP
 		_:
 			return
+	if place_blocked(type, pos, rot):  # someone else got there first: hand it back
+		var item := _placing_item(type, extra)
+		if item != "":
+			_grant.rpc_id(_sender(), item, 1, 0)
+		return
 	var bid := _next_id
 	_next_id += 1
 	_apply_built.rpc(bid, type, pos, rot, hp, extra)
@@ -3176,6 +3237,7 @@ func report_state(data: Dictionary) -> void:
 	var uid := _uid_of(_sender())  # never an id from the message
 	if uid != "" and not fallen.has(uid):  # a late report must not bring the dead back
 		saved_players[uid] = data
+		_reporters[_sender()] = uid
 
 
 func _vec_to_arr(v: Vector3) -> Array:

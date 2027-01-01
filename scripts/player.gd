@@ -1323,7 +1323,7 @@ func _exit_spot(car: Node3D, sx: float) -> Vector3:
 		way.exclude = query.exclude
 		if space.intersect_ray(way).is_empty() and space.intersect_shape(query, 1).is_empty():
 			return at
-	return car.position + Vector3(spots[0].x, 0.0, spots[0].z)
+	return car.position  # boxed in: stay where the vehicle is, never past a wall
 
 
 ## The vehicle rolled over: thrown out onto the road, hurt. The host frees the seat on its own.
@@ -2683,7 +2683,7 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "dirty_water"]:
+	if s["id"] in ["water_bottle", "dirty_water", "soda", "juice_box", "energy_drink"]:
 		inv.add("water_bottle_empty", 1)
 
 
@@ -2922,6 +2922,15 @@ func _facing_spot() -> Vector3:
 	return Vector3(floorf(spot.x) + 0.5, 0.0, floorf(spot.z) + 0.5)
 
 
+## Nothing is built past a wall or on top of something; says so, and the kit stays in the bag.
+func _refuse_no_room(type: String, rot: float) -> bool:
+	var spot := _facing_spot()
+	if _line_clear(spot) and not _world().place_blocked(type, spot, rot):
+		return false
+	toast("No room there")
+	return true
+
+
 ## Building and planting are ground floor only, and not in a wet paddy; says so when the player is there.
 func _refuse_upstairs() -> bool:
 	if position.y > 0.1:
@@ -2934,7 +2943,7 @@ func _refuse_upstairs() -> bool:
 
 
 func _plant(s: Dictionary) -> void:
-	if _refuse_upstairs():
+	if _refuse_upstairs() or _refuse_no_room("crop", 0.0):
 		return
 	_world().request_place.rpc_id(1, "crop", _facing_spot(), 0.0, 0,
 		{"kind": str(ItemDB.info(s["id"]).get("crop", "potato")), "g0": GameState.abs_hours()})
@@ -2978,10 +2987,14 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 		"wall":
 			var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 			var rot := PI * 0.5 if absf(forward.x) > absf(forward.z) else 0.0
+			if _refuse_no_room("wall", rot):
+				return
 			w.request_place.rpc_id(1, "wall", _facing_spot(), rot, 10 * carp, {})
 			skills.add_xp("crafting", 12.0)
 			toast("Wall built")
 		"barrel", "campfire", "generator", "crate", "locker", "workbench":
+			if _refuse_no_room(action, 0.0):
+				return
 			var extra := {}
 			if action == "generator":
 				extra = {"fuel": 0.0, "on": false}

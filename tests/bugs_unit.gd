@@ -105,6 +105,10 @@ func _run() -> void:
 	await _check_fall_save()
 	_check_saves()
 	await _check_reach()
+	_check_drinks()
+	await _check_placing()
+	await _check_boxed_exit()
+	_check_dropped()
 
 	print("ALL PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(fails)
@@ -309,3 +313,89 @@ func _check_reach() -> void:
 	p.inv.clear()
 	world._remove_built(bid)
 	await frames(2)
+
+
+func _check_drinks() -> void:
+	var db = root.get_node("/root/ItemDB")
+	for id in ["soda", "juice_box", "energy_drink"]:
+		var s := held(id)
+		p._eat(s, db.info(id))
+		check("drinking %s leaves an empty bottle" % id, p.inv.count_of("water_bottle_empty") == 1, str(p.inv.stacks))
+	p.inv.clear()
+
+
+## A kit lands 2 m ahead: not through a wall, not on something that already stands there.
+func _check_placing() -> void:
+	var db = root.get_node("/root/ItemDB")
+	p.position = SPOT
+	p.rotation.y = PI / 2.0  # facing east
+	var at: Vector3 = p._facing_spot()
+	var wid: int = world._next_id
+	world.request_place("wall", Vector3(SPOT.x + 1.0, 0, at.z), PI / 2.0, 0, {})
+	await frames(3)
+	var s := held("crate_kit")
+	var before: int = world.built.size()
+	p._use_kit(s, db.info("crate_kit"))
+	check("a kit is not placed through a wall", world.built.size() == before and p.inv.count_of("crate_kit") == 1, "%d %s" % [world.built.size() - before, p.inv.stacks])
+	world._remove_built(wid)
+	await frames(3)
+
+	s = held("crate_kit")
+	p._use_kit(s, db.info("crate_kit"))
+	await frames(3)
+	check("a kit is placed on open ground", world.built.size() == before and p.inv.count_of("crate_kit") == 0, str(world.built.size() - before + 1))
+	var crate: int = world._next_id - 1
+	s = held("locker_kit")
+	var n: int = world.built.size()
+	p._use_kit(s, db.info("locker_kit"))
+	check("nothing is placed on top of a crate", world.built.size() == n and p.inv.count_of("locker_kit") == 1, str(p.inv.stacks))
+	p.inv.clear()
+	world.request_place("locker", world.built[crate]["pos"], 0.0, 0, {})
+	check("the host refuses it too and hands the kit back", world.built.size() == n and p.inv.count_of("locker_kit") == 1, str(p.inv.stacks))
+	p.inv.clear()
+	world._remove_built(crate)
+	await frames(2)
+
+
+## Every place around the car is walled off: getting out must not put them past a wall.
+func _check_boxed_exit() -> void:
+	p.position = SPOT + Vector3(0, 0, 8)
+	var vid := _car("sedan")
+	await frames(5)
+	var car = world._vehicle_nodes[vid]
+	var size: Vector3 = car.stats["size"]
+	var walls: Array = []
+	var hx := size.x * 0.5 + 0.25
+	var hz := size.z * 0.5 + 0.25
+	for w in [[Vector3(hx, 0, 0), Vector3(0.2, 3, hz * 2)], [Vector3(-hx, 0, 0), Vector3(0.2, 3, hz * 2)],
+			[Vector3(0, 0, hz), Vector3(hx * 2, 3, 0.2)], [Vector3(0, 0, -hz), Vector3(hx * 2, 3, 0.2)]]:
+		var body := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = w[1]
+		col.shape = box
+		body.add_child(col)
+		body.position = car.position + car.global_transform.basis * (w[0] as Vector3) + Vector3(0, 1.5, 0)
+		body.rotation.y = car.rotation.y
+		world.add_child(body)
+		walls.append(body)
+	await frames(3)
+	var at: Vector3 = p._exit_spot(car, 1.0)
+	check("a boxed in driver steps out inside the box", Vector2(at.x - car.position.x, at.z - car.position.z).length() < 0.1, str(at - car.position))
+	for body in walls:
+		body.free()
+	world._stream_vehicle(vid, false)
+	world.vehicle_state.erase(vid)
+	p.position = SPOT
+	await frames(2)
+
+
+## A connection that just drops keeps where the player really stood, not the last report.
+func _check_dropped() -> void:
+	p.position = SPOT
+	p.report_state()
+	p.position = SPOT + EAST * 30.0
+	world._keep_place(1)
+	var kept: Array = world.saved_players[world._uid_of(1)]["pos"]
+	check("a dropped player is kept where they stood", absf(float(kept[0]) - p.position.x) < 0.1, str(kept))
+	p.position = SPOT

@@ -106,10 +106,29 @@ func _run() -> void:
 	check("there is a window with room on both sides", not win.is_empty())
 	if not win.is_empty():
 		await _check_windows()
+		await _check_through_wall()
 	await _check_sleep()
 	await _check_street()
 	_check_props()
 	_end()
+
+
+## The barricade kit does not reach a window past a wall.
+func _check_through_wall() -> void:
+	var toward: Vector3 = (outside - win["at"]).normalized()
+	reset(Windows.WHOLE, ["barricade_kit", "hammer"])
+	p.position = win["at"] + toward * 1.5
+	var wid: int = world._next_id
+	world.request_place("wall", win["at"] + toward * 0.8, PI * 0.5 if absf(toward.x) > 0.5 else 0.0, 0, {})
+	check("the wall stands", world.built.has(wid))
+	await frames(3)
+	p.rotation.y = atan2(-toward.x, -toward.z)
+	check("a wall hides a window from reach", world.window_near(p, 2.0).is_empty(), str(world.window_near(p, 2.0)))
+	p._use_kit(p.inv.stacks[0], root.get_node("/root/ItemDB").info("barricade_kit"))
+	await frames(2)
+	check("the kit does not board a window through a wall", int(world.window_info(win["id"])["barricade"]) == 0)
+	world._remove_built(wid)
+	await frames(3)
 
 
 func _check_pure() -> void:

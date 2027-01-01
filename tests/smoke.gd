@@ -205,6 +205,7 @@ func _process(_delta: float) -> bool:
 			player.inv.add("rain_barrel_kit", 1)
 			player.inv.add("generator", 1)
 			player.inv.add("seed_potato", 1)
+			player.position += Vector3(3, 0, 0)  # the wreck at the start leaves no room
 			for id in ["campfire_kit", "wall_kit", "rain_barrel_kit", "generator", "seed_potato"]:
 				for s in player.inv.stacks:
 					if s["id"] == id:
