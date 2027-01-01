@@ -88,12 +88,46 @@ func _check_spawns() -> void:
 		check("%s: no spawn point is inside a building" % name, not m.spawn_points.is_empty() and bad == "", bad)
 
 
+## Every locked or barricaded home keeps one way in, and no other building gets one.
+func _check_way_in() -> void:
+	var HouseState = load("res://scripts/house_state.gd")
+	var m = MapData.load_map("town")
+	var homes := 0
+	var bad := ""
+	var seen := {}
+	for sp in m.spawn_points:
+		for dx in range(-2, 3):
+			for dz in range(-2, 3):
+				var c: Vector2i = MapData.chunk_of(sp) + Vector2i(dx, dz)
+				if m.in_bounds(c):
+					seen[c] = true
+	for c in seen:
+		for b in m.plan(c)["buildings"]:
+			var way: String = HouseState.way_in(1234, b, MapData.CHUNK, 0.2, 2.8)
+			var shut: bool = HouseState.is_home(b) and not b["doors"].is_empty() and BreakIn.initial(1234, b["door_id"]) != BreakIn.OPEN
+			if (way != "") != shut or way != HouseState.way_in(1234, b, MapData.CHUNK, 0.2, 2.8):
+				bad += str(b["id"]) + " "
+			if way == "":
+				continue
+			homes += 1
+			BreakIn.spared[way] = true
+			if way.begins_with("d_"):
+				var info: Dictionary = BreakIn.door({}, {}, 1234, way)
+				if info["locked"] or info["barricade"] > 0:
+					bad += way + " "
+			elif load("res://scripts/windows.gd").info({}, {}, 1234, way)["barricade"] > 0:
+				bad += way + " "
+	BreakIn.spared.clear()
+	check("each locked or barricaded home has one way in", homes > 0 and bad == "", "%d %s" % [homes, bad])
+
+
 func _run() -> void:
 	await process_frame
 	root.get_node("/root/SaveSystem").dir = "user://break_in_test_saves"  # never touch real saves
 	root.get_node("/root/GameState").map_name = "lab"
 	_check_pure()
 	_check_spawns()
+	_check_way_in()
 	BreakIn.forced = BreakIn.LOCKED
 	var net = root.get_node("/root/Net")
 	net.pending_load = {}

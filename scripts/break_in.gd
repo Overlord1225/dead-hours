@@ -6,6 +6,7 @@ extends RefCounted
 enum {OPEN, LOCKED, BOARDED}
 
 static var forced := -1  # tests set a state for every outer door; -1 is normal play
+static var spared := {}  # ids of the one way into each locked or barricaded home (house_state.gd way_in)
 
 const BOARDED_SHARE := 0.10  # of all buildings
 const LOCKED_SHARE := 0.33
@@ -65,7 +66,7 @@ static func initial(world_seed: int, door_id: String) -> int:
 ## {open, barricade, locked} of a door now. `locks` holds the doors players locked, unlocked or picked.
 static func door(states: Dictionary, bars: Dictionary, world_seed: int, id: String, locks: Dictionary = {}) -> Dictionary:
 	var used := states.has(id)
-	var first := OPEN if used else initial(world_seed, id)
+	var first := OPEN if used or spared.has(id) else initial(world_seed, id)
 	return {"open": bool(states.get(id, false)),
 		"barricade": int(bars.get(id, BOARD_HP if first == BOARDED else 0)),
 		"locked": bool(locks.get(id, first == LOCKED))}
