@@ -198,7 +198,7 @@ func prompt() -> String:
 		"locker":
 			return "Open the locker"
 		"lootbag":
-			return "Open the loot bag"
+			return "Open the backpack"
 	return ""
 
 

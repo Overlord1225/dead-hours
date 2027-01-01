@@ -142,7 +142,7 @@ func _container_names() -> void:
 	var c = load("res://scripts/container.gd")
 	var names := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Cabinet",
 		"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
-		"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk", "": "Container", "nope": "Container"}
+		"crate": "Crate", "locker": "Locker", "lootbag": "Backpack", "body": "Body", "trunk": "Trunk", "": "Container", "nope": "Container"}
 	var bad := ""
 	for kind in names:
 		if c.title_of(kind) != names[kind]:

@@ -497,7 +497,7 @@ func _process(_delta: float) -> bool:
 			step = 17
 		17:
 			check("player dead", player.dead)
-			check("the death screen is up", player.hud._death.visible and player.hud._death_label.text.contains("loot bag"))
+			check("the death screen is up", player.hud._death.visible and player.hud._death_label.text.contains("backpack"))
 			var new_bags: Array = _lootbags().filter(func(b): return not get_meta("bags").has(b))
 			check("dying leaves a loot bag", new_bags.size() == 1)
 			var in_bag: Array = [] if new_bags.is_empty() else _listed(world.container_state["s_%d" % new_bags[0]]["items"])

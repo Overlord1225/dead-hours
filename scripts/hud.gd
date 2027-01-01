@@ -703,7 +703,7 @@ func _death_text(had_items: bool) -> String:
 	if get_tree().current_scene.world_over:
 		return "You lasted until day %d. The save is deleted." % GameState.day
 	var kept: bool = _death_kept if not _death_result.is_empty() else bool(Net.rules["keep_inventory"])
-	var things := "Your loot bag is where you fell. It's yours for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
+	var things := "Your backpack is where you fell. It's yours for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
 	if not had_items:
 		things = "You had nothing on you."
 	elif kept:

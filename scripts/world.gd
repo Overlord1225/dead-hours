@@ -2070,7 +2070,7 @@ func _open_storage(who: int, cid: String) -> void:
 		var e: Dictionary = b["extra"]
 		var wait: float = float(e["locked_until"]) - GameState.abs_hours()
 		if wait > 0.0 and str(bag_owners.get(int(cid.substr(2)), "")) != _uid_of(who):
-			_toast.rpc_id(who, "This bag belongs to someone else. It opens to everyone in %d h." % ceili(wait))
+			_toast.rpc_id(who, "This backpack belongs to someone else. It opens to everyone in %d h." % ceili(wait))
 			return
 	_send_container(who, cid)
 

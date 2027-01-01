@@ -41,7 +41,7 @@ const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter
 # What the screen and the search prompt call a kind; player storage, bodies and trunks too.
 const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Cabinet",
 	"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
-	"crate": "Crate", "locker": "Locker", "lootbag": "Bag", "body": "Body", "trunk": "Trunk"}
+	"crate": "Crate", "locker": "Locker", "lootbag": "Backpack", "body": "Body", "trunk": "Trunk"}
 # The searchable furniture that also takes what a player puts in it, as much as a crate does.
 const STORABLE := ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart"]
 const MEDICAL := ["bathroom", "pharmacy", "ward"]  # the loot tables that make a cabinet a medicine cabinet
