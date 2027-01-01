@@ -1442,6 +1442,17 @@ TEMPLATES["sawmill_shed"]["walls"] = [[0, 0, 16, 0], [0, 0, 0, 6]]
 add("camp_hut", "shed", ["EEEEE*5"], "", "sE", look="camp_hut", most=1, rooms={"E": "E c o q t h"})
 add("tarp_tent", "shed", ["EEEE*4"], "", "sE", look="tarp_tent", most=1, rooms={"E": "E x o"})
 add("tarp_tent2", "shed", ["EEEEE*4"], "", "sE", look="tarp_tent", most=1, rooms={"E": "E*2 o q"})
+# The forest of the mountain map (tools/banaue_extras.py): a camper's tent, a hunter's hut and two log cabins.
+add("camp_tent", "shed", ["EEEE*4"], "", "sE", look="tarp_tent", most=1, rooms={
+    "E": [W("bed", "w", 2.0, rug=1), W("toolbox", "e", 1.6, table="trunk")]})
+add("hunter_hut", "shed", ["EEEEEE*5"], "", "sE", look="camp_hut", tags=["farm"], most=2, rooms={
+    "E": [W("bed", "w", 2.0, rug=1), W("cupboard", "n", 3.6, table="kitchen"), W("toolbox", "e", 2.0, table="cart"),
+          P("drum", 4.5, 3.6), P("box", 2.6, 3.6), P("chair", 3.4, 2.6, "s")]})
+add("cabin", "house", ["BBBBEEEEE*6"], "BE", "sE", look="cabin", tags=["farm"], most=4, rooms={
+    "B": "E w", "E": [W("stove", "n", 7.4), W("cupboard", "n", 5.6, table="kitchen"), W("shelf", "e", 2.4, table="living"),
+                      P("table", 6.2, 3.6)]})
+add("cabin_long", "house", ["BBBBBEEEEEE*7"], "BE", "sE", look="cabin", tags=["farm"], most=5, rooms={
+    "B": "E w c", "E": "v k u t h*2 n x q"})
 
 
 def hall(w, d):

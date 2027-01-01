@@ -26,6 +26,9 @@ const OWN := {  # house types with their own materials
 	"bahay_kubo": {"wall": Color("#a8884e"), "floor": "bamboo"},
 	"ancestral_house": {"wall": Color("#8a6446"), "floor": "narra"},
 	"bale": {"wall": Color("#7d5a38"), "floor": "narra"},
+	"cabin": {"wall": Color("#6e4a2c"), "floor": "planks"},
+	"camp_hut": {"wall": Color("#8c7040"), "floor": "bamboo"},
+	"tarp_tent": {"wall": Color("#6f6a48"), "floor": "groundsheet"},  # canvas
 }
 
 
@@ -106,9 +109,9 @@ static func _front_windows(b: Dictionary, large: bool, chunk: int, wall_t: float
 
 ## The colours of a home, {} for any other building.
 static func scheme(b: Dictionary) -> Dictionary:
-	if not is_home(b):
-		return {}
 	var look: String = b.get("look", "")
 	if OWN.has(look):
 		return OWN[look]
+	if not is_home(b):
+		return {}
 	return SCHEMES[absi((str(b["id"]) + look).hash()) % SCHEMES.size()]

@@ -39,6 +39,7 @@ const FINISHES := {
 	"checker": [Color("#c9c2ae"), Vector2(0.6, 0.6), 0.0, 0.0],
 	"bamboo": [Color("#b89a5c"), Vector2(2.4, 0.11), 0.43, 0.0],
 	"narra": [Color("#6b452c"), Vector2(1.8, 0.24), 0.31, 0.0],
+	"groundsheet": [Color("#4d5138"), Vector2.ZERO, 0.0, 1.0],  # in a tent
 }
 static var _floors := {}  # finish or colour -> ShaderMaterial
 

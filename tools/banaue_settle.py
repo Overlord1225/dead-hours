@@ -9,6 +9,7 @@ import zlib
 
 import numpy as np
 
+import banaue_extras as extras
 import banaue_patches as patches
 import banaue_preview as preview
 
@@ -85,7 +86,7 @@ class _Town:
         self.spots = []  # (template name, x, z)
         self.missing = set()
         self.looks = {}
-        for name in sorted(osm.TEMPLATES):
+        for name in sorted(set(osm.TEMPLATES) - set(extras.OWN)):
             self.looks.setdefault(osm.TEMPLATES[name]["look"], []).append(name)
         self.along = []  # (x, z, tx, tz, half width, kind, land use)
         self.near = {}  # 64 m bucket -> indices into along
@@ -128,7 +129,7 @@ class _Town:
             self.built[patches.clip(x + px - 1, z + pz - 1, x + px + 2, z + pz + 2)] = True
         self.spots.append((name, x, z))
 
-    def stand(self, look, point, roll, lot=2, signs=None, extras=(0, 2, 5)):
+    def stand(self, look, point, roll, lot=2, signs=None, extras=(0, 2, 5), whole=False):
         """True if a building of `look` could be put beside a place along a way, its front towards it."""
         px, pz, tx, tz, half = point[:5]
         for sign in signs or ((1, -1) if roll & 1 else (-1, 1)):
@@ -144,7 +145,7 @@ class _Town:
             # One chunk only: the game draws a building that is cut by a chunk border with flat roofs.
             tries = [(x + dx, z + dz) for x, z in spots for dx, dz in SHIFTS
                      if self.osm._one_chunk(shape, x + dx, z + dz)]
-            if max(w, d) > 12:  # a big one may cross, if it has to
+            if max(w, d) > 12 and not whole:  # a big one may cross, if it has to
                 tries += spots
             for x, z in tries:
                 x1 = max([x + w] + [x + math.ceil(a) for a, _ in shape["pumps"]])
@@ -154,9 +155,9 @@ class _Town:
                     return True
         return False
 
-    def stand_near(self, look, x, z, reach, roll, lot=2, kinds=None):
+    def stand_near(self, look, x, z, reach, roll, lot=2, kinds=None, whole=False):
         """Puts a building of `look` on the nearest free place along a way within `reach` of (x, z)."""
-        return any(self.stand(look, q, roll + n * 7919, lot, extras=(0, 3, 8, 14))
+        return any(self.stand(look, q, roll + n * 7919, lot, extras=(0, 3, 8, 14), whole=whole)
                    for n, q in enumerate(self.around(x, z, reach)) if not kinds or q[5] in kinds)
 
     def fill(self, points, table, wanted, tag, lot=2):
@@ -585,6 +586,9 @@ def build(osm, out_dir):
             soil[patches.clip(x, z, x + w, z + d)] = True
     paddy = patches.paddies(p, h, ~(_grown(road | masks["trails"] | masks["water"], 1) | _grown(t.built, 2) | soil))
     done("paddies")
+    added, walls = extras.add(osm, t, p, h, pieces, steps, walls, soil, paddy, vehicles, _wall_mask, _solid, _grown,
+                              _Bytes)
+    done("%d tents, huts, cabins and town buildings added" % len(added))
     clear = _grown(road | masks["trails"] | masks["water"] | walls, 1) | _grown(t.built, 2) | soil | (paddy >= 0) \
         | (taken & ~blocked)
     trees = _trees(p, clear)
@@ -620,7 +624,9 @@ def build(osm, out_dir):
             if use in ("woodlot", "deep forest"):
                 chunks.setdefault((cx, cz), {})["forest"] = 1 if use == "woodlot" else 2
 
-    spots = sorted(t.spots, key=lambda s: (s[2], s[1], s[0]))
+    order = lambda s: (s[2], s[1], s[0])
+    # The added ones last: a building's id in a save is its place in the list of its chunk.
+    spots = sorted(t.spots, key=order) + sorted(added, key=order)
     large = []
     for name, x, z in spots:
         entry = {"template": name, "x": x, "z": z}
@@ -632,6 +638,9 @@ def build(osm, out_dir):
     districts = osm.chunk_districts(spots, [], SIZE)
     places = [{"name": name, "x": round(x), "z": round(z)} for name, x, z in
               [("Ulap town", p["town_x"], p["town_z"])] + p["first"] + p["places"] + p["added"]]
+    for place in places:
+        if place["name"] in extras.CENTRES:
+            place["name"] += " town"
     meta = {"name": os.path.basename(os.path.normpath(out_dir)), "theme": "mountain",
             "chunk_min": [-side // 2] * 2, "chunk_max": [side // 2 - 1] * 2, "spawn_points": spawns,
             "zones": osm._zones(districts), "rev": REV, "places": places}

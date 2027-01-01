@@ -17,7 +17,7 @@ NEW = {"nipa_hut": (6, 6, 1), "bahay_kubo": (9, 9, 2), "ancestral_house": (13, 1
 SET = {"rowhouse_social", "rowhouse_econ", "duplex", "single_econ", "bungalow", "townhouse", "house_two", "farmhouse",
        "nipa_hut", "bahay_kubo", "ancestral_house", "sari_sari_house", "carinderia", "pharmacy", "hardware_store", "shophouse", "gas_station",
        "school_2f", "health_station", "police_station", "barangay_hall", "chapel", "public_market", "covered_court",
-       "camp_hut", "tarp_tent", "tarp_tent2",
+       "camp_hut", "tarp_tent", "tarp_tent2", "camp_tent", "hunter_hut", "cabin", "cabin_long",
        "shack", "boarding_house", "bakery", "water_station", "convenience_store", "fire_station", "city_hall", "hospital",
        "bale", "granary", "lodge", "view_deck", "trail_shed", "town_hall", "ranger_station", "carving_workshop",
        "sawmill_shed", "parish_church", "warehouse", "warehouse2", "shophouse_3f", "office_3f", "jeepney_terminal"}

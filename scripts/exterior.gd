@@ -32,7 +32,7 @@ const SIGNS := {"mall": ["CITY MALL", BLUE], "market": ["PUBLIC MARKET", GREEN],
 const SHOP_SIGNS := ["SARI-SARI STORE", "BOTICA", "HARDWARE", "BAKERY", "CARINDERIA", "GROCERY", "LOAD + PADALA",
 	"PAWNSHOP"]
 const HOMES := ["house", "rowhouse", "shack", "apartment", "farm"]
-const CAMP_LOOKS := ["camp_hut", "tarp_tent"]
+const CAMP_LOOKS := ["camp_hut", "tarp_tent", "cabin"]
 const THATCH := Color(0.66, 0.54, 0.28)
 const BAMBOO := Color(0.62, 0.47, 0.24)
 const YELLOW := Color(0.9, 0.72, 0.2)
@@ -68,9 +68,11 @@ const LOOKS := {
 		"sign": ["WOODCARVING", RUST]},
 	"sawmill_shed": {"flat": false, "hip": false, "steep": 0.3, "roof": [GREY, RUST], "wall": Color(0.45, 0.43, 0.4),
 		"sign": ["SAWMILL", RUST]},
+	"cabin": {"flat": false, "hip": false, "steep": 0.75, "rise": 3.0, "eave": 0.6, "roof": [RUST, BROWN, GREY],
+		"wall": Color(0.4, 0.27, 0.16)},
 	"camp_hut": {"flat": false, "hip": true, "steep": 0.95, "roof": [THATCH], "wall": BAMBOO},
-	"tarp_tent": {"flat": false, "hip": false, "steep": 1.0, "roof": [BLUE, ORANGE, TEAL, GREEN],
-		"wall": Color(0.45, 0.42, 0.32)},
+	"tarp_tent": {"flat": false, "hip": false, "steep": 1.5, "rise": 3.0, "eave": 0.85, "roof": [BLUE, ORANGE, TEAL, GREEN],
+		"wall": Color(0.4, 0.43, 0.27)},
 	"house_two": {"hip": false, "roof": [RED, BLUE, GREEN]},
 	"farmhouse": {"hip": false, "steep": 0.7, "roof": [RUST, RED], "wall": Color(0.72, 0.65, 0.52)},
 	"apartment_row": {"flat": true, "roof": [CONCRETE]},
