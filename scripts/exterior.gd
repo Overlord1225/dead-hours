@@ -889,6 +889,9 @@ static func tree(s: Shape, p: Vector2, forest: int = -1) -> void:
 
 # ---------------------------------------------------------------- ruin
 
+const WRECK_OUT: Array[float] = [1.1, 0.7, 0.3]  # metres past the last of the road that a wreck's middle may lie
+
+
 ## What the outbreak left in one chunk: wrecked cars at the roadsides, rubbish, blood, rubble and tall weeds. All of it
 ## goes into `s` and follows from the chunk's cell, so every peer sees the same. Returns what is solid (wrecks, rubbish
 ## bags, tyres and drums): [{at: Vector2, yaw: float, size: Vector3}]. `yard` is what yards() set down: no rubbish in it.
@@ -957,11 +960,20 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2, yard: Array = []) -> A
 				if not on_road.call(edge + across * 0.5):
 					break
 				edge += across * 0.5
-			var at := edge + across * 0.2
-			var yaw := -along.angle() + rng.randf_range(-0.35, 0.35)
-			var room := Rect2(at - Vector2(2.3, 2.3), Vector2(4.6, 4.6))
-			if not area.encloses(room) or keep.any(func(k): return k.intersects(room)) \
-					or wrecks.any(func(w): return w["at"].distance_to(at) < 7.0):
+			var yaw := -along.angle() + rng.randf_range(-0.2, 0.2)
+			# As far off the road as there is room for, so that it can be driven past.
+			var at := Vector2.INF
+			for out: float in WRECK_OUT:
+				var spot := edge + across * out
+				var room := Rect2(spot - Vector2(2.3, 2.3), Vector2(4.6, 4.6))
+				# Its middle line is off the road from end to end: never one left across a junction.
+				if [-1.8, 0.0, 1.8].any(func(d): return on_road.call(spot + along * d)):
+					continue
+				if area.encloses(room) and not keep.any(func(k): return k.intersects(room)) \
+						and not wrecks.any(func(w): return w["at"].distance_to(spot) < 7.0):
+					at = spot
+					break
+			if at == Vector2.INF:
 				continue
 			_wreck(s, at, yaw, rng)
 			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 2.1), "wreck": true})

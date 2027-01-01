@@ -10,6 +10,7 @@ const LAMP_WORKING := 3  # one in this many still works, until the power fails
 const LAMP_HIGH := 4.8
 const LAMP_ARM := 1.25  # m the head reaches out over the road
 const POLE := Color(0.56, 0.56, 0.53)
+const SETBACK := 0.3  # m thin posts stand back from the road
 const WOOD := Color("#8a6a45")
 const RED := Color("#a83232")
 const YELLOW := Color("#d9b23c")
@@ -126,6 +127,8 @@ static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array,
 				continue
 			var along := Vector2(absf(n.y), absf(n.x))
 			var mid: Vector2 = p + n * 0.5 - n * deep * 0.5  # its front at the road's edge
+			if id in ["street_sign", "warning"]:
+				mid -= n * SETBACK  # a thin post there is clipped by passing cars
 			var half := (along * wide + n.abs() * deep) * 0.5
 			var foot := Rect2(mid - half, half * 2.0)
 			if not area.grow(-0.2).encloses(foot) or taken.any(func(r): return r.intersects(foot)) \
@@ -141,7 +144,7 @@ static func build(s: Exterior.Shape, plan: Dictionary, area: Rect2, busy: Array,
 				var post := Rect2(far - Vector2(0.25, 0.25), Vector2(0.5, 0.5))
 				if taken.any(func(r): return r.intersects(post)):
 					continue
-				_banderitas(s, p, far, out["solids"])
+				_banderitas(s, p - n * SETBACK, far + n * SETBACK, out["solids"])
 				taken.append(post)
 			else:
 				_thing(s, id, mid, n, rng, out, _warnings_at(p, n, plan))
@@ -168,13 +171,14 @@ static func _lamps(s: Exterior.Shape, verge: Array, taken: Array, out: Dictionar
 				continue
 			lamps.append(p)
 			taken.append(foot.grow(0.3))
+			var pole := p - n * SETBACK  # back from the road, still inside its cell
 			var head := Vector3(p.x + n.x * LAMP_ARM, LAMP_HIGH, p.y + n.y * LAMP_ARM)
-			s.box(foot.grow(-0.11), 0.0, LAMP_HIGH - 0.2, POLE)
-			s.box(Rect2(p, Vector2.ZERO).expand(p + n * LAMP_ARM).grow(0.05), LAMP_HIGH - 0.2, LAMP_HIGH - 0.08, POLE)
+			s.box(Rect2(pole, Vector2.ZERO).grow(0.09), 0.0, LAMP_HIGH - 0.2, POLE)
+			s.box(Rect2(pole, Vector2.ZERO).expand(p + n * LAMP_ARM).grow(0.05), LAMP_HIGH - 0.2, LAMP_HIGH - 0.08, POLE)
 			var half := Vector2(0.12, 0.12) + n.abs() * 0.14
 			s.box(Rect2(Vector2(head.x, head.z) - half, half * 2.0), LAMP_HIGH - 0.14, LAMP_HIGH, Color(0.29, 0.29, 0.28))
 			out["lamps"].append({"head": head, "along": n, "on": _works(p)})
-			out["solids"].append(Exterior._solid(p, Vector2(0.2, 0.2), LAMP_HIGH))
+			out["solids"].append(Exterior._solid(pole, Vector2(0.2, 0.2), LAMP_HIGH))
 
 
 ## Metres of road from the verge cell `p` straight towards `n`.
