@@ -63,6 +63,7 @@ const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
 const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until rested
 
+const COOK_SECONDS := 20.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
@@ -218,6 +219,9 @@ var _things_at := Vector3.INF
 var _things_count := -1
 var _things_until := 0
 var _window := {}  # the window in reach, when nothing else is (world.window_near)
+## Eating, drinking or cooking under way: {kind (an Anim state), t, total, from, and stack, recipe or tap}. Nothing is
+## taken until the ring is full, so stopping loses nothing.
+var _use := {}
 var _window_task := {}  # {how: "climb", "break", "planks" or "bash", window, t, to}, standing still until done
 var _bashed := {}  # door id -> blows this player has landed on its lock
 var _door_press: Node3D  # the door USE is being held at: a tap opens, a hold turns the lock
@@ -517,6 +521,8 @@ func _state_now() -> String:
 		return "ride"
 	if asleep or _resting > 0.0:
 		return "sleep"
+	if not _use.is_empty():
+		return _use["kind"]
 	if not _window_task.is_empty() and _window_task["how"] != "bash":
 		return "climb" if _window_task["how"] == "climb" else "pry"
 	if _break_door != null and _break_how != "bash":
@@ -541,6 +547,10 @@ func _animate(delta: float) -> void:
 	match state:
 		"climb":
 			_model.held_seconds = Windows.CLIMB_SECONDS
+		"eat", "drink":
+			_model.held_seconds = Anim.seconds(state)
+		"cook":
+			_model.held_seconds = COOK_SECONDS
 		"reload":
 			var info: Dictionary = ItemDB.info(look_held.get_slice(":", 0))
 			_model.held_seconds = maxf(0.5, float(info.get("reload", 2.0)))
@@ -607,6 +617,7 @@ func _physics_process(delta: float) -> void:
 		hud.toggle_panel()
 	_i_was = i_down
 
+	_tick_use(delta, input)
 	_tick_break(delta, input)
 	_tick_dispose(delta, input)
 	if asleep:
@@ -685,6 +696,8 @@ func _physics_process(delta: float) -> void:
 	if space and not _space_was and _shove_cd <= 0.0 and _attack_cd <= 0.0 and not exhausted:
 		_shove()
 	_space_was = space
+	if click:
+		stop_use("You stopped")
 	if _attack_cd <= 0.0:
 		if click:
 			_attack()
@@ -1156,6 +1169,7 @@ func teleport(pos: Vector3) -> void:
 # ---------------------------------------------------------------- vehicles
 
 func enter_vehicle(car: Node3D, seat: int = 0) -> void:
+	stop_use()
 	seat_idx = seat
 	in_car = true
 	seated_open = bool(car.stats.get("open", false))
@@ -1334,6 +1348,7 @@ var invulnerable := false
 func take_crash(impact: float) -> void:
 	if invulnerable or _world().loading:
 		return
+	stop_use("You stopped")
 	health -= impact * 2.5
 	Sfx.play("hit", position)
 	toast("Crash!")
@@ -1580,6 +1595,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	_resting = 0.0
 	stop_sleeping("Something woke you!")
 	stop_window_task("You stopped")
+	stop_use("You stopped")
 	hud.hide_sleep()
 	Sfx.play("hurt", position)
 	if bite:
@@ -1620,6 +1636,7 @@ func _die() -> void:
 	_stop_break()
 	stop_sleeping()
 	stop_window_task()
+	stop_use()
 	hud.hide_sleep()
 	_stop_dispose()
 	_stand_down()
@@ -1961,6 +1978,7 @@ func cut_on_glass() -> void:
 
 ## Confirmed in bed: lie down and sleep. It gives back rest only: no food or water paid, and no time skipped.
 func sleep() -> void:
+	stop_use()
 	asleep = true
 	_sleep_t = SLEEP_SECONDS
 	_resting = 0.0
@@ -2119,6 +2137,7 @@ func _show_move(kind: int) -> void:
 
 ## Pushes every standing zombie around the player away, without harm.
 func _shove() -> void:
+	stop_use("You stopped")
 	_shove_cd = Combat.SHOVE_COOLDOWN
 	_spend_stamina(Combat.SHOVE_STAMINA)
 	_attack_cd = Combat.SHOVE_RECOVER * _tired()
@@ -2526,7 +2545,8 @@ func use_stack(s: Dictionary) -> void:
 	var info: Dictionary = ItemDB.info(s["id"])
 	match str(info.get("type", "")):
 		"food", "drink":
-			_eat(s, info)
+			var kind := "drink" if info["type"] == "drink" else "eat"
+			_start_use(kind, Anim.seconds(kind), {"stack": s})
 		"medical":
 			_use_medical(s, info)
 		"kit":
@@ -2567,7 +2587,6 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 			toast("Dirty water. You got away with it. Boil it first.")
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
-	show_emote("drink" if info.get("type", "") == "drink" else "eat")
 	inv.remove_ref(s, 1)
 	if s["id"] in ["water_bottle", "dirty_water"]:
 		inv.add("water_bottle_empty", 1)
@@ -2582,17 +2601,74 @@ func use_tap() -> void:
 	if tap_uses >= TAP_SAFE:
 		toast("The tap is dry. Try again tomorrow.")
 		return
+	if inv.count_of("water_bottle_empty") <= 0:
+		_start_use("drink", Anim.seconds("drink"), {"tap": true})
+		return
 	tap_uses += 1
-	if inv.remove("water_bottle_empty", 1):
-		inv.add("water_bottle", 1)
-		toast("You fill a bottle")
-	else:
-		show_emote("drink")
-		thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
-		toast("You drink from the tap")
+	inv.remove("water_bottle_empty", 1)
+	inv.add("water_bottle", 1)
+	toast("You fill a bottle")
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
+
+
+func _drink_from_tap() -> void:
+	tap_uses += 1
+	thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
+	toast("You drink from the tap")
+	if tap_uses == TAP_SAFE:
+		toast("That is all the tap gives today.")
+	Sfx.play("pickup")
+
+
+# ---------------------------------------------------------------- eating, drinking, cooking
+
+func _start_use(kind: String, total: float, what: Dictionary) -> void:
+	if dead or not _use.is_empty():
+		return
+	_use = {"kind": kind, "t": 0.0, "total": total, "from": position}
+	_use.merge(what)
+	if hud:
+		hud.toggle_panel(false)  # the ring is over the head, and walking off stops it
+
+
+func stop_use(said: String = "") -> void:
+	if _use.is_empty():
+		return
+	_use = {}
+	if hud:
+		hud.set_vehicle_text("")
+	if said != "":
+		toast(said)
+
+
+func _tick_use(delta: float, input: Vector2) -> void:
+	if _use.is_empty():
+		return
+	# A passenger is carried along: only their own stick stops them.
+	if input.length() > 0.3 or not in_car and position.distance_to(_use["from"]) > 0.5:
+		stop_use("You stopped")
+		return
+	_use["t"] += delta
+	if _use["kind"] == "cook":
+		hud.set_vehicle_text("Cooking %d%%" % _done_percent(_use["t"], _use["total"]))
+	if _use["t"] >= _use["total"]:
+		finish_use()
+
+
+## The ring is full: what was being eaten, drunk or cooked takes effect, if it is still in the bag.
+func finish_use() -> void:
+	if _use.is_empty():
+		return
+	var done := _use
+	stop_use()
+	if done.has("tap"):
+		_drink_from_tap()
+	elif done.has("recipe"):
+		_cooked(done["recipe"])
+	elif inv.stacks.any(func(s): return is_same(s, done["stack"])):
+		_eat(done["stack"], ItemDB.info(done["stack"]["id"]))
 
 
 func _use_medical(s: Dictionary, info: Dictionary) -> void:
@@ -2836,13 +2912,18 @@ func repair_stack(s: Dictionary) -> void:
 func cook(r: Dictionary) -> void:
 	if inv.count_of(r["in"]) <= 0:
 		return
+	_start_use("cook", COOK_SECONDS, {"recipe": r})
+
+
+func _cooked(r: Dictionary) -> void:
+	if inv.count_of(r["in"]) <= 0:
+		return
 	inv.remove(r["in"], 1)
 	var added: int = inv.add(r["out"], 1)
 	if added < 1:
 		_world().request_drop.rpc_id(1, r["out"], 1, 0, position)
 	skills.add_xp("survival", 8.0)
 	Sfx.play("craft")
-	show_emote("craft")
 	toast("Cooked " + ItemDB.item_name(r["out"]))
 
 

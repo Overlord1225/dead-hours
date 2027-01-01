@@ -645,12 +645,14 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry", "reload":
 			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0) if name == "pry" else clampf(_held_t / held_seconds, 0.0, 1.0))
-		"sleep", "work":
+		"sleep", "work", "cook":
 			p = Anim.pose(name, 0.0, _held_t)
 		_:
 			var t := 0.0
 			if _clip == name:
 				t = Anim.time_of(name, _clip_t / Anim.seconds(name))
+			elif held == name:
+				t = clampf(_held_t / held_seconds, 0.0, 1.0)
 			p = Anim.pose(name, t, _clip_t)
 	# The legs keep walking under a move of the arms.
 	if moving and Anim.UPPER.has(name):
@@ -782,7 +784,8 @@ func _effects(name: String, delta: float) -> void:
 			add_child(_ring)
 		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 		var over := global_position + Vector3(0, 1.58 if Anim.KNEELING.has(name) else 1.98, 0)
-		Fx.fill_ring(_ring, over, cam.global_basis if cam else Basis.IDENTITY, _clip_t / Anim.seconds(name))
+		var part := _held_t / held_seconds if held == name else _clip_t / Anim.seconds(name)
+		Fx.fill_ring(_ring, over, cam.global_basis if cam else Basis.IDENTITY, part)
 	if _ring != null:
 		_ring.visible = ring_on
 	_props(name)

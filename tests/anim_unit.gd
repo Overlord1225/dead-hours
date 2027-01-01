@@ -69,7 +69,7 @@ func _check_poses() -> void:
 	for name in Anim.EMOTES + Anim.STATES:
 		if name != "" and name != "climb":
 			check("a pose for " + name, not Anim.pose(name, 0.5, 0.3).is_empty())
-	check("emotes fit in four bits, states are few", Anim.EMOTES.size() <= 16 and Anim.STATES.size() <= 8)
+	check("emotes fit in four bits, states are few", Anim.EMOTES.size() <= 16 and Anim.STATES.size() <= 16)
 	check("knees bend in a walk", Anim.moving("walk", 0.5, 1.0, 0.0)["kl"] > 0.3)
 	check("a standing body does not stride", is_zero_approx(Anim.moving("walk", 0.25, 0.0, 0.0)["hl"] + 0.03 * 0.0))
 

@@ -185,6 +185,7 @@ func _process(_delta: float) -> bool:
 			for s in player.inv.stacks:
 				if s["id"] == "crackers":
 					player.use_stack(s)
+					player.finish_use()
 					break
 			check("eating restores hunger", player.hunger > 20.0)
 			player.inv.add("cloth", 4)
@@ -194,6 +195,7 @@ func _process(_delta: float) -> bool:
 			check("crafting works", player.inv.count_of("bandage") > bandages)
 			player.inv.add("raw_chicken", 1)
 			player.cook(idb.COOK[0])
+			player.finish_use()
 			check("cooking works", player.inv.count_of("cooked_chicken") == 1)
 			check("cooking gives xp", player.skills.xp["survival"] > 0.0)
 			# Building: campfire, wall, barrel, generator, crop.
@@ -686,6 +688,7 @@ func _tap_limit() -> void:
 	var before := [player.inv.count_of("water_bottle"), player.inv.count_of("dirty_water")]
 	for i in player.TAP_SAFE + 1:
 		player.use_tap()
+		player.finish_use()
 	check("the tap gives a day's water, then nothing",
 		player.inv.count_of("water_bottle") == before[0] + player.TAP_SAFE
 		and player.inv.count_of("dirty_water") == before[1] and player.inv.count_of("water_bottle_empty") >= 1)
@@ -1097,6 +1100,7 @@ func _check_crafting() -> void:
 	for r in idb.COOK:
 		if r["in"] == "dirty_water":
 			player.cook(r)
+			player.finish_use()
 	check("boiling dirty water gives a water bottle", player.inv.count_of("dirty_water") == 0 and player.inv.count_of("water_bottle") >= 1)
 	player.inv.load_save(bag_before)
 

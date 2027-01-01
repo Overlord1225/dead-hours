@@ -13,11 +13,11 @@ const ACTS := ["swing", "shot", "stomp", "shove"]
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
-const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride"]
+const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook"]
 ## The hands-only actions: a ring fills over the head.
-const RING := ["eat", "drink", "craft", "bandage"]
+const RING := ["eat", "drink", "craft", "bandage", "cook"]
 ## Those down on one knee.
-const KNEELING := ["craft", "bandage", "work"]
+const KNEELING := ["craft", "bandage", "work", "cook"]
 ## Moves that move the arms only, so that the legs keep walking under them.
 const UPPER := ["blunt", "blade", "thrust", "sling", "recoil", "shove", "aim", "drawn", "ready_blunt", "ready_blade",
 	"ready_thrust", "reload", "flinch", "stagger", "lunge"]
@@ -267,7 +267,7 @@ static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
 				mouth["head"] = -0.3
 				return keys(t, [[0.0, low], [0.25, mouth], [0.75, mouth], [1.0, low]])
 			return keys(t, [[0.0, low], [0.35, mouth], [0.6, mouth], [1.0, low]])
-		"craft", "bandage", "work":  # down on one knee, both hands working in front
+		"craft", "bandage", "work", "cook":  # down on one knee, both hands working in front
 			var a := clock * TAU * 2.0 / 1.6
 			var p := _KNEEL.duplicate()
 			p.merge({"al": -0.65 + sin(a) * 0.12, "el": -1.15 + cos(a) * 0.25, "ar": -0.65 - sin(a) * 0.12, "er": -1.15 - cos(a) * 0.25})
