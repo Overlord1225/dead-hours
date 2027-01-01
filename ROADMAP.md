@@ -6,6 +6,7 @@
 - Polished game
 - YouTube video
 - Website
+- Run over zombies with cars
 
 ## 1.1 Crafting and Buildings Update
 
@@ -14,6 +15,8 @@
 - New workbench types and more
 
 ## 1.2 Animals and Forest Update
+
+- Real hills
 
 ## 1.3 Zombies and Military Update
 
