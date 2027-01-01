@@ -130,10 +130,10 @@ var stealth_level := 0  # replicated so the host's zombies can scale how far the
 var crouching := false  # replicated: zombies notice a crouched player from less far away
 var sprinting := false
 var stance := 0  # replicated: 0 none, 1 melee, 2 gun
-var action := 0:  # replicated: counts fighting moves, the last two bits say which (see character_model.act)
+var action := 0:  # replicated: counts fighting moves, the last three bits say which (see character_model.act)
 	set(v):
 		if v != action and _heard_action and _model:
-			_model.act(v % 4)
+			_model.act(v % 8)
 		action = v
 		_heard_action = true
 var _heard_action := false  # another peer's first value is history, not a move to show
@@ -2034,7 +2034,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		_window_task["t"] = BreakIn.BASH_PERIOD
 		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BASH_STAMINA)
-		_show_move(0)
+		_show_bash()
 		_world().play_fx.rpc("swing", position)
 		_world().request_window.rpc_id(1, w["id"], "bash")
 		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
@@ -2231,7 +2231,16 @@ func _tired() -> float:
 ## Shows a fighting move on every peer: 0 swing, 1 shot, 2 stomp, 3 shove.
 func _show_move(kind: int) -> void:
 	@warning_ignore("integer_division")
-	action = (action / 4 + 1) * 4 + kind
+	action = (action / 8 + 1) * 8 + kind
+
+
+var _bash_blows := 0
+
+
+## Breaking in is done with the body: a kick, then a shoulder, and so on.
+func _show_bash() -> void:
+	_bash_blows += 1
+	_show_move(4 + _bash_blows % 2)
 
 
 ## Pushes every standing zombie around the player away, without harm.
@@ -2536,7 +2545,7 @@ func _tick_break(delta: float, input: Vector2) -> void:
 		_break_t = BreakIn.BARE_BASH_PERIOD if bare else BreakIn.BASH_PERIOD
 		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BARE_BASH_STAMINA if bare else BreakIn.BASH_STAMINA)
-		_show_move(0)
+		_show_bash()
 		w.play_fx.rpc("swing", position)
 		if not boarded:
 			_bashed[_break_door.id] = _bashed.get(_break_door.id, 0) + 1

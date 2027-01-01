@@ -502,7 +502,7 @@ func _parts() -> Array:
 	return [_torso, _head] + _arm_meshes + _leg_meshes + _lowers
 
 
-## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove.
+## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove, 4 kick, 5 shoulder (breaking in).
 func act(kind: int) -> void:
 	_act = kind
 	_start(Anim.act_clip(kind, _weapon_class()))
@@ -880,6 +880,11 @@ func _effects(name: String, delta: float) -> void:
 					Fx.spray(host, muzzle, ahead * 14.0 + Vector3(0, 2.0, 0), 0.04, 8, Color("#ff4326"), 0.09, 3.0, 0.9)
 				else:
 					Fx.muzzle(host, muzzle, ahead)
+		"kick", "ram":
+			if _reached("hit", t, 0.48):  # dust and splinters off what was struck
+				var at := floor_at + ahead * 0.75 + Vector3(0, 1.0 if name == "kick" else 1.3, 0)
+				Fx.puff(host, at, Fx.DUST, 0.09, 0.5)
+				Fx.spray(host, at, Vector3(0, 0.8, 0) - ahead * 0.9, 0.7, 8, Color("#a9835a"), 0.045)
 		"stomp":
 			if _reached("stomp", t, 0.46):
 				Fx.puff(host, floor_at + ahead * 0.3 + Vector3(0, 0.04, 0), Fx.DUST, 0.07, 0.4)
