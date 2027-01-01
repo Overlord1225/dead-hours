@@ -90,7 +90,7 @@ func _ready() -> void:
 
 
 func _keys_page() -> void:
-	var b := UI.button("Keys", 340, 84, "", "pad", 36)
+	var b := UI.button("Keyboard", 340, 84, "", "pad", 36)
 	b.toggle_mode = true
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(show_page.bind(_pages.size()))
