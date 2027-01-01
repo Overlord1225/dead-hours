@@ -308,10 +308,12 @@ static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") 
 			var ready := {"al": -0.8, "el": -2.0, "ar": -0.8, "er": -2.0, "hl": -0.2, "hr": 0.2, "kl": 0.2, "kr": 0.2}
 			return keys(t, [[0.0, {}], [0.25, ready], [0.45, {"al": -1.55, "el": -0.05, "ar": -1.55, "er": -0.05, "lean": 0.35, "hl": -0.7, "kl": 0.7, "hr": 0.5, "z": 0.12}],
 				[0.62, {"al": -1.45, "el": -0.2, "ar": -1.45, "er": -0.2, "lean": 0.28, "hl": -0.6, "kl": 0.6, "hr": 0.45, "z": 0.1}], [1.0, {}]])
-		"stomp":
-			return keys(t, [[0.0, {}], [0.34, {"hr": -1.5, "kr": 1.7, "lean": -0.12, "ol": 0.6, "or": 0.6, "al": -0.3, "ar": 0.3, "head": 0.35}],
-				[0.48, {"hr": -0.35, "kr": 0.1, "lean": 0.3, "hl": 0.1, "kl": 0.3, "ol": 0.3, "or": 0.3, "head": 0.4}],
-				[0.66, {"hr": -0.35, "kr": 0.15, "lean": 0.26, "kl": 0.3, "head": 0.4}], [1.0, {}]])
+		"stomp":  # the knee high, then the whole weight down through the heel, both knees giving
+			var down := {"hr": -0.7, "kr": 0.75, "hl": -0.35, "kl": 0.9, "lean": 0.48, "head": 0.4, "ol": 0.3, "or": 0.3,
+				"al": 0.35, "ar": 0.25, "el": -0.5, "er": -0.5}
+			return keys(t, [[0.0, {}], [0.34, {"hr": -1.75, "kr": 1.9, "kl": 0.15, "lean": -0.14, "head": 0.35, "ol": 0.35, "or": 0.35,
+				"al": -0.35, "ar": -0.25, "el": -1.0, "er": -1.0}],
+				[0.48, down], [0.68, down], [1.0, {}]])
 		"eat", "drink":  # no item: the right hand goes to the mouth
 			var low := {"al": 0.0, "ar": -0.35, "er": -1.2, "or": -0.25}
 			var mouth := {"al": 0.0, "ar": -1.55, "er": -2.2, "or": -0.15, "erz": -0.85, "head": 0.1}

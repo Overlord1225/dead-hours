@@ -1,6 +1,6 @@
 extends SceneTree
 ## Contact sheets of a character walking, reloading and fighting, to look at. Needs a window.
-## Run: godot --path <project> --script res://tools/render_poses.gd -- <walk|run|reload|moves> <out.png> [weapon ids]
+## Run: godot --path <project> --script res://tools/render_poses.gd -- <walk|run|reload|moves|stomp> <out.png> [weapon ids]
 
 const Model := preload("res://scripts/character_model.gd")
 const STEP := 1.0 / 120.0
@@ -55,6 +55,15 @@ func _run() -> void:
 						m.act(1 if gun else 0), func(m, t): return t >= part * load("res://scripts/anim.gd").seconds(m._clip if m._clip != "" else "shove"), 0.0])
 				cells.append([id, 0.0, func(m): m.stance = 2 if gun else 1, func(_m, t): return t >= 0.5, 0.0])
 				rows.append([id, cells])
+		"stomp":
+			var held: Array = ids if not ids.is_empty() else PackedStringArray([""])
+			for id in held:
+				for yaw in [PI / 2.0, PI / 4.0, 0.0]:
+					var cells: Array = []
+					for c in 8:
+						var at: float = [0.0, 0.2, 0.3, 0.4, 0.48, 0.55, 0.68, 0.88][c]
+						cells.append([id, yaw, func(m): m.act(2), func(_m, t): return t >= at * 0.7, 0.0])
+					rows.append(["%s %d" % [id, roundi(rad_to_deg(yaw))], cells])
 	await _draw_sheet(out)
 	quit()
 
