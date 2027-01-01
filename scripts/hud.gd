@@ -594,6 +594,8 @@ func toggle_panel(force = null) -> void:
 func show_container(cid: String, contents: Array, cap: float = 0.0, kind: String = "", table: String = "") -> void:
 	if cid != _cont_id:
 		_sel = {}
+	if cid != _cont_id or not _panel.visible:
+		Sfx.play("open")
 	_cont_id = cid
 	_cont_cap = cap
 	_cont_kind = kind

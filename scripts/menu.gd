@@ -72,6 +72,7 @@ func _ready() -> void:
 	for child in get_tree().root.get_children():
 		if child.name == "Loading":
 			child.queue_free()  # left over from a world that did not open
+	Sfx.menu_music(true)
 	_background = Background.new()
 	add_child(_background)
 	_background.set_map(Settings.last_map)
@@ -609,6 +610,14 @@ func _build_password() -> Control:
 	return s
 
 
+const SOUND_CREDITS := [  # every file, source and licence: assets/audio/credits.txt
+	"Music: Cleyton Kauffman",
+	"Effects: Kenney (www.kenney.nl), rubberduck, qubodup, artisticdude",
+	"BMacZero, GGBotNet, Ben Jaszczak and others (Free Firearm Sound Library)",
+	"Ambience: Ylmir, IgnasD, isaiah658, Wolfgang_",
+]
+
+
 ## The one place for credits. The map licence (ODbL) requires the OpenStreetMap line, so keep it easy to find.
 func _build_credits() -> Control:
 	var s := _screen_titled("Credits", _show.bind("main"))
@@ -622,6 +631,10 @@ func _build_credits() -> Control:
 	var names: Array = UI.CREDIT_MAPS.map(func(id): return UI.MAPS[id][0])
 	col.add_child(UI.label("Used for " + ", ".join(names) + ".", 26, UI.DIM))
 	col.add_child(UI.label("Open Database License: openstreetmap.org/copyright", 26, UI.DIM))
+	col.add_child(UI.label("Sounds and music", 34, UI.BONE, true))
+	for line in SOUND_CREDITS:
+		col.add_child(UI.label(line, 22, UI.TEXT))
+	col.add_child(UI.label("All CC0, from opengameart.org", 22, UI.DIM))
 	return s
 
 

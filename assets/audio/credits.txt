@@ -1,0 +1,60 @@
+Sounds and music: file | source | author | licence
+All were trimmed, levelled and saved as Ogg Vorbis.
+
+ambience/day.ogg | https://opengameart.org/content/ambient-bird-sounds | isaiah658 | CC0
+ambience/night.ogg | https://opengameart.org/content/crickets-ambient-noise-loopable | Wolfgang_ | CC0
+ambience/rain.ogg | https://opengameart.org/content/rain-loopable | Ylmir | CC0
+ambience/wind.ogg | https://opengameart.org/content/wind | IgnasD | CC0
+music/menu.ogg | https://opengameart.org/content/ambient-horror-track-01 | Cleyton Kauffman | CC0
+sfx/craft_1.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
+sfx/craft_2.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
+sfx/craft_3.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
+sfx/door_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/door_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/door_3.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/drink_1.ogg | https://opengameart.org/content/liquid-bottle-drink-set | qubodup | CC0
+sfx/drink_2.ogg | https://opengameart.org/content/liquid-bottle-drink-set | qubodup | CC0
+sfx/eat_1.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
+sfx/eat_2.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
+sfx/eat_3.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
+sfx/eat_4.ogg | https://opengameart.org/content/80-cc0-creature-sfx | rubberduck | CC0
+sfx/engine_1.ogg | https://opengameart.org/content/car-sound-effects-pack-low-quality | GGBotNet | CC0
+sfx/fall_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/fall_2.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
+sfx/glass_1.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0
+sfx/glass_2.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0
+sfx/glass_3.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0
+sfx/groan_1.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/groan_2.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/groan_3.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/groan_4.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/groan_5.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/groan_6.ogg | https://opengameart.org/content/zombies-sound-pack | artisticdude | CC0
+sfx/hit_1.ogg | https://opengameart.org/content/37-hitspunches | qubodup | CC0
+sfx/hit_2.ogg | https://opengameart.org/content/37-hitspunches | qubodup | CC0
+sfx/hit_3.ogg | https://opengameart.org/content/37-hitspunches | qubodup | CC0
+sfx/hit_4.ogg | https://opengameart.org/content/37-hitspunches | qubodup | CC0
+sfx/horn_1.ogg | https://opengameart.org/content/car-sound-effects-pack-low-quality | GGBotNet | CC0
+sfx/hurt_1.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
+sfx/hurt_2.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
+sfx/hurt_3.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
+sfx/locked_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/open_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/open_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/pickup_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/pickup_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/reload_1.ogg | https://opengameart.org/content/gun-reload-sound-effects | BMacZero | CC0
+sfx/reload_2.ogg | https://opengameart.org/content/gun-reload-sound-effects | BMacZero | CC0
+sfx/shot_1.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
+sfx/shot_2.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
+sfx/shot_3.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
+sfx/step_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/step_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/step_3.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/step_4.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/step_5.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/step_6.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
+sfx/swing_1.ogg | https://opengameart.org/content/swishes-sound-pack | artisticdude | CC0
+sfx/swing_2.ogg | https://opengameart.org/content/swishes-sound-pack | artisticdude | CC0
+sfx/swing_3.ogg | https://opengameart.org/content/swishes-sound-pack | artisticdude | CC0
+sfx/thunder_1.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0

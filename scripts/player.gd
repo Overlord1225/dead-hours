@@ -2708,6 +2708,7 @@ func fall() -> bool:
 	_stand_down()
 	hud.set_vehicle_text("")
 	_fall_t = FALL_SECONDS + Anim.seconds("getup")
+	Sfx.play("fall", position)
 	Sfx.play("hurt", position)
 	toast("You fall down")
 	return true
@@ -2764,6 +2765,8 @@ func _start_use(kind: String, total: float, what: Dictionary) -> void:
 		return
 	_use = {"kind": kind, "t": 0.0, "total": total, "from": position}
 	_use.merge(what)
+	if kind in ["eat", "drink"]:
+		_world().play_fx.rpc(kind, position)
 	if hud:
 		hud.toggle_panel(false)  # the ring is over the head, and walking off stops it
 

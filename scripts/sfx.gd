@@ -1,56 +1,76 @@
 extends Node
-## Autoload "Sfx": procedurally generated sound effects and ambience (no audio files needed).
+## Autoload "Sfx": recorded sound effects, world ambience and menu music (assets/audio, credited in credits.txt).
 ## play(name, world_pos) plays a one-shot, quieter the farther it is from the local player.
 
-const RATE := 22050
+const DIR := "res://assets/audio/"
 const POOL := 10
 const HEAR_DISTANCE := 28.0
+## One-shot sounds: sfx/<name>_1.ogg, _2 and so on; one of them is picked each time.
+const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
+	"eat", "drink", "fall", "hurt", "groan", "engine", "horn", "thunder"]
+## dB on top of the caller's: every file is recorded equally loud, and these set them apart.
+const LEVEL := {"step": -9.0, "swing": -6.0, "reload": -5.0, "door": -3.0, "locked": -4.0, "pickup": -8.0,
+	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "groan": -3.0}
+const QUIET := -80.0
+const MENU_MUSIC_DB := -8.0
 
 var _streams := {}
-var _rng := RandomNumberGenerator.new()
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_i := 0
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
+var _day: AudioStreamPlayer
+var _night: AudioStreamPlayer
+var _music: AudioStreamPlayer
 
 
 func _ready() -> void:
-	_rng.seed = 12345  # generated sounds identical on every run; the global RNG is left alone
-	_streams["step"] = _noise(0.07, 18.0, 0.25, 0.5)
-	_streams["hit"] = _noise(0.16, 14.0, 0.5, 0.9)
-	_streams["swing"] = _noise(0.12, 8.0, 0.1, 0.35)
-	_streams["shot"] = _noise(0.35, 7.0, 0.9, 1.0)
-	_streams["door"] = _thud(0.25, 70.0, 12.0)
-	_streams["pickup"] = _tone(0.12, 660.0, 880.0, 10.0)
-	_streams["craft"] = _tone(0.16, 440.0, 660.0, 8.0)
-	_streams["groan"] = _groan(0.9)
-	_streams["hurt"] = _tone(0.25, 300.0, 120.0, 6.0)
-	_streams["engine"] = _engine(0.5)
-	_streams["horn"] = _horn(0.6)
-	_streams["wind"] = _loop_noise(2.0, 0.08)
-	_streams["rain"] = _loop_noise(2.0, 0.5)
-	_streams["thunder"] = _noise(1.8, 2.2, 0.85, 0.9)
-	_streams["reload"] = _noise(0.12, 16.0, 0.7, 0.5)  # new sounds go last: each is generated from the same random run
-	_streams["locked"] = _thud(0.18, 180.0, 9.0)
-	_streams["glass"] = _noise(0.45, 9.0, 1.0, 0.8)
+	for sound: String in EVENTS:
+		var variants: Array[AudioStream] = []
+		while ResourceLoader.exists(DIR + "sfx/%s_%d.ogg" % [sound, variants.size() + 1]):
+			variants.append(load(DIR + "sfx/%s_%d.ogg" % [sound, variants.size() + 1]))
+		if variants.size() == 1:
+			_streams[sound] = variants[0]
+		elif not variants.is_empty():
+			var pick := AudioStreamRandomizer.new()
+			for v in variants:
+				pick.add_stream(-1, v)
+			_streams[sound] = pick
+	(_streams["engine"] as AudioStreamOggVorbis).loop = true
+	for sound: String in ["wind", "rain", "day", "night", "menu"]:
+		var s: AudioStreamOggVorbis = load(DIR + ("music/" if sound == "menu" else "ambience/") + sound + ".ogg")
+		s.loop = true
+		_streams[sound] = s
 
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
 		add_child(p)
 		_pool.append(p)
-	_wind = AudioStreamPlayer.new()
-	_wind.bus = "SFX"
-	_wind.stream = _streams["wind"]
-	_wind.volume_db = -30.0
-	add_child(_wind)
-	_rain = AudioStreamPlayer.new()
-	_rain.bus = "SFX"
-	_rain.stream = _streams["rain"]
-	_rain.volume_db = -80.0
-	add_child(_rain)
-	_wind.play()
-	_rain.play()
+	_wind = _looping("wind", "SFX", -30.0)
+	_rain = _looping("rain", "SFX", QUIET)
+	_day = _looping("day", "SFX", QUIET)
+	_night = _looping("night", "SFX", QUIET)
+	_music = _looping("menu", "Music", MENU_MUSIC_DB)
+	for p in [_wind, _rain, _day, _night]:
+		p.play()
+
+
+func _looping(sound: String, bus: String, db: float) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	p.stream = _streams[sound]
+	p.volume_db = db
+	add_child(p)
+	return p
+
+
+## The menu's music. It starts over only if it had stopped.
+func menu_music(on: bool) -> void:
+	if not on:
+		_music.stop()
+	elif not _music.playing:
+		_music.play()
 
 
 func stream(sound: String) -> AudioStream:
@@ -71,7 +91,7 @@ func volume_db_for(pos: Vector3, hear: float = HEAR_DISTANCE) -> float:
 func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear: float = HEAR_DISTANCE) -> void:
 	if not _streams.has(sound):
 		return
-	var db := base_db
+	var db: float = base_db + LEVEL.get(sound, 0.0)
 	if pos != Vector3.INF:
 		db += volume_db_for(pos, hear)
 	if db < -50.0:
@@ -84,124 +104,21 @@ func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear:
 	p.play()
 
 
-## Called by the world each second: rain loop follows the weather.
+## Called by the world each second: rain, birds by day and crickets by night follow the weather and the clock.
 func set_ambience(raining: bool, daylight: float, indoors: bool = false) -> void:
-	_rain.volume_db = lerpf(_rain.volume_db, (-24.0 if indoors else -14.0) if raining else -80.0, 0.3)
-	_wind.volume_db = lerpf(_wind.volume_db, -34.0 + (1.0 - daylight) * 6.0, 0.3)
+	menu_music(false)
+	var muffle := -10.0 if indoors else 0.0
+	_fade(_rain, -14.0 + muffle if raining else QUIET)
+	_fade(_day, QUIET if raining or daylight <= 0.5 else -20.0 + muffle)
+	_fade(_night, QUIET if raining or daylight > 0.5 else -20.0 + muffle)
+	_fade(_wind, -20.0 + (1.0 - daylight) * 6.0 + muffle * 0.5)
 
 
-## Out of a world: rain and wind must not go on in the menu.
+func _fade(p: AudioStreamPlayer, db: float) -> void:
+	p.volume_db = lerpf(p.volume_db, db, 0.3)
+
+
+## Out of a world: the ambience must not go on in the menu.
 func stop_ambience() -> void:
-	_rain.volume_db = -80.0
-	_wind.volume_db = -30.0
-
-
-# ---------------------------------------------------------------- synthesis
-
-func _make(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	data.resize(samples.size() * 2)
-	for i in samples.size():
-		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	if loop:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_begin = 0
-		w.loop_end = samples.size()
-	return w
-
-
-## Noise burst with exponential decay. `smooth` 0..1 (higher = less smoothing = brighter), `gain` volume.
-func _noise(length: float, decay: float, smooth: float, gain: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var prev := 0.0
-	for i in n:
-		var t := float(i) / n
-		prev = lerpf(prev, _rng.randf_range(-1.0, 1.0), smooth)
-		s[i] = prev * exp(-decay * t) * gain
-	return _make(s)
-
-
-func _thud(length: float, freq: float, decay: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	for i in n:
-		var t := float(i) / RATE
-		s[i] = (sin(TAU * freq * t) * 0.8 + _rng.randf_range(-0.2, 0.2)) * exp(-decay * t * 4.0)
-	return _make(s)
-
-
-func _tone(length: float, f0: float, f1: float, decay: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var phase := 0.0
-	for i in n:
-		var t := float(i) / n
-		phase += TAU * lerpf(f0, f1, t) / RATE
-		s[i] = sin(phase) * exp(-decay * t) * 0.6
-	return _make(s)
-
-
-func _groan(length: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var phase := 0.0
-	for i in n:
-		var t := float(i) / n
-		var f := 90.0 + 25.0 * sin(t * 9.0) - 30.0 * t
-		phase += TAU * f / RATE
-		var saw := fmod(phase / TAU, 1.0) * 2.0 - 1.0
-		s[i] = (saw * 0.45 + _rng.randf_range(-0.12, 0.12)) * sin(t * PI)
-	return _make(s)
-
-
-func _engine(length: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	# Period fits the buffer exactly so the loop is seamless.
-	var cycles := 24.0
-	for i in n:
-		var t := float(i) / n
-		var ph := TAU * cycles * t
-		s[i] = (sin(ph) * 0.4 + sin(ph * 2.0) * 0.25 + sin(ph * 3.0) * 0.1) * 0.7
-	return _make(s, true)
-
-
-## Two-tone car horn (a major third), a little rough, with a short attack and release.
-func _horn(length: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	for i in n:
-		var t := float(i) / RATE
-		var env := minf(1.0, t / 0.02) * minf(1.0, (length - t) / 0.06)
-		var a := signf(sin(TAU * 392.0 * t)) * 0.5 + sin(TAU * 392.0 * t) * 0.3
-		var b := signf(sin(TAU * 494.0 * t)) * 0.5 + sin(TAU * 494.0 * t) * 0.3
-		s[i] = (a + b) * 0.35 * env
-	return _make(s)
-
-
-func _loop_noise(length: float, bright: float) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var prev := 0.0
-	for i in n:
-		prev = lerpf(prev, _rng.randf_range(-1.0, 1.0), bright)
-		s[i] = prev * 0.5
-	# Cross-fade the end into the start so the loop does not click.
-	var fade := int(RATE * 0.1)
-	for i in fade:
-		var k := float(i) / fade
-		s[n - fade + i] = lerpf(s[n - fade + i], s[i], k)
-	return _make(s, true)
+	for p in [_wind, _rain, _day, _night]:
+		p.volume_db = QUIET
