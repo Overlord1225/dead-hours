@@ -132,7 +132,7 @@ static var _line_shaders := {}  # name -> Shader
 var team: Variant  # the Color of this player's line, null for none (player.gd)
 var friend_shape := 0  # see set_friend_shape
 var _mask_mat: ShaderMaterial  # marks the body on screen, so that the line goes around it and never over it
-var _line_mats: Array = [null, null]  # the line of friend_shape 1 and of 2
+var _line_mats: Array = [null, null]  # the line where something is in front, and the line drawn always
 var _solid := {}  # part -> its own material, while only the line is drawn
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
@@ -378,7 +378,8 @@ func set_team(color: Variant) -> void:
 
 
 ## A thin line around the body, by which a hidden player is found: 0 none, 1 where something stands in front of the
-## body (which is drawn as usual), 2 the line and nothing else, for one who would not be drawn at all.
+## body (which is drawn as usual), 2 the line and nothing else, for one who would not be drawn at all, 3 the line all
+## round a body that is drawn as usual, under a tree.
 func set_friend_shape(mode: int) -> void:
 	if _torso == null or mode == friend_shape:
 		return
@@ -389,11 +390,12 @@ func set_friend_shape(mode: int) -> void:
 	if mode != 0:
 		if _mask_mat == null:
 			_mask_mat = _shader_mat("mask", MASK_CODE, 106)
-		if _line_mats[mode - 1] == null:
+		var i := 0 if mode == 1 else 1
+		if _line_mats[i] == null:
 			var code := LINE_CODE if mode == 1 else LINE_CODE.replace("depth_test_inverted", "depth_test_disabled")
-			_line_mats[mode - 1] = _shader_mat("line%d" % mode, code, 107)
-			_line_mats[mode - 1].set_shader_parameter("color", _line_color())
-		_mask_mat.next_pass = _line_mats[mode - 1]
+			_line_mats[i] = _shader_mat("line%d" % i, code, 107)
+			_line_mats[i].set_shader_parameter("color", _line_color())
+		_mask_mat.next_pass = _line_mats[i]
 	if mode == 2:
 		if _unseen_mat == null:
 			_unseen_mat = StandardMaterial3D.new()

@@ -264,6 +264,7 @@ var _resting := 0.0
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var hidden_from_camera := false  # a wall, door or roof is in the way (world.gd), so the line shows
+var under_leaves := false  # a tree is over them (world.gd): the line shows through the leaves
 var _bubble: Label3D
 var _bubble_t := 0.0
 var _enter_was := false
@@ -508,6 +509,9 @@ func _process(_delta: float) -> void:
 		shape = 2 if unseen else int(hidden_from_camera)
 	elif is_multiplayer_authority() and not dead and not in_car:
 		shape = int(hidden_from_camera)
+	# Leaves are thinned to dots over a player, so nothing solid is "in front": the whole line is drawn.
+	if under_leaves and shape != 2 and not dead and not in_car and (through or is_multiplayer_authority()):
+		shape = 3
 	_model.set_friend_shape(shape)
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and not unseen and GameState.daylight() < 0.5
