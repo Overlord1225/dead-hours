@@ -247,7 +247,7 @@ func _process(_delta: float) -> void:
 		var value: float = player.get(NEEDS[i][1])
 		_bars[i].max_value = player.max_health if i == 0 else 100.0
 		_bars[i].value = value
-		_nums[i].text = str(int(value))
+		_nums[i].text = str(ceili(value))
 	if _signature() != _shown:  # a wound stopped bleeding or healed, an effect started
 		refresh()
 

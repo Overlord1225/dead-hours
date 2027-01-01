@@ -1294,7 +1294,7 @@ func _process(delta: float) -> void:
 	for i in NEEDS.size():
 		var chip := _needs.get_child(i) as Button
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP if Settings.always_needs else Control.MOUSE_FILTER_IGNORE
-		chip.text = str(int(player.get(NEEDS[i][0])))
+		chip.text = str(ceili(player.get(NEEDS[i][0])))
 	_clock.text = GameState.clock_text().replace("  ", ", ")
 	_clock_icon.texture = UI.icon("moon" if GameState.daylight() < 0.5 else WEATHER_ICONS.get(GameState.weather, "sun"), 40)
 	_toast_t -= delta
