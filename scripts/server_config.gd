@@ -20,9 +20,9 @@ admins=""
 ; Folder for the world save and server.log. Relative paths are relative to where the server starts.
 save_dir="server_data"
 ; The settings below can be changed in game by an admin. A change stays until you edit that line here.
-; "on": dead players come back. "off": a dead player is out until an admin revives them.
-respawn="on"
-; "easy", "normal" or "hard": how many zombies there are and how hard they bite.
+; "off" (permadeath): a dead player is out until an admin revives them. "on" turns permadeath off: dead players come back.
+respawn="off"
+; "easy", "normal" or "hardcore": how many zombies there are and how hard they bite. Hardcore is always permadeath.
 difficulty="normal"
 ; "low", "normal" or "high": how far zombies see and hear, and how long they search for a lost player.
 sight="normal"
@@ -49,15 +49,16 @@ static func defaults() -> Dictionary:
 ## Parses config text. Returns {config: Dictionary, errors: Array[String], fatal: String}. Bad values fall back to
 ## the default and add an error; nothing here ever throws, so a typo cannot stop the server booting. The one
 ## exception is `fatal`: the file cannot be read and it asks for a closed server, which must not start open.
-## No error text ever holds the password.
+## No error text ever holds the password. "warnings" are settings that work but that the owner should know about.
 static func parse(text: String) -> Dictionary:
 	var out := defaults()
 	var errors: Array = []
+	var warnings: Array = []
 	var cf := ConfigFile.new()
 	var err := cf.parse(_quote_bare(text))
 	if err != OK:
 		errors.append("Config file is not valid (parse error %d). Using defaults." % err)
-		return {"config": out, "errors": errors, "fatal": FATAL_TEXT if _asks_closed(text) else ""}
+		return {"config": out, "errors": errors, "warnings": warnings, "fatal": FATAL_TEXT if _asks_closed(text) else ""}
 	out["name"] = _clean(str(cf.get_value("server", "name", out["name"])), 40, out["name"])
 	out["description"] = _clean(str(cf.get_value("server", "description", "")), 120, "")
 	var map := str(cf.get_value("server", "map", out["map"])).strip_edges().to_lower()
@@ -85,12 +86,17 @@ static func parse(text: String) -> Dictionary:
 		else:
 			out[key] = b
 	for key in Rules.CHOICES:
-		var word := str(cf.get_value("server", key, out[key])).strip_edges().to_lower()
+		var word := Rules.word(key, str(cf.get_value("server", key, out[key])))
 		var words: Array = Rules.CHOICES[key]
 		if words.has(word):
 			out[key] = word
 		else:
 			errors.append("%s must be %s or %s. Using %s." % [key, ", ".join(words.slice(0, -1)), words[-1], out[key]])
+	if out["difficulty"] == "hardcore" and out["respawn"]:
+		out["respawn"] = false
+		warnings.append('difficulty "hardcore" is always permadeath. respawn="on" is ignored.')
+	elif out["respawn"]:
+		warnings.append('Permadeath is OFF (respawn="on"): dead players come back. Set respawn="off" to turn it on.')
 	out["password"] = _clean(str(cf.get_value("server", "password", "")), PASSWORD_MAX, "")
 	# A password or whitelist under a mistyped section name would be ignored, leaving the server open.
 	var fatal := ""
@@ -100,7 +106,7 @@ static func parse(text: String) -> Dictionary:
 		for key in ["password", "whitelist"]:
 			if cf.has_section_key(section, key) and not ["", "off", "false"].has(str(cf.get_value(section, key)).strip_edges().to_lower()):
 				fatal = "A password or whitelist is set outside the [server] section. Fix the file: the server will not start open to everyone."
-	return {"config": out, "errors": errors, "fatal": fatal}
+	return {"config": out, "errors": errors, "warnings": warnings, "fatal": fatal}
 
 
 ## Loads the file. A missing file is created from the template so a first start just works.

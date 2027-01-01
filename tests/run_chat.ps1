@@ -69,7 +69,7 @@ Check "log: chat is recorded" ($log -match "ClientA \(\d+\): near")
 
 Write-Output "== restart: rules changed in game stay =="
 $srv = Start-Server
-Check "server keeps the difficulty set in game" (Wait-Log "Difficulty is hard\. \(changed in game" 60)
+Check "server keeps the difficulty set in game" (Wait-Log "Difficulty is hardcore\. \(changed in game" 60)
 Set-Content (Join-Path $data "console.txt") "/stop"
 if (-not $srv.WaitForExit(30000)) { Stop-Process -Id $srv.Id -Force }
 

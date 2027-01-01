@@ -41,7 +41,7 @@ port=8910
 max_players=8
 admins=""
 save_dir="server_data"
-respawn="on"
+respawn="off"
 difficulty="normal"
 sight="normal"
 hearing="normal"
@@ -61,8 +61,8 @@ whitelist="off"
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |
 | `save_dir` | Where the world save, `server.log`, `bans.json` and `whitelist.json` go. |
-| `respawn` | `on` (default): dead players come back. `off`: a dead player is out until an admin runs `/revive`. |
-| `difficulty` | `easy`, `normal` (default) or `hard`: how many zombies there are and how hard they bite. |
+| `respawn` | `off` (default, permadeath): a dead player is out until an admin runs `/revive`. `on` turns permadeath off and dead players come back; the server logs a warning. |
+| `difficulty` | `easy`, `normal` (default) or `hardcore`: how many zombies there are and how hard they bite. `hardcore` is always permadeath, whatever `respawn` says. The old value `hard` means `hardcore`. |
 | `sight`, `hearing`, `memory` | `low`, `normal` (default) or `high`: how far zombies see and hear, and how long they search for a lost player. |
 | `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
 | `pvp` | `off` (default) or `on`: whether players can hurt each other. |
@@ -133,8 +133,8 @@ Type them in the server console, one per line. When the server runs as a service
 | `/unban <player or id>` | Lift a ban, by name or device id. |
 | `/whitelist <add\|remove> <player or id>` | Change who may join. `add` takes a connected player, one who was just turned away, or a device id. `remove` does not kick. |
 | `/revive <player or id>` | Bring back a player who died while respawn is off. |
-| `/respawn <on\|off>` | Let dead players come back, or not. |
-| `/difficulty <easy\|normal\|hard>` | Set how hard the zombies are. |
+| `/respawn <on\|off>` | Turn permadeath off (dead players come back) or on. |
+| `/difficulty <easy\|normal\|hardcore>` | Set how hard the zombies are. Hardcore is permadeath. |
 | `/sight`, `/hearing`, `/memory <low\|normal\|high>` | Set how sharp the zombies' senses are. |
 | `/keepinventory <on\|off>` | Keep things on death, or drop them. |
 | `/pvp <on\|off>` | Let players hurt each other, or not. |

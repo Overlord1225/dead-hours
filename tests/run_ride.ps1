@@ -60,7 +60,7 @@ if ($Only -ne "hosted") {
 	Write-Output "== dedicated server =="
 	$sp = $Port + 10
 	$data = (Join-Path $work "data").Replace("\", "/")
-	Set-Content "$work\server.cfg" "[server]`nname=`"Ride`"`nmap=`"ulap`"`nport=$sp`nmax_players=4`nadmins=`"ride-A`"`nsave_dir=`"$data`"`n"
+	Set-Content "$work\server.cfg" "[server]`nrespawn=`"on`"`nname=`"Ride`"`nmap=`"ulap`"`nport=$sp`nmax_players=4`nadmins=`"ride-A`"`nsave_dir=`"$data`"`n"
 	$s = Start-Game "server" @("--", "--server", "--config", "`"$work\server.cfg`"")
 	Wait-Text "server" "Ready\."
 	Test-Clients "server" $sp

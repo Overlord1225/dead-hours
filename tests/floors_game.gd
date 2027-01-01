@@ -728,6 +728,7 @@ func _check_beds() -> void:
 	world._load_save(data)
 	check("a saved bed keeps its floor", world.beds.get(net.player_uid, {}).get("floor") == 1)
 	player.position = Vector3(2, 0, 22)
+	net.rules["respawn"] = true  # a host starts with permadeath on
 	player.respawn()
 	await _frames(3)
 	check("respawning at an upstairs bed wakes the player upstairs", _at_height(2.8), str(player.position))

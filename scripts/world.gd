@@ -3632,8 +3632,8 @@ func request_claim_bed(cid: String) -> void:
 	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0)),
 		"sx": stood.x, "sz": stood.z}
 	_bed_state.rpc_id(who, true)
-	# Solo and a world without respawn have nowhere to wake up: say nothing about it.
-	_toast.rpc_id(who, "This bed is now your respawn point" if not Net.solo and Net.rules["respawn"] else "You rest for a moment")
+	# A world without respawn has nowhere to wake up: say nothing about it.
+	_toast.rpc_id(who, "This bed is now your respawn point" if Net.rules["respawn"] else "You rest for a moment")
 
 
 ## Client: does the host hold a bed for me? Shown on the death screen.
@@ -3670,7 +3670,7 @@ func respawn_point(uid: String) -> Dictionary:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_respawn() -> void:
-	if not multiplayer.is_server() or Net.solo:
+	if not multiplayer.is_server() or (Net.solo and not Net.rules["respawn"]):  # a hardcore solo world has ended
 		return
 	var who := _sender()
 	var uid := _uid_of(who)

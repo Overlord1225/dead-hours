@@ -166,7 +166,7 @@ func _admin() -> void:
 	chat.send("/difficulty silly")
 	check("bad difficulty shows usage", await wait(func(): return noticed("Usage: /difficulty")), str(notices))
 	chat.send("/difficulty hard")
-	check("difficulty is set", await wait(func(): return noticed("Difficulty is hard.")), str(notices))
+	check("difficulty is set", await wait(func(): return noticed("Difficulty is hardcore.")), str(notices))
 	cue("rules")
 	check("the rule reaches the other client", await wait(func(): return heard_text("rules ok")), str(heard.back()))
 
@@ -263,7 +263,7 @@ func _removed() -> void:
 		check("told about the kick", reason.contains("kicked"), reason)
 		await sleep(2.0)
 		check("rejoined after kick", await _join())
-		check("a player who joins gets the rules", net.rules["difficulty"] == "hard", str(net.rules))
+		check("a player who joins gets the rules", net.rules["difficulty"] == "hardcore", str(net.rules))
 
 
 func _on_cue(name: String) -> void:
@@ -309,7 +309,7 @@ func _on_cue(name: String) -> void:
 		"long":
 			chat.send("x".repeat(500))
 		"rules":
-			var got := await wait(func(): return net.rules["difficulty"] == "hard" and noticed("Difficulty is hard."))
+			var got := await wait(func(): return net.rules["difficulty"] == "hardcore" and noticed("Difficulty is hardcore."))
 			check("told about the new difficulty", got, str(net.rules) + str(notices))
 			if got:
 				chat.send("rules ok")

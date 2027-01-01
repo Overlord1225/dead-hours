@@ -16,13 +16,15 @@ const CreditsRoll := preload("res://scripts/credits_roll.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
-const DIFFICULTIES := ["easy", "normal", "hard"]  # the order of the difficulty pickers
+const DIFFICULTIES := ["easy", "normal", "hardcore"]  # the order of the difficulty pickers
 const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
-const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
+# The "respawn" box is worded the other way round: ticked is permadeath, which is "respawn" off.
+const SWITCHES := [["respawn", "Permadeath"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
 const BACK := {"host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers"}  # else main
-const SWITCH_HINTS := {"whitelist": "Only the players on your list can join."}
+const SWITCH_HINTS := {"respawn": "Dead players stay out until an admin revives them.",
+	"whitelist": "Only the players on your list can join."}
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
 static var save_root := "user://"  # tests point this elsewhere so that they never touch real saves
@@ -301,11 +303,12 @@ func _difficulty_pick(w := 500.0, h := 76.0) -> Control:
 ## Solo: map and difficulty on the left, the map's save slots on the right.
 func _build_maps() -> Control:
 	var s := _screen_titled("Solo", _show.bind("main"))
-	var col := _map_column("solo", 104)
-	col.position = Vector2(48, 150)
+	var col := _map_column("solo", 96)
+	col.position = Vector2(48, 148)
 	s.add_child(col)
 	_solo_difficulty = _difficulty_pick()
 	col.add_child(_solo_difficulty)
+	col.add_child(UI.label("Hardcore: death is permanent and ends the world.", 22, UI.DIM))
 	var slots := UI.vbox(12)
 	_area(slots, s, 620, 150, 48, 160)
 	_slot_boxes["solo"] = slots
@@ -542,6 +545,7 @@ func _build_host() -> Control:
 	col.add_child(_host_where)
 	col.add_child(UI.label("Difficulty", 28))
 	_host_rules["difficulty"] = _difficulty_pick(480, 64)
+	_host_rules["difficulty"].picked.connect(func(_i): _lock_permadeath())
 	col.add_child(_host_rules["difficulty"])
 	_password_check = UI.Check.new("Password", "Players must type it to join.")
 	col.add_child(_password_check)
@@ -562,6 +566,14 @@ func _build_host() -> Control:
 		var box := UI.Check.new(e[1], SWITCH_HINTS.get(e[0], ""))
 		list.add_child(box)
 		_host_rules[e[0]] = box
+	# unticking permadeath asks first; `pressed` comes from a finger only, never from filling the screen
+	var permadeath: Button = _host_rules["respawn"]
+	permadeath.pressed.connect(func():
+		if permadeath.button_pressed:
+			return
+		permadeath.button_pressed = true
+		_ask("Turn permadeath off?", "Players who die will come back. This world stops being permadeath.", "Turn it off",
+			func(): permadeath.button_pressed = false))
 	for e in SENSES:
 		var l := UI.label(e[1], 28)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -968,6 +980,15 @@ func _open_host() -> void:
 	_show("host_map")
 
 
+## Hardcore is always permadeath, so its box cannot be unticked.
+func _lock_permadeath() -> void:
+	var box: Button = _host_rules["respawn"]
+	box.disabled = DIFFICULTIES[_host_rules["difficulty"].selected] == "hardcore"
+	if box.disabled:
+		box.button_pressed = true
+	box.queue_redraw()
+
+
 ## The settings of the world in the chosen slot, or the defaults for a new one.
 func _fill_host(data: Dictionary) -> void:
 	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
@@ -975,8 +996,9 @@ func _fill_host(data: Dictionary) -> void:
 		if Rules.CHOICES.has(key):
 			_host_rules[key].selected = Rules.CHOICES[key].find(saved[key])
 		else:
-			_host_rules[key].button_pressed = saved[key]
+			_host_rules[key].button_pressed = saved[key] != (key == "respawn")  # ticked "respawn" is permadeath
 			_host_rules[key].queue_redraw()
+	_lock_permadeath()
 	_host_password.text = str(data.get("password", ""))
 	_password_check.button_pressed = _host_password.text != ""
 
@@ -1011,19 +1033,23 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 
 
 ## data is the save to continue, or {} for a new game in the slot. On the host screen what is chosen there wins
-## over what the save holds. Solo takes the difficulty picker for a new game and the save's rules for Continue.
+## over what the save holds. Solo takes the difficulty picker for a new game and the save's rules for Continue;
+## in both cases the difficulty alone decides whether the character can respawn.
 func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 	var solo := kind == "solo"
 	var rules := {}
 	var password := str(data.get("password", ""))
 	if not solo:
 		for key in _host_rules:
-			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) else _host_rules[key].button_pressed
+			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) \
+				else _host_rules[key].button_pressed != (key == "respawn")
 		password = _host_password.text.strip_edges() if _password_check.button_pressed else ""
-	elif data.is_empty():
-		rules["difficulty"] = DIFFICULTIES[_solo_difficulty.selected]
 	else:
-		rules = data.get("rules", {})
+		if data.is_empty():
+			rules["difficulty"] = DIFFICULTIES[_solo_difficulty.selected]
+		else:
+			rules = (data.get("rules", {}) as Dictionary).duplicate()
+		rules["respawn"] = Rules.sanitize(rules)["difficulty"] != "hardcore"  # solo: permadeath on hardcore only
 	SaveSystem.dir = Saves.dir(save_root, _maps[kind], slot, kind)
 	SaveSystem.lists = save_root.path_join("saves_solo" if solo else "saves")  # bans outlive a world
 	Net.pending_load = data

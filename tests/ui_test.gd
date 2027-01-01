@@ -366,20 +366,38 @@ func _host_settings() -> void:
 	menu._open_host()
 	menu._show("host")
 	var c: Dictionary = menu._host_rules
-	check("Host a game opens with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
+	check("Host a game opens with the defaults, permadeath on, and starts nothing", menu._current == "host" and c["respawn"].button_pressed
 		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
 		and not c["whitelist"].button_pressed and menu._host_password.text == "" and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
 	check("no password field until its box is ticked", not menu._password_check.button_pressed and not menu._host_password.visible)
 	menu._password_check.button_pressed = true
 	check("ticking it shows the field", menu._host_password.visible)
 	check("an empty slot offers Start and a greyed Continue", menu._go["host"].text == "Start" and menu._continue["host"].disabled)
-	c["respawn"].button_pressed = false
+	# Permadeath is turned off only past a warning.
+	var yes_of := func() -> Button: return menu._asking.find_children("*", "Button", true, false).filter(func(b): return b.text == "Turn it off")[0]
+	var tap := func():
+		c["respawn"].button_pressed = not c["respawn"].button_pressed
+		c["respawn"].pressed.emit()
+	tap.call()
+	check("unticking permadeath asks first", menu._asking != null and c["respawn"].button_pressed)
+	menu._close_ask()
+	check("keeping it leaves it ticked", c["respawn"].button_pressed)
+	tap.call()
+	yes_of.call().pressed.emit()
+	check("and only a yes unticks it", not c["respawn"].button_pressed)
+	c["difficulty"].selected = 2
+	c["difficulty"].picked.emit(2)
+	check("hardcore locks permadeath on", c["respawn"].button_pressed and c["respawn"].disabled)
 	c["difficulty"].selected = 0
+	c["difficulty"].picked.emit(0)
+	check("and another difficulty unlocks it", c["respawn"].button_pressed and not c["respawn"].disabled)
+	tap.call()
+	yes_of.call().pressed.emit()
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()
 	var first: String = slots.dir(menu_root, "town", 0, "host")
-	check("the chosen settings are in force, in slot 1", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
+	check("the chosen settings are in force, in slot 1", net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
 		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
 		"%s %s" % [net.rules, saves.dir])
 	await _enter_world()
@@ -390,7 +408,7 @@ func _host_settings() -> void:
 	menu._open_host()
 	menu._show("host")
 	c = menu._host_rules
-	check("the used slot shows the values of its save", not c["respawn"].button_pressed
+	check("the used slot shows the values of its save", not c["respawn"].button_pressed and not c["respawn"].disabled
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
 		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
 	var data: Dictionary = slots.read(menu_root, "town", 0, "host")
@@ -428,8 +446,8 @@ func _host_settings() -> void:
 	menu._start_solo(false)
 	var hard: Dictionary = net.rules.duplicate()
 	hard["difficulty"] = "normal"
-	check("a new solo game on Hard has every other setting at its default", net.solo and net.rules["difficulty"] == "hard"
-		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
+	check("a new hardcore solo game is permadeath with every other setting at its default", net.solo and net.rules["difficulty"] == "hardcore"
+		and not net.rules["respawn"] and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
 	var seed_one: int = state.world_seed
 	await _make_character()  # a world nobody played in is not saved
@@ -457,7 +475,7 @@ func _host_settings() -> void:
 	menu._slot_pick["solo"] = 0
 	menu._show_slots("solo")
 	menu._start_solo(true)
-	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hard" and state.world_seed != 0
+	check("solo Continue uses the difficulty of the save", net.rules["difficulty"] == "hardcore" and state.world_seed != 0
 		and net.pending_load.get("seed") == seed_one)
 	await _enter_world()
 	await _back_to_menu()
@@ -508,19 +526,33 @@ func _wipe(dir: String) -> void:
 		DirAccess.remove_absolute(dir.path_join(fn))
 
 
-## A solo world ends with its character: the save is deleted and nothing brings it back.
+## Solo respawns; a hardcore world ends with its character: the save is deleted and nothing brings it back.
 func _solo_death(p: Node) -> void:
 	var world = current_scene
+	var net = root.get_node("/root/Net")
 	var path := "user://ui_test_saves/world_%d.json" % root.get_node("/root/GameState").world_seed
 	world.save_now()
 	check("the solo world is saved", FileAccess.file_exists(path))
 	p.invulnerable = false
+	net.rules["respawn"] = true  # as the menu sets it below hardcore
+	p._die()
+	for i in 10:
+		await process_frame
+	check("a solo death keeps the world and offers a respawn", FileAccess.file_exists(path) and not world.world_over
+		and p.hud._respawn_btn.visible, p.hud._death_label.text)
+	p.respawn()
+	for i in 30:
+		await process_frame
+	check("and respawning brings the character back", not p.dead and not p.hud._death.visible)
+	net.rules["respawn"] = false  # hardcore
+	p.invulnerable = false
+	var bags: int = world.built.values().filter(func(b): return b["type"] == "lootbag").size()
 	p._die()
 	check("dying solo deletes the save at once", not FileAccess.file_exists(path))
 	check("the screen says the world is over", p.hud._death.visible and p.hud._death_title.text == "This world is over"
 		and p.hud._death_label.text.begins_with("You lasted until day 1. The save is deleted."), p.hud._death_label.text)
 	check("no respawn button", not p.hud._respawn_btn.visible)
-	check("no loot bag", not world.built.values().any(func(b): return b["type"] == "lootbag"))
+	check("no loot bag", world.built.values().filter(func(b): return b["type"] == "lootbag").size() == bags)
 	world.save_now()
 	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	p.respawn()

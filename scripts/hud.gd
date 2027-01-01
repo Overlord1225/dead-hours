@@ -726,7 +726,7 @@ func _death_text(had_items: bool) -> String:
 	var cost := _death_cost()
 	var after := "" if get_tree().current_scene.has_bed_claim else "You will wake where you first started. Sleep in a bed to set a respawn point."
 	if not Net.rules["respawn"]:
-		after = "This world has no respawn. You are out until an admin runs /revive <name>."
+		after = "This world has permadeath. You are out until an admin runs /revive <name>."
 		if multiplayer.is_server():
 			after += "\nThe game goes on for the others while you stay here. You are the admin: open Chat to revive yourself."
 	return "\n".join([things, cost, after].filter(func(t): return t != ""))
