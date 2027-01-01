@@ -53,6 +53,7 @@ func _run() -> void:
 		_clear_zombies()
 		await _check_use()
 		await _check_ambush()
+		await _check_falls()
 	print("%d failed" % fails)
 	quit(1 if fails > 0 else 0)
 
@@ -140,3 +141,76 @@ func _check_ambush() -> void:
 	await seconds(z.DOWN_MAX + 0.3)
 	check("a knocked down one gets up again", not z.downed)
 	z.free()
+
+
+func _up() -> void:
+	p._fall_t = 0.0
+	p._fall_immune = 0.0
+
+
+func _check_falls() -> void:
+	_clear_zombies()
+	p.inv.clear()
+	p.invulnerable = false
+	p.health = 100.0
+	_up()
+	p.take_damage(5.0, false)
+	await frames(3)
+	check("a light hit alone does not floor", p._fall_t <= 0.0)
+	p.take_damage(p.HEAVY_HIT, false)
+	await frames(10)
+	check("a heavy one does", p.Anim.STATES[p.pose_state] == "fall", str(p.pose_state))
+	var from: Vector3 = p.position
+	p.controls.move_vector = Vector2(1, 0)
+	await frames(30)
+	check("the fallen cannot walk", p.position.distance_to(from) < 0.05)
+	p.controls.move_vector = Vector2.ZERO
+	check("and lies on the floor", p._model.rotation.x < -1.2, str(p._model.rotation.x))
+	await seconds(p.FALL_SECONDS - 0.3)
+	check("then gets up", p.Anim.STATES[p.pose_state] == "getup")
+	await seconds(p.Anim.seconds("getup"))
+	check("and is up within 3 s", p._fall_t <= 0.0 and p.Anim.STATES[p.pose_state] == "")
+	check("and cannot be floored again at once", not p.fall())
+	await seconds(p.FALL_IMMUNE + 0.2)
+	check("but can a few seconds later", p.fall())
+
+	_up()
+	p.health = 100.0
+	p.wounds.clear()
+	for i in 3:
+		world._add_zombie(p.position + Vector3(0.9, 0, i * 0.3))
+	await frames(2)
+	var floored := 0
+	seed(3)
+	for i in 40:
+		if p._floored_by(5.0):
+			floored += 1
+	check("a crowd floors now and then", floored > 3 and floored < 30, str(floored))
+	_clear_zombies()
+
+	_up()
+	p.exhausted = false
+	p.stamina = 0.4
+	p.controls.sprint_held = true
+	p.controls.move_vector = Vector2(1, 0)
+	await frames(10)
+	p.controls.sprint_held = false
+	p.controls.move_vector = Vector2.ZERO
+	check("running out of breath brings them down", p._fall_t > 0.0 and p.exhausted)
+
+	_up()
+	var car: Node3D = get_first_node_in_group("vehicles")
+	check("there is a vehicle to be hit by", car != null)
+	if car != null:
+		p.position = car.position
+		car.driver = 99
+		car._est_speed = 6.0
+		check("a moving vehicle is on them", p._car_hits())
+		car._est_speed = 0.0
+		check("a still one is not", not p._car_hits())
+		car.driver = 0
+	_up()
+	p.exhausted = false
+	p.health = 100.0
+	p.invulnerable = true
+	check("the test hook blocks falls", not p.fall())

@@ -606,6 +606,11 @@ func _advance(delta: float, moving: bool) -> void:
 		_act = -1
 
 
+## Seconds into a move: of the held state by that name (a player's fall), else of the clip.
+func _played(name: String) -> float:
+	return _held_t if held == name else _clip_t
+
+
 ## How many frames pass between poses, by how far from the local player, and whether limbs are jointed.
 func _detail() -> int:
 	var every := 1
@@ -651,7 +656,7 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 		"idle", "walk", "run", "sneak", "limp":
 			p = Anim.moving(name, cycle, amount, _clock)
 		"fall", "getup", "death":
-			p = Anim.pose(name, Anim.time_of(name, _clip_t / Anim.seconds(name)), _clock)
+			p = Anim.pose(name, Anim.time_of(name, _played(name) / Anim.seconds(name)), _clock)
 		"climb":
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry", "reload":
@@ -808,7 +813,7 @@ func _effects(name: String, delta: float) -> void:
 	ahead = ahead.normalized() if ahead.length() > 0.1 else Vector3.BACK
 	var t := 0.0
 	if Anim.CLIPS.has(name):
-		t = Anim.time_of(name, _clip_t / Anim.seconds(name))
+		t = Anim.time_of(name, _played(name) / Anim.seconds(name))
 	match name:
 		"sling":
 			if _held_node != null and _reached("loose", t, 0.7):
@@ -836,7 +841,7 @@ func _effects(name: String, delta: float) -> void:
 				Fx.puff(host, floor_at + ahead * 0.3 + Vector3(0, 0.04, 0), Fx.DUST, 0.07, 0.4)
 		"fall", "death":
 			# A body already down when it was first seen raises no dust.
-			if _clip_t < 30.0 and _reached("land", t, 0.45 if name == "fall" else 0.55):
+			if _played(name) < 30.0 and _reached("land", t, 0.45 if name == "fall" else 0.55):
 				var at := floor_at - ahead * 0.9
 				Fx.puff(host, at + Vector3(0, 0.05, 0), Fx.DUST, 0.1, 0.6)
 				var level := Fx.blood()

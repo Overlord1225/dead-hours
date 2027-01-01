@@ -13,7 +13,7 @@ const ACTS := ["swing", "shot", "stomp", "shove"]
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
-const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook"]
+const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook", "fall", "getup"]
 ## The hands-only actions: a ring fills over the head.
 const RING := ["eat", "drink", "craft", "bandage", "cook"]
 ## Those down on one knee.
@@ -86,6 +86,8 @@ static func select(s: Dictionary) -> String:
 		return "fall"
 	if s.get("rising", false):
 		return "getup"
+	if s.get("held", "") in ["fall", "getup"]:
+		return s["held"]  # a fall is seen out, whatever else was being shown
 	var speed: float = s.get("speed", 0.0)
 	var moving := speed > 0.4
 	var clip: String = s.get("clip", "")

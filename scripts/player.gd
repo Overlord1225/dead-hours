@@ -63,6 +63,15 @@ const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
 const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until rested
 
+const FALL_SECONDS := 1.3  # going down and lying there; getting up takes Anim.seconds("getup") more
+const FALL_IMMUNE := 5.0  # s after getting up in which nothing knocks them down again
+const HEAVY_HIT := 20.0  # damage of one blow that floors
+const CROWD := 3  # zombies this near make a hit floor them, sometimes
+const CROWD_REACH := 1.6  # m
+const CROWD_FALL := 0.3  # chance of it, also for the blow of a heavily built zombie
+const CLIMB_FALL := 0.15  # chance of coming down badly from a window; certain when tired, loaded or lame
+const RUN_OVER_SPEED := 3.0  # m/s of a vehicle that knocks down one on foot
+const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
 const COOK_SECONDS := 20.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
@@ -222,6 +231,8 @@ var _window := {}  # the window in reach, when nothing else is (world.window_nea
 ## Eating, drinking or cooking under way: {kind (an Anim state), t, total, from, and stack, recipe or tap}. Nothing is
 ## taken until the ring is full, so stopping loses nothing.
 var _use := {}
+var _fall_t := 0.0  # s left on the ground and getting up
+var _fall_immune := 0.0
 var _window_task := {}  # {how: "climb", "break", "planks" or "bash", window, t, to}, standing still until done
 var _bashed := {}  # door id -> blows this player has landed on its lock
 var _door_press: Node3D  # the door USE is being held at: a tap opens, a hold turns the lock
@@ -516,6 +527,8 @@ func _show_colour() -> void:
 func _state_now() -> String:
 	if dead:
 		return ""
+	if _fall_t > 0.0:
+		return "fall" if _fall_t > Anim.seconds("getup") else "getup"
 	var mount: Node3D = driving if driving else riding
 	if mount != null and mount.type in ["motorcycle", "quad"]:
 		return "ride"
@@ -551,6 +564,8 @@ func _animate(delta: float) -> void:
 			_model.held_seconds = Anim.seconds(state)
 		"cook":
 			_model.held_seconds = COOK_SECONDS
+		"fall", "getup":
+			_model.held_seconds = Anim.seconds(state)
 		"reload":
 			var info: Dictionary = ItemDB.info(look_held.get_slice(":", 0))
 			_model.held_seconds = maxf(0.5, float(info.get("reload", 2.0)))
@@ -617,6 +632,8 @@ func _physics_process(delta: float) -> void:
 		hud.toggle_panel()
 	_i_was = i_down
 
+	if _tick_fall(delta):
+		return
 	_tick_use(delta, input)
 	_tick_break(delta, input)
 	_tick_dispose(delta, input)
@@ -679,6 +696,8 @@ func _physics_process(delta: float) -> void:
 		skills.add_xp("fitness", (1.0 if sprinting else 0.5) * delta)
 
 	_stealth_tick(delta)
+	if _car_hits():
+		fall()
 	_update_near()
 	var held: bool = e_down or controls != null and controls.use_held
 	_tick_door_use(delta, interact, held)
@@ -742,6 +761,7 @@ func _tick_stance(delta: float) -> void:
 		_spend_stamina(SPRINT_DRAIN * delta)
 		if exhausted:
 			sprinting = false
+			fall()  # ran until the legs gave
 	else:
 		_stamina_wait -= delta
 		if _stamina_wait <= 0.0:
@@ -1203,6 +1223,8 @@ func _drive(input: Vector2, delta: float, interact: bool) -> void:
 	rotation.y = driving.rotation.y
 	if impact > 0.0:
 		take_crash(impact)
+		if driving == null:  # thrown off
+			return
 	near_prompt = "Exit car"
 	near_verb = "EXIT"
 	var cond: String = driving.condition()
@@ -1285,6 +1307,7 @@ func eject_from_vehicle() -> void:
 	toast("The vehicle rolled over!")
 	if invulnerable:
 		return
+	fall()
 	health -= 22.0
 	Sfx.play("hit", position)
 	if randf() < 0.3:
@@ -1354,6 +1377,10 @@ func take_crash(impact: float) -> void:
 	toast("Crash!")
 	if impact > 9.0 and randf() < 0.5:
 		_add_wound("legs", "fracture")
+	var mount: Node3D = driving if driving else riding
+	if mount != null and impact > THROWN_IMPACT and mount.type in ["motorcycle", "quad"]:
+		exit_vehicle()
+		fall()
 
 
 # ---------------------------------------------------------------- body: heat
@@ -1610,6 +1637,8 @@ func take_damage(amount: float, bite: bool) -> void:
 			toast("Your clothes stopped the bite")
 	if health <= 0.0:
 		_die()
+	elif _floored_by(amount):
+		fall()
 
 
 func treat_wound(wd: Dictionary) -> void:
@@ -1633,6 +1662,8 @@ func _die() -> void:
 	if driving or riding:
 		exit_vehicle()
 	dead = true
+	_fall_t = 0.0
+	_fall_immune = 0.0
 	_stop_break()
 	stop_sleeping()
 	stop_window_task()
@@ -1958,6 +1989,10 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		position = _window_task["to"]
 		position.y = _world().height_at(position)
 		report_state()
+		stop_window_task()
+		if exhausted or heavy or wounds.any(func(x): return x["type"] == "fracture") or randf() < CLIMB_FALL:
+			fall()
+		return
 	elif how == "break":
 		_show_move(0)
 		_world().request_window.rpc_id(1, w["id"], "break")
@@ -2622,10 +2657,79 @@ func _drink_from_tap() -> void:
 	Sfx.play("pickup")
 
 
+# ---------------------------------------------------------------- falls
+
+## Knocks them off their feet: down, then up again. Nothing happens to one already down, or only just up.
+func fall() -> bool:
+	if dead or invulnerable or in_car or _fall_t > 0.0 or _fall_immune > 0.0:
+		return false
+	stop_use()
+	stop_sleeping()
+	stop_window_task()
+	_stop_break()
+	_stop_dispose()
+	_cancel_reload()
+	_task_car = null
+	_resting = 0.0
+	_door_press = null
+	sprinting = false
+	velocity = Vector3.ZERO
+	_stand_down()
+	hud.set_vehicle_text("")
+	_fall_t = FALL_SECONDS + Anim.seconds("getup")
+	Sfx.play("hurt", position)
+	toast("You fall down")
+	return true
+
+
+## True while they are down: nothing else can be done then.
+func _tick_fall(delta: float) -> bool:
+	if _fall_t <= 0.0:
+		_fall_immune = maxf(0.0, _fall_immune - delta)
+		return false
+	_fall_t -= delta
+	if _fall_t <= 0.0:
+		_fall_immune = FALL_IMMUNE
+	velocity = Vector3.ZERO
+	_moving = false
+	_tick_stance(delta)  # breath comes back on the ground too
+	_stand_down()
+	return true
+
+
+## A blow floors them if it is a heavy one, or now and then from a crowd or a heavily built zombie.
+func _floored_by(amount: float) -> bool:
+	if amount >= HEAVY_HIT:
+		return true
+	var near := 0
+	var big := false
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if z.downed or z.lurking or not GEOM.same_level(z.position.y, position.y) \
+				or _flat_to(z.position).length() > CROWD_REACH:
+			continue
+		near += 1
+		big = big or ModelScript.ZOMBIE_LOOKS[String(z.name).hash() % ModelScript.ZOMBIE_LOOKS.size()].get("build", "") == "heavy"
+	return (near >= CROWD or big) and randf() < CROWD_FALL
+
+
+## Someone else's moving vehicle is on them.
+func _car_hits() -> bool:
+	if in_car:
+		return false
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		if v.driver == 0 or absf(v._est_speed) < RUN_OVER_SPEED or not GEOM.same_level(v.position.y, position.y):
+			continue
+		var at: Vector3 = v.to_local(global_position)
+		var size: Vector3 = v.stats["size"]
+		if absf(at.x) < size.x * 0.5 + 0.5 and absf(at.z) < size.z * 0.5 + 0.5:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- eating, drinking, cooking
 
 func _start_use(kind: String, total: float, what: Dictionary) -> void:
-	if dead or not _use.is_empty():
+	if dead or _fall_t > 0.0 or not _use.is_empty():
 		return
 	_use = {"kind": kind, "t": 0.0, "total": total, "from": position}
 	_use.merge(what)
