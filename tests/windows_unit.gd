@@ -219,41 +219,17 @@ func _check_sleep() -> void:
 	state.time = 21.7
 	state.weather = "clear"
 	p.hud.show_sleep()
-	check("the bed asks first", p.hud.is_panel_open() and p.hud._sleep_when.text.contains("day 4 at 06:00"),
+	check("the bed asks first", p.hud.is_panel_open() and p.hud._sleep_when.text.contains("goes on while you sleep"),
 		p.hud._sleep_when.text)
 	p.hud.escape()
-	check("Not now changes nothing", not p.hud.is_panel_open() and state.day == 3 and p.health == 20.0)
+	check("Not now changes nothing", not p.hud.is_panel_open() and not p.asleep and p.health == 20.0)
 	p.sleep()
 	await frames(3)
-	check("alone, sleep skips to 06:00", state.day == 4 and absf(state.time - 6.0) < 0.1 and not p.asleep,
-		"day %d %f" % [state.day, state.time])
-	check("no health, -25 food and water", absf(p.health - 20.0) < 1.0 and absf(p.hunger - 55.0) < 1.0
-		and absf(p.thirst - 55.0) < 1.0, "%f %f %f" % [p.health, p.hunger, p.thirst])
-	state.time = 2.0
-	p.hunger = 80.0
-	p.thirst = 80.0
-	p.sleep()
-	check("after midnight the day does not change", state.day == 4 and absf(state.time - 6.0) < 0.1)
-
-	# Two players: the night passes only when both are in bed.
-	var other = load("res://scenes/player.tscn").instantiate()
-	other.name = "2"
-	other.set_multiplayer_authority(2)
-	world.entities.add_child(other)
-	await frames(2)
-	state.time = 23.0
-	p.hunger = 80.0
-	p.thirst = 80.0
-	p.sleep()
-	await frames(2)
-	check("one of two in bed waits", p.asleep and state.time > 22.0)
+	check("sleep skips nothing", p.asleep and state.day == 3 and state.time < 22.0, "day %d %f" % [state.day, state.time])
+	check("and costs no food or water", absf(p.hunger - 80.0) < 1.0 and absf(p.thirst - 80.0) < 1.0,
+		"%f %f" % [p.hunger, p.thirst])
 	p.stop_sleeping()
-	check("and can get up", not world.sleepers.has(1))
-	p.sleep()
-	world.sleepers[2] = true
-	world._check_sleep()
-	check("both in bed: morning", not p.asleep and absf(state.time - 6.0) < 0.1)
-	other.free()
+	check("and one can get up", not p.asleep)
 
 
 func _check_street() -> void:

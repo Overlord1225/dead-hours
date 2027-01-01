@@ -56,17 +56,17 @@ const THIRST_RATE := 0.10
 const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
-# Health comes back slowly by itself, faster when well fed, and not at all under anything that drains it.
+# Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
+# (their damage still counts). It does not come back while food, water or rest is at 0, so each of those kills.
 const REGEN_RATE := 0.03  # health per second
 const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
-const SLEEP_HUNGER := 25.0  # what a sleep costs
-const SLEEP_THIRST := 25.0
+const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until rested
 
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
-const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health and no healing
+const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
 const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
@@ -223,7 +223,8 @@ var _bashed := {}  # door id -> blows this player has landed on its lock
 var _door_press: Node3D  # the door USE is being held at: a tap opens, a hold turns the lock
 var _door_hold := 0.0
 var _lock_hinted := false  # told once how to turn a lock
-var asleep := false  # in bed until everyone is, see world.request_sleep
+var asleep := false  # in bed until rested, or until they move or are hurt. The world goes on
+var _sleep_t := 0.0  # s of SLEEP_SECONDS left
 var _e_was := false
 var _i_was := false
 var _h_was := false
@@ -318,6 +319,7 @@ func _ready() -> void:
 		xh.player = self
 		layer.add_child(xh)
 		inv.changed.connect(_update_look)
+		inv.changed.connect(_report_soon)
 		skills.leveled.connect(_on_level_up)
 
 		var restore: Dictionary = _world().take_pending_restore()
@@ -610,6 +612,11 @@ func _physics_process(delta: float) -> void:
 	if asleep:
 		if input.length() > 0.3:
 			stop_sleeping("You get up")
+		else:
+			_sleep_t -= delta
+			fatigue = minf(100.0, fatigue + REST_RATE * delta)
+			if _sleep_t <= 0.0 and fatigue >= 100.0:
+				stop_sleeping("You slept well")
 		velocity = Vector3.ZERO
 		_stand_down()
 		return
@@ -1463,7 +1470,7 @@ func _tick_corpses(delta: float) -> void:
 func _tick_wounds_and_survival(delta: float) -> void:
 	hunger = maxf(0.0, hunger - HUNGER_RATE * _hunger_mult() * delta)
 	thirst = maxf(0.0, thirst - THIRST_RATE * _thirst_mult() * delta)
-	if _resting <= 0.0:
+	if _resting <= 0.0 and not asleep:
 		fatigue = maxf(0.0, fatigue - FATIGUE_RATE * _fatigue_mult() * delta)
 
 	var bleed := 0.0
@@ -1502,7 +1509,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
-	elif health < max_health:  # bleeding, infected, sick, starving, parched and exhausted all drain
+	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0:
 		health = minf(max_health, health + (REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE) * delta)
 
 
@@ -1558,16 +1565,6 @@ func _add_wound(part: String, type: String) -> void:
 func rest() -> void:
 	_resting = REST_SECONDS
 	toast("Resting... move to stop")
-
-
-## A night slept through: rest back (woke), for food and water. Sleep gives no health.
-func _slept() -> void:
-	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
-		toast("Too hungry or thirsty to sleep well")
-		return
-	hunger -= SLEEP_HUNGER
-	thirst -= SLEEP_THIRST
-	toast("You slept well: rested, but you wake hungry")
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1962,32 +1959,19 @@ func cut_on_glass() -> void:
 
 # ---------------------------------------------------------------- sleep
 
-## Confirmed in bed: ask to sleep until morning.
+## Confirmed in bed: lie down and sleep. It gives back rest only: no food or water paid, and no time skipped.
 func sleep() -> void:
-	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
-		toast("Too hungry or thirsty to sleep well")
-		return
 	asleep = true
+	_sleep_t = SLEEP_SECONDS
 	_resting = 0.0
-	_world().request_sleep.rpc_id(1, true)
 
 
 func stop_sleeping(said: String = "") -> void:
 	if not asleep:
 		return
 	asleep = false
-	_world().request_sleep.rpc_id(1, false)
 	if said != "":
 		toast(said)
-
-
-## Morning: what the sleep gives and costs.
-func woke() -> void:
-	if not asleep:
-		return
-	asleep = false
-	fatigue = 100.0
-	_slept()
 
 
 func toast(text: String) -> void:
@@ -2928,3 +2912,8 @@ func _bitten_part(saved: String) -> String:
 func report_state() -> void:
 	if is_multiplayer_authority() and not dead:
 		_world().report_state.rpc_id(1, to_save())
+
+
+## The bag changed: tell the host soon, so that a connection that just drops loses next to nothing.
+func _report_soon() -> void:
+	_report_t = minf(_report_t, 1.0)

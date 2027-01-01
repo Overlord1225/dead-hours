@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless checks of the playtest changes: antibiotics, food and sleep, rough prying. Run with:
+## Headless checks of the playtest changes: antibiotics, food and rest, rough prying. Run with:
 ##   godot --headless --fixed-fps 60 --path <project> --script res://tests/playtest_unit.gd
 
 var fails := 0
@@ -132,20 +132,6 @@ func _player() -> void:
 			await physics_frame
 		p.set_physics_process(false)
 		check(c[0], p.health < 21.0 and p.hunger > 70.0, "health %.1f food %.1f water %.1f" % [p.health, p.hunger, p.thirst])
-	gs.time = 23.0
-	p.health = 20.0
-	p.hunger = 80.0
-	p.thirst = 80.0
-	p.fatigue = 10.0
-	p.asleep = true
-	p.woke()
-	check("a night slept through restores rest and no health, for food and water", p.health == 20.0 and p.fatigue == 100.0 and p.hunger == 55.0 and p.thirst == 55.0, "%.1f %.1f %.1f" % [p.health, p.hunger, p.thirst])
-	p.health = 20.0
-	p.hunger = 10.0
-	p.rest()
-	p._slept()
-	check("too hungry to sleep well", p.health == 20.0 and p.hunger == 10.0)
-
 	var rules = load("res://scripts/break_in.gd")
 	p.health = 100.0
 	p.wounds.clear()

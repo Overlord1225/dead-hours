@@ -423,7 +423,7 @@ func _build_pause_menu() -> void:
 	var box: VBoxContainer = made[1]
 	var sign_card := UI.card(UI.PAN, 20, "yellow")
 	sign_card.custom_minimum_size = Vector2(0, 150)
-	var paused := UI.label("Paused" if Net.solo else "Menu", 80, UI.INK, true)
+	var paused := UI.label("Menu", 80, UI.INK, true)
 	paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	paused.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var heading := UI.vbox(0)
@@ -635,14 +635,13 @@ func hide_creation() -> void:
 	controls.enabled = not _panel.visible
 
 
-## The question before sleeping until morning.
+## The question before going to sleep.
 func show_sleep() -> void:
 	toggle_chat(false)
 	toggle_panel(false)
 	if _sleep_ask == null:
 		_build_sleep()
-	var wake := GameState.day + (1 if GameState.time >= 6.0 else 0)
-	_sleep_when.text = "%s. You wake on day %d at 06:00." % [GameState.clock_text().replace("  ", ", "), wake]
+	_sleep_when.text = "%s. The night goes on while you sleep." % GameState.clock_text().replace("  ", ", ")
 	_sleep_ask.visible = true
 	controls.enabled = false
 
@@ -664,17 +663,16 @@ func _build_sleep() -> void:
 	var top := UI.hbox(20)
 	col.add_child(top)
 	top.add_child(UI.icon_rect(UI.icon("bed", 72), UI.BONE))
-	top.add_child(UI.label("Sleep until morning?", 50, UI.TEXT, true))
+	top.add_child(UI.label("Sleep?", 50, UI.TEXT, true))
 	_sleep_when = UI.label("", 32)
 	col.add_child(_sleep_when)
-	for line in [["bed", "Full rest", UI.GOOD], ["food", "-%d food" % int(player.SLEEP_HUNGER), UI.FOOD],
-			["water", "-%d water" % int(player.SLEEP_THIRST), UI.WATER]]:
-		var row := UI.hbox(16)
-		row.add_child(UI.icon_rect(UI.icon(line[0], 40), line[2]))
-		row.add_child(UI.label(line[1], 32, line[2]))
-		col.add_child(row)
+	var row := UI.hbox(16)
+	row.add_child(UI.icon_rect(UI.icon("bed", 40), UI.GOOD))
+	row.add_child(UI.label("Full rest", 32, UI.GOOD))
+	col.add_child(row)
 	col.add_child(UI.label("Barricade first. Zombies can still break in.", 28, UI.HOT))
 	var buttons := UI.hbox(20)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(buttons)
 	var no := _button("Not now", 370, 92)
 	no.pressed.connect(hide_sleep)
@@ -768,7 +766,6 @@ func toggle_pause(force = null) -> void:
 		_pause_map.text = str(UI.MAPS.get(GameState.map_name, [GameState.map_name])[0])
 	_pause_menu.visible = want
 	_pause_settings.visible = false
-	get_tree().paused = want and Net.solo  # with others in the world nobody can stop it
 	controls.enabled = not want and not _create.visible and not _panel.visible
 
 

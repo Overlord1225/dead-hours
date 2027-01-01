@@ -181,6 +181,10 @@ func _admin() -> void:
 	check("B is back and alive", await wait(func(): return other() != null and not other().dead, 40.0))
 	check("B says it kept its character", await wait(func(): return heard_text("kept"), 20.0), str(heard))
 
+	cue("leave_now")
+	check("B leaves in the middle of things", await wait(func(): return other() == null, 30.0))
+	check("and is back with them", await wait(func(): return heard_text("same"), 40.0), str(heard))
+
 	chat.send("/keepinventory on")
 	check("keep inventory is on", await wait(func(): return net.rules["keep_inventory"]))
 	var bags := _lootbags()
@@ -372,6 +376,20 @@ func _on_cue(name: String) -> void:
 			await sleep(1.0)
 			if kept:
 				chat.send("kept")
+		"leave_now":  # no report is due: only what leaving sends can bring these back
+			_fill_bag()
+			me.position += Vector3(2.0, 0.0, 0.0)
+			var things := _bag()
+			var stood: Vector3 = me.position
+			world.leave_game()
+			check("back at the menu at once", await wait(func(): return current_scene != null and current_scene.name != "World"))
+			await sleep(2.0)
+			check("rejoined after leaving", await _join())
+			var same: bool = _bag() == things and me.position.distance_to(stood) < 0.5
+			check("the same place and the same things", same, "%s at %s, then %s at %s" % [things, stood, _bag(), me.position])
+			await sleep(1.0)
+			if same:
+				chat.send("same")
 		"die_keeping":
 			_fill_bag()
 			me.invulnerable = false

@@ -97,7 +97,11 @@ func _ready() -> void:
 			mesh.mesh = box
 	mesh.position.y = size.y * 0.5
 	mesh.material_override = mat
-	add_child(mesh)
+	if type == "lootbag":
+		mesh.free()
+		_backpack(color)
+	else:
+		add_child(mesh)
 
 	match type:
 		"barrel", "generator", "crate", "locker", "lootbag":
@@ -130,6 +134,43 @@ func _ready() -> void:
 			add_child(flame)
 		"crop":
 			add_to_group("interactables")
+
+
+## What a dead player leaves: a canvas pack standing on the ground, with its flap, front pocket, bedroll and
+## straps, inside the same 0.7 x 0.45 x 0.5 box as the collision.
+func _backpack(color: Color) -> void:
+	var dark := color.darkened(0.35)
+	var light := color.lightened(0.18)
+	for part in [[Vector3(0.48, 0.42, 0.28), Vector3(0, 0.21, 0), color],  # the body of the pack
+			[Vector3(0.52, 0.1, 0.34), Vector3(0, 0.44, 0.01), dark],  # flap
+			[Vector3(0.34, 0.2, 0.09), Vector3(0, 0.14, 0.18), light],  # front pocket
+			[Vector3(0.11, 0.2, 0.18), Vector3(-0.29, 0.13, 0), light],  # side pockets
+			[Vector3(0.11, 0.2, 0.18), Vector3(0.29, 0.13, 0), light],
+			[Vector3(0.07, 0.36, 0.05), Vector3(-0.13, 0.22, -0.17), dark],  # shoulder straps
+			[Vector3(0.07, 0.36, 0.05), Vector3(0.13, 0.22, -0.17), dark],
+			[Vector3(0.05, 0.22, 0.02), Vector3(0, 0.33, 0.185), Color(0.75, 0.68, 0.5)]]:  # buckle strap
+		var box := BoxMesh.new()
+		box.size = part[0]
+		var m := MeshInstance3D.new()
+		m.mesh = box
+		m.position = part[1]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = part[2]
+		m.material_override = mat
+		add_child(m)
+	var roll := CylinderMesh.new()
+	roll.top_radius = 0.09
+	roll.bottom_radius = 0.09
+	roll.height = 0.56
+	roll.radial_segments = 8
+	var bedroll := MeshInstance3D.new()
+	bedroll.mesh = roll
+	bedroll.rotation.z = PI / 2.0
+	bedroll.position = Vector3(0, 0.56, 0)
+	var canvas := StandardMaterial3D.new()
+	canvas.albedo_color = Color(0.36, 0.38, 0.24)
+	bedroll.material_override = canvas
+	add_child(bedroll)
 
 
 func _process(_delta: float) -> void:

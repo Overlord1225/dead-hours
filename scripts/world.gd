@@ -89,7 +89,6 @@ var window_broken := {}  # window id (windows.gd) -> bool, only for windows some
 var window_bars := {}  # window id -> int hp of the boards
 const STREET_LIGHTS := 3
 var _street_lamps: Array[OmniLight3D] = []
-var sleepers := {}  # host: peer id -> true while that player is in bed for the night
 var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
 ## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
@@ -189,9 +188,10 @@ var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
 var played := 0.0  # host: seconds this world has run, shown on its save slot
 var bag_owners := {}  # host: loot bag bid -> owner uid. Never sent to clients: the uid grants admin
-var beds := {}  # host: player uid -> {id, x, z, floor} of the bed they respawn at
+var beds := {}  # host: player uid -> {id, x, z, floor, sx, sz} of the bed they respawn at; sx, sz is where they stood
 var has_bed_claim := false  # client: the host holds a bed for me
 var starts := {}  # host: player uid -> Vector3 where that character first started in this world
+var spawn_point := Vector3.INF  # host: where every player starts, and wakes until they have a bed (saved)
 var last_bags := {}  # host: player uid -> bid of the loot bag of their last death
 var my_bag := 0  # the loot bag of the local player's last death, 0 none. The minimap marks it while it stands
 var _sun: DirectionalLight3D
@@ -1433,10 +1433,13 @@ func spawn_pos() -> Vector3:
 
 ## Where this player's character first started in this world. A save from before this was kept has none: a
 ## random start is picked once and then remembered.
+## It is one point for every player of the world. A save from before that takes the host's own first start, else
+## any kept one, so that nobody is moved far.
 func start_of(uid: String) -> Vector3:
-	if not starts.has(uid):
-		starts[uid] = spawn_pos()
-	return starts[uid]
+	if spawn_point == Vector3.INF:
+		spawn_point = starts.get(Net.player_uid, spawn_pos() if starts.is_empty() else starts.values()[0])
+	starts[uid] = spawn_point
+	return spawn_point
 
 
 @rpc("any_peer", "call_local", "unreliable")
@@ -1658,59 +1661,6 @@ func _notice_tick() -> void:
 		else:
 			continue
 		_notice_sent[who] = v
-
-
-# ---------------------------------------------------------------- sleep
-
-const WAKE_HOUR := 6.0
-
-
-## Host. A player lay down, or got up again. The night passes once every living player is in bed.
-@rpc("any_peer", "call_local", "reliable")
-func request_sleep(on: bool) -> void:
-	if not multiplayer.is_server():
-		return
-	if on:
-		sleepers[_sender()] = true
-	else:
-		sleepers.erase(_sender())
-		return
-	_check_sleep()
-	if sleepers.has(_sender()):
-		var living := _living()
-		_toast.rpc_id(_sender(), "Sleeping. Waiting for the others (%d of %d in bed). Move to get up." \
-				% [living.filter(func(id): return sleepers.has(id)).size(), living.size()])
-
-
-func _living() -> Array:
-	return get_tree().get_nodes_in_group("players").filter(func(p): return not p.dead) \
-		.map(func(p): return p.name.to_int())
-
-
-func _check_sleep() -> void:
-	for id in sleepers.keys():
-		if not _living().has(id):
-			sleepers.erase(id)
-	if sleepers.is_empty() or not _living().all(func(id): return sleepers.has(id)):
-		return
-	sleepers.clear()
-	if GameState.time >= WAKE_HOUR:
-		GameState.day += 1
-	GameState.time = WAKE_HOUR
-	for peer in _ready_peers:
-		_morning.rpc_id(peer, GameState.day, GameState.time)
-	if not Net.dedicated:
-		_morning(GameState.day, GameState.time)
-
-
-@rpc("authority", "reliable")
-func _morning(day: int, time: float) -> void:
-	GameState.day = day
-	GameState.time = time
-	_update_lighting()
-	var p := local_player()
-	if p != null:
-		p.woke()
 
 
 # ---------------------------------------------------------------- windows
@@ -2420,7 +2370,6 @@ func request_harvest(bid: int, bonus: int) -> void:
 
 ## Host-only slow tick: barrels fill, generators burn fuel and make noise.
 func _world_tick() -> void:
-	_check_sleep()  # someone left or died while the others lay waiting
 	var rain_fill: float = {"rain": 0.5, "storm": 1.0}.get(GameState.weather, 0.0)
 	for cid in corpses.keys():
 		if GameState.abs_hours() - corpses[cid]["born"] >= CORPSE.GONE_HOURS:
@@ -3186,6 +3135,8 @@ func _save_data() -> Dictionary:
 	}
 	for uid in starts:
 		out["starts"][uid] = _vec_to_arr(starts[uid])
+	if spawn_point != Vector3.INF:
+		out["spawn"] = _vec_to_arr(spawn_point)
 	if Net.dedicated:
 		out["rules_file"] = rules_file
 	elif not Net.password.is_empty():  # a local host keeps the game closed on Continue; a server reads its config
@@ -3205,9 +3156,12 @@ func _load_save(data: Dictionary) -> void:
 	for k in data.get("beds", {}):
 		var b: Dictionary = data["beds"][k]
 		beds[str(k)] = {"id": str(b["id"]), "x": float(b["x"]), "z": float(b["z"]), "floor": int(b.get("floor", 0))}
+		if b.has("sx"):
+			beds[str(k)].merge({"sx": float(b["sx"]), "sz": float(b["sz"])})
 	starts = {}
 	for k in data.get("starts", {}):
 		starts[str(k)] = _arr_to_vec(data["starts"][k])
+	spawn_point = _arr_to_vec(data["spawn"]) if data.has("spawn") else Vector3.INF
 	last_bags = {}
 	for k in data.get("last_bags", {}):
 		last_bags[str(k)] = int(data["last_bags"][k])
@@ -3313,6 +3267,7 @@ func _notification(what: int) -> void:
 		var p := local_player()
 		if p and not multiplayer.is_server():
 			p.report_state()
+			_flush_net()
 		save_now()
 
 
@@ -3494,7 +3449,10 @@ func request_claim_bed(cid: String) -> void:
 	var uid := _uid_of(who)
 	if uid == "":
 		return
-	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0))}
+	# Where they stand is in the bed's room: one cannot use a bed through a wall.
+	var stood: Vector3 = entities.get_node(str(who)).position
+	beds[uid] = {"id": cid, "x": meta["pos"].x, "z": meta["pos"].y, "floor": int(meta.get("floor", 0)),
+		"sx": stood.x, "sz": stood.z}
 	_bed_state.rpc_id(who, true)
 	# Solo and a world without respawn have nowhere to wake up: say nothing about it.
 	_toast.rpc_id(who, "This bed is now your respawn point" if not Net.solo and Net.rules["respawn"] else "You rest for a moment")
@@ -3526,7 +3484,8 @@ func respawn_point(uid: String) -> Dictionary:
 				blocked = true
 				break
 		if not blocked:
-			return {"pos": Vector3(at.x + 1.6, y, at.y), "bed": true}
+			# A bed claimed before the spot was kept: on the bed itself, never a step that may be past a wall.
+			return {"pos": Vector3(float(b.get("sx", at.x)), y, float(b.get("sz", at.y))), "bed": true}
 		beds.erase(uid)
 	return {"pos": start_of(uid), "bed": false}
 
@@ -3613,9 +3572,49 @@ func _on_server_disconnected() -> void:
 	_to_menu()
 
 
+const LEAVE_WAIT := 2.0  # s a client waits for the host to take its last state before it goes anyway
+var _going := false  # client: the last state is on its way
+var _gone_ok := false  # client: the host has it
+
+
+## A client sends its character as it is now and waits until the host has it, then goes. Nothing may change
+## meanwhile: the body stops and the screen is gone, so nothing can be dropped after it was counted.
 func leave_game() -> void:
+	if _going:
+		return
+	var lp := local_player()
+	if not multiplayer.is_server() and lp != null and lp.created and not lp.dead and not loading:
+		_going = true
+		lp.set_physics_process(false)
+		lp.hud.visible = false
+		final_state.rpc_id(1, lp.to_save())
+		var until := Time.get_ticks_msec() + int(LEAVE_WAIT * 1000.0)
+		while not _gone_ok and Time.get_ticks_msec() < until and multiplayer.multiplayer_peer != null and is_inside_tree():
+			await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	save_now()
 	_to_menu()
+
+
+@rpc("any_peer", "reliable")
+func final_state(data: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	report_state(data)
+	_final_ok.rpc_id(_sender())
+
+
+@rpc("authority", "reliable")
+func _final_ok() -> void:
+	_gone_ok = true
+
+
+## Puts what is queued on the wire now: the app may stop before the next frame.
+func _flush_net() -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null and enet.host != null:
+		enet.host.flush()
 
 
 func _to_menu() -> void:
