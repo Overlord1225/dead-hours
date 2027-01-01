@@ -26,9 +26,11 @@ const RAG := Color("#80302a")
 ## Which ids have a model here.
 const IDS := ["pipe", "bat", "crowbar", "shovel", "axe", "knife", "machete", "sword", "arnis", "balisong", "bolo",
 	"sibat", "kampilan", "tirador", "sumpit", "pistol", "paltik", "rifle", "shotgun", "stone", "dart",
-	"suppressor", "scope", "ext_mag", "flashlight", "gun_sling"]
+	"suppressor", "scope", "ext_mag", "flashlight", "gun_sling",
+	"revolver", "carbine", "sawed_off", "hatchet", "frying_pan", "golf_club", "sledgehammer", "nightstick", "pitchfork"]
 ## These point along z.
-const FORWARD := ["pistol", "paltik", "rifle", "shotgun", "sumpit", "suppressor", "scope", "ext_mag", "flashlight", "gun_sling"]
+const FORWARD := ["pistol", "paltik", "rifle", "shotgun", "sumpit", "suppressor", "scope", "ext_mag", "flashlight", "gun_sling",
+	"revolver", "carbine", "sawed_off"]
 
 static var _meshes := {}
 static var _material: StandardMaterial3D
@@ -66,8 +68,8 @@ static func mesh_of(id: String, mods: int = 0) -> ArrayMesh:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_shape(st, id)
-		if id in ["pistol", "paltik", "rifle", "shotgun"]:
-			_attached(st, mods, id in ["rifle", "shotgun"])
+		if id in ["pistol", "paltik", "rifle", "shotgun", "revolver", "carbine", "sawed_off"]:
+			_attached(st, mods, id in ["rifle", "shotgun", "carbine", "sawed_off"])
 		_meshes[key] = st.commit()
 	return _meshes[key]
 
@@ -187,6 +189,55 @@ static func _shape(st: SurfaceTool, id: String) -> void:
 			_bx(st, Vector3(0.034, 0.045, 0.12), Vector3(0, -0.008, -0.045), WOOD)  # the wrist of the stock
 			if not pump:
 				_rod(st, Vector3(0.02, 0.04, 0.02), Vector3(0.06, 0.03, 0.02), 0.006, STEEL)
+		"revolver":
+			_bx(st, Vector3(0.026, 0.028, 0.08), Vector3(0, 0.035, 0.03), IRON)
+			_cy(st, 0.028, 0.028, 0.05, Vector3(0, 0.038, 0.035), BLACK, along)
+			_cy(st, 0.011, 0.011, 0.14, Vector3(0, 0.05, 0.14), IRON, along)
+			_bx(st, Vector3(0.03, 0.11, 0.042), Vector3(0, -0.028, -0.022), WOOD, Vector3(0.35, 0, 0))
+			_bx(st, Vector3(0.008, 0.008, 0.05), Vector3(0, -0.012, 0.035), IRON)
+		"carbine":
+			_cy(st, 0.012, 0.012, 0.3, Vector3(0, 0.035, 0.44), BLACK, along)
+			_bx(st, Vector3(0.044, 0.065, 0.36), Vector3(0, 0.022, 0.12), Color("#3a3f38"))
+			_bx(st, Vector3(0.03, 0.15, 0.045), Vector3(0, -0.075, 0.13), BLACK, Vector3(-0.15, 0, 0))
+			_bx(st, Vector3(0.032, 0.09, 0.045), Vector3(0, -0.045, -0.02), BLACK, Vector3(0.25, 0, 0))
+			_rod(st, Vector3(0, 0.035, -0.06), Vector3(0, 0.03, -0.3), 0.01, IRON)
+			_bx(st, Vector3(0.036, 0.1, 0.022), Vector3(0, -0.01, -0.31), IRON)
+		"sawed_off":
+			for x in [-0.014, 0.014]:
+				_cy(st, 0.014, 0.014, 0.26, Vector3(x, 0.035, 0.24), BLACK, along)
+			_bx(st, Vector3(0.05, 0.05, 0.14), Vector3(0, 0.02, 0.07), IRON)
+			_bx(st, Vector3(0.044, 0.03, 0.12), Vector3(0, -0.012, 0.18), WOOD)
+			_bx(st, Vector3(0.036, 0.11, 0.06), Vector3(0, -0.035, -0.04), WOOD, Vector3(0.6, 0, 0))
+			_bx(st, Vector3(0.04, 0.052, 0.05), Vector3(0, -0.02, -0.035), TAPE, Vector3(0.6, 0, 0))
+		"hatchet":
+			_cy(st, 0.017, 0.016, 0.34, Vector3(0, 0.08, 0), WOOD)
+			_bx(st, Vector3(0.08, 0.07, 0.024), Vector3(0.025, 0.23, 0), IRON)
+			_bx(st, Vector3(0.035, 0.1, 0.01), Vector3(0.08, 0.23, 0), STEEL)
+			_cy(st, 0.019, 0.019, 0.09, Vector3(0, -0.04, 0), TAPE)
+		"frying_pan":
+			_cy(st, 0.016, 0.014, 0.24, Vector3(0, 0.03, 0), DARK)
+			_cy(st, 0.13, 0.13, 0.03, Vector3(0, 0.27, 0), BLACK, along)
+			_cy(st, 0.105, 0.105, 0.034, Vector3(0, 0.27, 0), IRON.darkened(0.2), along)
+		"golf_club":
+			_cy(st, 0.009, 0.007, 0.82, Vector3(0, 0.33, 0), STEEL)
+			_cy(st, 0.015, 0.013, 0.2, Vector3(0, 0.02, 0), BLACK)
+			_bx(st, Vector3(0.11, 0.045, 0.025), Vector3(0.045, 0.75, 0), IRON)
+		"sledgehammer":
+			_cy(st, 0.02, 0.019, 0.76, Vector3(0, 0.25, 0), WOOD)
+			_bx(st, Vector3(0.2, 0.1, 0.1), Vector3(0, 0.66, 0), IRON)
+			for x in [-0.105, 0.105]:
+				_bx(st, Vector3(0.012, 0.085, 0.085), Vector3(x, 0.66, 0), STEEL)
+			_cy(st, 0.024, 0.024, 0.12, Vector3(0, -0.06, 0), TAPE)
+		"nightstick":
+			_cy(st, 0.019, 0.021, 0.5, Vector3(0, 0.16, 0), BLACK)
+			_rod(st, Vector3(0, 0.07, 0), Vector3(0.09, 0.07, 0), 0.015, BLACK)
+			_cy(st, 0.023, 0.023, 0.02, Vector3(0, -0.09, 0), IRON)
+		"pitchfork":
+			_cy(st, 0.017, 0.017, 1.3, Vector3(0, 0.05, 0), WOOD)
+			_bx(st, Vector3(0.18, 0.025, 0.02), Vector3(0, 0.71, 0), RUST)
+			for x in [-0.08, 0.0, 0.08]:
+				_rod(st, Vector3(x, 0.71, 0), Vector3(x, 0.93, 0), 0.008, IRON)
+				_point(st, 0.018, 0.04, 0.012, Vector3(x, 0.95, 0), IRON, 0.5)
 		"stone":
 			_ball(st, 0.06, Vector3(0, 0, 0), Color("#77736a"))
 			_ball(st, 0.04, Vector3(0.08, -0.015, 0.03), Color("#66625a"))

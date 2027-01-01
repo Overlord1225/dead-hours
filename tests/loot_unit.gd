@@ -295,7 +295,8 @@ func _clothing_durability() -> void:
 	var full := {"tshirt": 30, "beanie": 30, "cap": 30, "raincoat": 50, "sneakers": 50, "jacket": 60, "jeans": 60,
 		"salakot": 40, "sando": 30, "basketball_jersey": 30, "barong": 30, "duster": 30, "jersey_shorts": 30, "school_skirt": 40,
 		"school_trousers": 50, "belt": 60, "belt_bag": 40, "tool_belt": 70, "sling_bag": 50, "school_backpack": 60, "hiking_pack": 90,
-		"cargo_pants": 70, "boots": 90, "leather_jacket": 100}
+		"cargo_pants": 70, "boots": 90, "leather_jacket": 100, "hoodie": 50, "long_sleeve": 35, "work_vest": 50,
+		"work_pants": 80, "shorts": 30, "rubber_boots": 70, "slippers": 20, "duffel_bag": 70}
 	var bad := ""
 	for id in db.ITEMS:
 		if db.ITEMS[id]["type"] == "clothing" and int(db.ITEMS[id].get("durability", 0)) != int(full.get(id, -1)):

@@ -109,13 +109,20 @@ const STENCILS := {
 	"belt": {"f": "M4 26H60V40H4Z", "l": "M24 22H40V44H24Z M32 33H40"},
 	"pack": {"f": "M16 20C16 10 48 10 48 20L52 56H12Z", "k": "M24 14C24 2 40 2 40 14", "l": "M20 36H44V50H20Z"},
 	"key": {"k": "M26 32H57 M47 32V46 M56 32V42", "f": "M30 32A13 13 0 1 1 4 32A13 13 0 1 1 30 32Z", "l": "M20 32A3 3 0 1 1 14 32A3 3 0 1 1 20 32"},
+	"fish": {"f": "M6 32C16 15 36 15 47 28L59 17V47L47 36C36 49 16 49 6 32Z", "l": "M22 22C27 28 27 36 22 42 M13 30H16"},
+	"coil": {"f": "M54 32A22 22 0 1 1 10 32A22 22 0 1 1 54 32Z M41 32A9 9 0 1 0 23 32A9 9 0 1 0 41 32Z", "k": "M46 47L57 58", "l": "M48 32A16 16 0 1 1 16 32A16 16 0 1 1 48 32"},
+	"saw": {"f": "M4 40L44 20L48 28L44 30L45 37L38 34L37 42L30 38L29 46L22 42L21 50L14 46L12 52Z M43 16L58 10L62 30L50 36Z", "l": "M51 20L54 27"},
 }
 const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "water_bottle_empty": "bottle", "bandage": "band", "splint": "plank",
 	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
 	"nails": "nails", "hammer": "hammer", "lockpick": "pick", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
 	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long",
 	"balisong": "blade", "bolo": "cleaver", "kampilan": "blade", "sibat": "long", "sumpit": "long", "paltik": "pistol", "stone": "box",
-	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack"}
+	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack",
+	"canned_sardines": "tin", "canned_meat": "tin", "instant_noodles": "box", "chocolate_bar": "box", "juice_box": "box", "energy_drink": "can",
+	"raw_fish": "fish", "cooked_fish": "fish", "trauma_kit": "aid", "duct_tape": "coil", "rope": "coil", "wire": "coil", "scrap_metal": "plank",
+	"saw": "saw", "screwdriver": "pick", "revolver": "pistol", "carbine": "long", "sawed_off": "long", "hatchet": "axe", "frying_pan": "hammer",
+	"golf_club": "bat", "sledgehammer": "hammer", "nightstick": "pipe", "pitchfork": "long", "duffel_bag": "pack"}
 const PICTURE_BY_TYPE := {"food": "ration", "drink": "bottle", "medical": "pills", "material": "cloth", "tool": "hammer", "fuel": "jerry",
 	"seed": "seed", "ammo": "ammo", "kit": "kit", "key": "key", "melee": "pipe", "firearm": "pistol"}
 

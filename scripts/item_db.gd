@@ -20,11 +20,23 @@ const ITEMS := {
 	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 42.0, "thirst": 5.0, "spoil": 24.0, "color": "#a35a1b"},
 	"water_bottle": {"name": "Water bottle", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "color": "#5aa9e6"},
 	"soda": {"name": "Soda", "type": "drink", "weight": 0.4, "stack": 6, "thirst": 22.0, "hunger": 5.0, "color": "#c0392b"},
+	"canned_sardines": {"name": "Canned sardines", "type": "food", "weight": 0.25, "stack": 8, "hunger": 28.0, "color": "#a8452f"},
+	"canned_meat": {"name": "Canned meat", "type": "food", "weight": 0.4, "stack": 8, "hunger": 40.0, "color": "#3f5a8a"},
+	"instant_noodles": {"name": "Instant noodles", "type": "food", "weight": 0.1, "stack": 10, "hunger": 22.0, "color": "#d98c2b"},
+	"banana": {"name": "Banana", "type": "food", "weight": 0.15, "stack": 8, "hunger": 12.0, "color": "#d9b93b", "thirst": 5.0, "spoil": 120.0},
+	"chocolate_bar": {"name": "Chocolate bar", "type": "food", "weight": 0.1, "stack": 10, "hunger": 14.0, "color": "#5a3322"},
+	"raw_fish": {"name": "Raw fish", "type": "food", "weight": 0.5, "stack": 8, "hunger": 10.0, "color": "#8fa3ad", "spoil": 24.0, "raw": true},
+	"cooked_fish": {"name": "Cooked fish", "type": "food", "weight": 0.4, "stack": 8, "hunger": 40.0, "color": "#a9713a", "spoil": 36.0},
+	"juice_box": {"name": "Juice box", "type": "drink", "weight": 0.25, "stack": 9, "hunger": 4.0, "color": "#d9762b", "thirst": 25.0},
+	"energy_drink": {"name": "Energy drink", "type": "drink", "weight": 0.35, "stack": 6, "thirst": 28.0, "color": "#3d8f5a"},
 	# --- medical
 	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 24, "treat": "wound", "color": "#eeeeee"},
 	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 9, "treat": "fracture", "color": "#c8b08a"},
 	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "color": "#e9a8d0"},
 	"rehydration_salts": {"name": "Rehydration salts", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "color": "#9ad0e9"},
+	"penicillin": {"name": "Penicillin", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "color": "#b9d6a0"},
+	"stomach_pills": {"name": "Stomach pills", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "color": "#d9c98a"},
+	"trauma_kit": {"name": "Trauma kit", "type": "medical", "weight": 1.0, "stack": 4, "treat_all": true, "color": "#7a3b35"},
 	# --- materials and tools
 	"cloth": {"name": "Cloth", "type": "material", "weight": 0.1, "stack": 20, "color": "#9aa0a6"},
 	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 20, "color": "#a47148"},
@@ -35,6 +47,12 @@ const ITEMS := {
 	"fuel_can": {"name": "Fuel can (10 L)", "type": "fuel", "weight": 8.0, "stack": 1, "color": "#c0392b"},
 	"fuel_can_empty": {"name": "Empty fuel can", "type": "fuel", "weight": 0.8, "stack": 1, "color": "#7a4a42"},
 	"seed_potato": {"name": "Potato seeds", "type": "seed", "weight": 0.02, "stack": 20, "crop": "potato", "color": "#8a6d3b"},
+	"duct_tape": {"name": "Duct tape", "type": "material", "weight": 0.2, "stack": 10, "color": "#8c9196"},
+	"rope": {"name": "Rope", "type": "material", "weight": 0.8, "stack": 5, "color": "#a98a4a"},
+	"scrap_metal": {"name": "Scrap metal", "type": "material", "weight": 0.5, "stack": 20, "color": "#6f7478"},
+	"wire": {"name": "Wire", "type": "material", "weight": 0.1, "stack": 20, "color": "#a3802c"},
+	"saw": {"name": "Saw", "type": "tool", "weight": 0.8, "stack": 1, "color": "#949b9e"},
+	"screwdriver": {"name": "Screwdriver", "type": "tool", "weight": 0.2, "stack": 5, "color": "#b8862f"},
 	# --- weapons
 	# class: blunt = short wide swing, blade/sword = longer narrower swing. arc = swing half-angle (rad).
 	# cooldown = seconds between attacks, targets = zombies one swing can hit.
@@ -50,6 +68,15 @@ const ITEMS := {
 	"pistol": {"name": "Pistol", "type": "firearm", "class": "pistol", "weight": 1.0, "stack": 1, "damage": 35, "range": 14.0, "cooldown": 0.4, "spread": 0.07, "move_spread": 0.16, "recoil": 0.09, "noise": 30.0, "ammo": "ammo_9mm", "mag": 12, "reload": 1.6, "settle_spread": 0.10, "settle": 0.9, "full_to": 5.0, "far_damage": 0.5, "durability": 100, "wear": 3, "color": "#333344"},
 	"rifle": {"name": "Hunting rifle", "type": "firearm", "class": "rifle", "weight": 3.5, "stack": 1, "damage": 70, "range": 24.0, "cooldown": 0.95, "spread": 0.03, "move_spread": 0.09, "recoil": 0.14, "noise": 45.0, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "settle_spread": 0.12, "settle": 1.4, "full_to": 12.0, "far_damage": 0.7, "durability": 100, "wear": 3, "color": "#5b4a38"},
 	"shotgun": {"name": "Shotgun", "type": "firearm", "class": "shotgun", "weight": 3.0, "stack": 1, "damage": 18, "range": 9.0, "cooldown": 1.0, "spread": 0.34, "move_spread": 0.08, "recoil": 0.10, "pellets": 6, "noise": 40.0, "ammo": "ammo_shell", "mag": 6, "reload": 3.0, "settle_spread": 0.06, "settle": 0.7, "full_to": 3.0, "far_damage": 0.3, "durability": 100, "wear": 3, "color": "#44382c"},
+	"revolver": {"name": "Revolver", "type": "firearm", "class": "pistol", "weight": 1.1, "stack": 1, "damage": 45, "range": 14.0, "cooldown": 0.7, "spread": 0.07, "move_spread": 0.16, "recoil": 0.12, "noise": 35.0, "ammo": "ammo_9mm", "mag": 6, "reload": 2.8, "settle_spread": 0.1, "settle": 0.9, "full_to": 5.0, "far_damage": 0.5, "durability": 100, "wear": 2, "color": "#4a4d52"},
+	"carbine": {"name": "Carbine", "type": "firearm", "class": "rifle", "weight": 2.6, "stack": 1, "damage": 40, "range": 18.0, "cooldown": 0.5, "spread": 0.05, "move_spread": 0.11, "recoil": 0.08, "noise": 35.0, "ammo": "ammo_9mm", "mag": 15, "reload": 2.2, "settle_spread": 0.11, "settle": 1.1, "full_to": 8.0, "far_damage": 0.6, "durability": 100, "wear": 3, "color": "#3a3f38"},
+	"sawed_off": {"name": "Sawed-off shotgun", "type": "firearm", "class": "shotgun", "weight": 2.0, "stack": 1, "damage": 18, "range": 6.0, "cooldown": 0.8, "spread": 0.5, "move_spread": 0.08, "recoil": 0.16, "pellets": 7, "noise": 40.0, "ammo": "ammo_shell", "mag": 2, "reload": 2.0, "settle_spread": 0.06, "settle": 0.5, "full_to": 2.5, "far_damage": 0.25, "durability": 100, "wear": 3, "color": "#5a4030"},
+	"hatchet": {"name": "Hatchet", "type": "melee", "class": "blade", "weight": 1.0, "stack": 1, "damage": 30, "range": 1.6, "arc": 0.7, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 100, "wear": 3, "color": "#8a5a3a"},
+	"frying_pan": {"name": "Frying pan", "type": "melee", "class": "blunt", "weight": 1.2, "stack": 1, "damage": 22, "range": 1.5, "arc": 1.0, "cooldown": 0.6, "targets": 1, "noise": 8.0, "stamina": 7, "durability": 100, "wear": 4, "color": "#3a3a3e"},
+	"golf_club": {"name": "Golf club", "type": "melee", "class": "blunt", "weight": 0.6, "stack": 1, "damage": 24, "range": 2.0, "arc": 1.0, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 7, "durability": 100, "wear": 6, "color": "#b4bac0"},
+	"sledgehammer": {"name": "Sledgehammer", "type": "melee", "class": "blunt", "weight": 5.0, "stack": 1, "damage": 52, "range": 1.8, "arc": 1.1, "cooldown": 1.1, "targets": 2, "noise": 8.0, "stamina": 10, "durability": 100, "wear": 2, "color": "#5d6166"},
+	"nightstick": {"name": "Police baton", "type": "melee", "class": "blunt", "weight": 0.7, "stack": 1, "damage": 24, "range": 1.6, "arc": 1.0, "cooldown": 0.4, "targets": 1, "noise": 3.0, "stamina": 5, "durability": 100, "wear": 2, "color": "#27272a"},
+	"pitchfork": {"name": "Pitchfork", "type": "melee", "class": "polearm", "weight": 2.0, "stack": 1, "damage": 28, "range": 2.8, "arc": 0.35, "cooldown": 0.85, "targets": 1, "noise": 4.0, "stamina": 9, "durability": 100, "wear": 3, "close": 1.3, "close_damage": 0.5, "color": "#74705f"},
 	# --- Filipino weapons. close: nearer than this (m) it does close_damage of its damage. mag 0: fed from the bag. jam: share of pulls that fail.
 	"arnis": {"name": "Fighting stick", "type": "melee", "class": "blunt", "stack": 1, "durability": 100, "weight": 0.6, "damage": 22, "range": 1.7, "arc": 1.0, "cooldown": 0.35, "targets": 1, "noise": 3.0, "stamina": 5, "wear": 3, "color": "#b9964f"},
 	"balisong": {"name": "Butterfly knife", "type": "melee", "class": "blade", "stack": 1, "durability": 100, "weight": 0.2, "damage": 22, "range": 1.25, "arc": 0.45, "cooldown": 0.35, "targets": 1, "noise": 2.0, "stamina": 5, "wear": 2, "color": "#b8902f"},
@@ -102,6 +129,13 @@ const ITEMS := {
 	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts", "tear": 1},
 	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt", "tear": 2},
 	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers", "tear": 3},
+	"hoodie": {"name": "Hoodie", "type": "clothing", "slot": "torso", "weight": 0.7, "stack": 1, "warmth": 0.35, "protect": 0.12, "tear": 4, "durability": 50, "color": "#55606b", "style": "hoodie"},
+	"long_sleeve": {"name": "Long-sleeved shirt", "type": "clothing", "slot": "torso", "weight": 0.3, "stack": 1, "warmth": 0.2, "protect": 0.06, "tear": 3, "durability": 35, "color": "#7a8a6a", "style": "long_sleeve"},
+	"work_vest": {"name": "Work vest", "type": "clothing", "slot": "torso", "weight": 0.4, "stack": 1, "warmth": 0.1, "protect": 0.1, "tear": 2, "durability": 50, "color": "#d97a34", "style": "vest"},
+	"work_pants": {"name": "Work pants", "type": "clothing", "slot": "legs", "weight": 0.8, "stack": 1, "warmth": 0.22, "protect": 0.3, "tear": 3, "durability": 80, "color": "#4a4a52", "style": "work"},
+	"shorts": {"name": "Shorts", "type": "clothing", "slot": "legs", "weight": 0.25, "stack": 1, "warmth": 0.05, "protect": 0.03, "tear": 1, "durability": 30, "color": "#7a6a4a", "style": "shorts"},
+	"rubber_boots": {"name": "Rubber boots", "type": "clothing", "slot": "feet", "weight": 0.9, "stack": 1, "warmth": 0.15, "protect": 0.25, "durability": 70, "color": "#2f4a3a", "style": "rubber_boots"},
+	"slippers": {"name": "Slippers", "type": "clothing", "slot": "feet", "weight": 0.2, "stack": 1, "warmth": 0.02, "protect": 0.0, "durability": 20, "color": "#3f6f9a", "style": "slippers"},
 	# --- belts and bags: one in the belt slot, one in the back slot
 	"belt": {"name": "Belt", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 2.0, "durability": 60, "color": "#3b2a1e", "style": "belt"},
 	"belt_bag": {"name": "Belt bag", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 3.0, "durability": 40, "color": "#33404f", "style": "belt_bag"},
@@ -109,6 +143,7 @@ const ITEMS := {
 	"sling_bag": {"name": "Sling bag", "type": "clothing", "slot": "back", "weight": 0.4, "stack": 1, "carry": 6.0, "durability": 50, "color": "#8a6a45", "style": "sling"},
 	"school_backpack": {"name": "School backpack", "type": "clothing", "slot": "back", "weight": 0.7, "stack": 1, "carry": 12.0, "durability": 60, "color": "#3f6b52", "style": "backpack"},
 	"hiking_pack": {"name": "Hiking pack", "type": "clothing", "slot": "back", "weight": 1.4, "stack": 1, "carry": 18.0, "durability": 90, "color": "#a8563a", "style": "hiking"},
+	"duffel_bag": {"name": "Duffel bag", "type": "clothing", "slot": "back", "weight": 0.9, "stack": 1, "carry": 15.0, "durability": 70, "color": "#46524a", "style": "sling"},
 }
 
 const LOOT_TABLES := preload("res://scripts/loot_tables.gd")
@@ -134,12 +169,18 @@ const RECIPES := [
 	{"out": "crate_kit", "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
 	{"out": "locker_kit", "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
 	{"out": "repair_kit", "count": 1, "ins": {"cloth": 2, "nails": 6, "plank": 1}, "tool": "", "xp": "crafting", "station": "workbench"},
+	{"out": "repair_kit", "count": 1, "ins": {"duct_tape": 2, "scrap_metal": 1}, "tool": "screwdriver", "xp": "crafting"},
+	{"out": "nails", "count": 10, "ins": {"scrap_metal": 1}, "tool": "hammer", "xp": "crafting"},
+	{"out": "lockpick", "count": 1, "ins": {"wire": 2}, "tool": "", "xp": "crafting"},
+	{"out": "sling_bag", "count": 1, "ins": {"rope": 1, "cloth": 3}, "tool": "", "xp": "crafting"},
+	{"out": "crate_kit", "count": 1, "ins": {"plank": 4, "nails": 6}, "tool": "saw", "xp": "crafting", "station": "workbench"},
 ]
 
 ## Cooking at a campfire or powered stove: input item becomes output item.
 const COOK := [
 	{"in": "raw_chicken", "out": "cooked_chicken"},
 	{"in": "raw_potato", "out": "baked_potato"},
+	{"in": "raw_fish", "out": "cooked_fish"},
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
 ]

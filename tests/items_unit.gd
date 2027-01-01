@@ -105,6 +105,55 @@ func _process(_delta: float) -> bool:
 	check("stones lie beside roads in some chunks", chunks > 40 and chunks < 150 and off, "%d %s" % [chunks, off])
 	check("not where nothing may lie, nor without a road", extras.stones(5, Vector2i.ZERO, 32, roads, func(_p): return false).is_empty()
 		and extras.stones(5, Vector2i.ZERO, 32, [], func(_p): return true).is_empty())
+	_more_items(db, weapons)
 	print("%d failed" % fails)
 	quit(1 if fails > 0 else 0)
 	return true
+
+
+## The second batch of things: each is there, has a picture, a weight, a model and somewhere to be found.
+const ADDED := {"food": ["canned_sardines", "canned_meat", "instant_noodles", "banana", "chocolate_bar", "raw_fish", "cooked_fish",
+		"juice_box", "energy_drink"],
+	"medical": ["penicillin", "stomach_pills", "trauma_kit"],
+	"supplies": ["duct_tape", "rope", "scrap_metal", "wire", "saw", "screwdriver"],
+	"clothing": ["hoodie", "long_sleeve", "work_vest", "work_pants", "shorts", "rubber_boots", "slippers", "duffel_bag"],
+	"firearm": ["revolver", "carbine", "sawed_off"],
+	"melee": ["hatchet", "frying_pan", "golf_club", "sledgehammer", "nightstick", "pitchfork"]}
+
+
+func _more_items(db: Node, weapons) -> void:
+	var ui = load("res://scripts/ui.gd")
+	var chars = load("res://scripts/character_data.gd")
+	var extras = load("res://scripts/character_extras.gd")
+	var ids: Array = []
+	for group in ADDED:
+		ids.append_array(ADDED[group])
+	var absent: Array = ids.filter(func(id): return not db.ITEMS.has(id))
+	check("the new items exist", absent.is_empty(), str(absent))
+	if not absent.is_empty():
+		return
+	var nowhere: Array = ids.filter(func(id):
+		return not (db.LOOT.values() + db.TAG_LOOT.values()).any(func(t): return t.any(func(e): return e[0] == id)) \
+			and not db.COOK.any(func(c): return c["out"] == id))
+	check("each new item can be found or cooked", nowhere.is_empty(), str(nowhere))
+	var weightless: Array = ids.filter(func(id): return float(db.ITEMS[id].get("weight", 0.0)) <= 0.0)
+	check("each new item has a weight", weightless.is_empty(), str(weightless))
+	var unmodelled: Array = (ADDED["firearm"] + ADDED["melee"]).filter(func(id):
+		return not weapons.has(id) or weapons.mesh_of(id).get_surface_count() == 0)
+	check("each new weapon has a model in the hand", unmodelled.is_empty(), str(unmodelled))
+	var unpictured: Array = ids.filter(func(id):
+		var info: Dictionary = db.ITEMS[id]
+		var pic: String = ui.PICTURE_OF.get(id, str(info.get("slot", "")) if info["type"] == "clothing" else str(ui.PICTURE_BY_TYPE.get(info["type"], "")))
+		return not ui.STENCILS.has(pic))
+	check("each new item has a picture", unpictured.is_empty(), str(unpictured))
+	var undrawn: Array = ADDED["clothing"].filter(func(id):
+		var info: Dictionary = db.ITEMS[id]
+		var styles: Array = {"torso": chars.TOP_STYLES, "legs": chars.LEG_STYLES, "feet": chars.SHOE_STYLES, "back": chars.BACKS}[info["slot"]]
+		return not styles.has(info["style"]))
+	check("new clothes are drawn in a style the body knows", undrawn.is_empty(), str(undrawn))
+	var slung: Array = chars.SLUNGS.filter(func(id): return id != "none" and not extras.SLUNG.has(id))
+	check("every weapon shown on the back can be drawn there", slung.is_empty() and chars.SLUNGS.has("carbine"), str(slung))
+	var used: Array = ["duct_tape", "rope", "scrap_metal", "wire", "saw", "screwdriver"].filter(func(id):
+		return not db.RECIPES.any(func(r): return r["ins"].has(id) or r["tool"] == id))
+	check("each new tool or material is used in a recipe", used.is_empty(), str(used))
+	check("a screwdriver hotwires a car", load("res://scripts/vehicle_db.gd").HOTWIRE_TOOLS.has("screwdriver"))

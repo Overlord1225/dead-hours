@@ -337,7 +337,7 @@ func interact(player: Node) -> void:
 		if can_hotwire(player):
 			player.start_task(self, "hotwire")
 		else:
-			player.toast("It is locked. Find its key, or hotwire it (Crafting 2 and a pipe, hammer or knife).")
+			player.toast("It is locked. Find its key, or hotwire it (Crafting 2 and a pipe, hammer, knife or screwdriver).")
 		return
 	if free_seats() == 0:
 		return

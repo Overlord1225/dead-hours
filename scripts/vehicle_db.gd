@@ -138,7 +138,7 @@ const KEYED_SHARE := 0.8
 const KEY_RADIUS := 60.0
 const KEY_RADIUS_WIDE := 120.0
 ## Hotwiring needs one of these tools in the bag and this Crafting level.
-const HOTWIRE_TOOLS := ["pipe", "hammer", "knife"]
+const HOTWIRE_TOOLS := ["pipe", "hammer", "knife", "screwdriver"]
 const HOTWIRE_CRAFTING := 2
 
 

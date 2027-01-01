@@ -81,6 +81,62 @@ static func _item(st: SurfaceTool, id: String) -> void:
 		"raw_potato", "baked_potato":
 			_ball(st, 0.085, Vector3(0, 0.068, 0), tint)
 			_ball(st, 0.06, Vector3(0.09, 0.048, 0.04), tint.darkened(0.15))
+		"canned_sardines":
+			_bx(st, Vector3(0.22, 0.06, 0.13), Vector3(0, 0.03, 0), STEEL.darkened(0.15))
+			_bx(st, Vector3(0.17, 0.01, 0.1), Vector3(0, 0.063, 0), tint)
+		"canned_meat":
+			_bx(st, Vector3(0.16, 0.13, 0.12), Vector3(0, 0.065, 0), STEEL.darkened(0.15))
+			_bx(st, Vector3(0.166, 0.08, 0.126), Vector3(0, 0.062, 0), tint)
+		"energy_drink":
+			_can(st, 0.055, 0.27, Vector3.ZERO, tint)
+		"instant_noodles":
+			_bx(st, Vector3(0.19, 0.06, 0.16), Vector3(0, 0.03, 0), tint)
+			_bx(st, Vector3(0.1, 0.008, 0.1), Vector3(0, 0.064, 0), Color("#d9c98a"))
+		"juice_box":
+			_carton(st, Vector3(0.11, 0.2, 0.08), tint, Color("#d3ccbb"))
+			_rod(st, Vector3(0.025, 0.2, 0), Vector3(0.055, 0.27, 0), 0.008, Color("#d3ccbb"))
+		"banana":
+			for z in [-0.045, 0.045]:
+				_rod(st, Vector3(-0.12, 0.05, z), Vector3(0.0, 0.03, z * 1.4), 0.028, tint)
+				_rod(st, Vector3(0.0, 0.03, z * 1.4), Vector3(0.12, 0.05, z), 0.026, tint.darkened(0.1))
+			_ball(st, 0.02, Vector3(-0.13, 0.055, 0), Color("#4a3a22"))
+		"chocolate_bar":
+			_bx(st, Vector3(0.24, 0.03, 0.1), Vector3(0, 0.015, 0), tint)
+			_bx(st, Vector3(0.1, 0.034, 0.104), Vector3(-0.04, 0.017, 0), Color("#8c3f36"))
+		"raw_fish", "cooked_fish":
+			_ball(st, 0.075, Vector3(-0.04, 0.058, 0), tint)
+			_ball(st, 0.062, Vector3(0.04, 0.05, 0), tint.darkened(0.08))
+			_rod(st, Vector3(0.08, 0.045, 0), Vector3(0.15, 0.04, 0), 0.018, tint.darkened(0.15))
+			_bx(st, Vector3(0.05, 0.012, 0.11), Vector3(0.17, 0.04, 0), tint.darkened(0.25))
+			_ball(st, 0.014, Vector3(-0.085, 0.09, 0.04), BLACK)
+		"penicillin":
+			_cy(st, 0.045, 0.045, 0.14, Vector3(0, 0.07, 0), Color("#a9bcc4"))
+			_cy(st, 0.048, 0.048, 0.05, Vector3(0, 0.065, 0), tint)
+			_cy(st, 0.035, 0.035, 0.03, Vector3(0, 0.155, 0), IRON)
+		"stomach_pills":
+			_carton(st, Vector3(0.18, 0.05, 0.12), Color("#d3ccbb"), tint)
+		"trauma_kit":
+			_carton(st, Vector3(0.36, 0.18, 0.24), tint, Color("#3a3f38"))
+			_rod(st, Vector3(-0.08, 0.21, 0), Vector3(0.08, 0.21, 0), 0.015, BLACK)
+			_bx(st, Vector3(0.09, 0.008, 0.09), Vector3(0, 0.184, 0), Color("#d3ccbb"))
+		"duct_tape":
+			_coil(st, 0.085, 0.028, 1, tint)
+		"rope":
+			_coil(st, 0.15, 0.022, 3, tint)
+		"wire":
+			_coil(st, 0.11, 0.007, 3, tint)
+		"scrap_metal":
+			_bx(st, Vector3(0.28, 0.012, 0.18), Vector3(0, 0.01, 0), tint, Vector3(0, 0.3, 0))
+			_bx(st, Vector3(0.2, 0.012, 0.12), Vector3(0.04, 0.035, 0.02), RUST, Vector3(0.1, -0.5, 0.15))
+			_rod(st, Vector3(-0.16, 0.06, -0.06), Vector3(0.12, 0.04, 0.09), 0.014, IRON)
+		"saw":
+			_bx(st, Vector3(0.42, 0.008, 0.11), Vector3(0.04, 0.012, 0), STEEL)
+			_bx(st, Vector3(0.12, 0.03, 0.15), Vector3(-0.22, 0.018, 0), WOOD)
+			for i in 10:
+				_point(st, 0.035, 0.018, 0.008, Vector3(-0.13 + 0.038 * i, 0.012, -0.062), IRON)
+		"screwdriver":
+			_rod(st, Vector3(-0.14, 0.025, 0), Vector3(-0.02, 0.025, 0), 0.025, tint)
+			_rod(st, Vector3(-0.02, 0.025, 0), Vector3(0.15, 0.025, 0), 0.008, STEEL)
 		"bandage":
 			_cy(st, 0.07, 0.07, 0.1, Vector3(0, 0.07, 0), Color("#c9c3b2"), along)
 			_cy(st, 0.025, 0.025, 0.104, Vector3(0, 0.07, 0), Color("#8f897c"), along)
@@ -195,20 +251,31 @@ static func _item(st: SurfaceTool, id: String) -> void:
 				_carton(st, Vector3(0.22, 0.14, 0.18), tint, tint.darkened(0.3))
 
 
+## Rings of `r` lying on one another: tape, rope and wire.
+static func _coil(st: SurfaceTool, r: float, thick: float, turns: int, color: Color) -> void:
+	for t in turns:
+		var y := thick * (1.0 + 1.6 * t)
+		var in_by := r - 0.012 * t
+		for i in 10:
+			var a := TAU * i / 10.0
+			var b := TAU * (i + 1) / 10.0
+			_rod(st, Vector3(cos(a) * in_by, y, sin(a) * in_by), Vector3(cos(b) * in_by, y, sin(b) * in_by), thick, color.darkened(0.08 * t))
+
+
 ## Clothes lie as they fell: flat and folded, shoes in pairs, belts coiled, bags slumped.
 static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
 	var style := str(info.get("style", ""))
 	match str(info.get("slot", "")):
 		"torso":
 			_bx(st, Vector3(0.28, 0.04, 0.34), Vector3(0, 0.02, 0), tint)
-			var long: float = 0.22 if style in ["jacket", "hoodie", "barong"] else 0.09
+			var long: float = 0.22 if style in ["jacket", "hoodie", "barong", "long_sleeve"] else 0.09
 			for x in [-1.0, 1.0]:
 				if style not in ["sando", "jersey"]:
 					_bx(st, Vector3(0.09, 0.035, long), Vector3(0.17 * x, 0.019, -0.12 + long * 0.5), tint.darkened(0.15),
 						Vector3(0, -0.4 * x, 0))
 			_bx(st, Vector3(0.1, 0.008, 0.06), Vector3(0, 0.043, -0.15), tint.darkened(0.4))  # the neck
 		"legs":
-			var long := 0.2 if style in ["jersey_shorts", "school_skirt"] else 0.44
+			var long := 0.2 if style in ["jersey_shorts", "school_skirt", "shorts"] else 0.44
 			_bx(st, Vector3(0.24, 0.045, 0.09), Vector3(0, 0.023, -long * 0.5), tint.darkened(0.2))
 			if style == "school_skirt":
 				_cy(st, 0.17, 0.12, 0.04, Vector3(0, 0.02, 0.01), tint)
@@ -217,7 +284,12 @@ static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
 					_bx(st, Vector3(0.1, 0.035, long), Vector3(x * (1.0 + long), 0.018, 0.02), tint, Vector3(0, x * 1.2, 0))
 		"feet":
 			for x in [-0.08, 0.08]:
-				var high := 0.17 if style == "boots" else 0.08
+				if style == "slippers":  # a flat sole and a strap over it
+					_bx(st, Vector3(0.11, 0.03, 0.26), Vector3(x, 0.015, x * 0.4), tint)
+					for side in [-1.0, 1.0]:
+						_rod(st, Vector3(x + 0.05 * side, 0.032, x * 0.4), Vector3(x, 0.05, x * 0.4 + 0.07), 0.01, DARK)
+					continue
+				var high := 0.17 if style == "boots" else (0.22 if style == "rubber_boots" else 0.08)
 				_bx(st, Vector3(0.11, 0.03, 0.26), Vector3(x, 0.015, x * 0.4), DARK)
 				_bx(st, Vector3(0.105, 0.06, 0.25), Vector3(x, 0.06, x * 0.4), tint)
 				_bx(st, Vector3(0.1, high, 0.11), Vector3(x, 0.03 + high * 0.5, x * 0.4 - 0.06), tint.darkened(0.15))

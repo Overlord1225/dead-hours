@@ -25,7 +25,9 @@ const BAG_RUST := Color("#a8563a")
 ## Weapons long enough to show on the back: id -> [shape, colour].
 const SLUNG := {"pipe": ["blunt", Color("#7d8590")], "bat": ["blunt", Color("#b5834a")], "crowbar": ["blunt", Color("#8a2f2f")],
 	"shovel": ["shovel", Color("#6e5b43")], "axe": ["axe", Color("#8d9098")], "machete": ["blade", Color("#9fb0a0")],
-	"sword": ["blade", Color("#d8dce8")], "rifle": ["gun", Color("#5b4a38")], "shotgun": ["gun", Color("#44382c")]}
+	"sword": ["blade", Color("#d8dce8")], "rifle": ["gun", Color("#5b4a38")], "shotgun": ["gun", Color("#44382c")],
+	"golf_club": ["blunt", Color("#b4bac0")], "sledgehammer": ["axe", Color("#5d6166")], "pitchfork": ["shovel", Color("#8a5a3a")],
+	"carbine": ["gun", Color("#3a3f38")]}
 
 
 # ---------------------------------------------------------------- shapes

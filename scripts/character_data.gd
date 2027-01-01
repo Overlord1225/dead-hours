@@ -52,7 +52,7 @@ const CLOTH_WHEEL := ["#c24a4a", "#a83232", "#7a2e3a", "#b05a78", "#d88aa0", "#8
 const TOWELS := ["none", "towel"]
 const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
 const BACKS := ["none", "sling", "backpack", "hiking"]
-const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun"]
+const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun", "golf_club", "sledgehammer", "pitchfork", "carbine"]
 ## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
 const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color"]  # new ones at the end
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
