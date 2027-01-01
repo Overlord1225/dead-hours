@@ -12,6 +12,7 @@ const Background := preload("res://scripts/menu_background.gd")
 const QueryProbe := preload("res://scripts/query_probe.gd")
 const CommunityList := preload("res://scripts/community_list.gd")
 const Saves := preload("res://scripts/save_slots.gd")
+const CreditsRoll := preload("res://scripts/credits_roll.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
@@ -623,23 +624,39 @@ const SOUND_CREDITS := [  # every file, source and licence: assets/audio/credits
 ]
 
 
-## The one place for credits. The map licence (ODbL) requires the OpenStreetMap line, so keep it easy to find.
+## The one place for credits, scrolling up the screen as at the end of a film. The map licence (ODbL) requires
+## the OpenStreetMap line, so keep it easy to find.
 func _build_credits() -> Control:
 	var s := _screen_titled("Credits", _show.bind("main"))
-	var card := UI.card(UI.GLASS, 32)
-	card.position = Vector2(48, 170)
-	s.add_child(card)
+	var veil := UI.shade(Color(UI.INK, 0.72))  # the words stay readable over the street
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_child(veil)
+	s.move_child(veil, 0)
 	var col := UI.vbox(14)
-	card.add_child(col)
-	col.add_child(UI.label("Map data", 34, UI.BONE, true))
-	col.add_child(UI.label(UI.CREDIT, 30, UI.TEXT))
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add := func(text: String, size: int, color: Color, bold := false):
+		var l := UI.label(text, size, color, bold)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(l)
+	var gap := func():
+		var c := Control.new()
+		c.custom_minimum_size = Vector2(0, 40)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(c)
+	add.call("Dead Hours", 64, UI.BONE, true)
+	gap.call()
+	add.call("Map data", 40, UI.YELLOW, true)
+	add.call(UI.CREDIT, 34, UI.TEXT)
 	var names: Array = UI.CREDIT_MAPS.map(func(id): return UI.MAPS[id][0])
-	col.add_child(UI.label("Used for " + ", ".join(names) + ".", 26, UI.DIM))
-	col.add_child(UI.label("Open Database License: openstreetmap.org/copyright", 26, UI.DIM))
-	col.add_child(UI.label("Sounds and music", 34, UI.BONE, true))
+	add.call("Used for " + ", ".join(names) + ".", 28, UI.DIM)
+	add.call("Open Database License: openstreetmap.org/copyright", 28, UI.DIM)
+	gap.call()
+	add.call("Sounds and music", 40, UI.YELLOW, true)
 	for line in SOUND_CREDITS:
-		col.add_child(UI.label(line, 22, UI.TEXT))
-	col.add_child(UI.label("All CC0", 22, UI.DIM))
+		add.call(line, 28, UI.TEXT)
+	add.call("All CC0", 28, UI.DIM)
+	_area(CreditsRoll.new(col), s, 48, 150, 48, 0)
 	return s
 
 
