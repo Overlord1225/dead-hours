@@ -356,6 +356,19 @@ func _process(_delta: float) -> bool:
 			check("rolled car is flipped, parked and empty", car.flipped and world.vehicle_state[car.id]["flipped"] and car.driver == 0 and car.free_seats() == car.seats.size())
 			check("rolling costs a quarter of the hp", absf(car.hp - (float(get_meta("hp_before")) - float(car.stats["hp"]) * 0.25)) < 0.5, "hp=%.1f before=%.1f" % [car.hp, float(get_meta("hp_before"))])
 			check("a flipped car shows its state", car.condition() == "flipped" and car.verb(player) in ["RIGHT", "FLIPPED"])
+			var was: Dictionary = car.stats
+			var pipes: int = player.inv.count_of("pipe")
+			player.inv.remove("pipe", pipes)
+			car.stats = car.VehicleDB.TYPES["sedan"]
+			check("a car needs a pipe to be righted", car.verb(player) == "FLIPPED")
+			car.stats = car.VehicleDB.TYPES["motorcycle"]
+			check("a motorcycle is righted by hand", car.verb(player) == "RIGHT")
+			car.interact(player)
+			check("and righting it starts with no tool", player._task_car == car and player._task_kind == "right")
+			player._task_car = null
+			car.stats = was
+			if pipes > 0:
+				player.inv.add("pipe", pipes)
 			check("an engine cannot run on its side", not car.engine_ok())
 			world.request_right(car.id)
 			check("righting turns it back over", not car.flipped and not world.vehicle_state[car.id]["flipped"])

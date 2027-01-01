@@ -1352,7 +1352,7 @@ func eject_from_vehicle() -> void:
 		_add_wound("legs", "fracture")
 
 
-## Starts a timed job on a vehicle: "repair" (uses a repair kit) or "right" (needs a lead pipe as a lever).
+## Starts a timed job on a vehicle: "repair" (uses a repair kit) or "right" (see vehicle.can_right).
 func start_task(car: Node3D, kind: String) -> void:
 	if _task_car != null:
 		return

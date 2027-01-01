@@ -335,9 +335,14 @@ func _can_repair(player: Node) -> bool:
 	return driver == 0 and hp < float(stats["hp"]) * 0.9 and player.inv.count_of("repair_kit") > 0
 
 
+## A motorcycle is light enough to stand up by hand; anything bigger needs a lead pipe as a lever.
+func can_right(player: Node) -> bool:
+	return stats.get("class", "") == "motorcycle" or player.inv.count_of("pipe") > 0
+
+
 func verb(player: Node) -> String:
 	if flipped:
-		return "RIGHT" if player.inv.count_of("pipe") > 0 else "FLIPPED"
+		return "RIGHT" if can_right(player) else "FLIPPED"
 	if _can_repair(player):
 		return "REPAIR"
 	if locked and not has_key(player):
@@ -350,7 +355,7 @@ func verb(player: Node) -> String:
 func interact(player: Node) -> void:
 	var world := get_tree().current_scene
 	if flipped:
-		if player.inv.count_of("pipe") > 0:
+		if can_right(player):
 			player.start_task(self, "right")
 		else:
 			player.toast("It needs a lead pipe as a lever to turn it back over")
