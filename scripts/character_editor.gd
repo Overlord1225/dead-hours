@@ -1,6 +1,6 @@
 extends HBoxContainer
-## The character creation screen: the person stays in view on the left, the choices are on the right in three
-## tabs (profession, body and hair, clothes). Hair, beard, clothes and hats take their colour from a wheel
+## The character creation screen: the person stays in view on the left, the choices are on the right in four
+## tabs (profession, body, hair, clothes). Hair, beard, clothes and hats take their colour from a strip
 ## that opens over the choices. A drag on the person turns them. Emits `changed` after every edit; get_data() returns a valid dictionary.
 
 signal changed
@@ -11,8 +11,8 @@ const UI := preload("res://scripts/ui.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const ModelScript := preload("res://scripts/character_model.gd")
 const SkillsData := preload("res://scripts/skills.gd")
-const ColorWheel := preload("res://scripts/color_wheel.gd")
-const TABS := ["Profession", "Body and hair", "Clothes"]
+const ColorStrip := preload("res://scripts/color_strip.gd")
+const TABS := ["Profession", "Body", "Hair", "Clothes"]
 ## What "Random look" shuffles, beside the colours. The body, the build and the profession stay as chosen.
 const RANDOM_STYLES := {"hair_style": CharData.HAIR_STYLES, "top_style": CharData.TOP_STYLES,
 	"legs_style": CharData.LEG_STYLES, "shoes": CharData.SHOE_STYLES, "hat": CharData.HATS}
@@ -26,7 +26,7 @@ const FACING := 0.35  # rad: a little to one side, so the face reads as solid
 var _tabs: UI.Segmented
 var _pages: Array[VBoxContainer] = []
 var _styles := {}  # data key -> [label, style names]
-var _color_buttons := {}  # data key -> the button that opens the wheel
+var _color_buttons := {}  # data key -> the button that opens the strip
 var _shape_picks := {}  # data key -> [Segmented, values]
 var _job_buttons := {}
 var _job_name: Label
@@ -35,8 +35,8 @@ var _job_buff: Label
 var _job_debuff: Label
 var _job_line: Label
 var _next: Button
-var _wheel: ColorWheel  # over the choices while open
-var _wheel_key := ""
+var _strip: ColorStrip  # over the choices while open
+var _strip_key := ""
 
 
 func setup(initial: Dictionary, player_name := "") -> void:
@@ -63,7 +63,8 @@ func setup(initial: Dictionary, player_name := "") -> void:
 		_pages.append(page)
 	_build_profession(_pages[0])
 	_build_body(_pages[1])
-	_build_clothes(_pages[2])
+	_build_hair(_pages[2])
+	_build_clothes(_pages[3])
 
 	var bottom := UI.hbox(16)
 	col.add_child(bottom)
@@ -75,10 +76,11 @@ func setup(initial: Dictionary, player_name := "") -> void:
 	_next.pressed.connect(_go_on)
 	bottom.add_child(_next)
 
-	_wheel = ColorWheel.new()
-	_wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_wheel.picked.connect(func(c: String): _choose(_wheel_key, c))
-	right.add_child(_wheel)
+	_strip = ColorStrip.new()
+	_strip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_strip.offset_top = 88.0  # the tabs stay in sight, and in reach
+	_strip.picked.connect(func(c: String): _choose(_strip_key, c))
+	right.add_child(_strip)
 	_refresh()
 	show_tab(0)
 
@@ -92,9 +94,9 @@ func show_tab(at: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == at
 	_next.text = "Start surviving" if at == TABS.size() - 1 else "Next"
-	_wheel.close()
+	_strip.close()
 	_preview_root.rotation.y = FACING
-	_look_at(at == 1)
+	_look_at(at == 2)
 
 
 func _go_on() -> void:
@@ -221,6 +223,9 @@ func _build_body(page: VBoxContainer) -> void:
 		b.button_pressed = data["skin"] == c
 		b.pressed.connect(_choose.bind("skin", c))
 		skin.add_child(b)
+
+
+func _build_hair(page: VBoxContainer) -> void:
 	var hair := _row(page, "Hair")
 	_flipper(hair, "hair_style", CharData.HAIR_STYLES, CharData.HAIR_STYLE_LABELS)
 	_color_button(hair, "hair_color", "Hair colour")
@@ -320,24 +325,20 @@ func _color_button(row: HBoxContainer, key: String, title: String) -> void:
 		b.draw_arc(mid, 24.0, 0.0, TAU, 64, Color(b.get_meta("ring"), shade), 12.0, true))
 	b.name = key
 	b.tooltip_text = title
-	# opened by the press itself: it says where the finger is, to tell a slide from a tap
-	b.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not b.disabled:
-			open_wheel(key, title, e.global_position))
+	b.pressed.connect(open_strip.bind(key, title))
 	row.add_child(b)
 	_color_buttons[key] = b
 
 
 # ---------------------------------------------------------------- colours
 
-## `at` is the finger, on the screen: it may slide to a slice and let go.
-func open_wheel(key: String, title: String, at: Vector2) -> void:
-	_wheel_key = key
+func open_strip(key: String, title: String) -> void:
+	_strip_key = key
 	var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
 	var button: Control = _color_buttons[key]
 	var centre := button.get_global_transform_with_canvas() * (button.size * 0.5)
-	_wheel.button_at = _wheel.get_global_transform_with_canvas().affine_inverse() * centre
-	_wheel.open(title, choices, "#" + _color_of(key).to_html(false), at)
+	var row_y := (_strip.get_global_transform_with_canvas().affine_inverse() * centre).y
+	_strip.open(title, choices, "#" + _color_of(key).to_html(false), row_y)
 
 
 ## The colour shown for `key`; a hat not yet painted has its own.
@@ -361,7 +362,7 @@ func random_look() -> void:
 	data["legs"] = CharData.LEG_COLORS.pick_random()
 	data["shoe_color"] = CharData.SHOE_COLORS.pick_random()
 	data["hat_color"] = ""
-	_wheel.close()
+	_strip.close()
 	_refresh()
 	changed.emit()
 
