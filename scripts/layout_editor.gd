@@ -7,7 +7,7 @@ const ICONS := {"attack": "fist", "use": "hand", "reload": "reload", "sneak": "s
 ## The places the HUD keeps (hud.gd), as [corner, offset, size]: pause, bag, minimap, chat and the bars.
 const PAUSE_AT := Rect2(-128, 24, 96, 96)  # x from the right edge
 const BAG_AT := Rect2(-128, 135, 96, 96)  # x from the right edge
-const CHAT_AT := Rect2(440, 24, 96, 96)  # beside the bars: RUN stands where it was
+const CHAT_AT := Rect2(384, 2, 96, 96)  # beside the bars, short of the clock and above the toast at 16:9
 const BARS_AT := Rect2(0, 0, 380, 200)
 const MAP_AT := Rect2(-352, 24, 200, 200)  # x from the right edge
 

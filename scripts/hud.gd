@@ -86,7 +86,6 @@ var _sleep_ask: Control  # built when first asked
 var _sleep_when: Label
 var _death: Control
 var _respawn_btn: Button
-var _death_chat_btn: Button
 var _death_label: Label
 var _death_title: Label
 var _had_items := true  # what the death screen was opened with
@@ -465,11 +464,12 @@ func _build_death() -> void:
 	var made := _overlay(UI.DEATH, 700)
 	_death = made[0]
 	var box: VBoxContainer = made[1]
+	box.get_parent().offset_top = 96  # the day clock stays clear above
 	var clock := TextureRect.new()
 	clock.texture = load("res://assets/ui/clock.png")
 	clock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	clock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	clock.custom_minimum_size = Vector2(0, 170)
+	clock.custom_minimum_size = Vector2(0, 110)
 	box.add_child(clock)
 	_death_title = _title(box, "You died", 72)
 	_death_label = UI.wrapped("", 28, UI.TEXT)
@@ -477,13 +477,14 @@ func _build_death() -> void:
 	box.add_child(_death_label)
 	_respawn_btn = _button("Respawn", 460, 84, "Primary", "bed", 36)
 	_respawn_btn.pressed.connect(func(): player.respawn())
-	_death_chat_btn = _button("Chat", 460, 84, "", "chat", 36)
-	_death_chat_btn.pressed.connect(func(): toggle_chat(true))
-	var menu := _button("Main menu", 460, 84, "", "", 36)
+	_respawn_btn.custom_minimum_size.x = 340
+	var menu := _button("Main menu", 340, 84, "", "", 36)
 	menu.pressed.connect(func(): get_tree().current_scene.leave_game())
-	for b in [_respawn_btn, _death_chat_btn, menu]:
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		box.add_child(b)
+	var row := UI.hbox(14)  # side by side: stacked, they run off a screen 720 high
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	for b in [_respawn_btn, menu]:
+		row.add_child(b)
 
 
 func _build_creation() -> void:
@@ -597,6 +598,11 @@ func toggle_panel(force = null) -> void:
 	_set_tab(_tab)
 
 
+## Whether the bag is up with the container `cid` beside it.
+func is_showing(cid: String) -> bool:
+	return _panel.visible and _cont_id == cid
+
+
 func show_container(cid: String, contents: Array, cap: float = 0.0, kind: String = "", table: String = "") -> void:
 	if cid != _cont_id:
 		_sel = {}
@@ -708,7 +714,6 @@ func show_death(had_items: bool = true) -> void:
 	_had_items = had_items
 	_death_result = {}
 	_death_title.text = "This world is over" if over else "You died on day %d" % GameState.day
-	_death_chat_btn.visible = not Net.solo
 	_refresh_death()
 	_death.visible = true
 
@@ -1214,6 +1219,20 @@ func _refresh_status(effects: Array) -> void:
 		chip.add_theme_constant_override("icon_max_width", 34)
 		chip.pressed.connect(_open_health)
 		_status.add_child(chip)
+	# A third row would lie over the RUN button: then the chips show their icons only.
+	var rows := 1
+	var x := 0.0
+	for chip in _status.get_children():
+		var w: float = chip.get_combined_minimum_size().x
+		if x > 0.0 and x + w > 330.0:
+			rows += 1
+			x = 0.0
+		x += w + 8.0
+	if rows > 2:
+		for chip in _status.get_children():
+			chip.tooltip_text = chip.text
+			chip.text = ""
+			chip.custom_minimum_size.x = 58
 
 
 func _weapons() -> Array:
