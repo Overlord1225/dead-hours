@@ -268,8 +268,8 @@ func verb(player: Node) -> String:
 			return "PRY"
 		"bash":
 			return "BASH"
-		"":
-			return "LOCKED"
+		"pick":
+			return "PICK"
 	return "CLOSE" if open else "OPEN"
 
 
@@ -277,27 +277,32 @@ func interact(player: Node) -> void:
 	var how := _how(player)
 	if locked and not open and how != "open":
 		Sfx.play("locked", global_position)
-		if how != "":
-			player.toast("The door is locked")
-	match how:
-		"open":
-			player.show_emote("door")
-			get_tree().current_scene.request_door.rpc_id(1, id)
-		"":
-			player.toast("Boarded up. Use a hammer or a crowbar, or bash it with a weapon." if barricade > 0
-				else "Locked. Use a crowbar or a hammer, or bash it with a weapon.")
-		_:
-			player.start_break(self, how)
+		player.toast("The door is locked")
+	if how == "open":
+		player.show_emote("door")
+		get_tree().current_scene.request_door.rpc_id(1, id)
+	else:
+		player.start_break(self, how)
 
 
-## What USE does for `player`: "open" (or close), "planks", "pry", "bash", or "" when nothing they hold helps.
+## Whether `player` can turn its lock: a shut outer door, from inside.
+func can_lock(player: Node) -> bool:
+	return not open and not id.contains("_r") and get_tree().current_scene.is_indoors(player.position)
+
+
+func toggle_lock(player: Node) -> void:
+	get_tree().current_scene.request_lock.rpc_id(1, id, not locked)
+	player.toast("Unlocked" if locked else "Locked")
+
+
+## What USE does for `player`: "open" (or close), "planks", "pry", "pick" or "bash". Nothing in the bag is needed:
+## without a tool or a weapon the planks come off by hand and the door gives to a shoulder (break_in.gd).
 func _how(player: Node) -> String:
 	var tool: bool = player.inv.count_of("hammer") > 0 or player.inv.count_of("crowbar") > 0  # a hammer is risky
 	if barricade > 0:
-		if tool:
-			return "planks"
-	elif not locked or open or get_tree().current_scene.is_indoors(player.position):
+		return "planks" if tool or not player.has_melee() else "bash"
+	if not locked or open or get_tree().current_scene.is_indoors(player.position):
 		return "open"  # a lock opens by hand from inside
-	elif tool:
-		return "pry"
-	return "bash" if player.has_melee() else ""
+	if player.inv.count_of("lockpick") > 0:
+		return "pick"
+	return "pry" if tool else "bash"

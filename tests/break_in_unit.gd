@@ -36,6 +36,7 @@ func reset(state: int, items: Array = []) -> void:
 	world.door_state.erase(door.id)
 	world.door_barricade.erase(door.id)
 	world.door_hp.erase(door.id)
+	world.door_locks.erase(door.id)
 	var info: Dictionary = world.door_info(door.id)
 	door.apply_state(info["open"], info["barricade"], true, info["locked"])
 	p._stop_break()
@@ -143,16 +144,79 @@ func _run() -> void:
 func _check_locked() -> void:
 	reset(BreakIn.LOCKED)
 	await frames(3)
-	check("a locked door says so", door.locked and door.prompt() == "Locked" and door.verb(p) == "LOCKED")
+	check("a locked door says so", door.locked and door.prompt() == "Locked" and door.verb(p) == "BASH")
 	world.request_door(door.id)
 	check("it does not open from outside", not door.open)
+	check("bare hands can still bash", door._how(p) == "bash")
 	door.interact(p)
-	await frames(30)
-	check("without a tool it stays shut", not door.open and p._break_door == null)
+	await frames(60)
+	check("the first blow does not open it", not door.open and p._break_door != null)
+	for i in 3600:
+		await physics_frame
+		p.stamina = 100.0
+		if door.open:
+			break
+	check("a shoulder gets through, slower than a bat", door.open)
+	reset(BreakIn.LOCKED)
+	await frames(3)
 	p.position = inside
 	check("from inside it says open", door.verb(p) == "OPEN")
 	world.request_door(door.id)
 	check("from inside it opens by hand", door.open and not door.locked)
+
+	BreakIn.pick_break = 1.0
+	reset(BreakIn.LOCKED, ["lockpick", "crowbar"])
+	check("a lock pick comes before a crowbar", door.verb(p) == "PICK", door.verb(p))
+	door.interact(p)
+	await frames(390)
+	check("a pick can snap and the lock holds", door.locked and p.inv.count_of("lockpick") == 0 and p._break_door == null)
+	BreakIn.pick_break = 0.0
+	reset(BreakIn.LOCKED, ["lockpick"])
+	door.interact(p)
+	await frames(390)
+	check("a pick unlocks and leaves the door shut",
+		not door.locked and not door.open and p.inv.count_of("lockpick") == 1 and not world.door_info(door.id)["locked"])
+	door.interact(p)
+	await frames(3)
+	check("then it opens by hand from outside", door.open)
+	BreakIn.pick_break = BreakIn.PICK_BREAK
+
+	reset(BreakIn.OPEN)
+	p.position = outside
+	world.request_lock(door.id, true)
+	check("it cannot be locked from outside", not door.locked and not door.can_lock(p))
+	p.position = inside
+	await frames(3)
+	check("from inside it can", door.can_lock(p) and p._near == door and p.near_prompt.contains("hold: lock"), p.near_prompt)
+	p._tick_door_use(0.1, true, true)
+	p._tick_door_use(1.0, false, true)
+	await frames(3)
+	check("holding USE locks it", door.locked and not door.open)
+	p.position = outside
+	check("and it is locked from outside", door.verb(p) == "BASH")
+	world.request_door(door.id)
+	check("and does not open", not door.open)
+	world.bash("d:" + door.id, 1)
+	p.position = inside
+	await frames(3)
+	world._load_save(JSON.parse_string(JSON.stringify(world._save_data())))
+	check("the lock is saved", world.door_info(door.id)["locked"])
+	world.request_barricade(door.id, 20)
+	check("it can be boarded from inside and stays locked", door.barricade > 0 and door.locked)
+	world.request_break(door.id, "planks_bare")
+	p.position = outside
+	world.request_break(door.id, "planks_bare")
+	check("the lock outlives the boards", door.barricade == 0 and door.locked)
+	p.position = inside
+	await frames(3)
+	p._tick_door_use(0.1, true, true)
+	p._tick_door_use(1.0, false, true)
+	await frames(3)
+	check("holding USE unlocks it", not door.locked and not world.door_info(door.id)["locked"])
+	p._tick_door_use(0.1, true, true)
+	p._tick_door_use(0.1, false, false)
+	await frames(3)
+	check("a tap still opens it", door.open)
 
 	reset(BreakIn.LOCKED, ["crowbar"])
 	check("a crowbar pries", door.verb(p) == "PRY")
@@ -190,7 +254,7 @@ func _check_locked() -> void:
 
 func _check_boarded() -> void:
 	reset(BreakIn.BOARDED)
-	check("a boarded door without a tool", door.barricade == BreakIn.BOARD_HP and door.verb(p) == "LOCKED")
+	check("a boarded door without a tool offers hands", door.barricade == BreakIn.BOARD_HP and door.verb(p) == "PLANKS")
 	reset(BreakIn.BOARDED, ["hammer"])
 	check("a hammer pulls planks", door.verb(p) == "PLANKS")
 	p.inv.add("crowbar", 1)  # without one the planks may split

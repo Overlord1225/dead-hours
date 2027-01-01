@@ -517,7 +517,7 @@ func _build_door(parent: Node3D, id: String, pos: Vector2i, y: float, turned: bo
 	if turned:
 		d.rotation.y = PI * 0.5
 	parent.add_child(d)
-	var info := BreakIn.door(world.door_state, world.door_barricade, GameState.world_seed, id)
+	var info := BreakIn.door(world.door_state, world.door_barricade, GameState.world_seed, id, world.door_locks)
 	d.apply_state(info["open"], info["barricade"], true, info["locked"])
 	return d
 

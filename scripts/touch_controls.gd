@@ -29,7 +29,7 @@ const HORN_R := 54.0  # HORN and LIGHTS
 const PAD_SLACK := 15.0  # a thumb this far outside a pair of arrows still counts
 const LOCKED_REACH := 1.6  # a locked stick answers a thumb this many rings from its middle
 const VERB_ICONS := {"OPEN": "door", "CLOSE": "door", "WATER": "water", "FILL": "water", "PUMP": "water", "SLEEP": "bed",
-	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
+	"SEARCH": "bag", "LOOT": "bag", "STORE": "bag", "EXIT": "exit", "LOCKED": "lock", "PICK": "lock", "DRIVE": "exit", "CRAFT": "craft", "COOK": "food",
 	"REFUEL": "fuel", "SIPHON": "fuel"}
 
 static var _placed := {}  # button -> where it is, for the screen and settings in _placed_for

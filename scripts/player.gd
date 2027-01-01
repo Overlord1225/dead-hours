@@ -203,7 +203,7 @@ var _task_kind := ""
 var _task_t := 0.0
 var _task_total := 0.0
 var _break_door: Node3D  # door being broken in
-var _break_how := ""  # "pry", "planks" or "bash"
+var _break_how := ""  # "pry", "pick", "planks" or "bash"
 var _break_t := 0.0  # s of work done, or until the next hit
 var _body: Node3D  # corpse being burned or buried
 var _body_how := ""
@@ -213,7 +213,10 @@ var _near: Node3D
 var _window := {}  # the window in reach, when nothing else is (world.window_near)
 var _window_press := {}  # the window USE is being held at: a tap looks, a hold forces the way
 var _window_hold := 0.0
-var _window_task := {}  # {how: "climb" or "planks", window, t, to}, standing still until done
+var _window_task := {}  # {how: "climb", "planks" or "bash", window, t, to}, standing still until done
+var _door_press: Node3D  # the door USE is being held at: a tap opens, a hold turns the lock
+var _door_hold := 0.0
+var _lock_hinted := false  # told once how to turn a lock
 var asleep := false  # in bed until everyone is, see world.request_sleep
 var _e_was := false
 var _i_was := false
@@ -481,7 +484,7 @@ func _state_now() -> String:
 		return "ride"
 	if asleep or _resting > 0.0:
 		return "sleep"
-	if not _window_task.is_empty():
+	if not _window_task.is_empty() and _window_task["how"] != "bash":
 		return "climb" if _window_task["how"] == "climb" else "pry"
 	if _break_door != null and _break_how != "bash":
 		return "pry"
@@ -628,12 +631,13 @@ func _physics_process(delta: float) -> void:
 
 	_stealth_tick(delta)
 	_update_near()
-	if interact and _near:
-		_near.interact(self)
-	elif interact and _can_gather():
+	var held: bool = e_down or controls != null and controls.use_held
+	_tick_door_use(delta, interact, held)
+	if interact and _near == null and _can_gather():
 		_gather_stones()
-	_tick_window_use(delta, interact and _near == null, e_down or controls != null and controls.use_held)
+	_tick_window_use(delta, interact and _near == null, held)
 
+	_tick_outlines(delta)
 	_attack_cd -= delta
 	_shove_cd -= delta
 	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
@@ -910,6 +914,8 @@ func _stand_down() -> void:
 	stance = 0
 	aiming = false
 	on_target = false
+	for z in get_tree().get_nodes_in_group("zombies"):
+		z._model.set_outline(false)
 	locked = null
 	_lock_t = 0.0
 	_settle_t = 0.0
@@ -1712,7 +1718,12 @@ func _update_near() -> void:
 			best = score
 			_near = n
 	near_prompt = _near.prompt() if _near else ""
+	if _near and _near.is_in_group("doors") and _near.can_lock(self):
+		near_prompt = "Locked. Open it (hold: unlock)" if _near.locked else near_prompt + " (hold: lock)"
 	near_verb = _near.verb(self) if _near else ""
+	if not _lock_hinted and _near and _near.is_in_group("doors") and _near.can_lock(self):
+		_lock_hinted = true  # the prompt is not drawn by the touch screen, so say it once
+		toast("Hold USE at a shut door to lock or unlock it")
 	if _near == null:  # nothing else in reach: a window will do
 		_window = _world().window_near(self)
 		if not _window.is_empty():
@@ -1722,6 +1733,29 @@ func _update_near() -> void:
 		elif _can_gather():
 			near_verb = "STONES"
 			near_prompt = "Pick up stones off the ground"
+
+
+## USE on what is in reach. A door whose lock can be turned waits: letting go opens it, holding turns the lock.
+func _tick_door_use(delta: float, pressed: bool, held: bool) -> void:
+	if is_instance_valid(_door_press):
+		if _near != _door_press:
+			_door_press = null
+		elif not held:
+			_door_press = null
+			_near.interact(self)
+		else:
+			_door_hold += delta
+			if _door_hold >= Windows.HOLD:
+				_door_press = null
+				_near.toggle_lock(self)
+		return
+	if not pressed or _near == null:
+		return
+	if _near.is_in_group("doors") and _near.can_lock(self):
+		_door_press = _near
+		_door_hold = 0.0
+	else:
+		_near.interact(self)
 
 
 # ---------------------------------------------------------------- windows
@@ -1734,7 +1768,9 @@ func _has_pry_tool() -> bool:
 func _window_words(w: Dictionary) -> Array:
 	var info: Dictionary = _world().window_info(w["id"])
 	if info["barricade"] > 0:
-		return ["PLANKS", "Pull the boards off the window"] if _has_pry_tool() else ["LOCKED", "Boarded window"]
+		if _has_pry_tool():
+			return ["PLANKS", "Pull the boards off the window"]
+		return ["BASH", "Bash the boards off the window"] if has_melee() else ["PLANKS", "Pull the boards off by hand"]
 	if not w["outside"]:
 		return ["CLIMB", "Climb through the window"] if info["broken"] else ["BREAK", "Hold to break the window"]
 	var hold := "climb through" if info["broken"] else "break it"
@@ -1769,10 +1805,7 @@ func _tick_window_use(delta: float, pressed: bool, held: bool) -> void:
 func window_tap(w: Dictionary) -> void:
 	var info: Dictionary = _world().window_info(w["id"])
 	if info["barricade"] > 0:
-		if _has_pry_tool():
-			window_force(w)
-		else:
-			toast("Boarded up. Use a hammer or a crowbar.")
+		window_force(w)
 	elif w["outside"]:
 		_world().toggle_peek(w)
 	elif info["broken"]:
@@ -1785,11 +1818,9 @@ func window_tap(w: Dictionary) -> void:
 func window_force(w: Dictionary) -> void:
 	var info: Dictionary = _world().window_info(w["id"])
 	if info["barricade"] > 0:
-		if not _has_pry_tool():
-			toast("Boarded up. Use a hammer or a crowbar.")
-			return
-		_window_task = {"how": "planks", "window": w, "t": 0.0, "from": position}
-		toast("Pulling the planks off... stand still")
+		var how := "planks" if _has_pry_tool() or not has_melee() else "bash"
+		_window_task = {"how": how, "window": w, "t": 0.0, "from": position}
+		toast("Bashing the boards... stand still, it is very loud" if how == "bash" else "Pulling the planks off... stand still")
 	elif not info["broken"]:
 		_show_move(0)
 		_world().request_window.rpc_id(1, w["id"], "break")
@@ -1840,13 +1871,31 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 	if input.length() > 0.3 or position.distance_to(_window_task["from"]) > 0.5:
 		stop_window_task("You stopped")
 		return
-	if (info["barricade"] > 0) != (how == "planks"):
-		stop_window_task()  # someone else got there first
+	if (info["barricade"] > 0) != (how != "climb"):
+		stop_window_task()  # the boards gave, or someone else got there first
+		return
+	rotation.y = atan2(w["at"].x - position.x, w["at"].z - position.z)
+	if how == "bash":
+		_window_task["t"] -= delta
+		if _window_task["t"] > 0.0:
+			return
+		if not has_melee() or exhausted:
+			stop_window_task("You stopped")
+			return
+		_window_task["t"] = BreakIn.BASH_PERIOD
+		var weapon: Dictionary = inv.equipped
+		_spend_stamina(BreakIn.BASH_STAMINA)
+		_show_move(0)
+		_world().play_fx.rpc("swing", position)
+		_world().request_window.rpc_id(1, w["id"], "bash")
+		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
+			stop_window_task()
 		return
 	_window_task["t"] += delta
-	var total: float = Windows.CLIMB_SECONDS if how == "climb" else BreakIn.SECONDS["planks"]
+	var total: float = Windows.CLIMB_SECONDS
+	if how == "planks":
+		total = BreakIn.SECONDS["planks"] if _has_pry_tool() else BreakIn.BARE_PLANK_SECONDS
 	var t: float = _window_task["t"]
-	rotation.y = atan2(w["at"].x - position.x, w["at"].z - position.z)
 	hud.set_vehicle_text("%s %d%%" % ["Climbing" if how == "climb" else "Pulling planks", int(minf(t / total, 1.0) * 100.0)])
 	if t < total:
 		return
@@ -1855,12 +1904,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		position.y = _world().height_at(position)
 		report_state()
 	else:
-		var ask := "planks"
-		if inv.count_of("crowbar") <= 0:
-			ask += BreakIn.ROUGH
-			if randf() < BreakIn.ROUGH_HURT:
-				_hurt_prying()
-		_world().request_window.rpc_id(1, w["id"], ask)
+		_world().request_window.rpc_id(1, w["id"], "planks" + _pry_slip())
 	stop_window_task()
 
 
@@ -1953,6 +1997,27 @@ func _is_down(target: Node3D) -> bool:
 
 func _flat_to(at: Vector3) -> Vector3:
 	return Vector3(at.x - position.x, 0.0, at.z - position.z)
+
+
+var _outline_t := 0.0
+
+
+## Marks the zombies the weapon in hand reaches with nothing in the way, whichever way the player faces. A gun reaches
+## most of the screen, so it marks them only while it is raised.
+func _tick_outlines(delta: float) -> void:
+	_outline_t -= delta
+	if _outline_t > 0.0:
+		return
+	_outline_t = 0.1
+	var st := weapon_stats()
+	var reach := float(st["range"])
+	var gun := Combat.is_ranged(st["class"])
+	if gun:
+		reach *= 1.0 + 0.06 * skills.lvl("combat")
+	for z in get_tree().get_nodes_in_group("zombies"):
+		z._model.set_outline((readying or not gun) and not dead and z.visible
+			and GEOM.same_level(z.position.y, position.y) and _flat_to(z.position).length() <= reach
+			and _line_clear(z.position))
 
 
 ## The nearest standing target the weapon would hit along `dir`, else null.
@@ -2260,7 +2325,8 @@ func start_break(door: Node3D, how: String) -> void:
 	_break_door = door
 	_break_how = how
 	_break_t = 0.0
-	toast({"pry": "Prying... stand still", "planks": "Pulling the planks off... stand still",
+	toast({"pry": "Prying... stand still", "pick": "Picking the lock... stand still",
+		"planks": "Pulling the planks off... stand still",
 		"bash": "Bashing the door... stand still, it is very loud"}[how])
 
 
@@ -2284,39 +2350,64 @@ func _tick_break(delta: float, input: Vector2) -> void:
 	var w := _world()
 	var info: Dictionary = w.door_info(_break_door.id)
 	var boarded: bool = info["barricade"] > 0
-	if info["open"] or not {"pry": info["locked"], "planks": boarded, "bash": info["locked"] or boarded}[_break_how]:
+	if info["open"] or not {"pry": info["locked"], "pick": info["locked"], "planks": boarded,
+			"bash": info["locked"] or boarded}[_break_how]:
 		_stop_break()  # it gave, or someone else got there first
 		return
 	if _break_how == "bash":
 		_break_t -= delta
 		if _break_t > 0.0:
 			return
-		if not has_melee() or exhausted:
+		if exhausted:
 			_stop_break("You stopped")
 			return
-		_break_t = BreakIn.BASH_PERIOD
+		var bare := not has_melee()  # a shoulder and a boot
+		_break_t = BreakIn.BARE_BASH_PERIOD if bare else BreakIn.BASH_PERIOD
 		var weapon: Dictionary = inv.equipped
-		_spend_stamina(BreakIn.BASH_STAMINA)
+		_spend_stamina(BreakIn.BARE_BASH_STAMINA if bare else BreakIn.BASH_STAMINA)
 		_show_move(0)
 		w.play_fx.rpc("swing", position)
 		w.request_break.rpc_id(1, _break_door.id, "bash")
-		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
+		if bare:
+			if randf() < BreakIn.BARE_BASH_HURT:
+				_hurt_prying()
+		elif _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
 			_stop_break()
 		return
 	_break_t += delta
 	var total: float = BreakIn.SECONDS[_break_how]
-	hud.set_vehicle_text("%s %d%%" % ["Prying" if _break_how == "pry" else "Pulling planks", int(minf(_break_t / total, 1.0) * 100.0)])
-	if _break_t >= total:
-		var how := _break_how
-		if inv.count_of("crowbar") <= 0:
-			how += BreakIn.ROUGH
-			if randf() < BreakIn.ROUGH_HURT:
-				_hurt_prying()
-		w.request_break.rpc_id(1, _break_door.id, how)
-		_stop_break()
+	if _break_how == "planks" and not _has_pry_tool():
+		total = BreakIn.BARE_PLANK_SECONDS
+	var doing: String = {"pry": "Prying", "pick": "Picking", "planks": "Pulling planks"}[_break_how]
+	hud.set_vehicle_text("%s %d%%" % [doing, int(minf(_break_t / total, 1.0) * 100.0)])
+	if _break_t < total:
+		return
+	if _break_how == "pick":
+		if inv.count_of("lockpick") <= 0:
+			_stop_break("You stopped")
+		elif randf() < BreakIn.pick_break:
+			inv.remove("lockpick", 1)
+			_stop_break("The lock pick snapped")
+		else:
+			w.request_break.rpc_id(1, _break_door.id, "pick")
+			_stop_break("The lock gave")
+		return
+	w.request_break.rpc_id(1, _break_door.id, _break_how + _pry_slip())
+	_stop_break()
 
 
-## The hammer slipped.
+## What prying or pulling planks with what is in the bag adds to the request, and the hurt it may do now: a crowbar
+## is safe, a hammer is rough, bare hands are worse.
+func _pry_slip() -> String:
+	if inv.count_of("crowbar") > 0:
+		return ""
+	var bare: bool = inv.count_of("hammer") <= 0
+	if randf() < (BreakIn.BARE_HURT if bare else BreakIn.ROUGH_HURT):
+		_hurt_prying()
+	return BreakIn.BARE if bare else BreakIn.ROUGH
+
+
+## The hammer slipped, or a splinter or a shoulder paid.
 func _hurt_prying() -> void:
 	if invulnerable:
 		return
@@ -2572,7 +2663,7 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0 and not d.locked and GEOM.same_level(d.global_position.y, global_position.y):
+				if dist < best and d.barricade == 0 and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y):
 					best = dist
 					door = d
 			var window: Dictionary = w.window_near(self, 2.0)

@@ -96,6 +96,9 @@ static var _mats := {}
 static var _meshes := {}
 static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
+static var _outline_mat: StandardMaterial3D
+var _shaded := false  # the silhouette is asked for
+var outlined := false  # a zombie the attack reaches (player.gd)
 
 var variant := 0  # which clothes and tears a zombie has, an index into ZOMBIE_LOOKS
 var _look: Dictionary = {}  # a character_data dictionary
@@ -305,16 +308,38 @@ func set_downed(on: bool) -> void:
 
 ## A flat shape drawn where something stands in front of the body.
 func set_silhouette(on: bool) -> void:
-	if _torso == null or on == (_torso.material_overlay != null):
+	_shaded = on
+	_overlay()
+
+
+## A thin bright rim around the body, for what is in attack range.
+func set_outline(on: bool) -> void:
+	outlined = on
+	_overlay()
+
+
+## The two share the overlay of the parts; the silhouette, which is for the hidden, wins.
+func _overlay() -> void:
+	if _torso == null:
 		return
-	if on and _silhouette_mat == null:
+	if outlined and _outline_mat == null:
+		_outline_mat = StandardMaterial3D.new()
+		_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+		_outline_mat.grow = true
+		_outline_mat.grow_amount = 0.025
+		_outline_mat.albedo_color = Color(0.95, 0.42, 0.18)
+	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
+	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else null)
+	if _torso.material_overlay == want:
+		return
 	for m in _parts():
-		m.material_overlay = _silhouette_mat if on else null
+		m.material_overlay = want
 
 
 ## Mixes `color` into the whole body, for good.

@@ -82,6 +82,7 @@ const STENCILS := {
 	"torso": {"f": "M22 9L32 15L42 9L58 20L51 37L45 34V58H19V34L13 37L6 20Z", "l": "M32 15V58 M24 44H28 M36 44H40"},
 	"plank": {"f": "M4 44L46 7L60 18L18 56Z", "l": "M12 45L50 12 M20 50L55 19"},
 	"nails": {"f": "M8 10H24V16H19V47L16 57L13 47V16H8Z M29 15H43V21H39V46L36 55L33 46V21H29Z M46 9H60V15H56V42L53 51L50 42V15H46Z"},
+	"pick": {"k": "M8 22H46L54 14 M8 42H52V52"},
 	"hammer": {"f": "M9 9H42L54 16V26H38V58H26V26H9Z", "l": "M26 26H38 M17 9V26"},
 	"can": {"f": "M20 6H44L47 12V53L44 59H20L17 53V12Z", "l": "M17 14H47 M18 40L46 24 M18 50L46 34"},
 	"box": {"f": "M12 8H52V57H12Z", "l": "M12 20H52 M42 38A10 10 0 1 1 22 38A10 10 0 1 1 42 38 M29 36V40 M35 36V40"},
@@ -107,7 +108,7 @@ const STENCILS := {
 }
 const PICTURE_OF := {"canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "water_bottle_empty": "bottle", "bandage": "band", "splint": "plank",
 	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
-	"nails": "nails", "hammer": "hammer", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
+	"nails": "nails", "hammer": "hammer", "lockpick": "pick", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
 	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long",
 	"balisong": "blade", "bolo": "blade", "kampilan": "blade", "sibat": "long", "sumpit": "long", "paltik": "pistol", "stone": "box",
 	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack"}

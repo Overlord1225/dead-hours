@@ -21,8 +21,22 @@ const ROUGH_DAMAGE := 5.0
 const ROUGH_LOSE := 0.25
 const ROUGH := "_rough"  # added to "pry" and "planks" when asked of the host
 
-const SECONDS := {"pry": 4.0, "planks": 5.0}
-const NOISE := {"pry": 10.0, "planks": 8.0, "bash": 30.0}
+## With no tool at all: planks come off by hand, and a shut door gives to a shoulder and a boot. Slow, and it hurts.
+const BARE := "_bare"  # added to "planks" when asked of the host
+const BARE_PLANK_SECONDS := 12.0
+const BARE_HURT := 0.35  # of pulling planks by hand
+const BARE_LOSE := 0.5
+const BARE_BASH_PERIOD := 2.0
+const BARE_BASH_STAMINA := 5.0
+const BARE_BASH_HURT := 0.04  # a blow
+
+## A lock pick opens a lock quietly and leaves the door shut; it may snap first.
+const PICK_BREAK := 0.3
+
+static var pick_break := PICK_BREAK  # tests make the pick sure to hold or to snap
+
+const SECONDS := {"pry": 4.0, "planks": 5.0, "pick": 6.0}
+const NOISE := {"pry": 10.0, "planks": 8.0, "bash": 30.0, "pick": 3.0}
 const BASH_PERIOD := 1.2
 const BASH_STAMINA := 4.0
 
@@ -48,10 +62,10 @@ static func initial(world_seed: int, door_id: String) -> int:
 	return LOCKED if r < BOARDED_SHARE + LOCKED_SHARE else OPEN
 
 
-## {open, barricade, locked} of a door now.
-static func door(states: Dictionary, bars: Dictionary, world_seed: int, id: String) -> Dictionary:
+## {open, barricade, locked} of a door now. `locks` holds the doors players locked, unlocked or picked.
+static func door(states: Dictionary, bars: Dictionary, world_seed: int, id: String, locks: Dictionary = {}) -> Dictionary:
 	var used := states.has(id)
 	var first := OPEN if used else initial(world_seed, id)
 	return {"open": bool(states.get(id, false)),
 		"barricade": int(bars.get(id, BOARD_HP if first == BOARDED else 0)),
-		"locked": first == LOCKED}
+		"locked": bool(locks.get(id, first == LOCKED))}

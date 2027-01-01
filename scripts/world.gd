@@ -77,6 +77,7 @@ var dynamic_root: Node3D  # ground items, built objects, vehicles
 # Shared world state. Host is authoritative; clients hold copies of doors/ground/built/vehicles.
 var door_state := {}  # door id -> bool open
 var door_barricade := {}  # door id -> int barricade hp
+var door_locks := {}  # door id -> bool, over what the seed says
 var window_broken := {}  # window id (windows.gd) -> bool, only for windows someone changed
 var window_bars := {}  # window id -> int hp of the boards
 const STREET_LIGHTS := 3
@@ -552,7 +553,7 @@ func _finish_chunk() -> void:
 	# A door may have changed while the chunk was in parts.
 	for d in chunk.find_children("*", "", true, false):
 		if d.get_script() == DOOR_SCRIPT:
-			var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, d.id)
+			var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, d.id, door_locks)
 			d.apply_state(info["open"], info["barricade"], true, info["locked"])
 	_set_cells(_work["solid"], true)
 	_set_weights(_work["weighted"], 4.0)
@@ -1094,6 +1095,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 	_receive_world.rpc_id(id, GameState.world_seed, GameState.day, GameState.time,
 		door_state, door_barricade, ground, built, vehicle_state, corpses)
 	_window_state.rpc_id(id, window_broken, window_bars)
+	_door_lock_state.rpc_id(id, door_locks)
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
@@ -1288,14 +1290,15 @@ func _find_door(id: String) -> Node:
 
 ## {open, barricade, locked}
 func door_info(id: String) -> Dictionary:
-	return BreakIn.door(door_state, door_barricade, GameState.world_seed, id)
+	return BreakIn.door(door_state, door_barricade, GameState.world_seed, id, door_locks)
 
 
-## Host. A player pried, pulled planks off or struck a door ("pry", "planks", "bash").
+## Host. A player pried, picked, pulled planks off or struck a door ("pry", "pick", "planks", "bash").
 @rpc("any_peer", "call_local", "reliable")
 func request_break(id: String, how: String) -> void:
 	var rough := how.ends_with(BreakIn.ROUGH)
-	how = how.trim_suffix(BreakIn.ROUGH)
+	var bare := how.ends_with(BreakIn.BARE)
+	how = how.trim_suffix(BreakIn.ROUGH).trim_suffix(BreakIn.BARE)
 	if not multiplayer.is_server() or not BreakIn.NOISE.has(how):
 		return
 	var p := entities.get_node_or_null(str(_sender()))
@@ -1305,16 +1308,19 @@ func request_break(id: String, how: String) -> void:
 		return
 	var info := door_info(id)
 	var boarded: bool = info["barricade"] > 0
-	var fits: bool = {"pry": info["locked"] and not boarded, "planks": boarded, "bash": info["locked"] or boarded}[how]
+	var fits: bool = {"pry": info["locked"] and not boarded, "pick": info["locked"] and not boarded,
+		"planks": boarded, "bash": info["locked"] or boarded}[how]
 	if info["open"] or not fits:
 		return
 	noise(d.global_position, BreakIn.NOISE[how])
 	match how:
 		"pry":
 			_apply_door.rpc(id, true, 0)
+		"pick":
+			_apply_door_lock.rpc(id, false)
 		"planks":
 			_apply_door.rpc(id, false, 0)
-			if rough and randf() < BreakIn.ROUGH_LOSE:
+			if (rough and randf() < BreakIn.ROUGH_LOSE) or (bare and randf() < BreakIn.BARE_LOSE):
 				_toast.rpc_id(_sender(), "The planks split: nothing to keep")
 			else:
 				_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS, 0)
@@ -1341,17 +1347,58 @@ func request_door(id: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _apply_door(id: String, open_now: bool, barricade: int) -> void:
+	var still_locked: bool = not open_now and door_info(id)["locked"]  # boards and blows leave the lock
 	door_state[id] = open_now
 	door_barricade[id] = barricade
+	if open_now:
+		door_locks.erase(id)  # a door that was opened is not locked any more
+	elif still_locked:
+		door_locks[id] = true
 	var d := _find_door(id)
 	if d:
-		d.apply_state(open_now, barricade)
+		d.apply_state(open_now, barricade, false, still_locked)
+
+
+## Host. A player indoors turns the lock of a shut outer door.
+@rpc("any_peer", "call_local", "reliable")
+func request_lock(id: String, on: bool) -> void:
+	if not multiplayer.is_server() or id.contains("_r"):
+		return
+	var p := entities.get_node_or_null(str(_sender()))
+	var d := _find_door(id)
+	if p == null or d == null or p.dead or door_info(id)["open"] or not is_indoors(p.position) \
+			or not GEOM.same_level(p.position.y, d.global_position.y) \
+			or p.position.distance_to(d.global_position) > BreakIn.REACH + 1.0:
+		return
+	_apply_door_lock.rpc(id, on)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_door_lock(id: String, on: bool) -> void:
+	door_locks[id] = on
+	var d := _find_door(id)
+	if d:
+		var info := door_info(id)
+		d.apply_state(info["open"], info["barricade"], true, on)
+		Sfx.play("locked", d.global_position)
+
+
+@rpc("authority", "reliable")
+func _door_lock_state(locks: Dictionary) -> void:
+	door_locks = locks
+	for d in get_tree().get_nodes_in_group("doors"):
+		var info := door_info(d.id)
+		d.apply_state(info["open"], info["barricade"], true, info["locked"])
 
 
 @rpc("any_peer", "call_local", "reliable")
 func request_barricade(id: String, hp: int) -> void:
-	if multiplayer.is_server() and not door_info(id)["locked"]:  # boarding and unboarding would open the lock
-		_apply_door.rpc(id, false, _built_hp(clampi(hp, 1, 80)))
+	if not multiplayer.is_server():
+		return
+	var p := entities.get_node_or_null(str(_sender()))
+	if door_info(id)["locked"] and (p == null or not is_indoors(p.position)):  # a locked door is boarded from inside
+		return
+	_apply_door.rpc(id, false, _built_hp(clampi(hp, 1, 80)))
 
 
 ## Host only. A wall or barricade's hp with its builder's profession applied.
@@ -1529,7 +1576,8 @@ func _at_window(id: String) -> Node3D:
 	return p
 
 
-## Host. A player broke the glass, or pulled the boards off ("planks", with BreakIn.ROUGH without a crowbar).
+## Host. A player broke the glass, struck the boards ("bash"), or pulled them off ("planks", with BreakIn.ROUGH for a
+## hammer and BreakIn.BARE for bare hands).
 @rpc("any_peer", "call_local", "reliable")
 func request_window(id: String, how: String) -> void:
 	if not multiplayer.is_server() or _at_window(id) == null:
@@ -1544,10 +1592,14 @@ func request_window(id: String, how: String) -> void:
 		_apply_window.rpc(id, true, 0)
 		if randf() < Windows.CUT_CHANCE:
 			_window_cut.rpc_id(_sender())
+	elif how == "bash" and info["barricade"] > 0:
+		noise(at, BreakIn.NOISE["bash"])
+		_apply_window.rpc(id, info["broken"], int(info["barricade"]) - 1)
 	elif how.begins_with("planks") and info["barricade"] > 0:
 		noise(at, BreakIn.NOISE["planks"])
 		_apply_window.rpc(id, info["broken"], 0)
-		if how.ends_with(BreakIn.ROUGH) and randf() < BreakIn.ROUGH_LOSE:
+		if (how.ends_with(BreakIn.ROUGH) and randf() < BreakIn.ROUGH_LOSE) \
+				or (how.ends_with(BreakIn.BARE) and randf() < BreakIn.BARE_LOSE):
 			_toast.rpc_id(_sender(), "The planks split: nothing to keep")
 		else:
 			_grant.rpc_id(_sender(), "plank", BreakIn.PLANKS if info["placed"] else Windows.SEED_PLANKS, 0)
@@ -2908,7 +2960,7 @@ func _save_data() -> Dictionary:
 		"game": Net.GAME_VERSION, "name": Net.player_name, "played": roundi(played),
 		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
-		"doors": door_state, "barricades": door_barricade, "windows": window_broken, "window_bars": window_bars,
+		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
 		"containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
@@ -2942,6 +2994,7 @@ func _load_save(data: Dictionary) -> void:
 	for k in data.get("last_bags", {}):
 		last_bags[str(k)] = int(data["last_bags"][k])
 	door_state = data.get("doors", {})
+	door_locks = data.get("locks", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
 		door_barricade[k] = int(data["barricades"][k])

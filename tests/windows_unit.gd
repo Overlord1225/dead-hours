@@ -172,8 +172,27 @@ func _check_windows() -> void:
 
 	reset(Windows.BOARDED)
 	await frames(3)
-	check("a boarded window without a tool", p.near_verb == "LOCKED", p.near_verb)
+	check("a boarded window without a tool offers hands", p.near_verb == "PLANKS", p.near_verb)
 	check("boards block sight", Senses.blocked(space, eye, head))
+	p.window_tap(win)
+	await frames(360)
+	check("by hand it is not done in 6 s", world.window_info(win["id"])["barricade"] > 0 and not p._window_task.is_empty())
+	await frames(390)
+	check("by hand the boards come off in 12 s", world.window_info(win["id"])["barricade"] == 0 and p._window_task.is_empty())
+
+	reset(Windows.BOARDED, ["bat"])
+	p.inv.equipped = p.inv.stacks[0]
+	p.stamina = 100.0
+	await frames(3)
+	check("a weapon bashes the boards", p.near_verb == "BASH", p.near_verb)
+	p.window_tap(win)
+	for i in 1800:
+		await physics_frame
+		if world.window_info(win["id"])["barricade"] == 0:
+			break
+	await frames(3)
+	check("and gets through them, keeping no planks", world.window_info(win["id"])["barricade"] == 0
+		and p.inv.count_of("plank") == 0 and p._window_task.is_empty())
 	reset(Windows.BOARDED, ["crowbar"])
 	p.window_tap(win)
 	await frames(330)
