@@ -25,6 +25,7 @@ const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
 const WAKE_DIST := 3.0  # m: a lurking zombie gets up for a player this near, with nothing between
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
+const SIGHT_SLACK := 1.5  # m
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
 const ARM_PROBE := 0.75  # m, a little past the reach of an outstretched arm
 
@@ -61,6 +62,7 @@ var _investigate := Vector3.ZERO
 var _investigate_t := 0.0
 var _chased: Node3D  # the player last seen, or lately lost to the stairs
 var _lost_t := 0.0  # s since sight of _chased was lost
+var _near := false  # within sight range at the last frame
 var _sense_t := 0.0  # until the next look
 var _phase := randf()  # spreads the looks of a horde over frames: the second look comes this early
 var _target: Node3D  # the player in sight at the last look
@@ -117,8 +119,10 @@ func _process(delta: float) -> void:
 	# By day an aimed gun is seen along as far as it reaches.
 	# One seen lying down stays in sight a while, or it would pass for dead.
 	_seen_t = SEEN_KEEP if downed and visible else maxf(0.0, _seen_t - delta)
-	var near: bool = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0)
-	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
+	# One seen is lost a little further out than it is found, or it blinks at the edge.
+	var reach: float = maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0
+	_near = d < (reach + SIGHT_SLACK if _near else reach)
+	visible = (_near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
 		and get_tree().current_scene.can_see(position)
 	_arm_t -= delta
 	if visible and _arm_t <= 0.0:
