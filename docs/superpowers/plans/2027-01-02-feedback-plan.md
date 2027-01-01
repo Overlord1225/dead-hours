@@ -94,5 +94,12 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 - Animals and predators, hordes, ambushes, military encampments, more base building, 3D view toggle, boats and ships.
 - Flashlights for seeing farther at night (only a gun flashlight exists).
 
-## Order for tomorrow
-Batch 1, then 2, then 3, then 4, then 5. This is likely more than one day; release after each finished batch so there is always something to test.
+## Order (owner, 2027-01-01, replaces the earlier order)
+1. Banaue map (`2026-12-31-banaue-design.md`).
+2. Batch 5, then 4, 3, 2, 1. Bugs come last so that anything broken along the way is fixed there.
+3. If still possible: save-and-quit loses up to 10 s, city drive test fails, join-client updates, barricade and bed ignore walls, gun fires before aim, the two unclear 0.20 items (ask).
+
+## Testing and release (owner, 2027-01-01)
+- No full test suite. Run only the tests that touch the change.
+- No release per batch. One big release at the end for the owner to test.
+- Claude playtests the game before that release. This replaces "release after each finished batch" and the release rule above.
