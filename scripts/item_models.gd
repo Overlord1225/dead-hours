@@ -111,6 +111,12 @@ static func _item(st: SurfaceTool, id: String) -> void:
 			_carton(st, Vector3(0.16, 0.06, 0.11), Color("#6a5a42"), Color("#4a3f30"))
 			for i in 5:
 				_rod(st, Vector3(-0.07 + 0.035 * i, 0.066, -0.06), Vector3(-0.05 + 0.03 * i, 0.066, 0.07), 0.006, IRON)
+		"lockpick":
+			_bx(st, Vector3(0.16, 0.008, 0.09), Vector3(0, 0.004, 0), Color("#4a3f30"))
+			for z in [-0.025, 0.02]:
+				_rod(st, Vector3(-0.09, 0.014, z), Vector3(0.08, 0.014, z), 0.005, IRON.lightened(0.3))
+			_rod(st, Vector3(0.08, 0.014, -0.025), Vector3(0.095, 0.014, -0.045), 0.005, IRON.lightened(0.3))
+			_rod(st, Vector3(-0.09, 0.014, 0.02), Vector3(-0.09, 0.014, 0.05), 0.005, IRON.lightened(0.3))
 		"hammer":
 			_rod(st, Vector3(-0.18, 0.025, 0), Vector3(0.14, 0.025, 0), 0.022, WOOD)
 			_bx(st, Vector3(0.055, 0.055, 0.17), Vector3(0.16, 0.03, 0), IRON)

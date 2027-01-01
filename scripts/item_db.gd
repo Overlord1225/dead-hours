@@ -30,6 +30,7 @@ const ITEMS := {
 	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 20, "color": "#a47148"},
 	"nails": {"name": "Nails", "type": "material", "weight": 0.02, "stack": 80, "color": "#777777"},
 	"hammer": {"name": "Hammer", "type": "tool", "weight": 1.0, "stack": 1, "color": "#555555"},
+	"lockpick": {"name": "Lock pick", "type": "tool", "weight": 0.05, "stack": 5, "color": "#8c949c"},
 	"matches": {"name": "Matches", "type": "tool", "weight": 0.05, "stack": 20, "color": "#d35400"},
 	"fuel_can": {"name": "Fuel can (10 L)", "type": "fuel", "weight": 8.0, "stack": 1, "color": "#c0392b"},
 	"fuel_can_empty": {"name": "Empty fuel can", "type": "fuel", "weight": 0.8, "stack": 1, "color": "#7a4a42"},

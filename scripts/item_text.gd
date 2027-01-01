@@ -27,6 +27,7 @@ const ABOUT := {
 	"seed_potato": "Eyes sprouting already. Plant them in soil.",
 	"pipe": "A length of lead pipe with tape round the grip.",
 	"bat": "A barangay league bat.",
+	"lockpick": "A bent pick and a wrench. Opens a lock quietly, and may snap.",
 	"crowbar": "Swings well, and opens what is locked or jammed.",
 	"shovel": "Digs graves. A poor weapon, but it will do.",
 	"axe": "Heavy and deep cutting. One at a time.",
