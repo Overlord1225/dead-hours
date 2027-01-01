@@ -12,7 +12,8 @@ const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
 const MAX_RADIUS := 115.0  # pixels: the owner found a ring as big as the panel too large
 
-var beside := Vector2.ZERO  # the right edge of the colour button, in the wheel's pixels: the ring sits by it
+var button_at := Vector2.ZERO  # the middle of the colour button, in the wheel's pixels: the ring grows out of it
+var grown := 1.0  # 0..1 while it grows out of the button; only the picture, a finger counts at full size
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
 var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
 var title := ""
@@ -37,6 +38,10 @@ func open(new_title: String, choices: Array, now: String, at: Vector2) -> void:
 	_opening = true
 	_pressed = false
 	visible = true
+	grown = 34.0 / MAX_RADIUS  # the button's own size
+	create_tween().tween_method(func(v: float):
+		grown = v
+		queue_redraw(), grown, 1.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	queue_redraw()
 
 
@@ -46,7 +51,7 @@ func close() -> void:
 
 func _middle() -> Vector2:
 	var r := MAX_RADIUS + 12.0
-	return Vector2(clampf(beside.x + r, r, size.x - r), clampf(beside.y + 48.0, r, size.y - r))
+	return Vector2(clampf(button_at.x, r, size.x - r), clampf(button_at.y, r, size.y - r))
 
 
 func _radius() -> float:
@@ -127,6 +132,7 @@ func _draw() -> void:
 	var mid := _middle()
 	var r := _radius()
 	var hole := r * BAND
+	draw_set_transform(mid * (1.0 - grown), 0.0, Vector2(grown, grown))  # about the middle
 	for i in colors.size():
 		draw_colored_polygon(_segment(i), Color(colors[i]))
 		var edge := Vector2.from_angle(-PI * 0.5 + TAU * (i + 0.5) / colors.size())

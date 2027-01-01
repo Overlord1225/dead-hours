@@ -335,8 +335,8 @@ func open_wheel(key: String, title: String, at: Vector2) -> void:
 	_wheel_key = key
 	var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
 	var button: Control = _color_buttons[key]
-	var edge := button.get_global_transform_with_canvas() * Vector2(button.size.x + 16.0, button.size.y * 0.5)
-	_wheel.beside = _wheel.get_global_transform_with_canvas().affine_inverse() * edge
+	var centre := button.get_global_transform_with_canvas() * (button.size * 0.5)
+	_wheel.button_at = _wheel.get_global_transform_with_canvas().affine_inverse() * centre
 	_wheel.open(title, choices, "#" + _color_of(key).to_html(false), at)
 
 
