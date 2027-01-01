@@ -101,7 +101,7 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 1. Banaue map (`2026-12-31-banaue-design.md`).
 2. Batch 5, then 4, 3, 2, 1. Bugs come last so that anything broken along the way is fixed there.
 3. A round of its own for the maps, houses and interior design, after the bug fixes (owner, 2027-01-01). Includes props placed where they do not belong, such as basketball hoops, and the loot of all maps, the Forest map's places included (discuss loot with the owner first).
-4. A round of its own for multiplayer: assign each player a colour and outline players in it (owner, 2027-01-01).
+4. A round of its own for multiplayer: assign each player a colour and outline players in it (owner, 2027-01-01). Also: players ride vehicles together up to the seat count (car 4, motorcycle 2; passenger code exists, check it in real two-player play), and a talk with the owner about servers.
 5. A round of its own for sound: music, sound effects and ambience (owner, 2027-01-01). Now: all effects are generated in code (`scripts/sfx.gd`); there is no music. Owner, 2027-01-01: use free recorded sounds and music (licences that allow it, credited), polish the simple effects too, and start after the owner has tested the release.
 6. Leftovers, on their own day: save-and-quit loses up to 10 s, city drive test fails, join-client updates, barricade and bed ignore walls, gun fires before aim, the two unclear 0.20 items (ask).
 
