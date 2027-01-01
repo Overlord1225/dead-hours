@@ -222,10 +222,16 @@ func _check_through_walls() -> void:
 	check("a living one does", world.vehicle_state["reach_car"]["seats"][0] == 1)
 	world.vehicle_state.erase("reach_car")
 
+	# The seed may lock or board a door: this one must be plain.
+	world.door_locks["reach_kit_door"] = false
+	world.door_barricade["reach_kit_door"] = 0
 	var door = load("res://scripts/door.gd").new()
 	door.id = "reach_kit_door"
 	door.rotation.y = PI * 0.5
 	add(door, SPOT + Vector3(1.5, 0, 0))
+	# The wall has windows, whole in some worlds: the kit would then rightly board one. Found boarded, they are left be.
+	var windows = load("res://scripts/windows.gd")
+	windows.forced = windows.BOARDED
 	var w := wall(SPOT + Vector3(0.7, 0, 0))
 	p.position = SPOT
 	p.inv.add("hammer", 1)
@@ -240,6 +246,7 @@ func _check_through_walls() -> void:
 	p.use_stack(kit)
 	check("it boards a door in plain reach", world.door_info("reach_kit_door")["barricade"] > 0)
 	door.free()
+	windows.forced = -1
 
 	p.position = SPOT
 	world.open_container.rpc_id(1, "wreck_1_1", "trunk")

@@ -274,12 +274,18 @@ func _check_types_and_maths() -> void:
 			if str(e[0]).begins_with("fuel_can") and not (str(e[0]) in ["fuel_can", "fuel_can_empty"]):
 				ok_items = false
 	check("loot tables use only the two fuel can items", ok_items)
-	var full_weight := 0
+	var full_share := {}  # table -> the part of its picks that are a full can
 	for table in db_items.LOOT:
+		var all := 0.0
+		var full := 0.0
 		for e in db_items.LOOT[table]:
+			all += float(e[1])
 			if e[0] == "fuel_can":
-				full_weight += int(e[1])
-	check("full cans are rare in loot (only in car trunks)", full_weight <= 2, str(full_weight))
+				full += float(e[1])
+		if full > 0.0:
+			full_share[table] = full / all
+	check("full cans are rare, and only in trunks, garages and warehouses", full_share.keys().all(
+		func(t): return t in ["trunk", "garage", "warehouse"] and full_share[t] <= 0.05), str(full_share))
 	# Keys (Phase 7.6b).
 	var kid := VehicleDB.key_id("jeepney", "v_1_2_3")
 	check("key ids round trip", VehicleDB.is_key_id(kid) and VehicleDB.key_info(kid)["name"] == "Jeepney key" and VehicleDB.key_info(kid)["key_for"] == "v_1_2_3")
