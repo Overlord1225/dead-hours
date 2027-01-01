@@ -1001,9 +1001,6 @@ func _refresh() -> void:
 	_leg_r.position.x = lx * lerpf(1.0, k[0], 0.7)
 	_base = [Vector3(0, 1.15, 0), Vector3(0, HEAD_Y, _base[1].z if _base.size() > 1 else 0.0),
 		_arm_l.position, _arm_r.position, _leg_l.position, _leg_r.position]
-	if str(_look["top_style"]) == "duster":  # one piece: it covers the bottom too
-		_look["legs_style"] = "school_skirt"  # bare legs: the dress hangs over them
-		_look["legs"] = _look["top"]
 	var z := variant if _zombie else -1
 	var g: String = _look["gender"]
 	var skin: String = _look["skin"]

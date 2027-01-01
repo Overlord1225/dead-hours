@@ -3,7 +3,7 @@ extends Node
 ## Item types: food, drink, medical, melee, firearm, ammo, tool, material, kit, clothing, seed, fuel.
 ## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
 ## clothing: "slot" (head/torso/legs/feet/belt/back), "warmth", "protect", "rain" (waterproof), "style" (how it
-## is drawn, see character_data), "carry" (kg more carried while worn), "covers_legs", "tear" (cloth it tears into).
+## is drawn, see character_data), "carry" (kg more carried while worn), "tear" (cloth it tears into).
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
@@ -145,7 +145,7 @@ const ITEMS := {
 	"sando": {"name": "Sando", "type": "clothing", "slot": "torso", "weight": 0.15, "stack": 1, "warmth": 0.05, "protect": 0.01, "durability": 30, "color": "#d6d6d6", "style": "sando", "tear": 1},
 	"basketball_jersey": {"name": "Basketball jersey", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.06, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey", "tear": 2},
 	"barong": {"name": "Barong", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.1, "protect": 0.03, "durability": 30, "color": "#e2d9bd", "style": "barong", "tear": 2},
-	"duster": {"name": "Duster", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.08, "protect": 0.02, "durability": 30, "color": "#b05a78", "style": "duster", "tear": 2, "covers_legs": true},
+	"duster": {"name": "Duster", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.08, "protect": 0.02, "durability": 30, "color": "#b05a78", "style": "duster", "tear": 2},
 	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts", "tear": 1},
 	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt", "tear": 2},
 	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers", "tear": 3},

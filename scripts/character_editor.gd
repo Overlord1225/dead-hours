@@ -356,8 +356,6 @@ func _refresh() -> void:
 	for key in _styles:
 		var row: Array = _styles[key]
 		row[0].text = "Bald" if d[key] == "bald" else str(row[1][d[key]])
-	if d["top_style"] == "duster":
-		_styles["legs_style"][0].text = "Covered by the duster"
 	for key in _strips:
 		var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
 		_strips[key].show_color(choices, "#" + _color_of(key).to_html(false))

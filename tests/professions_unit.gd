@@ -605,9 +605,21 @@ func _check_wearing() -> void:
 	check("a dropped bag takes its kilos along", is_equal_approx(p.inv.max_weight, base + 3.0), str(p.inv.max_weight))
 	put.call("jeans")
 	put.call("duster")
-	check("a duster takes the bottoms off", not p.inv.worn.has("legs") and p.look_top_style == "duster")
+	check("a duster goes over the bottoms", p.inv.worn["legs"]["id"] == "jeans" and p.look_top_style == "duster" and p.look_legs_style == "jeans")
 	put.call("jersey_shorts")
-	check("and bottoms take the duster off", not p.inv.worn.has("torso") and p.look_legs_style == "jersey_shorts")
+	check("and bottoms can be changed under it", p.inv.worn["torso"]["id"] == "duster" and p.look_legs_style == "jersey_shorts")
+	for gender in data.GENDERS:
+		var under: Dictionary = data.defaults()
+		under.merge({"gender": gender, "top_style": "duster", "top": "#b05a78", "legs_style": "trousers", "legs": "#35384f"}, true)
+		var m = load("res://scripts/character_model.gd").new()
+		root.add_child(m)
+		m.setup(Color.RED, Color.BLUE)
+		m.dress(under)
+		var drawn: Mesh = m._whole[m._leg_meshes[0]]
+		under["legs"] = "#c59b34"
+		m.dress(under)
+		check("%s: the chosen bottom is drawn under the duster" % gender, m._whole[m._leg_meshes[0]] != drawn and m._look["legs_style"] == "trousers")
+		m.free()
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
 	p.load_save(saved)
 	check("belt and bag survive a save", is_equal_approx(p.inv.max_weight, base + 3.0) and p.inv.worn["belt"]["id"] == "belt_bag")

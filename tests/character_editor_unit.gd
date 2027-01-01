@@ -168,6 +168,10 @@ func _run() -> void:
 
 	# Clothes, and a hat that still has its own colour.
 	editor.show_tab(3)
+	editor._choose("top_style", "duster")
+	editor._choose("legs_style", "jeans")
+	check("a bottom is chosen under the duster", editor._styles["legs_style"][0].text == "Jeans"
+		and editor.get_data()["legs_style"] == "jeans", editor._styles["legs_style"][0].text)
 	editor._choose("hat", "cap")
 	await frames(3)
 	for key in ["top", "legs", "shoe_color", "hat_color"]:

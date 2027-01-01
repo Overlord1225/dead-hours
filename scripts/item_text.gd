@@ -99,7 +99,7 @@ const ABOUT := {
 	"sando": "Stops almost no bites.",
 	"basketball_jersey": "Stops almost no bites.",
 	"barong": "Stops very few bites.",
-	"duster": "Covers body and legs but stops almost no bites.",
+	"duster": "Hangs to the knees, over your bottoms, but stops almost no bites.",
 	"jersey_shorts": "Stops almost no bites.",
 	"school_skirt": "Stops very few bites to your legs.",
 	"school_trousers": "Stops a few bites to your legs.",
