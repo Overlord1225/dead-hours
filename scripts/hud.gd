@@ -695,7 +695,8 @@ func _build_sleep() -> void:
 
 
 func show_death(had_items: bool = true) -> void:
-	toggle_chat(false)
+	hide_sleep()
+	toggle_pause(false)
 	toggle_panel(false)
 	var over: bool = get_tree().current_scene.world_over
 	_had_items = had_items
@@ -769,6 +770,7 @@ func toggle_pause(force = null) -> void:
 	toggle_chat(false)
 	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
 	if want:
+		hide_sleep()
 		toggle_panel(false)
 		_pause_map.text = str(UI.MAPS.get(GameState.map_name, [GameState.map_name])[0])
 	_pause_menu.visible = want
@@ -1154,8 +1156,10 @@ func _store(s: Dictionary) -> void:
 	var count: int = int(s["count"])
 	var dur: int = int(s.get("dur", 0))
 	_sel = {}
+	var t := float(s.get("t", 0.0))
 	player.inv.remove_ref(s, count)
-	get_tree().current_scene.store_in_container.rpc_id(1, _cont_id, id, count, dur)
+	player.report_state()  # before the store, so that an item is never in both places
+	get_tree().current_scene.store_in_container.rpc_id(1, _cont_id, id, count, dur, t)
 
 
 func _take_all() -> void:

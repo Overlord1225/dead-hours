@@ -1038,7 +1038,7 @@ func aim_sight() -> float:
 func _auto_attack() -> void:
 	if _next_action(aim_dir) == "weapon" and Combat.is_ranged(weapon_stats()["class"]) \
 			and not (locked != null and _lock_t >= Combat.LOCK_SECONDS):
-		var down := _stomp_target(aim_dir)
+		var down := _stomp_target()
 		if down != null:
 			_stomp(down)
 		return
@@ -2164,7 +2164,7 @@ func _weapon_target(dir: Vector3) -> Node3D:
 
 
 ## The nearest downed zombie a boot reaches towards `dir`, else null.
-func _stomp_target(dir: Vector3) -> Node3D:
+func _stomp_target() -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for t in _targets():
@@ -2173,8 +2173,6 @@ func _stomp_target(dir: Vector3) -> Node3D:
 		var to := _flat_to(t.position)
 		var d := to.length()
 		if d >= best_d or d > Combat.STOMP_RANGE:
-			continue
-		if d >= Combat.CLOSE_RANGE and to.angle_to(Vector3(dir.x, 0.0, dir.z)) > Combat.STOMP_ARC:
 			continue
 		if _line_clear(t.position):
 			best = t
@@ -2191,7 +2189,7 @@ func _next_action(dir: Vector3) -> String:
 				return "shove"
 	if _weapon_target(dir) != null:
 		return "weapon"
-	if _stomp_target(dir) != null:
+	if _stomp_target() != null:
 		return "stomp"
 	return ""
 
@@ -2228,6 +2226,9 @@ func _shove() -> void:
 
 
 func _stomp(z: Node3D) -> void:
+	var to := _flat_to(z.position)
+	if to.length() > 0.05:
+		rotation.y = atan2(to.x, to.z)
 	var combat: int = skills.lvl("combat")
 	_spend_stamina(Combat.STOMP_STAMINA)
 	_attack_cd = Combat.STOMP_COOLDOWN * _tired()
@@ -2247,9 +2248,9 @@ func _attack() -> void:
 		"shove":
 			_shove()
 		"stomp":
-			_stomp(_stomp_target(dir))
+			_stomp(_stomp_target())
 		_:
-			var down: Node3D = _stomp_target(dir) if _gun_dry() else null
+			var down: Node3D = _stomp_target() if _gun_dry() else null
 			if down != null:
 				_stomp(down)
 			else:
@@ -2984,8 +2985,13 @@ func drop_stack(s: Dictionary) -> void:
 	var at := position + forward * 0.9
 	if not _line_clear(at):
 		at = position  # not through the wall, where it could not be picked up again
-	_world().request_drop.rpc_id(1, s["id"], s["count"], s["dur"], at)
-	inv.remove_ref(s, int(s["count"]))
+	var id: String = str(s["id"])
+	var count := int(s["count"])
+	var dur := int(s["dur"])
+	var t := float(s.get("t", 0.0))
+	inv.remove_ref(s, count)
+	report_state()  # first, on the same channel: an app killed now cannot leave the item in both places
+	_world().request_drop.rpc_id(1, id, count, dur, at, t)
 
 
 ## True if a station ("workbench") is within reach. "" (no station needed) is always true.
@@ -3085,8 +3091,12 @@ func to_save() -> Dictionary:
 	for wd in wounds:
 		wl.append({"part": wd["part"], "type": wd["type"], "treated": wd["treated"],
 			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false)})
+	var at := position
+	var car: Node3D = driving if driving else riding
+	if car != null:  # saved standing beside it: on loading they are on foot
+		at = _exit_spot(car, -1.0 if (car.stats["seat_pos"][seat_idx] as Vector3).x <= 0.0 else 1.0)
 	return {
-		"pos": [position.x, position.y, position.z], "health": health, "hunger": hunger,
+		"fall_t": _fall_t, "pos": [at.x, at.y, at.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick, "tap_day": tap_day, "tap_uses": tap_uses,
 		"infection_t": infection_t, "infection_doses": infection_doses, "infected_part": infected_part,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
@@ -3107,6 +3117,7 @@ func load_save(d: Dictionary) -> void:
 	infection_t = float(d.get("infection_t", 0.0)) if infected else 0.0  # an older save: early stage
 	infection_doses = int(d.get("infection_doses", 0)) if infected else 0
 	sick = float(d.get("sick", 0.0))
+	_fall_t = 0.0 if was_dead else float(d.get("fall_t", 0.0))
 	tap_day = int(d.get("tap_day", 0))
 	tap_uses = int(d.get("tap_uses", 0))
 	profession = str(d.get("profession", ""))

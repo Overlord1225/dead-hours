@@ -357,11 +357,12 @@ func _physics_process(delta: float) -> void:
 	if target:
 		_bite_cd -= delta
 		# A fresh look before the bite: the last one may be from before a wall came between.
-		if best < REACH and _bite_cd <= 0.0 and _sees_past(target):
+		if best < reach_to(target) and _bite_cd <= 0.0 and _sees_past(target):
 			_bite_cd = 1.0
 			_show("lunge")
 			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
-			target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
+			if not world.bite_car(target.name.to_int(), hard):
+				target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
 
 	velocity = dir * SPEED * (Combat.CRAWL_SPEED if crawler else 1.0)
 	move_and_slide()
@@ -377,6 +378,11 @@ func _physics_process(delta: float) -> void:
 				_bash_cd = 1.0
 				world.bash(c.get_meta("bash_id"), 1)
 				break
+
+
+## How near it has to be to bite. A rider sits inside a body that keeps it further off.
+func reach_to(target: Node3D) -> float:
+	return REACH + (0.7 if get_tree().current_scene._vehicle_of(target.name.to_int()) != "" else 0.0)
 
 
 ## Down or staggered: it only slides with the shove, until the time is up.

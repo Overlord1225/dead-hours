@@ -17,7 +17,6 @@ const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
 
 const STOMP_RANGE := 1.2  # m to a downed zombie
-const STOMP_ARC := 0.8  # radians, half-angle
 const STOMP_DAMAGE := 25.0
 const STOMP_COOLDOWN := 0.7
 const STOMP_STAMINA := 6.0

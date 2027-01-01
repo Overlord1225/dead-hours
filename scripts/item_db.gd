@@ -316,6 +316,8 @@ func freshness(s: Dictionary) -> String:
 	var spoil: float = float(info(s["id"]).get("spoil", 0.0))
 	if spoil <= 0.0:
 		return ""
+	if float(s.get("t", 0.0)) <= 0.0:
+		return "fresh"  # never carried yet: its time starts when someone takes it
 	var age: float = GameState.abs_hours() - float(s.get("t", 0.0))
 	if age > spoil:
 		return "rotten"
@@ -382,23 +384,31 @@ func stacks_weight(items: Array) -> float:
 
 ## Adds `count` of an item to a list of stacks, topping up existing stacks first. Durable items (weapons,
 ## clothing) never stack. No weight check: the caller decides what fits.
-func add_to_stacks(items: Array, id: String, count: int, dur: int) -> void:
+func add_to_stacks(items: Array, id: String, count: int, dur: int, t: float = 0.0) -> void:
 	var inf := info(id)
 	var max_stack: int = int(inf.get("stack", 1))
 	var durable: bool = inf.has("durability")
 	var left := count
 	if not durable:
 		for s in items:
-			if s["id"] == id and int(s["count"]) < max_stack:
+			if s["id"] == id and int(s["count"]) < max_stack and freshness(s) == freshness({"id": id, "t": t}):
 				var n := mini(max_stack - int(s["count"]), left)
 				s["count"] = int(s["count"]) + n
+				s["t"] = older(float(s.get("t", 0.0)), t)
 				left -= n
 				if left == 0:
 					return
 	while left > 0:
 		var n2 := 1 if durable else mini(max_stack, left)
-		items.append({"id": id, "count": n2, "dur": dur if durable else 0, "t": 0.0})
+		items.append({"id": id, "count": n2, "dur": dur if durable else 0, "t": t})
 		left -= n2
+
+
+## The earlier of two pick-up times, where 0 means "never carried".
+func older(a: float, b: float) -> float:
+	if a <= 0.0 or b <= 0.0:
+		return maxf(a, b)
+	return minf(a, b)
 
 
 ## Moves what fits in `free` kg out of `items` (stacks, edited in place) and returns

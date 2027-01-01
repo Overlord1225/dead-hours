@@ -1,7 +1,7 @@
 extends StaticBody3D
 ## Player-built object: wall, barrel (rain collector), campfire, crop, generator, crate, locker, workbench (a crafting station). Also the loot bag a dead player leaves.
 ## State lives in world.gd's `built` dictionary (bid -> {type, pos, rot, hp, extra}); this node is the
-## visual and the interaction. Zombies bash walls, barrels and generators via the "bash_id" meta.
+## visual and the interaction. Zombies bash everything but crops and loot bags via the "bash_id" meta.
 
 const GROW_HOURS := 48.0
 const Opening := preload("res://scripts/opening.gd")
@@ -75,7 +75,7 @@ func _ready() -> void:
 		add_child(col)
 	if type == "wall":
 		add_to_group("barriers")
-	if type == "wall" or type == "barrel" or type == "generator":
+	if type != "crop" and type != "lootbag":
 		set_meta("bash_id", "b:%d" % bid)
 
 	var mesh := MeshInstance3D.new()

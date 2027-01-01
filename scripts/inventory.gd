@@ -38,7 +38,7 @@ func is_worn(s: Dictionary) -> bool:
 
 
 ## Adds up to `count` items that fit by weight. Returns how many were added.
-func add(id: String, count: int, dur: int = -1) -> int:
+func add(id: String, count: int, dur: int = -1, t: float = 0.0) -> int:
 	var inf := ItemDB.info(id)
 	if inf.is_empty() or count <= 0:
 		return 0
@@ -50,13 +50,16 @@ func add(id: String, count: int, dur: int = -1) -> int:
 		return 0
 	var max_stack: int = inf.get("stack", 1)
 	var durable: bool = inf.has("durability")
-	var born: float = GameState.abs_hours() if inf.has("spoil") else 0.0
+	var born := 0.0
+	if inf.has("spoil"):
+		born = t if t > 0.0 else GameState.abs_hours()
 	var left := fit
 	if not durable:
 		for s in stacks:
-			if s["id"] == id and int(s["count"]) < max_stack:
+			if s["id"] == id and int(s["count"]) < max_stack and ItemDB.freshness(s) == ItemDB.freshness({"id": id, "t": born}):
 				var n := mini(max_stack - int(s["count"]), left)
 				s["count"] = int(s["count"]) + n
+				s["t"] = ItemDB.older(float(s.get("t", 0.0)), born)
 				left -= n
 				if left == 0:
 					break

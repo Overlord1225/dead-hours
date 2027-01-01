@@ -1245,6 +1245,9 @@ func _client_ready(uid: String, player_name: String) -> void:
 		_chat.note_refused(uid, player_name)
 		Net.reject_peer(id, "This server only lets in listed players. Ask an admin to run /whitelist add <name>.")
 		return
+	if _uid_taken(uid, id):
+		Net.reject_peer(id, "This character is already in the world. Wait a minute and join again.")
+		return
 	if fallen.has(uid):
 		if not Net.rules["respawn"]:
 			Net.reject_peer(id, "You died in this world and it has no respawn. Ask an admin to run /revive <name>.")
@@ -1275,6 +1278,16 @@ func _client_ready(uid: String, player_name: String) -> void:
 		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
 	_give_color(id, uid)  # before their body: it is never seen without its colour
 	_spawn_player(id, at)
+
+
+## Host: someone else is already playing the character saved under `uid`.
+func _uid_taken(uid: String, peer: int) -> bool:
+	if uid == Net.player_uid and not Net.dedicated:
+		return true
+	for other in Net.peer_uids:
+		if other != peer and str(Net.peer_uids[other]) == uid:
+			return true
+	return false
 
 
 ## Host: the colour of a player who has joined, theirs for good (player_colors.gd).
@@ -1626,7 +1639,18 @@ func bash(target: String, dmg: int) -> void:
 		if built.has(bid):
 			built[bid]["hp"] = int(built[bid]["hp"]) - dmg
 			if int(built[bid]["hp"]) <= 0:
+				_spill(bid)
 				_remove_built.rpc(bid)
+
+
+## Host: what was stored in a smashed object lies where it stood.
+func _spill(bid: int) -> void:
+	var cid := "s_%d" % bid
+	for s in container_state.get(cid, {}).get("items", []):
+		var gid := _next_id
+		_next_id += 1
+		_apply_ground.rpc(gid, str(s["id"]), int(s["count"]), int(s["dur"]), _on_floor(built[bid]["pos"]), float(s.get("t", 0.0)))
+	container_state.erase(cid)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -2019,7 +2043,7 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 		s["count"] = int(s["count"]) - n
 	else:
 		arr.remove_at(idx)
-	_grant_loot.rpc_id(who, s["id"], n, dur)
+	_grant_loot.rpc_id(who, s["id"], n, dur, float(s.get("t", 0.0)))
 	_send_container(who, cid)
 	_after_take(cid)
 
@@ -2057,11 +2081,11 @@ func _grant_many(stacks: Array, left: int) -> void:
 		var n: int = int(s["count"])
 		if int(ItemDB.info(str(s["id"])).get("stack", 1)) > 1 and randf() < 0.06 * p.skills.lvl("survival"):
 			n += 1
-		var added: int = p.inv.add(str(s["id"]), n, int(s["dur"]))
+		var added: int = p.inv.add(str(s["id"]), n, int(s["dur"]), float(s.get("t", 0.0)))
 		total += added
 		if added < n:
 			lost += n - added
-			request_drop.rpc_id(1, str(s["id"]), n - added, int(s["dur"]), p.position)
+			request_drop.rpc_id(1, str(s["id"]), n - added, int(s["dur"]), p.position, float(s.get("t", 0.0)))
 	Sfx.play("pickup")
 	var msg := "Took %d item%s" % [total, "" if total == 1 else "s"]
 	if left + lost > 0:
@@ -2110,7 +2134,7 @@ func _open_storage(who: int, cid: String) -> void:
 ## A player puts items into a crate, locker or searchable furniture. The client has already taken them out of its bag.
 ## What does not fit goes back to the player.
 @rpc("any_peer", "call_local", "reliable")
-func store_in_container(cid: String, item_id: String, count: int, dur: int) -> void:
+func store_in_container(cid: String, item_id: String, count: int, dur: int, t: float = 0.0) -> void:
 	if not multiplayer.is_server():
 		return
 	var who := _sender()
@@ -2119,16 +2143,16 @@ func store_in_container(cid: String, item_id: String, count: int, dur: int) -> v
 	if inf.is_empty() or count <= 0:
 		return
 	if not st.has("cap"):
-		_grant.rpc_id(who, item_id, count, dur)  # not a storage object: give it back
+		_grant.rpc_id(who, item_id, count, dur, t)  # not a storage object: give it back
 		return
 	var unit: float = float(inf.get("weight", 0.1))
 	var room: float = float(st["cap"]) - ItemDB.stacks_weight(st["items"])
 	var fit: int = count if unit <= 0.0 else clampi(int(floor(room / unit + 0.0001)), 0, count)
 	if fit > 0:
-		ItemDB.add_to_stacks(st["items"], item_id, fit, dur)
+		ItemDB.add_to_stacks(st["items"], item_id, fit, dur, t)
 		_forget_empty.rpc(cid)
 	if fit < count:
-		_grant.rpc_id(who, item_id, count - fit, dur)
+		_grant.rpc_id(who, item_id, count - fit, dur, t)
 		_toast.rpc_id(who, "Full: %d left in your bag" % (count - fit))
 	_send_container(who, cid)
 
@@ -2174,24 +2198,24 @@ func _scarcity() -> float:
 
 ## Loot from a container: the survival skill gives 6% per level to find one extra of a stackable item.
 @rpc("authority", "call_local", "reliable")
-func _grant_loot(item_id: String, count: int, dur: int) -> void:
+func _grant_loot(item_id: String, count: int, dur: int, t: float = 0.0) -> void:
 	var p := local_player()
 	if p and int(ItemDB.info(item_id).get("stack", 1)) > 1 and randf() < 0.06 * p.skills.lvl("survival"):
 		count += 1
 		p.toast("Found an extra one")
-	_grant(item_id, count, dur)
+	_grant(item_id, count, dur, t)
 
 
 @rpc("authority", "call_local", "reliable")
-func _grant(item_id: String, count: int, dur: int) -> void:
+func _grant(item_id: String, count: int, dur: int, t: float = 0.0) -> void:
 	var p := local_player()
 	if p == null:
 		return
-	var added: int = p.inv.add(item_id, count, dur)
+	var added: int = p.inv.add(item_id, count, dur, t)
 	Sfx.play("pickup")
 	if added < count:
 		p.toast("Too heavy, dropped some")
-		request_drop.rpc_id(1, item_id, count - added, dur, p.position)
+		request_drop.rpc_id(1, item_id, count - added, dur, p.position, t)
 	else:
 		p.toast("+%d %s" % [count, ItemDB.item_name(item_id)])
 
@@ -2239,17 +2263,17 @@ func _on_floor(pos: Vector3) -> Vector3:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func request_drop(item_id: String, count: int, dur: int, pos: Vector3) -> void:
+func request_drop(item_id: String, count: int, dur: int, pos: Vector3, t: float = 0.0) -> void:
 	if not multiplayer.is_server():
 		return
 	var gid := _next_id
 	_next_id += 1
-	_apply_ground.rpc(gid, item_id, count, dur, _on_floor(pos))
+	_apply_ground.rpc(gid, item_id, count, dur, _on_floor(pos), t)
 
 
 @rpc("authority", "call_local", "reliable")
-func _apply_ground(gid: int, item_id: String, count: int, dur: int, pos: Vector3) -> void:
-	ground[gid] = {"id": item_id, "count": count, "dur": dur, "pos": pos}
+func _apply_ground(gid: int, item_id: String, count: int, dur: int, pos: Vector3, t: float = 0.0) -> void:
+	ground[gid] = {"id": item_id, "count": count, "dur": dur, "pos": pos, "t": t}
 	_make_ground_node(gid)
 
 
@@ -2273,7 +2297,7 @@ func request_pickup(gid: int) -> void:
 		return
 	var g: Dictionary = ground[gid]
 	_remove_ground.rpc(gid)
-	_grant.rpc_id(_sender(), g["id"], g["count"], g["dur"])
+	_grant.rpc_id(_sender(), g["id"], g["count"], g["dur"], float(g.get("t", 0.0)))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2312,8 +2336,10 @@ func request_place(type: String, pos: Vector3, rot: float, hp_bonus: int, extra:
 			hp = BARREL_HP
 		"generator":
 			hp = GENERATOR_HP
-		"campfire", "crop", "crate", "locker", "workbench":
+		"crop":
 			hp = 1
+		"campfire", "crate", "locker", "workbench":
+			hp = BARREL_HP
 		_:
 			return
 	var bid := _next_id
@@ -2884,6 +2910,16 @@ func _apply_hp(vid: String, hp: float) -> void:
 		v.hp = hp
 
 
+## Host: a zombie bites at `peer`. In a closed car that still holds, the car takes it instead and this is true.
+func bite_car(peer: int, dmg: float) -> bool:
+	var vid := _vehicle_of(peer)
+	var v: Node3D = _vehicle_nodes.get(vid)
+	if v == null or bool(v.stats.get("open", false)) or v.hp <= 0.0:
+		return false
+	_apply_hp.rpc(vid, maxf(0.0, v.hp - dmg))
+	return true
+
+
 func _near_peer(peer: int, pos: Vector3, radius: float) -> bool:
 	var pl := entities.get_node_or_null(str(peer))
 	return pl != null and Vector2(pl.position.x - pos.x, pl.position.z - pos.z).length() <= radius
@@ -3142,7 +3178,7 @@ func _save_data() -> Dictionary:
 	var g := {}
 	for gid in ground:
 		var e: Dictionary = ground[gid]
-		g[str(gid)] = {"id": e["id"], "count": e["count"], "dur": e["dur"], "pos": _vec_to_arr(e["pos"])}
+		g[str(gid)] = {"id": e["id"], "count": e["count"], "dur": e["dur"], "pos": _vec_to_arr(e["pos"]), "t": e.get("t", 0.0)}
 	var bl := {}
 	for bid in built:
 		var e: Dictionary = built[bid]
@@ -3153,6 +3189,10 @@ func _save_data() -> Dictionary:
 		var body: Dictionary = corpses[cid]
 		bodies[cid] = {"name": body["name"], "pos": _vec_to_arr(body["pos"]), "rot": body["rot"], "born": body["born"],
 			"crawler": body.get("crawler", false)}
+	for vid in _vehicle_nodes:  # a car being driven is only copied into its state on the way out
+		var car: Node3D = _vehicle_nodes[vid]
+		if car.driver != 0:
+			vehicle_state[vid].merge({"pos": car.position, "rot": car.rotation.y, "fuel": car.fuel, "hp": car.hp}, true)
 	var veh := {}
 	for vid in vehicle_state:
 		var st: Dictionary = vehicle_state[vid]
@@ -3219,7 +3259,7 @@ func _load_save(data: Dictionary) -> void:
 	ground = {}
 	for k in data.get("ground", {}):
 		var e: Dictionary = data["ground"][k]
-		ground[int(k)] = {"id": str(e["id"]), "count": int(e["count"]), "dur": ItemDB.valid_dur(str(e["id"]), int(e["dur"])), "pos": _arr_to_vec(e["pos"])}
+		ground[int(k)] = {"id": str(e["id"]), "count": int(e["count"]), "dur": ItemDB.valid_dur(str(e["id"]), int(e["dur"])), "pos": _arr_to_vec(e["pos"]), "t": float(e.get("t", 0.0))}
 	built = {}
 	for k in data.get("built", {}):
 		var e: Dictionary = data["built"][k]
@@ -3292,13 +3332,8 @@ func save_now() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		var lp := local_player()
-		if lp and lp.hud.is_chat_open():
-			lp.hud.toggle_chat(false)
-		elif lp:
-			if lp.created:
-				lp.hud.toggle_pause()
-			else:
-				lp.hud.escape()
+		if lp and not loading and not lp.dead:
+			lp.hud.escape()
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		var p := local_player()
