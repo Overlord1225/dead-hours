@@ -37,6 +37,7 @@ HAMLET = (6, 14)
 TREES = {"deep forest": 1.0, "woodlot": 0.5, "river and rock": 0.2, "hamlet": 0.1, "village": 0.08, "clearing": 0.1,
          "roadside": 0.09, "town": 0.04, "old terraces": 0.08, "terraces": 0.012}  # of the 36 places of a chunk
 PLAIN_VEHICLES = ("sedan", "tricycle", "jeepney", "van")
+SHIFTS = sorted(((dx, dz) for dx in range(-6, 7, 2) for dz in range(-6, 7, 2)), key=lambda o: (o[0] ** 2 + o[1] ** 2, o))
 
 
 def _pick(table, roll):
@@ -136,9 +137,16 @@ class _Town:
             shape = self.catalog.shape(name)
             w, d = shape["size"]
             deep = d if abs(nz) >= abs(nx) else w
+            spots = []
             for extra in extras:
                 reach = half + 1 + deep / 2 + extra + abs(nx * nz) * min(w, d)  # a slanted way needs more room
-                x, z = math.floor(px + nx * reach - w / 2 + 0.5), math.floor(pz + nz * reach - d / 2 + 0.5)
+                spots.append((math.floor(px + nx * reach - w / 2 + 0.5), math.floor(pz + nz * reach - d / 2 + 0.5)))
+            # One chunk only: the game draws a building that is cut by a chunk border with flat roofs.
+            tries = [(x + dx, z + dz) for x, z in spots for dx, dz in SHIFTS
+                     if self.osm._one_chunk(shape, x + dx, z + dz)]
+            if max(w, d) > 12:  # a big one may cross, if it has to
+                tries += spots
+            for x, z in tries:
                 x1 = max([x + w] + [x + math.ceil(a) for a, _ in shape["pumps"]])
                 z1 = max([z + d] + [z + math.ceil(b) for _, b in shape["pumps"]])
                 if self.fits(x, z, x1, z1, 1, lot):
@@ -544,7 +552,7 @@ def build(osm, out_dir):
              "trails": p["trails"] + p["made"] + lanes["trails"]}
     t = _Town(osm, p, masks, lines)
     pools, plots, waits = _settle(t)
-    patches.pools(masks, pools)
+    patches.pools(masks, pools, _grown(t.built, 2))
     t.ways |= masks["water"]
     done("%d buildings" % len(t.spots))
 

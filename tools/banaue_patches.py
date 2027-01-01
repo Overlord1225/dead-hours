@@ -137,9 +137,9 @@ def ways(osm, p, extra):
     return masks, bridges
 
 
-def pools(masks, discs):
-    """Small still water: discs of (x, z, radius), not over a way."""
-    taken = masks["roads"] | masks["tracks"] | masks["trails"]
+def pools(masks, discs, built):
+    """Small still water: discs of (x, z, radius), not over a way or a cell of `built`."""
+    taken = masks["roads"] | masks["tracks"] | masks["trails"] | built
     for x, z, r in discs:
         where = clip(int(x - r), int(z - r), int(x + r) + 1, int(z + r) + 1)
         gz, gx = np.mgrid[where[0].start:where[0].stop, where[1].start:where[1].stop] - HALF + 0.5
