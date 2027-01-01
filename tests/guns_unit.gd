@@ -45,10 +45,10 @@ func _process(_delta: float) -> bool:
 		if not weapons.has(id) or weapons.mesh_of(id).get_surface_count() == 0:
 			bad += id + " has no model; "
 		meshes[str(weapons.mesh_of(id).get_aabb())] = true
-		var pic: String = ui.PICTURE_OF.get(id, "")
-		if not ui.STENCILS.has(pic):
+		var pic: Image = ui.item_icon(id, 64).get_image()
+		if pic.get_used_rect().size.x < 8:
 			bad += id + " has no picture; "
-		pics[pic] = true
+		pics[pic.get_data()] = true
 		said[text.about(id)] = true
 		roles["%s %s %s %s" % [st["damage"], st["cooldown"], st["mag"], st["reload"]]] = true
 		if not Combat.KNOCKDOWN.has(st["class"]):

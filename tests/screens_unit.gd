@@ -276,14 +276,45 @@ func _gear() -> void:
 	hud.toggle_panel(true)
 	hud._on_tab(hud.Tab.GEAR)
 	await frames(6)
-	check("Gear shows the worn jacket", words(gear._side).contains("Torso: Jacket"), words(gear._side))
+	await click(button_in(gear, "Slot_outer").get_global_rect().get_center())
+	check("Gear shows the worn jacket", words(gear._side).contains("Outer: Jacket"), words(gear._side))
 	check("Gear's buttons are large enough", small_buttons(gear).is_empty(), str(small_buttons(gear)))
 	button_in(gear._side, "Wear_leather_jacket").pressed.emit()
 	await frames(2)
-	check("Wear puts on the one from the bag", p.inv.worn["torso"]["id"] == "leather_jacket")
+	check("Wear puts on the one from the bag", p.inv.worn["outer"]["id"] == "leather_jacket")
 	button_in(gear._side, "TakeOff").pressed.emit()
 	await frames(2)
-	check("Take off empties the slot", not p.inv.worn.has("torso") and words(gear._side).contains("Torso: nothing"))
+	check("Take off empties the slot", not p.inv.worn.has("outer") and words(gear._side).contains("Outer: nothing"))
+	for id in ["tshirt", "hoodie"]:
+		p.inv.add(id, 1)
+		p.wear_stack(p.inv.stacks[-1])
+	p.wear_stack(p.inv.stacks[0])  # the jacket, over both
+	p._update_look()
+	check("three tops are worn at once", p.inv.worn.size() >= 3 and p.inv.worn["torso"]["id"] == "tshirt"
+		and p.inv.worn["mid"]["id"] == "hoodie" and p.inv.worn["outer"]["id"] == "jacket", str(p.inv.worn.keys()))
+	check("the outermost shows, the next one under it", p.look_top_style == "jacket" and p.look_data()["under_style"] == "hoodie",
+		str(p.look_data()))
+	var all: float = p._protection("torso")
+	var best: float = float(root.get_node("/root/ItemDB").info("jacket")["protect"])
+	check("layers stop more than one, to a limit", all > best and all <= p.LAYER_PROTECT_CAP, "%.3f %.3f" % [all, best])
+	var heavy: float = p.inv.weight()
+	p.heat = 1.4
+	var wrapped: float = p._heat_felt()
+	for slot in ["mid", "outer"]:
+		p.take_off(slot)
+	check("layers make the heat worse", wrapped > p._heat_felt() and is_equal_approx(p._heat_felt(), 1.4), "%.3f" % wrapped)
+	p.heat = 1.0
+	check("every layer is carried weight", heavy >= float(root.get_node("/root/ItemDB").info("jacket")["weight"]) + float(root.get_node("/root/ItemDB").info("hoodie")["weight"])
+		+ float(root.get_node("/root/ItemDB").info("tshirt")["weight"]), "%.2f" % heavy)
+	# an old save: every top sat in "torso"
+	var old: Dictionary = p.inv.to_save()
+	var at := 0
+	for i in old["stacks"].size():
+		if old["stacks"][i]["id"] == "hoodie":
+			at = i
+	old["worn"] = {"torso": at}
+	p.inv.load_save(old)
+	check("an old save's hoodie moves to the middle layer", p.inv.worn.has("mid") and not p.inv.worn.has("torso"), str(p.inv.worn.keys()))
 	await click(button_in(gear, "Slot_weapon").get_global_rect().get_center())
 	check("an empty slot can be picked", gear.picked == "weapon", gear.picked)
 	button_in(gear._side, "Wear_bat").pressed.emit()

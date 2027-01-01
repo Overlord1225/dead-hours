@@ -6,6 +6,8 @@ extends StaticBody3D
 const GROW_HOURS := 48.0
 const Opening := preload("res://scripts/opening.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Outline := preload("res://scripts/outline.gd")
+const PlayerColors := preload("res://scripts/player_colors.gd")
 
 var bid := 0
 var type := "wall"
@@ -107,6 +109,9 @@ func _ready() -> void:
 	if type == "lootbag":
 		mesh.free()
 		_backpack(color)
+		var whose := int(_extra().get("color", -1))  # the player who dropped it (world.gd)
+		if whose >= 0 and whose < PlayerColors.COLORS.size():
+			Outline.add(self, PlayerColors.COLORS[whose], 0.035)
 	else:
 		add_child(mesh)
 

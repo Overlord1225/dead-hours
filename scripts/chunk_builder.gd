@@ -786,6 +786,7 @@ func _build_cart(chunk: Node3D, cart: Dictionary, solid: Array, cids: Array) -> 
 
 ## All the trunks of a chunk are one body: a forest chunk holds some forty.
 func _build_trees(chunk: Node3D, trees: Array, solid: Array) -> void:
+	chunk.set_meta("trees", trees)  # for world.under_tree
 	if trees.is_empty():
 		return
 	var body := StaticBody3D.new()

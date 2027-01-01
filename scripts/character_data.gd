@@ -69,7 +69,7 @@ const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "
 	"assault_rifle", "compact_rifle", "military_rifle", "improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow"]
 ## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
 ## "towel" (the face towel, no longer worn) keeps its place, sent as "none": saves and other devices go by position.
-const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color"]  # new ones at the end
+const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color", "under", "under_style"]  # new ones at the end
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
 	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
@@ -163,7 +163,7 @@ static func defaults() -> Dictionary:
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
 		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
 		"build": "average", "hat": "none", "glasses": "none", "belt": "none", "back": "none", "slung": "none",
-		"hat_color": ""}
+		"hat_color": "", "under": "", "under_style": ""}
 
 
 ## Returns a complete, valid look/profession dictionary. Unknown or malformed values fall back to defaults,
@@ -186,6 +186,11 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	var hat := str(d.get("hat_color", ""))  # "" is the hat's own colour
 	if hat.length() == 7 and hat.begins_with("#") and Color.html_is_valid(hat):
 		out["hat_color"] = hat.to_lower()
+	# The top worn under the one that shows, if any (player.gd).
+	var under := str(d.get("under", ""))
+	if under.length() == 7 and under.begins_with("#") and Color.html_is_valid(under) and TOP_STYLES.has(str(d.get("under_style", ""))):
+		out["under"] = under.to_lower()
+		out["under_style"] = str(d["under_style"])
 	if PROFESSIONS.has(str(d.get("profession", ""))):
 		out["profession"] = str(d["profession"])
 	return out

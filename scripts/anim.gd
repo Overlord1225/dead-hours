@@ -9,7 +9,7 @@ extends RefCounted
 ## 0 up, 1.57 ahead; a gun 0 level). plant: false when the feet do not have to reach the floor.
 
 ## Fighting moves, as character_model.act numbers them.
-const ACTS := ["swing", "shot", "stomp", "shove"]
+const ACTS := ["swing", "shot", "stomp", "shove", "kick", "ram"]  # the last two break doors and boards
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab", "reach", "reach_up", "crouch"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
@@ -25,7 +25,7 @@ const UPPER := ["blunt", "blade", "thrust", "sling", "recoil", "shove", "aim", "
 ## name -> [seconds of the whole move in the mock-up, where in it the game starts, where it ends]
 const CLIPS := {
 	"blunt": [1.1, 0.2, 1.0], "blade": [0.9, 0.2, 1.0], "thrust": [1.2, 0.25, 1.0], "sling": [1.8, 0.66, 1.0],
-	"recoil": [0.9, 0.3, 0.75], "shove": [0.9, 0.15, 1.0], "stomp": [0.7, 0.0, 1.0],
+	"recoil": [0.9, 0.3, 0.75], "shove": [0.9, 0.15, 1.0], "stomp": [0.7, 0.0, 1.0], "kick": [0.8, 0.0, 1.0], "ram": [0.8, 0.0, 1.0],
 	"eat": [1.6, 0.0, 1.0], "drink": [2.2, 0.0, 1.0], "craft": [1.6, 0.0, 1.0], "bandage": [1.6, 0.0, 1.0],
 	"search": [1.6, 0.0, 1.0], "door": [0.6, 0.0, 1.0], "car": [0.8, 0.0, 1.0], "grab": [1.2, 0.0, 1.0],
 	"reach": [1.1, 0.0, 1.0], "reach_up": [1.2, 0.0, 1.0], "crouch": [1.3, 0.0, 1.0],
@@ -60,6 +60,10 @@ static func act_clip(kind: int, cls: String) -> String:
 			return "shove"
 		"shot":
 			return "sling" if cls == "sling" else "recoil"
+		"kick":
+			return "kick"
+		"ram":
+			return "ram"
 	match cls:
 		"blunt":
 			return "blunt"
@@ -315,6 +319,20 @@ static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") 
 			return keys(t, [[0.0, {}], [0.34, {"hr": -1.75, "kr": 1.9, "kl": 0.15, "lean": -0.14, "head": 0.35, "ol": 0.35, "or": 0.35,
 				"al": -0.35, "ar": -0.25, "el": -1.0, "er": -1.0}],
 				[0.48, down], [0.68, down], [1.0, {}]])
+		"kick":  # the knee up, then the sole driven into it, the body leaning away
+			var out := {"hr": -1.5, "kr": 0.05, "hl": 0.12, "kl": 0.2, "lean": -0.42, "head": 0.35, "al": -0.8, "ar": 0.6, "el": -0.9,
+				"er": -0.6, "ol": 0.5, "or": 0.55, "twist": -0.2, "z": 0.2}
+			return keys(t, [[0.0, {}], [0.3, {"hr": -1.6, "kr": 2.1, "kl": 0.2, "lean": -0.1, "al": -0.6, "ar": 0.3, "el": -1.2,
+				"er": -1.0, "ol": 0.35, "or": 0.35, "twist": 0.2, "z": -0.08}],
+				[0.48, out], [0.64, out], [0.82, {"hr": -1.0, "kr": 1.6, "lean": -0.1, "ol": 0.2, "or": 0.2}], [1.0, {}]])
+		"ram":  # drawn back with the arm tucked in, then the whole shoulder thrown at it
+			var wind := {"z": -0.35, "twist": -0.55, "lean": -0.1, "tip": 0.08, "hl": -0.35, "kl": 0.55, "hr": 0.4, "kr": 0.5,
+				"al": -0.5, "el": -2.0, "ar": 0.15, "er": -2.4, "or": -0.1, "ol": -0.2, "head": 0.1}
+			var hit := {"z": 0.42, "twist": 1.35, "lean": 0.38, "tip": -0.28, "hl": -0.9, "kl": 0.85, "hr": 0.7, "kr": 0.15,
+				"al": -0.4, "el": -2.1, "ar": 0.35, "er": -2.5, "or": -0.2, "ol": -0.25, "head": 0.25, "look": -1.0, "roll": -0.25}
+			var back := {"z": 0.16, "twist": 0.6, "lean": 0.08, "tip": -0.08, "hl": -0.4, "kl": 0.45, "hr": 0.35, "kr": 0.3,
+				"al": -0.4, "el": -1.4, "ar": 0.15, "er": -1.8, "look": -0.3}
+			return keys(t, [[0.0, {}], [0.3, wind], [0.48, hit], [0.6, hit], [0.76, back], [1.0, {}]])
 		"eat", "drink":  # no item: the right hand goes to the mouth
 			var low := {"al": 0.0, "ar": -0.35, "er": -1.2, "or": -0.25}
 			var mouth := {"al": 0.0, "ar": -1.55, "er": -2.2, "or": -0.15, "erz": -0.85, "head": 0.1}
@@ -401,13 +419,31 @@ static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") 
 				[0.45, {"pitch": -1.6, "y": 0.2, "hl": -0.6, "kl": 0.7, "hr": -0.15, "al": -2.7, "ar": -2.5, "ol": 0.6, "or": 0.7, "plant": false}],
 				[0.55, {"pitch": -1.52, "y": 0.17, "hl": -0.2, "kl": 0.3, "al": -2.8, "ar": -0.3, "ol": 0.7, "or": 1.0, "plant": false, "roll": 0.4}],
 				[1.0, {"pitch": -1.55, "y": 0.16, "hl": -0.15, "kl": 0.25, "al": -2.8, "ar": -0.2, "ol": 0.7, "or": 1.05, "plant": false, "roll": 0.45}]])
-		"getup":
+		"getup":  # up on the hands, one leg drawn under, onto a knee, a push off it and up
 			var flat := {"pitch": -1.55, "y": 0.16, "al": -0.2, "ar": -0.3, "ol": 0.8, "or": 0.9, "plant": false}
-			return keys(t, [[0.0, flat], [0.14, flat],
-				[0.36, {"y": -0.68, "lean": -0.15, "hl": -1.5, "kl": 0.3, "hr": -1.7, "kr": 1.2, "al": 0.5, "ar": 0.6, "el": 0.0, "er": 0.0, "plant": false, "head": 0.3}],
-				[0.6, {"y": -0.34, "lean": 0.9, "hl": -0.2, "kl": 1.8, "hr": -1.4, "kr": 1.5, "al": -1.0, "ar": -0.6, "plant": false, "head": -0.5}],
-				[0.82, {"lean": 0.7, "hl": -0.7, "kl": 1.0, "hr": -0.2, "kr": 0.8, "al": -0.9, "ar": -0.8, "roll": 0.4}],
-				[1.0, {"lean": 0.15, "al": -1.3, "ar": -1.2, "roll": 0.15}]])
+			var sit := {"y": -0.73, "z": -0.6, "lean": -0.5, "hl": -1.6, "kl": 0.15, "hr": -2.2, "kr": 1.8, "al": 0.9, "ar": 0.85,
+				"el": -0.1, "er": -0.1, "ol": 0.35, "or": 0.35, "head": 0.45, "plant": false}
+			var tuck := {"y": -0.66, "z": -0.4, "lean": 0.35, "hl": -1.3, "kl": 2.5, "hr": -2.2, "kr": 1.8, "al": 0.5, "ar": -0.9,
+				"el": -0.2, "er": -0.6, "ol": 0.4, "twist": 0.35, "head": 0.1, "plant": false}
+			var knee := {"z": -0.12, "hl": -1.5, "kl": 1.5, "hr": 0.05, "kr": 1.6, "lean": 0.35, "al": -0.55, "el": -0.7, "ar": -0.75,
+				"er": -0.35, "head": -0.1, "y": -0.4, "plant": false}
+			var push := {"hl": -0.95, "kl": 1.35, "hr": 0.3, "kr": 0.9, "lean": 0.65, "al": -0.8, "el": -0.3, "ar": -0.8,
+				"er": -0.3, "head": -0.45, "y": -0.21, "plant": false}
+			return keys(t, [[0.0, flat], [0.08, flat], [0.28, sit], [0.46, tuck], [0.64, knee], [0.8, push], [1.0, {}]])
+		"zgetup":  # the dead: bolt upright from the waist, then over onto hands and knee, and lurching up
+			var flat := {"pitch": -1.55, "y": 0.16, "al": -0.1, "ar": -0.15, "ol": 0.5, "or": 0.7, "plant": false}
+			var stir := flat.duplicate()
+			stir.merge({"head": 0.7, "roll": 0.5, "ar": -0.7, "er": -1.2}, true)
+			var bolt := {"y": -0.73, "z": -0.6, "lean": 0.05, "hl": -1.57, "kl": 0.05, "hr": -1.57, "kr": 0.2, "al": -1.45,
+				"ar": -1.3, "el": -0.1, "er": -0.1, "head": -0.15, "roll": 0.55, "plant": false}
+			var roll := {"y": -0.65, "z": -0.4, "lean": 0.75, "twist": 0.6, "tip": 0.2, "hl": -1.3, "kl": 2.4, "hr": -1.5, "kr": 0.5,
+				"al": -0.9, "ar": 0.35, "el": -0.2, "er": -0.1, "head": 0.4, "roll": 0.2, "plant": false}
+			var crawl := {"z": -0.12, "hl": -1.5, "kl": 1.5, "hr": 0.05, "kr": 1.6, "lean": 1.15, "al": -1.5, "ar": -1.35, "el": -0.1,
+				"er": -0.25, "head": -0.9, "roll": -0.2, "y": -0.4, "plant": false}
+			var lurch := {"hl": -0.6, "kl": 1.15, "hr": 0.2, "kr": 0.8, "lean": 0.85, "al": -0.35, "ar": -0.2, "head": 0.45,
+				"roll": 0.55, "tip": -0.12, "y": -0.14, "plant": false}
+			return keys(t, [[0.0, flat], [0.08, flat], [0.2, stir], [0.36, bolt], [0.46, bolt], [0.58, roll], [0.72, crawl],
+				[0.86, lurch], [1.0, {"lean": 0.15, "al": -1.3, "ar": -1.2, "roll": 0.15}]])
 		"death":
 			return keys(t, [[0.0, {}], [0.15, {"lean": -0.2, "head": -0.4, "al": -0.5, "ar": -0.3, "ol": 0.5, "or": 0.6}],
 				[0.32, {"hl": -0.8, "kl": 1.6, "hr": -0.6, "kr": 1.3, "lean": 0.35, "head": 0.5, "ol": 0.3, "or": 0.3}],

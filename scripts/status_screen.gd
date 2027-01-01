@@ -394,6 +394,8 @@ func _item_button(id: String, call: Callable) -> void:
 	var b := UI.button("%s (%d)" % [ItemDB.item_name(id), have], 0, 92, "Primary", "", 28)
 	b.name = "Use_" + id
 	b.icon = UI.item_icon(id, 56)
+	for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)  # its own colours, not the button's ink
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(call)
 	_side.add_child(b)

@@ -51,6 +51,7 @@ const VehicleSpawn := preload("res://scripts/vehicle_spawn.gd")
 const Exterior := preload("res://scripts/exterior.gd")
 const Mountain := preload("res://scripts/mountain.gd")
 const PEEK_RADIUS := 3.2  # m of the view around the player that trees do not cover
+const TREE_SHADE := 1.4  # m from a trunk that still counts as under its leaves
 const WALL_T := 0.3
 const WALL_H := 2.4
 const DOOR_HP := 6
@@ -796,6 +797,32 @@ func can_see(pos: Vector3) -> bool:
 	return _indoor_view == null or _indoor_view.sees(pos)
 
 
+## True if `pos` stands under the leaves of a tree, or the leaves hang between it and the camera.
+func under_tree(pos: Vector3) -> bool:
+	var lp := local_player()
+	if lp == null or lp.cam == null:
+		return false
+	var to_eye: Vector3 = lp.cam.global_basis.z
+	var at := Vector2(pos.x, pos.z)
+	var c := MAP.chunk_of(pos)
+	for x in [-1, 0, 1]:
+		for z in [-1, 0, 1]:
+			var chunk: Node3D = _chunks.get(c + Vector2i(x, z))
+			if chunk == null:
+				continue
+			for t: Vector2 in chunk.get_meta("trees", []):
+				var away := at.distance_to(t)
+				if away > 8.0:
+					continue
+				if away < TREE_SHADE:
+					return true
+				for y: float in [1.8, 2.6, 3.4]:  # where the leaves are
+					var along := (y - 1.1) / maxf(to_eye.y, 0.2)
+					if (at + Vector2(to_eye.x, to_eye.z) * along).distance_to(t) < TREE_SHADE:
+						return true
+	return false
+
+
 ## True if a wall, a shut door or a roof stands between `from` and the camera. `own` is not in its own way.
 func camera_hides(from: Vector3, own: Object = null) -> bool:
 	var lp := local_player()
@@ -905,6 +932,7 @@ func _update_silhouettes(delta: float) -> void:
 	for p in get_tree().get_nodes_in_group("players"):
 		# Legs, body and head: a yard fence that covers the legs counts.
 		p.hidden_from_camera = [0.4, 1.1, 1.7].any(func(h): return camera_hides(p.position + Vector3(0.0, h, 0.0)))
+		p.under_leaves = under_tree(p.position)
 	for z in get_tree().get_nodes_in_group("zombies"):
 		z._model.set_silhouette(outdoors and z.visible and _behind_building(z.position))
 
@@ -2212,6 +2240,8 @@ func spawn_loot_bag(pos: Vector3, owner: String, items: Array) -> int:
 	var now := GameState.abs_hours()
 	var extra := {"locked_until": now + ItemDB.LOOT_BAG_OWNER_HOURS,
 		"despawn": now + ItemDB.LOOT_BAG_OWNER_HOURS + ItemDB.LOOT_BAG_OPEN_HOURS}
+	if player_colors.has(owner):
+		extra["color"] = player_colors[owner]  # the index only: the uid never leaves the host
 	container_state["s_%d" % bid] = {"items": _norm_stacks(items)}
 	bag_owners[bid] = owner
 	_apply_built.rpc(bid, "lootbag", _on_floor(pos), 0.0, 1, extra)
@@ -3404,6 +3434,9 @@ func _load_save(data: Dictionary) -> void:
 	player_colors = {}
 	for k in data.get("colors", {}):  # none in a save from before 0.26
 		player_colors[str(k)] = int(data["colors"][k])
+	for bid in bag_owners:  # packs dropped before 0.28 have no colour yet
+		if built.has(bid) and player_colors.has(bag_owners[bid]):
+			built[bid]["extra"]["color"] = player_colors[bag_owners[bid]]
 	fallen = data.get("fallen", {})
 	_next_id = int(data.get("next_id", 1))
 

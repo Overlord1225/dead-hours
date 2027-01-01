@@ -146,5 +146,7 @@ func load_save(d: Dictionary) -> void:
 	for slot in w:
 		var i := int(w[slot])
 		if i >= 0 and i < stacks.size():
-			worn[str(slot)] = stacks[i]
+			# A save from before 0.28 has every top in "torso": a hoodie or a jacket moves to its own layer.
+			var own: String = ItemDB.wear_slot(str(stacks[i]["id"]))
+			worn[own if str(slot) == "torso" and own != "" else str(slot)] = stacks[i]
 	changed.emit()

@@ -217,7 +217,7 @@ func _row(e: Dictionary) -> Button:
 		b.add_theme_stylebox_override(state, style)
 	b.pressed.connect(_choose.bind(e))
 	var ink: Color = UI.INK if chosen else UI.TEXT
-	var pic := UI.icon_rect(UI.item_icon(_out(e), 56), ink)
+	var pic := UI.icon_rect(UI.item_icon(_out(e), 56), UI.item_tint(_out(e), ink))
 	pic.position = Vector2(6, 18)
 	pic.size = Vector2(60, 60)
 	b.add_child(pic)
@@ -315,7 +315,7 @@ func _draw_detail() -> void:
 		card.add_theme_stylebox_override("panel", UI.box(UI.INK, 0, 2))
 		var row := UI.hbox(10)
 		card.add_child(row)
-		var pic := UI.icon_rect(UI.item_icon(part, 40), UI.BONE)
+		var pic := UI.icon_rect(UI.item_icon(part, 40), UI.item_tint(part))
 		pic.custom_minimum_size = Vector2(44, 44)
 		row.add_child(pic)
 		var l := UI.label(ItemDB.item_name(part), 28)

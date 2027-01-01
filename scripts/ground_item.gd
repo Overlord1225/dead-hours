@@ -5,6 +5,7 @@ const WeaponModels := preload("res://scripts/weapon_models.gd")
 const ItemModels := preload("res://scripts/item_models.gd")
 const GROUND_SIZE := 1.25  # a little over life size, to be made out from the camera
 const STONE_SIZE := 2.4  # stones are small and the colour of the road: larger still
+const Outline := preload("res://scripts/outline.gd")
 
 var gid := 0
 var item_id := ""
@@ -16,11 +17,14 @@ func _ready() -> void:
 	add_to_group("interactables")
 	if WeaponModels.has(item_id) and item_id != "stone":  # stones lie in a heap of their own (item_models.gd)
 		_lie_down()
+		Outline.add(self, Outline.ITEM, Outline.ITEM_GROW / GROUND_SIZE)
 		return
 	var thing := ItemModels.build_item(item_id)
 	thing.scale = Vector3.ONE * (STONE_SIZE if item_id == "stone" else GROUND_SIZE)
 	thing.rotation.y = fmod(gid * 2.4, TAU)
 	add_child(thing)
+	# The rim is as wide on the ground whatever the model is scaled by.
+	Outline.add(self, Outline.ITEM, Outline.ITEM_GROW / thing.scale.x)
 
 
 ## A weapon or an attachment, flat on the ground, turned by chance but the same for everyone.

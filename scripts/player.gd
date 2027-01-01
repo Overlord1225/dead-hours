@@ -100,7 +100,11 @@ const BARRICADE_HP := 15
 const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.075, "bite": 0.125, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
-const PART_SLOTS := {"head": ["head"], "torso": ["torso"], "arms": ["torso"], "legs": ["legs", "feet"]}
+const PART_SLOTS := {"head": ["head"], "torso": ["torso", "mid", "outer"], "arms": ["torso", "mid", "outer"], "legs": ["legs", "feet"]}
+const LAYER_PROTECT_CAP := 0.65  # the most that tops worn over one another stop
+const WARM_ENOUGH := 0.45  # warmth of the tops that the heat does not punish: one jacket
+const WARM_MOST := 0.6  # warmth above that counts no further
+const WARM_THIRST := 0.5  # extra thirst in the heat for each unit of it
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 
@@ -130,10 +134,10 @@ var stealth_level := 0  # replicated so the host's zombies can scale how far the
 var crouching := false  # replicated: zombies notice a crouched player from less far away
 var sprinting := false
 var stance := 0  # replicated: 0 none, 1 melee, 2 gun
-var action := 0:  # replicated: counts fighting moves, the last two bits say which (see character_model.act)
+var action := 0:  # replicated: counts fighting moves, the last three bits say which (see character_model.act)
 	set(v):
 		if v != action and _heard_action and _model:
-			_model.act(v % 4)
+			_model.act(v % 8)
 		action = v
 		_heard_action = true
 var _heard_action := false  # another peer's first value is history, not a move to show
@@ -264,6 +268,7 @@ var _resting := 0.0
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var hidden_from_camera := false  # a wall, door or roof is in the way (world.gd), so the line shows
+var under_leaves := false  # a tree is over them (world.gd): the line shows through the leaves
 var _bubble: Label3D
 var _bubble_t := 0.0
 var _enter_was := false
@@ -512,6 +517,9 @@ func _process(_delta: float) -> void:
 		shape = 2 if unseen else int(hidden_from_camera)
 	elif is_multiplayer_authority() and not dead and not in_car:
 		shape = int(hidden_from_camera)
+	# Leaves are thinned to dots over a player, so nothing solid is "in front": the whole line is drawn.
+	if under_leaves and shape != 2 and not dead and not in_car and (through or is_multiplayer_authority()):
+		shape = 3
 	_model.set_friend_shape(shape)
 	collision_layer = 0 if (dead or in_car) else 1
 	_light.visible = (not dead) and not unseen and GameState.daylight() < 0.5
@@ -1492,7 +1500,9 @@ func _update_look() -> void:
 	look_beard = look_base["beard"]
 	look_beard_color = look_base["beard_color"]
 	# Worn clothing covers what was chosen in the creator.
-	var torso := _worn_info("torso")
+	var tops: Array = ItemDB.TOP_LAYERS.filter(func(s): return inv.worn.has(s)).map(_worn_info)
+	var torso: Dictionary = {} if tops.is_empty() else tops[-1]  # the outermost shows
+	var under: Dictionary = tops[-2] if tops.size() > 1 else {}
 	var legs := _worn_info("legs")
 	var feet := _worn_info("feet")
 	look_top = str(torso.get("color", look_base["top"]))
@@ -1507,6 +1517,8 @@ func _update_look() -> void:
 		extra["hat_color"] = ""  # a worn hat has its own colour, not the one chosen for the creator's
 	extra["belt"] = str(_worn_info("belt").get("style", "none"))
 	extra["back"] = str(_worn_info("back").get("style", "none"))
+	extra["under"] = str(under.get("color", ""))
+	extra["under_style"] = str(under.get("style", ""))
 	extra["slung"] = "none"
 	for s in inv.stacks:  # the first long weapon carried but not in hand
 		if CharData.SLUNGS.has(str(s["id"])) and not inv.is_equipped(s):
@@ -1527,11 +1539,30 @@ func _worn_info(slot: String) -> Dictionary:
 
 
 func _protection(part: String) -> float:
-	var p := 0.0
+	var best := 0.0
+	var through := 1.0  # the share of bites that gets past every layer
 	for slot in PART_SLOTS[part]:
-		if inv.worn.has(slot):
-			p = maxf(p, float(ItemDB.info(inv.worn[slot]["id"]).get("protect", 0.0)))
-	return minf(p, 0.9)
+		var p := float(_worn_info(slot).get("protect", 0.0))
+		best = maxf(best, p)
+		through *= 1.0 - p
+	if part in ["torso", "arms"]:  # tops add up, to a limit; trousers and shoes do not overlap
+		best = maxf(best, minf(1.0 - through, LAYER_PROTECT_CAP))
+	return minf(best, 0.9)
+
+
+## How warm the tops worn are together.
+func layer_warmth() -> float:
+	var w := 0.0
+	for slot in ItemDB.TOP_LAYERS:
+		w += float(_worn_info(slot).get("warmth", 0.0))
+	return w
+
+
+## The heat's thirst multiplier, more of it for one wrapped in layers.
+func _heat_felt() -> float:
+	if heat <= 1.0:
+		return heat
+	return heat * (1.0 + clampf(layer_warmth() - WARM_ENOUGH, 0.0, WARM_MOST) * WARM_THIRST)
 
 
 # ---------------------------------------------------------------- survival and wounds
@@ -1633,7 +1664,7 @@ func _hunger_mult() -> float:
 
 
 func _thirst_mult() -> float:
-	return heat * (SICK_THIRST if sick > 0.0 else 1.0) * _mod("thirst_drain")
+	return _heat_felt() * (SICK_THIRST if sick > 0.0 else 1.0) * _mod("thirst_drain")
 
 
 func _fatigue_mult() -> float:
@@ -1808,8 +1839,8 @@ func create_character(choice: Dictionary) -> void:
 		inv.add(it[0], it[1], dur)
 	for s in inv.stacks:
 		var info: Dictionary = ItemDB.info(s["id"])
-		if info.get("type", "") == "clothing" and not inv.worn.has(info["slot"]):
-			inv.worn[info["slot"]] = s
+		if info.get("type", "") == "clothing" and not inv.worn.has(ItemDB.wear_slot(s["id"])):
+			inv.worn[ItemDB.wear_slot(s["id"])] = s
 	for type in ["firearm", "melee"]:  # starts with the weapon in hand
 		var found: Array = inv.stacks.filter(func(s): return ItemDB.info(s["id"]).get("type", "") == type)
 		if inv.equipped.is_empty() and not found.is_empty():
@@ -2034,7 +2065,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		_window_task["t"] = BreakIn.BASH_PERIOD
 		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BASH_STAMINA)
-		_show_move(0)
+		_show_bash()
 		_world().play_fx.rpc("swing", position)
 		_world().request_window.rpc_id(1, w["id"], "bash")
 		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
@@ -2231,7 +2262,16 @@ func _tired() -> float:
 ## Shows a fighting move on every peer: 0 swing, 1 shot, 2 stomp, 3 shove.
 func _show_move(kind: int) -> void:
 	@warning_ignore("integer_division")
-	action = (action / 4 + 1) * 4 + kind
+	action = (action / 8 + 1) * 8 + kind
+
+
+var _bash_blows := 0
+
+
+## Breaking in is done with the body: a kick, then a shoulder, and so on.
+func _show_bash() -> void:
+	_bash_blows += 1
+	_show_move(4 + _bash_blows % 2)
 
 
 ## Pushes every standing zombie around the player away, without harm.
@@ -2536,7 +2576,7 @@ func _tick_break(delta: float, input: Vector2) -> void:
 		_break_t = BreakIn.BARE_BASH_PERIOD if bare else BreakIn.BASH_PERIOD
 		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BARE_BASH_STAMINA if bare else BreakIn.BASH_STAMINA)
-		_show_move(0)
+		_show_bash()
 		w.play_fx.rpc("swing", position)
 		if not boarded:
 			_bashed[_break_door.id] = _bashed.get(_break_door.id, 0) + 1
@@ -2916,7 +2956,7 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 
 
 func wear_stack(s: Dictionary) -> void:
-	var slot: String = ItemDB.info(s["id"]).get("slot", "")
+	var slot: String = ItemDB.wear_slot(s["id"])
 	if slot.is_empty():
 		return
 	if inv.worn.has(slot) and is_same(inv.worn[slot], s):

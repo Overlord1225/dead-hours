@@ -93,6 +93,7 @@ const GAITS := {
 }
 
 const LINE_COLOR := Color(0.55, 0.75, 0.95)  # for one without a colour of their own
+const SPOTTED := Color(1.0, 0.62, 0.05)
 const MASK_CODE := """
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
@@ -126,16 +127,17 @@ static var _mats := {}
 static var _meshes := {}
 static var _halves := {}  # limb mesh -> [the part above the joint, the part below]
 static var _silhouette_mat: StandardMaterial3D
-static var _outline_mat: StandardMaterial3D
+static var _rims := {}  # colour and whether lying -> the zombie's rim
 static var _unseen_mat: StandardMaterial3D
 static var _line_shaders := {}  # name -> Shader
 var team: Variant  # the Color of this player's line, null for none (player.gd)
 var friend_shape := 0  # see set_friend_shape
 var _mask_mat: ShaderMaterial  # marks the body on screen, so that the line goes around it and never over it
-var _line_mats: Array = [null, null]  # the line of friend_shape 1 and of 2
+var _line_mats: Array = [null, null]  # the line where something is in front, and the line drawn always
 var _solid := {}  # part -> its own material, while only the line is drawn
 var _shaded := false  # the silhouette is asked for
 var outlined := false  # a zombie the attack reaches (player.gd)
+var spotting := false  # a zombie that has seen the local player (zombie.gd)
 
 var variant := 0  # which clothes and tears a zombie has, an index into ZOMBIE_LOOKS
 var _look: Dictionary = {}  # a character_data dictionary
@@ -367,6 +369,13 @@ func set_outline(on: bool) -> void:
 	_overlay()
 
 
+## An amber rim on a zombie that has seen the local player. The attack's red goes over it.
+func set_spotting(on: bool) -> void:
+	if on != spotting:
+		spotting = on
+		_overlay()
+
+
 ## The player's colour, null for none. It is the colour of the line around them (set_friend_shape).
 func set_team(color: Variant) -> void:
 	if typeof(color) == typeof(team) and color == team:
@@ -378,7 +387,8 @@ func set_team(color: Variant) -> void:
 
 
 ## A thin line around the body, by which a hidden player is found: 0 none, 1 where something stands in front of the
-## body (which is drawn as usual), 2 the line and nothing else, for one who would not be drawn at all.
+## body (which is drawn as usual), 2 the line and nothing else, for one who would not be drawn at all, 3 the line all
+## round a body that is drawn as usual, under a tree.
 func set_friend_shape(mode: int) -> void:
 	if _torso == null or mode == friend_shape:
 		return
@@ -389,11 +399,12 @@ func set_friend_shape(mode: int) -> void:
 	if mode != 0:
 		if _mask_mat == null:
 			_mask_mat = _shader_mat("mask", MASK_CODE, 106)
-		if _line_mats[mode - 1] == null:
+		var i := 0 if mode == 1 else 1
+		if _line_mats[i] == null:
 			var code := LINE_CODE if mode == 1 else LINE_CODE.replace("depth_test_inverted", "depth_test_disabled")
-			_line_mats[mode - 1] = _shader_mat("line%d" % mode, code, 107)
-			_line_mats[mode - 1].set_shader_parameter("color", _line_color())
-		_mask_mat.next_pass = _line_mats[mode - 1]
+			_line_mats[i] = _shader_mat("line%d" % i, code, 107)
+			_line_mats[i].set_shader_parameter("color", _line_color())
+		_mask_mat.next_pass = _line_mats[i]
 	if mode == 2:
 		if _unseen_mat == null:
 			_unseen_mat = StandardMaterial3D.new()
@@ -422,6 +433,14 @@ static func _shader_mat(key: String, code: String, priority: int) -> ShaderMater
 	return m
 
 
+static func _flat_line(color: Color) -> ShaderMaterial:
+	var mask := _shader_mat("mask", MASK_CODE, 106)
+	var line := _shader_mat("line1", LINE_CODE.replace("depth_test_inverted", "depth_test_disabled"), 107)
+	line.set_shader_parameter("color", color)
+	mask.next_pass = line
+	return mask
+
+
 static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -437,15 +456,21 @@ static func _rim(color: Color, grow: float) -> StandardMaterial3D:
 func _overlay() -> void:
 	if _torso == null:
 		return
-	if outlined and _outline_mat == null:
-		_outline_mat = _rim(Color(0.93, 0.06, 0.05), 0.025)
+	var rim: Material = null
+	if outlined or spotting:
+		var color := Color(0.93, 0.06, 0.05) if outlined else SPOTTED
+		var key := "%s%s" % [color.to_html(), crawler]
+		if not _rims.has(key):
+			# A body on the ground is half in it, which would eat a swollen rim: it gets a line drawn over all.
+			_rims[key] = _flat_line(color) if crawler else _rim(color, 0.025)
+		rim = _rims[key]
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()
 		_silhouette_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_silhouette_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_silhouette_mat.depth_test = BaseMaterial3D.DEPTH_TEST_INVERTED
 		_silhouette_mat.albedo_color = Color(0.55, 0.75, 0.95, 0.55)
-	var want: Material = _silhouette_mat if _shaded else (_outline_mat if outlined else null)
+	var want: Material = _silhouette_mat if _shaded else rim
 	if friend_shape != 0:
 		want = _mask_mat
 	if _torso.material_overlay == want:
@@ -477,7 +502,7 @@ func _parts() -> Array:
 	return [_torso, _head] + _arm_meshes + _leg_meshes + _lowers
 
 
-## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove.
+## A move of a fighting player: 0 swing, 1 shot, 2 stomp, 3 shove, 4 kick, 5 shoulder (breaking in).
 func act(kind: int) -> void:
 	_act = kind
 	_start(Anim.act_clip(kind, _weapon_class()))
@@ -596,6 +621,8 @@ func _advance(delta: float, moving: bool) -> void:
 			_clip_t = 0.0
 		return
 	if held != _was_held:
+		if _was_held == "sleep" and held == "" and not moving:
+			_start("getup")  # off the bed or the ground, not snapped upright
 		_marks.clear()
 		_was_held = held
 		_held_t = 0.0
@@ -669,7 +696,8 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			p = Anim.moving(name, cycle, amount, _clock)
 		"fall", "getup", "death":
 			var long := _getup_seconds() if name == "getup" else Anim.seconds(name)
-			p = Anim.pose(name, Anim.time_of(name, _played(name) / long), _clock)
+			var shown: String = "zgetup" if _zombie and name == "getup" else name
+			p = Anim.pose(shown, Anim.time_of(name, _played(name) / long), _clock)
 		"climb":
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry":
@@ -855,6 +883,11 @@ func _effects(name: String, delta: float) -> void:
 					Fx.spray(host, muzzle, ahead * 14.0 + Vector3(0, 2.0, 0), 0.04, 8, Color("#ff4326"), 0.09, 3.0, 0.9)
 				else:
 					Fx.muzzle(host, muzzle, ahead)
+		"kick", "ram":
+			if _reached("hit", t, 0.48):  # dust and splinters off what was struck
+				var at := floor_at + ahead * 0.75 + Vector3(0, 1.0 if name == "kick" else 1.3, 0)
+				Fx.puff(host, at, Fx.DUST, 0.09, 0.5)
+				Fx.spray(host, at, Vector3(0, 0.8, 0) - ahead * 0.9, 0.7, 8, Color("#a9835a"), 0.045)
 		"stomp":
 			if _reached("stomp", t, 0.46):
 				Fx.puff(host, floor_at + ahead * 0.3 + Vector3(0, 0.04, 0), Fx.DUST, 0.07, 0.4)
@@ -964,6 +997,7 @@ func set_crawler(on: bool) -> void:
 		_joints[2].add_child(stump)
 	stump.material_override = _mat(Color(0.29, 0.05, 0.04) if Fx.blood() > 0 else Color(0.17, 0.15, 0.14))
 	stump.visible = on
+	_overlay()
 
 
 # ---------------------------------------------------------------- meshes
@@ -1004,7 +1038,7 @@ func _refresh() -> void:
 	var z := variant if _zombie else -1
 	var g: String = _look["gender"]
 	var skin: String = _look["skin"]
-	var top: Array = [g, _look["top"], _look["top_style"], skin, z]
+	var top: Array = [g, _look["top"], _look["top_style"], skin, z, _look.get("under", ""), _look.get("under_style", "")]
 	var worn := [_look["legs_style"]]
 	for key in ["belt", "back", "slung"]:
 		worn.append(_look.get(key, "none"))
@@ -1233,6 +1267,12 @@ func _strap(st: SurfaceTool, rings: Array, x: float, front_low: float, back_low:
 
 # ---------------------------------------------------------------- body
 
+## What shows of the layer beneath an open jacket or a vest.
+func _under_color() -> Color:
+	var c := str(_look.get("under", ""))
+	return Color(c) if c != "" else SHIRT
+
+
 func _build_torso(st: SurfaceTool) -> void:
 	var female: bool = _look["gender"] == "female"
 	var style: String = _look["top_style"]
@@ -1326,7 +1366,7 @@ func _build_torso(st: SurfaceTool) -> void:
 				[0.022, 0.014], t.lightened(0.3))
 	elif style == "jacket":  # open, with a shirt under it
 		_band(st, [front.call(5), front.call(6), front.call(7), front.call(8), front.call(9), front.call(11), front.call(12)],
-			[0.012, 0.016, 0.022, 0.03, 0.038, 0.048, 0.04], SHIRT)
+			[0.012, 0.016, 0.022, 0.03, 0.038, 0.048, 0.04], _under_color())
 		for side in [-1.0, 1.0]:  # lapels
 			var x := Vector3(side, 0, 0)
 			_band(st, [front.call(8) + x * 0.037 + Vector3(0, 0, 0.003), front.call(9) + x * 0.052 + Vector3(0, 0, 0.003),
@@ -1364,7 +1404,13 @@ func _build_arm(st: SurfaceTool, side: float) -> void:
 	var sleeve: float = SLEEVES[style]
 	if _zombie and side > 0.0 and variant % 2 == 1:
 		sleeve *= 0.6
-	var t := SHIRT if style == "vest" else _color("top")
+	var t := _color("top")
+	if style == "vest":  # the sleeves are those of what is under it
+		t = _under_color()
+		var under := str(_look.get("under_style", ""))
+		if under != "":
+			sleeve = SLEEVES[under]
+			bulk = 1.12 if under == "jacket" or under == "hoodie" else 1.0
 	var s := _color("skin")
 	var wrist := -ARM_LENGTH + 0.135  # the hand is 0.135 m
 	var hz := 0.042

@@ -34,6 +34,7 @@ var hp := MAX_HP
 var downed := false  # replicated: lying on the ground, set on the host
 var crawler := false  # replicated: lost a leg and crawls, set on the host
 var lurking := false  # replicated: lies as if dead until a player is near, set on the host
+var hunting := ""  # replicated: the name of the player it has in sight, set on the host
 var moves := 0:  # replicated: counts moves seen once, the last two bits say which (MOVES). Looks only.
 	set(v):
 		if v != moves and _heard_move and _model:
@@ -78,7 +79,7 @@ func _ready() -> void:
 	_heard_move = multiplayer.is_server()
 
 	var cfg := SceneReplicationConfig.new()
-	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves", ^".:lurking"]:
+	for prop in [^".:position", ^".:rotation", ^".:downed", ^".:crawler", ^".:moves", ^".:lurking", ^".:hunting"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -113,6 +114,8 @@ func _process(delta: float) -> void:
 	if lp == null:
 		return
 	var d: float = position.distance_to(lp.position)
+	if multiplayer.is_server():
+		hunting = String(_target.name) if is_instance_valid(_target) else ""
 	# Darkness limits how far you can make out a zombie.
 	# By day an aimed gun is seen along as far as it reaches.
 	# One seen lying down stays in sight a while, or it would pass for dead.
@@ -120,6 +123,7 @@ func _process(delta: float) -> void:
 	var near: bool = d < (maxf(17.0, lp.aim_sight()) if GameState.daylight() > 0.5 else 11.0)
 	visible = (near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
 		and get_tree().current_scene.can_see(position)
+	_model.set_spotting(visible and not lp.dead and hunting == String(lp.name))
 	_arm_t -= delta
 	if visible and _arm_t <= 0.0:
 		_arm_t = ARM_CHECK
