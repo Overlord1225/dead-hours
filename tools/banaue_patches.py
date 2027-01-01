@@ -80,6 +80,27 @@ def _dry(line, wet):
     return [out[0], middle, out[1]]
 
 
+def concrete(p, x, z):
+    """True where a village road is concrete, else dirt: mostly concrete in the town and the villages near it, mostly
+    dirt farther out. Decided by 200 m square, so that a stretch keeps one surface."""
+    tx, tz = p["town_x"], p["town_z"]
+    share = 20
+    if math.hypot(x - tx, z - tz) < preview.TOWN[2] + 150:
+        share = 90
+    elif any(math.hypot(x - a, z - b) < 250 and math.hypot(a - tx, b - tz) < 1200 for _, a, b in p["first"] + p["added"]):
+        share = 60
+    return zlib.crc32(b"surface %d %d" % (int(x // 200), int(z // 200))) % 100 < share
+
+
+def _bits(line, step=20.0):
+    """The pieces of a polyline, none longer than `step` m."""
+    for (x0, z0), (x1, z1) in zip(line, line[1:]):
+        n = max(1, math.ceil(math.hypot(x1 - x0, z1 - z0) / step))
+        for i in range(n):
+            yield [(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n),
+                   (x0 + (x1 - x0) * (i + 1) / n, z0 + (z1 - z0) * (i + 1) / n)]
+
+
 def ways(osm, p, extra):
     """({roads, tracks, trails, water: mask}, [bridge]). `extra`: {kind: [polyline]} of lanes the converter adds."""
     lines = {"main": list(p["main"]), "side": list(p["side"]), "tracks": list(p["tracks"]),
@@ -100,7 +121,12 @@ def ways(osm, p, extra):
     bridges = []
     for kind in ("main", "side", "tracks", "trails"):
         for line in lines[kind]:
-            paint(masks[KEY[kind]], osm, line, WIDTH[kind])
+            if kind == "side":  # a village road is concrete in places, dirt (painted as a track) elsewhere
+                for bit in _bits(line):
+                    hard = concrete(p, (bit[0][0] + bit[1][0]) / 2, (bit[0][1] + bit[1][1]) / 2)
+                    paint(masks["roads" if hard else "tracks"], osm, bit, WIDTH[kind])
+            else:
+                paint(masks[KEY[kind]], osm, line, WIDTH[kind])
             points = list(walk(line))
             i = 0
             while i < len(points):
