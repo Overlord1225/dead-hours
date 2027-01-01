@@ -1665,6 +1665,10 @@ func create_character(choice: Dictionary) -> void:
 		var info: Dictionary = ItemDB.info(s["id"])
 		if info.get("type", "") == "clothing" and not inv.worn.has(info["slot"]):
 			inv.worn[info["slot"]] = s
+	for type in ["firearm", "melee"]:  # starts with the weapon in hand
+		var found: Array = inv.stacks.filter(func(s): return ItemDB.info(s["id"]).get("type", "") == type)
+		if inv.equipped.is_empty() and not found.is_empty():
+			inv.equipped = found[0]
 	_update_look()
 	created = true
 	hud.hide_creation()
