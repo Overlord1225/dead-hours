@@ -67,6 +67,14 @@ static func _item(st: SurfaceTool, id: String) -> void:
 			_bottle(st, Color("#8a8456"), Color("#a3472f"))
 		"dirty_water":
 			_bottle(st, Color("#7a6a45"), Color("#4a4438"))
+		"kettle":
+			_cy(st, 0.13, 0.1, 0.17, Vector3(0, 0.085, 0), tint)
+			_cy(st, 0.1, 0.055, 0.04, Vector3(0, 0.19, 0), tint.lightened(0.15))
+			_ball(st, 0.025, Vector3(0, 0.225, 0), BLACK)
+			_rod(st, Vector3(0.1, 0.06, 0), Vector3(0.22, 0.19, 0), 0.024, tint.darkened(0.1))
+			_rod(st, Vector3(-0.09, 0.17, 0), Vector3(-0.08, 0.29, 0), 0.016, BLACK)
+			_rod(st, Vector3(-0.08, 0.29, 0), Vector3(0.08, 0.29, 0), 0.022, BLACK)
+			_rod(st, Vector3(0.08, 0.29, 0), Vector3(0.09, 0.17, 0), 0.016, BLACK)
 		"water_bottle_empty":
 			_cy(st, 0.07, 0.07, 0.28, Vector3(0, 0.07, 0), Color("#a9bcc4"), along)
 			_cy(st, 0.028, 0.028, 0.05, Vector3(0, 0.07, 0.165), Color("#3f5f8a"), along)

@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## HUD exist only on the owning peer. World units are meters; the body origin is at the feet.
 
 const CORPSE := preload("res://scripts/corpse.gd")
+const Kettle := preload("res://scripts/kettle.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
@@ -2851,8 +2852,58 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		inv.add("water_bottle_empty", 1)
 
 
-## The tap runs: they drink from their hands first, and only when not thirsty fill an empty bottle, if they carry
-## one. After TAP_SAFE uses in a game day it gives nothing until the next.
+func _fill_kettle(s: Dictionary) -> void:
+	var n := mini(Kettle.SERVINGS - Kettle.servings(s), TAP_SAFE - tap_uses)
+	tap_uses += n
+	Kettle.set_water(s, Kettle.servings(s) + n, false)
+	inv.changed.emit()
+	toast("You fill the kettle with dirty water. Boil it first.")
+	if tap_uses == TAP_SAFE:
+		toast("That is all the tap gives today.")
+	Sfx.play("pickup")
+
+
+func drink_kettle(s: Dictionary) -> void:
+	if Kettle.servings(s) > 0:
+		_start_use("drink", Anim.seconds("drink"), {"kettle": s})
+
+
+func _drink_kettle(s: Dictionary) -> void:
+	if not inv.stacks.any(func(o): return is_same(o, s)) or Kettle.servings(s) <= 0:
+		return
+	var water: Dictionary = ItemDB.info(Kettle.water_id(s))
+	if water.get("dirty", false):
+		if randf() < float(water.get("sick", DIRTY_SICK)):
+			toast("Dirty water... you feel sick. Boil it first.")
+			sick = maxf(sick, SICK_RISKY)
+		else:
+			toast("Dirty water. You got away with it. Boil it first.")
+	thirst = minf(100.0, thirst + float(water["thirst"]))
+	Kettle.set_water(s, Kettle.servings(s) - 1, Kettle.boiled(s))
+	inv.changed.emit()
+
+
+## One serving into an empty bottle.
+func pour_kettle(s: Dictionary) -> void:
+	if not inv.stacks.any(func(o): return is_same(o, s)) or Kettle.servings(s) <= 0:
+		return
+	if inv.count_of("water_bottle_empty") <= 0:
+		toast("You need an empty bottle")
+		return
+	var out := Kettle.water_id(s)
+	var more := float(ItemDB.info(out)["weight"]) - float(ItemDB.info("water_bottle_empty")["weight"])
+	if inv.weight() + more > inv.max_weight + 0.0001:
+		toast("Too heavy to carry a full bottle")
+		return
+	Kettle.set_water(s, Kettle.servings(s) - 1, Kettle.boiled(s))
+	inv.remove("water_bottle_empty", 1)
+	inv.add(out, 1)
+	toast("You pour a bottle of " + ItemDB.item_name(out).to_lower())
+	Sfx.play("pickup")
+
+
+## The tap runs: they drink from their hands first, and only when not thirsty fill a kettle or else an empty bottle,
+## if they carry one. A kettle takes one use a serving. After TAP_SAFE uses in a game day it gives nothing until the next.
 func use_tap() -> void:
 	if tap_day != GameState.day:
 		tap_day = GameState.day
@@ -2862,6 +2913,10 @@ func use_tap() -> void:
 		return
 	if thirst < TAP_FULL:
 		_start_use("drink", Anim.seconds("drink"), {"tap": true})
+		return
+	var kettle: Dictionary = Kettle.to_fill(inv.stacks)
+	if not kettle.is_empty():
+		_fill_kettle(kettle)
 		return
 	if inv.count_of("water_bottle_empty") <= 0:
 		toast("You are not thirsty")
@@ -3006,6 +3061,8 @@ func finish_use() -> void:
 	stop_use()
 	if done.has("tap"):
 		_drink_from_tap()
+	elif done.has("kettle"):
+		_drink_kettle(done["kettle"])
 	elif done.has("make"):
 		craft(done["make"])
 		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
@@ -3015,7 +3072,7 @@ func finish_use() -> void:
 			repair_stack(done["mend"])
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
-		if int(done.get("more", 0)) > 0 and inv.count_of(done["recipe"]["in"]) > 0:
+		if int(done.get("more", 0)) > 0 and cook_count(done["recipe"]) > 0:
 			_start_use("cook", COOK_SECONDS, {"recipe": done["recipe"], "more": int(done["more"]) - 1})
 	elif inv.stacks.any(func(s): return is_same(s, done["stack"])):
 		_eat(done["stack"], ItemDB.info(done["stack"]["id"]))
@@ -3287,9 +3344,28 @@ func repair_stack(s: Dictionary) -> void:
 	inv.changed.emit()
 
 
+## How many times `r` could be cooked with what is in the bag.
+func cook_count(r: Dictionary) -> int:
+	return Kettle.to_boil(inv.stacks).size() if r.get("boil", false) else inv.count_of(r["in"])
+
+
+## All the servings turn clean at once, and the kettle wears by one. The boil that wears it out takes the water too.
+func _boil_kettle(s: Dictionary) -> void:
+	Kettle.set_water(s, Kettle.servings(s), true)
+	s["dur"] = int(s["dur"]) - 1
+	skills.add_xp("survival", 8.0)
+	Sfx.play("craft")
+	if ItemDB.dur_now(int(s["dur"])) <= 0:
+		inv.remove_ref(s, 1)
+		toast("The kettle burns through. The water is lost.")
+		return
+	inv.changed.emit()
+	toast("The water in the kettle is boiled")
+
+
 ## Cook one item at the campfire/stove the HUD opened. Asked again while it cooks, one more follows it.
 func cook(r: Dictionary) -> void:
-	if inv.count_of(r["in"]) <= 0:
+	if cook_count(r) <= 0:
 		return
 	if _use.get("recipe", {}) == r:
 		_use["more"] = int(_use.get("more", 0)) + 1
@@ -3298,7 +3374,10 @@ func cook(r: Dictionary) -> void:
 
 
 func _cooked(r: Dictionary) -> void:
-	if inv.count_of(r["in"]) <= 0:
+	if cook_count(r) <= 0:
+		return
+	if r.get("boil", false):
+		_boil_kettle(Kettle.to_boil(inv.stacks)[0])
 		return
 	inv.remove(r["in"], 1)
 	var added: int = inv.add(r["out"], 1)
