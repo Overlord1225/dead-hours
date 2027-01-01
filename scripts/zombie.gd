@@ -28,6 +28,11 @@ const PIN_REACH := 1.3  # m: from the ground it gets at legs this near
 const PIN_BITE_EVERY := 1.0  # s between tries
 const PIN_BITE_CHANCE := 0.4  # of a try landing
 const PIN_BITE := 5.0  # damage: half a bite
+const ROAM_SPEED := 0.45  # of walking speed, while it has no one to go after
+const ROAM_MIN := 6.0  # m off that it picks a spot to amble to
+const ROAM_MAX := 18.0
+const ROAM_REST_MIN := 2.0  # s it stands there before the next
+const ROAM_REST_MAX := 7.0
 const WAKE_DIST := 3.0  # m: a lurking zombie gets up for a player this near, with nothing between
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
@@ -61,6 +66,8 @@ var _bite_cd := 0.0
 var _bash_cd := 0.0
 var _wander := Vector3.ZERO
 var _wander_t := 0.0
+var _roam_to := Vector3.ZERO
+var _roam_t := 0.0  # s left to reach _roam_to, 0 while it stands about
 var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
@@ -330,6 +337,8 @@ func _physics_process(delta: float) -> void:
 			_forget()
 
 	var dir := Vector3.ZERO
+	if has_goal or searching:
+		_roam_t = 0.0
 	if has_goal:
 		var flat := goal - position
 		flat.y = 0.0
@@ -353,12 +362,7 @@ func _physics_process(delta: float) -> void:
 			_wander = back.normalized() if back.length() > 2.0 else Vector3(cos(a), 0.0, sin(a))
 		dir = _wander * 0.5
 	else:
-		_wander_t -= delta
-		if _wander_t <= 0.0:
-			_wander_t = randf_range(1.0, 3.0)
-			var a := randf() * TAU
-			_wander = Vector3(cos(a), 0.0, sin(a)) if randf() < 0.6 else Vector3.ZERO
-		dir = _wander * 0.4
+		dir = _roam(delta, world)
 
 	if target:
 		_bite_cd -= delta
@@ -384,6 +388,35 @@ func _physics_process(delta: float) -> void:
 				_bash_cd = 1.0
 				world.bash(c.get_meta("bash_id"), 1)
 				break
+
+
+## With nothing to go after it ambles from spot to spot, standing a while at each.
+func _roam(delta: float, world: Node) -> Vector3:
+	if _roam_t > 0.0:
+		_roam_t -= delta
+		if _roam_t > 0.0 and Vector2(_roam_to.x - position.x, _roam_to.z - position.z).length() > 1.0:
+			return _follow_path(_roam_to) * ROAM_SPEED
+		_roam_t = 0.0
+		_wander_t = randf_range(ROAM_REST_MIN, ROAM_REST_MAX)
+		return Vector3.ZERO
+	_wander_t -= delta
+	if _wander_t > 0.0:
+		return Vector3.ZERO
+	_wander_t = 1.0  # try again soon if no way is found
+	var a := randf() * TAU
+	var far := randf_range(ROAM_MIN, ROAM_MAX)
+	var spot := position + Vector3(cos(a), 0.0, sin(a)) * far
+	# A blocked spot is left alone: looking for a way to one goes through the whole grid.
+	if world.is_solid_cell(Vector2i(floori(spot.x), floori(spot.z)), GEOM.floor_of(position.y)):
+		return Vector3.ZERO
+	var path: Array = world.find_path(position, Vector3(spot.x, position.y, spot.z))
+	if path.is_empty():
+		return Vector3.ZERO
+	_path = path
+	_path_t = 0.0
+	_roam_to = path[-1]
+	_roam_t = far / (SPEED * ROAM_SPEED) * 2.0
+	return Vector3.ZERO
 
 
 ## How near it has to be to bite. A rider sits inside a body that keeps it further off.

@@ -107,6 +107,7 @@ func _run() -> void:
 	await _check_arms()
 	await _check_corpses()
 	await _check_disposal()
+	await _check_roaming()
 	await _check_pinned()
 	await _check_stones()  # last: the zombies' looks follow from how many were made before
 	_end()
@@ -670,6 +671,26 @@ func _check_mouse_and_space() -> void:
 	check("a press of space shoves", p._shove_cd > 2.0, str(p._shove_cd))
 	key(KEY_SPACE, false)
 	await frames(3)
+
+
+## With no one to go after, a zombie ambles some way off.
+func _check_roaming() -> void:
+	await rest_with()
+	p.position = SPOT + EAST * 40.0  # out of its sight, near enough that it is awake
+	var pack: Array = []
+	for i in 4:
+		pack.append(zombie(SPOT + Vector3(0, 0, i * 2.0)))
+	var from: Array = pack.map(func(z): return z.position)
+	for z in pack:
+		z.set_physics_process(true)
+	var far := 0.0
+	for i in 20 * 60:
+		await physics_frame
+		for k in pack.size():
+			far = maxf(far, pack[k].position.distance_to(from[k]))
+	check("zombies roam more than a few metres from where they stood", far > 5.0, str(far))
+	clear_zombies()
+	p.position = SPOT
 
 
 ## A stomped zombie stays down, and claws at the legs of whoever stands over it.
