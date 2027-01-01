@@ -7,6 +7,9 @@ extends Node3D
 ## its dictionary, then broadcasts the result with an authority RPC. Late joiners get a full copy in
 ## _receive_world. Units are meters; ground is the XZ plane.
 
+signal colors_changed
+
+const PlayerColors := preload("res://scripts/player_colors.gd")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
@@ -78,6 +81,8 @@ var dynamic_root: Node3D  # ground items, built objects, vehicles
 
 # Shared world state. Host is authoritative; clients hold copies of doors/ground/built/vehicles.
 var door_state := {}  # door id -> bool open
+var player_colors := {}  # host: uid -> index into PlayerColors.COLORS (saved)
+var peer_colors := {}  # peer id -> that index, on every peer, of those in the game
 var door_barricade := {}  # door id -> int barricade hp
 var door_locks := {}  # door id -> bool, over what the seed says
 var window_broken := {}  # window id (windows.gd) -> bool, only for windows someone changed
@@ -120,6 +125,7 @@ var _grids := {}  # host only: player id -> {chunk: Vector2i, radius: int, astar
 
 var _ready_peers: Dictionary = Net.ready_peers  # the same dictionary, not a copy
 var _chat: Node  # the Chat child
+var _color_rng := RandomNumberGenerator.new()  # host
 var _world_ready := false
 var _chunks := {}  # Vector2i -> Node3D
 var _ground_nodes := {}
@@ -199,6 +205,7 @@ var _flash := 0.0
 
 func _ready() -> void:
 	death_rng.randomize()
+	_color_rng.randomize()
 	chunks_root = Node3D.new()
 	chunks_root.name = "Chunks"
 	add_child(chunks_root)
@@ -286,6 +293,7 @@ func _init_host() -> void:
 	for cid in corpses:
 		_make_corpse_node(cid)
 	if not Net.dedicated:
+		_give_color(1, Net.player_uid)
 		_spawn_player(1, at)
 	_discover_tick()
 	_stream_vehicles()
@@ -1207,7 +1215,37 @@ func _client_ready(uid: String, player_name: String) -> void:
 	Net.update_syncs()
 	for peer in _ready_peers:  # after the entities above: clients send to each other too, and need the same order
 		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
+	_give_color(id, uid)  # before their body: it is never seen without its colour
 	_spawn_player(id, at)
+
+
+## Host: the colour of a player who has joined, theirs for good (player_colors.gd).
+func _give_color(peer: int, uid: String) -> void:
+	var others := peer_colors.duplicate()
+	others.erase(peer)
+	var index := PlayerColors.pick(player_colors, uid, others.values(), _color_rng)
+	player_colors[uid] = index
+	peer_colors[peer] = index
+	_send_colors()
+
+
+func _send_colors() -> void:
+	for peer in _ready_peers:
+		_apply_colors.rpc_id(peer, peer_colors)
+	_apply_colors(peer_colors.duplicate())
+
+
+## Everyone: who has which colour.
+@rpc("authority", "call_local", "reliable")
+func _apply_colors(table: Dictionary) -> void:
+	peer_colors = table
+	colors_changed.emit()
+
+
+## The colour of that player, white when not known (yet).
+func color_of(peer: int) -> Color:
+	var index := int(peer_colors.get(peer, -1))
+	return PlayerColors.COLORS[index] if index >= 0 and index < PlayerColors.COLORS.size() else Color.WHITE
 
 
 ## Host: changes one rule, tells everyone and saves.
@@ -1321,6 +1359,8 @@ func _remove_player(id: int) -> void:
 	var p := entities.get_node_or_null(str(id))
 	if p:
 		p.queue_free()
+	if peer_colors.erase(id):
+		_send_colors()
 
 
 func local_player() -> Node:
@@ -3077,7 +3117,7 @@ func _save_data() -> Dictionary:
 		"containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
-		"starts": {},
+		"starts": {}, "colors": player_colors,
 	}
 	for uid in starts:
 		out["starts"][uid] = _vec_to_arr(starts[uid])
@@ -3158,6 +3198,9 @@ func _load_save(data: Dictionary) -> void:
 		vehicle_chunks[Vector2i(int(c[0]), int(c[1]))] = true
 	_discovered = {}
 	saved_players = data.get("players", {})
+	player_colors = {}
+	for k in data.get("colors", {}):  # none in a save from before 0.26
+		player_colors[str(k)] = int(data["colors"][k])
 	fallen = data.get("fallen", {})
 	_next_id = int(data.get("next_id", 1))
 
