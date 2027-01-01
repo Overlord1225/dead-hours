@@ -965,6 +965,5 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 		Net.leave()  # drops the rules and the password
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
-	if data.is_empty():
-		Saves.clear(save_root, _maps[kind], slot, kind)
+	SaveSystem.replacing = data.is_empty()  # the old world is kept until a character is made for the new one
 	_enter_world()

@@ -1274,7 +1274,7 @@ func _tick_controls() -> void:
 ## Escape pauses and resumes. Polled here: a paused player does not run, the HUD does.
 func _poll_escape() -> void:
 	var esc := Input.is_key_pressed(KEY_ESCAPE)
-	if esc and not _esc_was and player.created and not player._world().loading and (not player.dead or is_chat_open()):
+	if esc and not _esc_was and (player.created or _create.visible) and not player._world().loading and (not player.dead or is_chat_open()):
 		escape()
 	_esc_was = esc
 

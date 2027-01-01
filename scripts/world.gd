@@ -3425,6 +3425,9 @@ func save_now() -> void:
 		var lp := local_player()  # its last report may be seconds old
 		if lp != null and lp.created and not loading:
 			lp.report_state()
+		# Backed out of character creation: nobody has played this world, so the slot stays as it was.
+		if saved_players.is_empty() and not Net.dedicated:
+			return
 		SaveSystem.save_world(_save_data())
 
 
