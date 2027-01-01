@@ -197,7 +197,7 @@ func _check_types_and_maths() -> void:
 		cross["flip_" + t] = flip_speed
 		check(t + ": steering gently never flips it", VehicleSim.roll_step(0.0, 0.3, float(s["max_speed"]), s, 3.0) <= VehicleSim.ROLL_FLIP)
 		check(t + ": a hard side hit flips it, a glancing one does not", VehicleSim.side_flips(15.0, 0.95, s) and not VehicleSim.side_flips(15.0, 0.3, s) and not VehicleSim.side_flips(2.0, 0.95, s))
-	check("zombie damage: nothing when slow, a kill when fast", VehicleSim.zombie_damage(2.0) == 0 and VehicleSim.zombie_damage(8.0) >= 100)
+	check("zombie damage: nothing when slow, a kill when fast", VehicleSim.zombie_damage(2.0) == 0 and VehicleSim.zombie_damage(3.5) >= 100)
 	check("a light vehicle loses more speed on a zombie", VehicleSim.zombie_slow(VehicleDB.TYPES["tricycle"]) < VehicleSim.zombie_slow(VehicleDB.TYPES["jeepney"]))
 	check("flip order: tricycle < pickup < jeepney < van < sedan", cross["flip_tricycle"] < cross["flip_pickup"] and cross["flip_pickup"] < cross["flip_jeepney"]
 		and cross["flip_jeepney"] < cross["flip_van"] and cross["flip_van"] < cross["flip_sedan"], str([cross["flip_tricycle"], cross["flip_pickup"], cross["flip_jeepney"], cross["flip_van"], cross["flip_sedan"]]))

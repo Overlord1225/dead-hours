@@ -91,11 +91,11 @@ static func crash_hp(impact: float, s: Dictionary) -> float:
 	return maxf(0.0, impact - 4.0) * 7.0 / sqrt(float(s["mass"])) * float(s.get("crash", 1.0))
 
 
-## Damage a zombie takes when run over at `speed`. Below 3 m/s the vehicle only pushes.
+## Damage a zombie takes when run over at `speed`: a kill from 3 m/s up. Below that the vehicle only pushes.
 static func zombie_damage(speed: float) -> int:
 	if absf(speed) < 3.0:
 		return 0
-	return int(clampf(absf(speed) * 14.0, 0.0, 200.0))
+	return 200
 
 
 static func zombie_hp_cost(speed: float, s: Dictionary) -> float:
