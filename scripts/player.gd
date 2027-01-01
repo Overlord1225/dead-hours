@@ -51,9 +51,9 @@ const CAM_SIZE_MAX := 16.0
 const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 
 # Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
-const HUNGER_RATE := 0.06
-const THIRST_RATE := 0.10
-const FATIGUE_RATE := 0.04
+const HUNGER_RATE := 100.0 / (45.0 * 60.0)  # full to empty in 45 real minutes
+const THIRST_RATE := 100.0 / (30.0 * 60.0)  # in 30
+const FATIGUE_RATE := 100.0 / (60.0 * 60.0)  # in 60
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
 # Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
