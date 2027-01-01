@@ -15,6 +15,12 @@ func _init() -> void:
 	scroll_deadzone = 1000000  # the engine's own touch drag would only work on the gaps between buttons
 
 
+## The finger is now carrying something else: stop following it.
+func release() -> void:
+	_finger = -1
+	_dragging = false
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:

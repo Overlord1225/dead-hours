@@ -515,7 +515,7 @@ func _check_scroll() -> void:
 	await calm()
 	p.inv.clear()
 	for i in 40:
-		p.inv.add("beanie", 1)
+		p.inv.add("knife", 1)  # clothes alike would share one square
 	p.hud.toggle_panel(true)
 	p.hud._set_tab(0)
 	await frames(5)

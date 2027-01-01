@@ -14,6 +14,7 @@ const Grit := preload("res://scripts/grit.gd")
 const HouseState := preload("res://scripts/house_state.gd")
 const Mountain := preload("res://scripts/mountain.gd")
 const OpenDecor := preload("res://scripts/open_decor.gd")
+const WreckTrunk := preload("res://scripts/wreck_trunk.gd")
 const STONE := Color("#9a917f")  # the ground floor of an ancestral house
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
 const SLAB_COLOR := Color(0.3, 0.25, 0.2)  # stairs, and under floors with no room type
@@ -117,6 +118,9 @@ func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upp
 		beyond, entrances)
 	props.append_array(street["solids"])
 	_build_props(chunk, props, solid)
+	for p in props:
+		if p.get("wreck", false):  # its trunk can be searched
+			chunk.add_child(WreckTrunk.make(p))
 	chunk.add_child(outdoors.node("Outdoors"))
 	if not things.verts.is_empty():
 		chunk.add_child(things.node("Street", Grit.street_material()))

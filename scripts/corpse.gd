@@ -28,6 +28,7 @@ var cid := 0
 var zombie_name := ""  # the clothes are chosen by the zombie's name
 var born := 0.0  # GameState.abs_hours() of the death
 var crawler := false  # it had lost a leg
+var searched := false  # this player has looked in its pockets
 
 var _model: Node3D
 var _rotten := false
@@ -57,9 +58,19 @@ func _settle() -> void:
 	_model.lie()
 
 
-## False while the player has nothing to use on it, so it never takes the USE button from a door.
+## The container of its pockets (loot_extras.gd).
+func pockets() -> String:
+	return "body_%d" % cid  # not "c_": map containers are c_<x>_<z>_<k>
+
+
+## False once the pockets were seen empty and the player has nothing to use on it, so it leaves the USE button to a door.
 func wants(player: Node) -> bool:
-	return visible and how_for(player) != ""
+	return visible and (how_for(player) != "" or not get_tree().current_scene.is_known_empty(pockets()))
+
+
+## Searched first. With nothing to burn or bury it with, it can be searched again while something is left in it.
+func _search_first(player: Node) -> bool:
+	return not get_tree().current_scene.is_known_empty(pockets()) and (not searched or how_for(player) == "")
 
 
 ## The shovel in hand buries, else matches burn, else a shovel in the bag buries. "" with neither.
@@ -73,6 +84,8 @@ static func how_for(player: Node) -> String:
 
 func prompt() -> String:
 	var player := get_tree().get_first_node_in_group("local_player")
+	if _search_first(player):
+		return "Search the body"
 	var both: bool = player.inv.count_of("matches") > 0 and player.inv.count_of("shovel") > 0
 	if how_for(player) == "burn":
 		return "Burn body (equip the shovel to bury)" if both else "Burn body"
@@ -80,10 +93,15 @@ func prompt() -> String:
 
 
 func verb(player: Node) -> String:
-	return how_for(player).to_upper()
+	return "SEARCH" if _search_first(player) else how_for(player).to_upper()
 
 
 func interact(player: Node) -> void:
+	if _search_first(player):
+		searched = true
+		player.show_emote("search")
+		get_tree().current_scene.open_container.rpc_id(1, pockets(), "body")
+		return
 	player.start_dispose(self, how_for(player))
 
 

@@ -16,6 +16,8 @@ const ChatPanelScript := preload("res://scripts/chat_panel.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const Minimap := preload("res://scripts/minimap.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
+const BagDrag := preload("res://scripts/bag_drag.gd")
+const ItemText := preload("res://scripts/item_text.gd")
 const StatusScreen := preload("res://scripts/status_screen.gd")
 const GearScreen := preload("res://scripts/gear_screen.gd")
 const CraftScreen := preload("res://scripts/craft_screen.gd")
@@ -354,6 +356,9 @@ func _build_panel() -> void:
 	left.add_child(pair)
 	_inv_box = _column(pair, "")
 	_cont_box = _column(pair, "")
+	var drag := BagDrag.new()
+	add_child(drag)
+	drag.setup(_inv_box, _cont_box, _panel)
 
 	status_screen = StatusScreen.new()
 	_add_screen(content, status_screen)
@@ -851,13 +856,15 @@ func _refresh_bag() -> void:
 	var cells: Array = []
 	var held: Dictionary = {}
 	_chosen = null
-	for i in _shown(player.inv.stacks):
-		var s: Dictionary = player.inv.stacks[i]
+	for g: Array in _grouped(player.inv.stacks, func(i): return _sel.has("stack") and is_same(_sel["stack"], player.inv.stacks[i])):
+		var s: Dictionary = player.inv.stacks[g[0]]
 		var chosen: bool = _sel.has("stack") and is_same(_sel["stack"], s)
 		if chosen:
 			held = s
 		var mark := "IN HAND" if player.inv.is_equipped(s) else ("WORN" if player.inv.is_worn(s) else "")
-		cells.append(_cell(str(s["id"]), int(s["count"]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark, BAG_SLOT))
+		cells.append(_cell(str(s["id"]), int(g[1]), int(s["dur"]), chosen, _select.bind({"stack": s}), mark, BAG_SLOT))
+		if _cont_id != "" and not player.inv.is_equipped(s) and not player.inv.is_worn(s):
+			_can_drag(cells.back(), str(s["id"]), _drag_store.bind(s))
 		if chosen:
 			_chosen = cells.back()
 	_grid(_inv_box, cells, 4, BAG_SLOT)
@@ -866,10 +873,12 @@ func _refresh_bag() -> void:
 	if _cont_id != "":
 		_build_container_header()
 		var shown: Array = []
-		for i in _shown(_cont_items):
+		for g: Array in _grouped(_cont_items, func(i): return _sel.get("cont", -1) == i):
+			var i: int = g[0]
 			var s: Dictionary = _cont_items[i]
 			var chosen: bool = _sel.get("cont", -1) == i and _sel.get("id", "") == s["id"]
-			shown.append(_cell(str(s["id"]), int(s["count"]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]}), "", BAG_SLOT))
+			shown.append(_cell(str(s["id"]), int(g[1]), int(s.get("dur", 0)), chosen, _select.bind({"cont": i, "id": s["id"]}), "", BAG_SLOT))
+			_can_drag(shown.back(), str(s["id"]), _take.bind(i))
 			if chosen:
 				_chosen = shown.back()
 		_grid(_cont_box, shown, 2, BAG_SLOT)
@@ -925,6 +934,59 @@ func _shown(items: Array) -> Array:
 	var out: Array = keys.keys()
 	out.sort_custom(func(a, b): return keys[a] < keys[b])
 	return out
+
+
+## The squares to show for `items`: [index, count]. Clothes of the same kind and condition that are not being worn
+## share one square, which stands for one of them: `picked(index)` says which, if one was tapped. Only the screen
+## joins them; in the bag, in saves and on the wire each stays its own stack.
+func _grouped(items: Array, picked: Callable) -> Array:
+	var out: Array = []
+	var at := {}  # "id:dur" -> index in out
+	for i in _shown(items):
+		var s: Dictionary = items[i]
+		var id := str(s["id"])
+		if str(ItemDB.info(id).get("type", "")) != "clothing" or is_same(items, player.inv.stacks) and player.inv.is_worn(s):
+			out.append([i, int(s["count"])])
+			continue
+		var key := "%s:%d" % [id, int(s.get("dur", 0))]
+		if not at.has(key):
+			at[key] = out.size()
+			out.append([i, int(s["count"])])
+			continue
+		var g: Array = out[at[key]]
+		g[1] += int(s["count"])
+		if picked.call(i):
+			g[0] = i
+	return out
+
+
+func _can_drag(cell: Button, id: String, drop: Callable) -> void:
+	cell.set_meta("item", id)
+	cell.set_meta("drag", drop)
+
+
+func _drag_store(s: Dictionary) -> void:
+	if _cont_cap <= 0.0:
+		toast("Only crates and lockers can be filled")
+		return
+	_store(s)
+
+
+## Tears a piece of clothing into cloth: less from one that is nearly worn through.
+func _tear(s: Dictionary) -> void:
+	var id := str(s["id"])
+	var n := int(ItemDB.info(id).get("tear", 0))
+	if n <= 0 or player.inv.is_worn(s):
+		return
+	if ItemDB.dur_now(int(s["dur"])) * 2 < int(ItemDB.info(id).get("durability", 0)):
+		n = maxi(1, n / 2)
+	_sel = {}
+	player.inv.remove_ref(s, 1)
+	var got: int = player.inv.add("cloth", n)
+	if got < n:
+		get_tree().current_scene.request_drop.rpc_id(1, "cloth", n - got, 0, player.position)
+	Sfx.play("pickup")
+	toast("Tore it into %d cloth" % n)
 
 
 ## What an item does, in a few words.
@@ -1013,6 +1075,11 @@ func _refresh_action(held: Dictionary) -> void:
 	card.custom_minimum_size = Vector2(ACTION_W, 0)
 	_action.add_child(card)
 	card.add_child(UI.label(ItemDB.item_name(id) + (" x%d" % s["count"] if int(s["count"]) > 1 else ""), 26, UI.INK, true))
+	var about := ItemText.about(id)
+	if about != "":
+		var words := UI.wrapped(about, 19, UI.INK)
+		words.custom_minimum_size = Vector2(ACTION_W, 0)
+		card.add_child(words)
 	var facts := UI.wrapped(_facts(s), 20, UI.INK)
 	facts.custom_minimum_size = Vector2(ACTION_W, 0)
 	card.add_child(facts)
@@ -1026,6 +1093,8 @@ func _refresh_action(held: Dictionary) -> void:
 			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_stack.bind(s)])
 		if t == "clothing":
 			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])
+			if int(ItemDB.info(id).get("tear", 0)) > 0 and not player.inv.is_worn(s):
+				acts.append(["Tear", _tear.bind(s)])
 		if t in ["melee", "firearm"]:
 			acts.append(["Unequip" if player.inv.is_equipped(s) else "Equip", player.equip_stack.bind(s)])
 		if _cont_cap > 0.0 and not player.inv.is_equipped(s) and not player.inv.is_worn(s):

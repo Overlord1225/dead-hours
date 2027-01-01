@@ -1,0 +1,52 @@
+extends Node3D
+## Interaction point at the back of a wreck at the roadside. Its trunk holds what any trunk might, once: containers
+## never refill. Some lids are jammed and take a hammer or a crowbar.
+
+const Extras := preload("res://scripts/loot_extras.gd")
+const BreakIn := preload("res://scripts/break_in.gd")
+const BACK := 2.3  # m from the middle of the wreck to just behind it (its bonnet points along local +x)
+
+var cid := ""
+
+
+## The point behind a wreck of exterior.gd ({at, yaw}).
+static func make(wreck: Dictionary) -> Node3D:
+	var n: Node3D = (load("res://scripts/wreck_trunk.gd") as GDScript).new()
+	var at: Vector2 = wreck["at"]
+	var yaw: float = wreck["yaw"]
+	n.cid = Extras.wreck_id(at)
+	n.position = Vector3(at.x - cos(yaw) * BACK, 0.8, at.y + sin(yaw) * BACK)
+	return n
+
+
+func _ready() -> void:
+	add_to_group("interactables")
+	add_to_group("wreck_trunks")
+
+
+## Nothing left to do once it was seen empty, so it leaves USE to whatever else is near.
+func wants(_player: Node) -> bool:
+	return not get_tree().current_scene.is_known_empty(cid)
+
+
+func _jammed() -> bool:
+	return Extras.stuck(GameState.world_seed, cid) and not get_tree().current_scene.opened_trunks.has(cid)
+
+
+func prompt() -> String:
+	return "Pry open the trunk" if _jammed() else "Search the wreck's trunk"
+
+
+func verb(_player: Node) -> String:
+	return "PRY" if _jammed() else "SEARCH"
+
+
+func interact(player: Node) -> void:
+	var world := get_tree().current_scene
+	if _jammed():
+		if not player._has_pry_tool():
+			player.toast("The lid is jammed. A hammer or crowbar would open it")
+			return
+		world.opened_trunks[cid] = true
+	player.show_emote("search")
+	world.open_container.rpc_id(1, cid, "trunk")

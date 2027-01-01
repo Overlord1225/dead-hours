@@ -275,14 +275,25 @@ func body_at(at: Vector3, items: Array) -> Node3D:
 	p.exhausted = false
 	world.add_corpse("Gone", at, 0.0)
 	await frames(2)
-	return get_nodes_in_group("corpses")[0]
+	var body: Node3D = get_nodes_in_group("corpses")[0]
+	body.searched = true  # its pockets are tools/item_shots.gd's business: USE burns or buries it from the first press
+	return body
 
 
 ## Bodies can be burned with matches, which is heard, or buried with a shovel, which is not.
 func _check_disposal() -> void:
 	var at := SPOT + EAST * 2.0
-	var body: Node3D = await body_at(at, [])
-	check("a body offers nothing to empty hands", not body.wants(p))
+	world.open_container("c_0_0_0", "kitchen")  # a map container's id: never taken for a body's pockets
+	check("a map container still fills when opened", world.container_state.has("c_0_0_0"))
+	p.hud.toggle_panel(false)
+	var body: Node3D = await body_at(at, ["matches"])
+	body.searched = false
+	check("a new body is searched before it is burned", body.wants(p) and body.verb(p) == "SEARCH")
+	body = await body_at(at, [])
+	body.searched = false
+	check("a body can be searched with empty hands", body.wants(p) and body.verb(p) == "SEARCH")
+	world._empty_seen[body.pockets()] = true
+	check("a searched body offers nothing to empty hands", not body.wants(p))
 
 	body = await body_at(at, ["matches"])
 	var z := zombie(at + EAST * 15.0)

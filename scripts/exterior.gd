@@ -950,7 +950,7 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 					or wrecks.any(func(w): return w["at"].distance_to(at) < 7.0):
 				continue
 			_wreck(s, at, yaw, rng)
-			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 2.1)})
+			wrecks.append({"at": at, "yaw": yaw, "size": Vector3(4.0, 1.3, 2.1), "wreck": true})
 	for w in wrecks:
 		_mark(cells, area, [Rect2(w["at"] - Vector2(2, 2), Vector2(4, 4))], 2)
 

@@ -3,7 +3,7 @@ extends Node
 ## Item types: food, drink, medical, melee, firearm, ammo, tool, material, kit, clothing, seed, fuel.
 ## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
 ## clothing: "slot" (head/torso/legs/feet/belt/back), "warmth", "protect", "rain" (waterproof), "style" (how it
-## is drawn, see character_data), "carry" (kg more carried while worn), "covers_legs".
+## is drawn, see character_data), "carry" (kg more carried while worn), "covers_legs", "tear" (cloth it tears into).
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
@@ -55,7 +55,7 @@ const ITEMS := {
 	"bolo": {"name": "Bolo (itak)", "type": "melee", "class": "blade", "stack": 1, "durability": 100, "weight": 1.0, "damage": 40, "range": 1.9, "arc": 0.6, "cooldown": 0.55, "targets": 1, "noise": 4.0, "stamina": 8, "wear": 4, "color": "#aeb6ba"},
 	"sibat": {"name": "Sibat", "type": "melee", "class": "polearm", "stack": 1, "durability": 100, "weight": 1.6, "damage": 34, "range": 3.0, "arc": 0.35, "cooldown": 0.8, "targets": 1, "noise": 3.0, "stamina": 8, "wear": 2, "close": 1.3, "close_damage": 0.5, "color": "#b9964f"},
 	"kampilan": {"name": "Kampilan", "type": "melee", "class": "sword", "stack": 1, "durability": 100, "weight": 2.4, "damage": 55, "range": 2.4, "arc": 0.6, "cooldown": 0.75, "targets": 2, "noise": 4.0, "stamina": 16, "wear": 3, "rare": 0.2, "color": "#aeb6ba"},
-	"tirador": {"name": "Tirador", "type": "firearm", "class": "sling", "stack": 1, "durability": 100, "weight": 0.2, "damage": 14, "range": 9.0, "cooldown": 0.9, "spread": 0.06, "move_spread": 0.08, "recoil": 0.02, "noise": 2.0, "lure": 9.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08, "settle": 0.9, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#8a5f38"},
+	"tirador": {"name": "Slingshot", "type": "firearm", "class": "sling", "stack": 1, "durability": 100, "weight": 0.2, "damage": 14, "range": 9.0, "cooldown": 0.9, "spread": 0.06, "move_spread": 0.08, "recoil": 0.02, "noise": 2.0, "lure": 9.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08, "settle": 0.9, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#8a5f38"},
 	"sumpit": {"name": "Sumpit", "type": "firearm", "class": "blowgun", "stack": 1, "durability": 100, "weight": 0.5, "damage": 10, "range": 8.0, "cooldown": 1.2, "spread": 0.04, "move_spread": 0.08, "recoil": 0.01, "noise": 1.0, "ammo": "dart", "mag": 0, "settle_spread": 0.08, "settle": 1.0, "full_to": 4.0, "far_damage": 0.6, "wear": 3, "color": "#b9964f"},
 	"paltik": {"name": "Paltik", "type": "firearm", "class": "pistol", "stack": 1, "durability": 100, "weight": 1.1, "damage": 40, "range": 11.0, "cooldown": 1.2, "spread": 0.07, "move_spread": 0.1, "recoil": 0.08, "noise": 30.0, "ammo": "ammo_9mm", "mag": 6, "reload": 2.6, "jam": 0.08, "settle_spread": 0.12, "settle": 1.0, "full_to": 4.0, "far_damage": 0.5, "wear": 3, "color": "#6b6259"},
 	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a"},
@@ -83,24 +83,24 @@ const ITEMS := {
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
 	# --- clothing
-	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "durability": 30, "color": "#d6d6d6", "style": "tshirt"},
-	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "durability": 60, "color": "#3d5a80", "style": "jacket"},
+	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "durability": 30, "color": "#d6d6d6", "style": "tshirt", "tear": 2},
+	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "durability": 60, "color": "#3d5a80", "style": "jacket", "tear": 4},
 	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "durability": 100, "color": "#3b2a20", "style": "jacket"},
 	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "durability": 50, "color": "#e0b020", "style": "hoodie"},
-	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "durability": 60, "color": "#2f4a7a", "style": "jeans"},
-	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "durability": 70, "color": "#5a5a3a", "style": "cargo"},
+	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "durability": 60, "color": "#2f4a7a", "style": "jeans", "tear": 3},
+	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "durability": 70, "color": "#5a5a3a", "style": "cargo", "tear": 3},
 	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "durability": 50, "color": "#eeeeee", "style": "sneakers"},
 	"boots": {"name": "Work boots", "type": "clothing", "slot": "feet", "weight": 1.0, "stack": 1, "warmth": 0.2, "protect": 0.3, "durability": 90, "color": "#4a3320", "style": "boots"},
-	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "durability": 30, "color": "#a83232", "style": "beanie"},
-	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "durability": 30, "color": "#2e6f40", "style": "cap"},
+	"beanie": {"name": "Beanie", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.15, "protect": 0.0, "durability": 30, "color": "#a83232", "style": "beanie", "tear": 1},
+	"cap": {"name": "Cap", "type": "clothing", "slot": "head", "weight": 0.1, "stack": 1, "warmth": 0.05, "protect": 0.05, "durability": 30, "color": "#2e6f40", "style": "cap", "tear": 1},
 	"salakot": {"name": "Salakot", "type": "clothing", "slot": "head", "weight": 0.3, "stack": 1, "warmth": 0.05, "protect": 0.05, "rain": true, "durability": 40, "color": "#b9964f", "style": "salakot"},
-	"sando": {"name": "Sando", "type": "clothing", "slot": "torso", "weight": 0.15, "stack": 1, "warmth": 0.05, "protect": 0.01, "durability": 30, "color": "#d6d6d6", "style": "sando"},
-	"basketball_jersey": {"name": "Basketball jersey", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.06, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey"},
-	"barong": {"name": "Barong", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.1, "protect": 0.03, "durability": 30, "color": "#e2d9bd", "style": "barong"},
-	"duster": {"name": "Duster", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.08, "protect": 0.02, "durability": 30, "color": "#b05a78", "style": "duster", "covers_legs": true},
-	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts"},
-	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt"},
-	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers"},
+	"sando": {"name": "Sando", "type": "clothing", "slot": "torso", "weight": 0.15, "stack": 1, "warmth": 0.05, "protect": 0.01, "durability": 30, "color": "#d6d6d6", "style": "sando", "tear": 1},
+	"basketball_jersey": {"name": "Basketball jersey", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.06, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey", "tear": 2},
+	"barong": {"name": "Barong", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.1, "protect": 0.03, "durability": 30, "color": "#e2d9bd", "style": "barong", "tear": 2},
+	"duster": {"name": "Duster", "type": "clothing", "slot": "torso", "weight": 0.25, "stack": 1, "warmth": 0.08, "protect": 0.02, "durability": 30, "color": "#b05a78", "style": "duster", "tear": 2, "covers_legs": true},
+	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts", "tear": 1},
+	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt", "tear": 2},
+	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers", "tear": 3},
 	# --- belts and bags: one in the belt slot, one in the back slot
 	"belt": {"name": "Belt", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 2.0, "durability": 60, "color": "#3b2a1e", "style": "belt"},
 	"belt_bag": {"name": "Belt bag", "type": "clothing", "slot": "belt", "weight": 0.2, "stack": 1, "carry": 3.0, "durability": 40, "color": "#33404f", "style": "belt_bag"},

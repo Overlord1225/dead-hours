@@ -32,6 +32,7 @@ const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
 const Medicine := preload("res://scripts/medicine.gd")
 const CORPSE := preload("res://scripts/corpse.gd")
+const Extras := preload("res://scripts/loot_extras.gd")
 const DOOR_SCRIPT := preload("res://scripts/door.gd")
 const CONTAINER_SCRIPT := preload("res://scripts/container.gd")
 const GROUND_SCRIPT := preload("res://scripts/ground_item.gd")
@@ -92,6 +93,8 @@ var built := {}  # bid -> {type, pos: Vector3, rot: float, hp: int, extra: Dicti
 var corpses := {}  # cid -> {name, pos: Vector3, rot: float, born: float}
 var _corpse_nodes := {}  # cid -> corpse.gd node
 var key_slots := {}  # host: container id -> key item ids waiting inside it for its first opening
+var stone_chunks := {}  # host: chunk -> true once its roadside stones were put down (saved)
+var opened_trunks := {}  # wreck trunks the local player pried open
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 ## vehicle id -> {type, pos: Vector3, rot, fuel, hp, seats, driver, keyed, locked, flipped, touched: bool}. A vehicle
@@ -556,7 +559,32 @@ func _finish_chunk() -> void:
 	_set_upper(_work["upper"], true)
 	_chunks[c] = chunk
 	chunk_stats["built"] += 1
+	if multiplayer.is_server():
+		_drop_stones(c)
 	_work = {}
+
+
+## Host, once a chunk is first built: sometimes a few stones lie on the shoulder of its road.
+func _drop_stones(c: Vector2i) -> void:
+	if stone_chunks.has(c):
+		return
+	stone_chunks[c] = true
+	var near: Dictionary = map.ground_rects(c)
+	var water: Array = near["water"]
+	var blocked: Array = _chunks[c].get_meta("solid")
+	var free := func(p: Vector2) -> bool:
+		return not blocked.has(Vector2i(p.floor())) and not water.any(func(r): return Rect2(r).has_point(p)) \
+				and not is_indoors(Vector3(p.x, 0.0, p.y))
+	var found := Extras.stones(GameState.world_seed, c, MAP.CHUNK, near["roads"], free)
+	if found.is_empty():
+		return
+	var at: Vector2 = found["at"]
+	var gid := _next_id
+	_next_id += 1
+	var pos := _on_floor(Vector3(at.x, 0.0, at.y))
+	_apply_ground(gid, "stone", found["count"], 0, pos)
+	for peer in _ready_peers:
+		_apply_ground.rpc_id(peer, gid, "stone", found["count"], 0, pos)
 
 
 func _unload_chunk(c: Vector2i) -> void:
@@ -1583,6 +1611,7 @@ func _add_corpse(cid: int, body: Dictionary) -> void:
 @rpc("authority", "call_local", "reliable")
 func _remove_corpse(cid: int) -> void:
 	corpses.erase(cid)
+	container_state.erase("body_%d" % cid)
 	if _corpse_nodes.has(cid):
 		if is_instance_valid(_corpse_nodes[cid]):
 			_corpse_nodes[cid].queue_free()
@@ -1675,6 +1704,16 @@ func open_container(cid: String, table: String) -> void:
 	if cid.begins_with("s_"):
 		_open_storage(_sender(), cid)
 		return
+	if cid.begins_with("body_"):  # the pockets of a body
+		var body: Dictionary = corpses.get(int(cid.substr(5)), {})
+		if body.is_empty():
+			return
+		if not container_state.has(cid):
+			container_state[cid] = {"items": Extras.body_items(ItemDB, str(body["name"]), GameState.world_seed, cid)}
+		_send_container(_sender(), cid)
+		return
+	if cid.begins_with("wreck_") and not container_state.has(cid) and Extras.stuck(GameState.world_seed, cid):
+		noise(Extras.wreck_pos(cid), BreakIn.NOISE["pry"])  # a jammed lid comes up loudly
 	var meta: Dictionary = container_meta.get(cid, {})
 	if not meta.is_empty():
 		table = str(meta["table"])  # the host's data wins over what the client sent
@@ -2871,7 +2910,7 @@ func _save_data() -> Dictionary:
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "windows": window_broken, "window_bars": window_bars,
 		"containers": container_state,
-		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {},
 	}
@@ -2930,6 +2969,9 @@ func _load_save(data: Dictionary) -> void:
 	bag_owners = take_bag_owners(built)  # saves from before 0.7 keep the owner on the object
 	for k in data.get("bag_owners", {}):
 		bag_owners[int(k)] = str(data["bag_owners"][k])
+	stone_chunks = {}
+	for c in data.get("stone_chunks", []):
+		stone_chunks[Vector2i(int(c[0]), int(c[1]))] = true
 	key_slots = {}
 	for k in data.get("key_slots", {}):
 		key_slots[str(k)] = (data["key_slots"][k] as Array).duplicate()
