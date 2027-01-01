@@ -539,6 +539,17 @@ func _check_looks() -> void:
 	var own: Mesh = model._head.mesh
 	capped["hat_color"] = "#2a3f6b"
 	model.dress(capped)
+	var heads := {}
+	var lost := ""
+	for value in data.HATS:
+		var look: Dictionary = data.defaults()
+		look["hat"] = value
+		model.dress(look)
+		heads[model._head.mesh] = true
+		if data.extra_into(data.extra_of(look), {})["hat"] != value or not data.HAT_LABELS.has(value) \
+				or (value != "none" and not data.HAT_OWN.has(value)):
+			lost += value + " "
+	check("each hat has its own head, a name, a colour and reaches the others", heads.size() == data.HATS.size() and lost == "", lost)
 	check("each glasses and each hat colour has its own head", seen.size() == data.GLASSES.size() and model._head.mesh != own)
 	var through := ""
 	var styles_seen := {}

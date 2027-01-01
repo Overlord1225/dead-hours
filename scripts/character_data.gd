@@ -33,13 +33,18 @@ const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "C
 # Body type and what is worn besides top, bottoms and shoes. Belts, bags and the weapon on the back come only
 # from items carried, the rest can be chosen in the creator or worn.
 const BUILDS := ["slim", "average", "heavy"]
-const HATS := ["none", "salakot", "cap", "beanie"]
-const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie"}
+const HATS := ["none", "salakot", "cap", "beanie",
+	"cap_back", "bandana", "bucket", "buri", "hard_hat", "helmet"]  # new ones at the end
+const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie",
+	"cap_back": "Backward cap", "bandana": "Bandana", "bucket": "Bucket hat", "buri": "Buri hat",
+	"hard_hat": "Hard hat", "helmet": "Motor helmet"}
 const GLASSES := ["none", "glasses", "round", "shades", "aviator", "sport"]
 const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "round": "Round glasses",
 	"shades": "Shades", "aviator": "Aviators", "sport": "Sport visor"}
 ## What a hat looks like until it is given a colour of its own (see "hat_color").
-const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232")}
+const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232"),
+	"cap_back": Color("#2a3f6b"), "bandana": Color("#7a2e3a"), "bucket": Color("#5a5a3a"), "buri": Color("#c9ab66"),
+	"hard_hat": Color("#e0b020"), "helmet": Color("#3a3a3a")}
 ## The choices around the colour wheel, from the top. Any #rrggbb stays valid in a saved look.
 const HAIR_WHEEL := ["#1b1410", "#5a3219", "#6b4423", "#7c4f2a", "#8a5a30", "#9a6934", "#a8793a", "#c49a52",
 	"#d8b45c", "#ecd79a", "#f4f1ea", "#d9d4cb", "#b4b4b4", "#8c8c8c", "#55524f", "#5b2a1a",
