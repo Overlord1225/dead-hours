@@ -101,7 +101,7 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 ## Order (owner, 2027-01-01, replaces the earlier order)
 1. Banaue map (`2026-12-31-banaue-design.md`).
 2. Batch 5, then 4, 3, 2, 1. Bugs come last so that anything broken along the way is fixed there.
-3. A round of its own for interior design, after the bug fixes (owner, 2027-01-01).
+3. A round of its own for the maps, houses and interior design, after the bug fixes (owner, 2027-01-01). Includes props placed where they do not belong, such as basketball hoops.
 4. A round of additional features and changes, after interior design (owner, 2027-01-01; the list is still to come).
 5. If still possible: save-and-quit loses up to 10 s, city drive test fails, join-client updates, barricade and bed ignore walls, gun fires before aim, the two unclear 0.20 items (ask).
 
