@@ -559,9 +559,9 @@ func escape() -> void:
 		toggle_pause()
 
 
-## The bag key does nothing over the pause menu or the sleep question.
+## The bag key does nothing over the pause menu, the sleep question or the big map.
 func bag_key_allowed() -> bool:
-	return not _pause_menu.visible and not (_sleep_ask != null and _sleep_ask.visible)
+	return not _pause_menu.visible and not minimap.is_open() and not (_sleep_ask != null and _sleep_ask.visible)
 
 
 func is_pause_open() -> bool:

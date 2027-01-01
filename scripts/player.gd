@@ -886,7 +886,7 @@ func _poll_menu_keys() -> void:
 		hud.toggle_chat(true)
 	_enter_was = enter
 	var tab := Input.is_key_pressed(KEY_TAB) and not _typing()
-	if tab and not _tab_was and not hud.is_pause_open():
+	if tab and not _tab_was and hud.bag_key_allowed():
 		hud.toggle_panel()
 	_tab_was = tab
 	var m := Input.is_physical_key_pressed(KEY_M) and not _typing() and not dead

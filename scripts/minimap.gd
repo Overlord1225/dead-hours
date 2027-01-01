@@ -12,7 +12,7 @@ const FROM_RIGHT := -LayoutEditor.MAP_AT.position.x  # the screen edge to the mi
 const SPAN := 150.0  # meters across the minimap
 const ZOOM_MAX := 4.0  # pixels per meter on the big map
 const OPEN_PPM := 2.0  # the big map opens this close, on the player
-const TAP := 14.0  # pixels a finger may move and still be a tap
+const TAP := 14.0  # pixels a finger may move before the map is dragged
 const SEE_CAR := 30.0  # meters: a car this near has been seen, and stays on the big map
 
 var hud
@@ -152,7 +152,7 @@ func open() -> void:
 	if is_open() or hud.is_panel_open() or hud.player.dead or world.loading:
 		return
 	big.visible = true
-	_hint.text = Settings.words("Drag to move, pinch to zoom, tap to close", "Drag to move, scroll to zoom, click or M to close")
+	_hint.text = Settings.words("Drag to move, pinch to zoom, X to close", "Drag to move, scroll to zoom, X or M to close")
 	_fingers.clear()
 	hud.controls.enabled = false
 	_big_view.ppm = minf(ZOOM_MAX, maxf(OPEN_PPM, _fit() * 2.0))
@@ -208,8 +208,8 @@ func _on_big_input(e: InputEvent) -> void:
 			else:
 				_travel = INF  # two fingers are never a tap
 			_fingers[id] = e.position
-		elif _fingers.erase(id) and _fingers.is_empty() and _travel < TAP:
-			close()
+		else:
+			_fingers.erase(id)  # a tap does nothing: only the X leaves the map
 	elif e is InputEventMouseMotion or e is InputEventScreenDrag:
 		var id: int = e.index if e is InputEventScreenDrag else -1
 		if not _fingers.has(id):
