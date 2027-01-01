@@ -769,6 +769,12 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array, buildings: A
 	solid.append(cell)
 	if Vector2i(p.floor()) != cell:  # pushed to its wall, into the next cell
 		solid.append(Vector2i(p.floor()))
+	# a wide piece reaches into cells beside its own: one whose middle is on it, or all but, has no room to stand
+	var covered := Rect2(p - pose["size"] * 0.5, pose["size"]).grow(0.2)
+	for x in range(floori(covered.position.x), ceili(covered.end.x)):
+		for z in range(floori(covered.position.y), ceili(covered.end.y)):
+			if covered.has_point(Vector2(x + 0.5, z + 0.5)):
+				solid.append(Vector2i(x, z))
 
 
 ## True if a piece's back is to the north or west outer wall of its building, which is never cut down around the

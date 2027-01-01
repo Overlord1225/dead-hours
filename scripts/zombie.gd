@@ -350,7 +350,7 @@ func _physics_process(delta: float) -> void:
 	if has_goal:
 		var flat := goal - position
 		flat.y = 0.0
-		if flat.length() < 3.0 and _walks_straight(world, goal):
+		if flat.length() < 3.0 and _walks_straight(world, goal) and not _in_the_way(goal):
 			dir = flat.normalized()
 			_path_t = 0.0
 		else:
@@ -517,6 +517,21 @@ func _walks_straight(world: Node, goal: Vector3) -> bool:
 		return false
 	var flight: Dictionary = world.flight_at(position)
 	return flight == world.flight_at(goal) and (not flight.is_empty() or world.clear_of_flights(position, goal))
+
+
+## Whether furniture or a wall stands between the body and `goal`, low down. One it can bash does not count: it
+## walks into that and bashes it.
+func _in_the_way(goal: Vector3) -> bool:
+	var to := goal - position
+	to.y = 0.0
+	var side := to.normalized().cross(Vector3.UP) * 0.3
+	var space := get_world_3d().direct_space_state
+	for s: Vector3 in [side, -side]:
+		var from: Vector3 = global_position + Vector3(0, 0.4, 0) + s
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + to, 0xFFFFFFFF, [get_rid()]))
+		if not hit.is_empty() and hit["collider"] is StaticBody3D and not hit["collider"].has_meta("bash_id"):
+			return true
+	return false
 
 
 func _follow_path(goal: Vector3) -> Vector3:
