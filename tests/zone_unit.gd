@@ -29,7 +29,8 @@ func _process(_delta: float) -> bool:
 	var zone := {"density": 2.0, "day": 1.0, "night": 1.5}
 	var day_t: float = Zones.local_target(zone, false)
 	check("night asks for more zombies", absf(Zones.local_target(zone, true) - day_t * 1.5) < 0.001)
-	check("density scales the target", absf(day_t - 2.0 * PI * 1600.0 / 1024.0) < 0.001)
+	check("density scales the target", absf(day_t - 1.5 * 2.0 * PI * 1600.0 / 1024.0) < 0.001)
+	check("half again as many as the density alone", Zones.MORE == 1.5 and Zones.INDOOR_CHANCE > 0.299 and Zones.INDOOR_CHANCE < 0.301)
 
 	var free_all := func(_c: Vector2i) -> bool: return true
 	var rng := RandomNumberGenerator.new()
@@ -75,9 +76,9 @@ func _process(_delta: float) -> bool:
 		gs.day = day
 		gs.time = time
 		return [0.6, 1.0, 1.5].map(func(m): return gs.zombie_cap(m))
-	check("cap on day 1 at noon", caps.call(1, 12.0) == [2, 3, 5], str(caps.call(1, 12.0)))
-	check("cap on day 1 at night", caps.call(1, 22.0) == [2, 4, 6], str(caps.call(1, 22.0)))
-	check("cap on day 60 keeps the limit", caps.call(60, 12.0) == [24, 40, 40], str(caps.call(60, 12.0)))
+	check("cap on day 1 at noon", caps.call(1, 12.0) == [3, 5, 7], str(caps.call(1, 12.0)))
+	check("cap on day 1 at night", caps.call(1, 22.0) == [4, 6, 9], str(caps.call(1, 22.0)))
+	check("cap on day 60 keeps the limit", caps.call(60, 12.0) == [36, 60, 60], str(caps.call(60, 12.0)))
 	var filled := func(mult: float) -> int:
 		var r := RandomNumberGenerator.new()
 		r.seed = 5

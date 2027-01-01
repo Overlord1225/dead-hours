@@ -9,13 +9,14 @@ const MAX_DIST := 46.0  # spawn ring outer radius around a player
 const COUNT_RADIUS := 40.0  # zombies within this of the spot count toward the local population
 const SLEEP_DIST := 60.0  # a zombie farther than this from every player sleeps
 const CHUNK_AREA := 1024.0
-const INDOOR_CHANCE := 0.2  # a building has a zombie waiting inside, before the difficulty's multiplier
+const MORE := 1.5  # times the zombies the zone densities and the cap were first set for (playtest 0.26)
+const INDOOR_CHANCE := 0.2 * MORE  # a building has a zombie waiting inside, before the difficulty's multiplier
 
 
 ## Zombies the zone wants within COUNT_RADIUS of a spot.
 static func local_target(zone: Dictionary, night: bool) -> float:
 	var mult: float = float(zone["night"] if night else zone["day"])
-	return float(zone["density"]) * mult * PI * COUNT_RADIUS * COUNT_RADIUS / CHUNK_AREA
+	return float(zone["density"]) * MORE * mult * PI * COUNT_RADIUS * COUNT_RADIUS / CHUNK_AREA
 
 
 ## Up to max_new spawn positions (Vector3, y = 0).

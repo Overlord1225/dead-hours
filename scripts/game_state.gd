@@ -9,7 +9,8 @@ const TWILIGHT := 1.0  # game hours of dusk before the night and of dawn after i
 const WET_HOURS := [3.0, 6.0]  # game hours a rain or storm spell lasts, shortest and longest
 const ZOMBIE_BASE := 3  # zombie cap on day 1 (daytime). Raise for normal play.
 const ZOMBIE_PER_DAY := 1
-const ZOMBIE_MAX := 40
+const ZOMBIE_MAX := 40  # before Zones.MORE
+const Zones := preload("res://scripts/zone_spawner.gd")
 const POWER_DAYS := 7  # the grid fails after this many days
 const WATER_DAYS := 6  # the water supply fails after this many days
 ## Summer weather: always warm to hot. Heat raises thirst, rain and storms fill barrels, a storm adds lightning.
@@ -94,12 +95,13 @@ static func next_weather(current: String, r: float) -> String:
 	return WEATHERS[0]
 
 
-## The most zombies at once. `mult` is the difficulty's; ZOMBIE_MAX holds on every difficulty, for phones.
+## The most zombies at once. `mult` is the difficulty's; ZOMBIE_MAX holds on every difficulty, for phones. Both take Zones.MORE.
 func zombie_cap(mult: float = 1.0) -> int:
 	var cap := ZOMBIE_BASE + (day - 1) * ZOMBIE_PER_DAY
 	if is_night():
 		cap = int(cap * 1.5)
-	return mini(roundi(mini(cap, ZOMBIE_MAX) * mult), ZOMBIE_MAX)
+	var more: float = Zones.MORE
+	return mini(roundi(mini(cap, ZOMBIE_MAX) * mult * more), roundi(ZOMBIE_MAX * more))
 
 
 func clock_text() -> String:
