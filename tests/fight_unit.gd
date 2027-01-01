@@ -879,7 +879,7 @@ func _check_bag() -> void:
 func acted() -> int:
 	var had: int = p.action
 	p._attack()
-	return p.action % 4 if p.action != had else -1
+	return p.action % 8 if p.action != had else -1
 
 
 func _check_poses() -> void:
@@ -919,7 +919,7 @@ func _check_poses() -> void:
 	var first: int = p.action
 	ready_up("pipe")
 	k = acted()
-	check("two swings in a row are two actions", k == 0 and p.action == first + 4, "%d %d" % [first, p.action])
+	check("two swings in a row are two actions", k == 0 and p.action == first + 8, "%d %d" % [first, p.action])
 	clear_zombies()
 
 	var m = load("res://scripts/character_model.gd").new()
