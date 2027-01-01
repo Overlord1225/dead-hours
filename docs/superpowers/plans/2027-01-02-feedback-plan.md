@@ -30,6 +30,8 @@ Task-level plan. Nothing here is built yet. "Now" notes come from reading the co
 - **Too much fading of walls and doors:** same code. Review which walls and doors need cutting.
 - **Graphical issues in some houses:** the owner does not remember which. The owner will send in-game screenshots on 2027-01-02; start from those. Then walk through every building type, rotating the camera to see each one from all sides, and fix.
 
+- **Found while building (2027-01-01):** `fight_unit` sometimes fails "the lock stays while the thumb rests" and "its first shot waits again" (gun aim lock). `anim_unit` fails "death lays the body down". A pried wreck trunk is forgotten after a restart or by other players.
+
 ## Batch 2: menu and controls
 - Remove the Character entry from the main menu (the editor stays in new-game creation; check that joining a server still reaches it).
 - Remove the scroll bar in the Controls settings.
