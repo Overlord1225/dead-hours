@@ -190,25 +190,25 @@ void fragment() {
 	float bad = max(wear - 1.0, 0.0);
 	float grey = dot(paint, vec3(0.3, 0.59, 0.11));
 	// paint faded by the sun: greyer and duller the older, chalky in patches on the worst
-	vec3 color = mix(paint, vec3(grey), 0.28 * used + 0.22 * bad) * (1.0 - 0.14 * used - 0.04 * bad);
-	color = mix(color, vec3(grey * 0.8 + 0.1), smoothstep(0.48, 0.68, mid) * 0.45 * bad);
-	color *= 1.0 + (fine - 0.5) * 0.28 * used;
+	vec3 color = mix(paint, vec3(grey), 0.2 * used + 0.14 * bad) * (1.0 - 0.12 * used - 0.06 * bad);
+	color = mix(color, vec3(grey * 0.8 + 0.1), smoothstep(0.52, 0.72, mid) * 0.22 * bad);
+	color *= 1.0 + (fine - 0.5) * 0.09 * used;
 	// dents: shaded on one side and catching the light on the other
 	float hollow = texture(grain, p * 0.45 + 0.7).r;
 	float slope = hollow - texture(grain, p * 0.45 + vec2(0.7, 0.74)).r;
-	color *= 1.0 + clamp(slope * 7.0, -0.45, 0.5) * smoothstep(0.58, 0.7, hollow) * (0.3 * used + 0.6 * bad);
+	color *= 1.0 + clamp(slope * 5.0, -0.3, 0.3) * smoothstep(0.62, 0.72, hollow) * (0.1 * used + 0.4 * bad);
 	// road dirt, more of it low down
 	float dust = (1.0 - smoothstep(0.35, 1.15 + 0.35 * bad, mod(height, 2.8) + (mid - 0.5) * 0.7)) * 0.75
-			+ smoothstep(0.55 - 0.08 * bad, 0.75, mid) * 0.35;
+			+ smoothstep(0.62 - 0.08 * bad, 0.8, mid) * (0.08 + 0.1 * bad);
 	color = mix(color, vec3(0.14, 0.105, 0.065) * (0.7 + 0.6 * fine), clamp(dust, 0.0, 0.9) * used);
 	// chips and scratches
 	float scratch = texture(grain, vec2(p.x * 2.6, p.y * 0.3)).g;
 	color = mix(color, color * 1.6 + 0.04, smoothstep(0.7 - 0.06 * bad, 0.78, scratch) * step(0.5, mid) * 0.6 * used);
 	// rust: spots on the worn, eaten-through patches with an orange edge on the worst
-	float rusting = blot + (fine - 0.5) * 0.12 + low * 0.05;
-	float rust = smoothstep(0.8 - 0.1 * bad, 0.86 - 0.09 * bad, rusting);
+	float rusting = blot + (fine - 0.5) * 0.1 + low * 0.14 - 0.07;  // it starts low down
+	float rust = smoothstep(0.82 - 0.08 * bad, 0.88 - 0.08 * bad, rusting);
 	vec3 rusted = mix(vec3(0.23, 0.085, 0.022), vec3(0.075, 0.03, 0.012), smoothstep(0.75, 0.85, blot + 0.1 * bad));
-	color = mix(color, rusted * (0.75 + 0.5 * fine), rust * 0.85 * used);
+	color = mix(color, rusted * (0.75 + 0.5 * fine), rust * 0.75 * used);
 	ALBEDO = color;
 	ROUGHNESS = mix(0.28, 0.72 + 0.18 * used, used);
 	SPECULAR = mix(0.55, 0.3, used);
