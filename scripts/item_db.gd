@@ -19,6 +19,7 @@ const ITEMS := {
 	"baked_potato": {"name": "Baked potato", "type": "food", "weight": 0.3, "stack": 8, "hunger": 30.0, "spoil": 72.0, "color": "#d9a441"},
 	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 42.0, "thirst": 10.0, "spoil": 24.0, "color": "#a35a1b"},
 	"water_bottle": {"name": "Water bottle", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "color": "#5aa9e6"},
+	"tap_water": {"name": "Tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "tap": true, "color": "#7fb0c9"},
 	"soda": {"name": "Soda", "type": "drink", "weight": 0.4, "stack": 6, "thirst": 22.0, "hunger": 5.0, "color": "#c0392b"},
 	"canned_sardines": {"name": "Canned sardines", "type": "food", "weight": 0.25, "stack": 8, "hunger": 28.0, "color": "#a8452f"},
 	"canned_meat": {"name": "Canned meat", "type": "food", "weight": 0.4, "stack": 8, "hunger": 40.0, "color": "#3f5a8a"},
@@ -207,6 +208,7 @@ const COOK := [
 	{"in": "raw_fish", "out": "cooked_fish"},
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
+	{"in": "tap_water", "out": "water_bottle"},
 ]
 
 ## How near (metres) a workbench must be to count as the "workbench" station.

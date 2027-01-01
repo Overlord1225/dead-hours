@@ -77,6 +77,8 @@ const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gi
 const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
+const TAP_SICK := 0.15  # chance that tap water, from the tap or from a bottle filled there, makes one sick
+const DIRTY_SICK := 0.6  # and dirty water
 const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
@@ -1483,7 +1485,7 @@ func status_effects() -> Array:
 			"cause": "A zombie bite on your %s." % infected_part, "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": UI.GOOD,
-			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
+			"cause": "Rotten or raw food, tap or dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
 	if heavy:
 		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": UI.LINE,
 			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
@@ -2715,15 +2717,17 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		else:
 			toast("Raw food. You got away with it.")
 	elif info.get("dirty", false):
-		if randf() < 0.6:
+		if randf() < DIRTY_SICK:
 			toast("Dirty water... you feel sick. Boil it first.")
 			sick = maxf(sick, SICK_RISKY)
 		else:
 			toast("Dirty water. You got away with it. Boil it first.")
+	elif info.get("tap", false):
+		_tap_sickness()
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "dirty_water", "soda", "juice_box", "energy_drink"]:
+	if s["id"] in ["water_bottle", "tap_water", "dirty_water", "soda", "juice_box", "energy_drink"]:
 		inv.add("water_bottle_empty", 1)
 
 
@@ -2744,8 +2748,8 @@ func use_tap() -> void:
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)
-	inv.add("water_bottle", 1)
-	toast("You fill a bottle")
+	inv.add("tap_water", 1)
+	toast("You fill a bottle. Boil it to be safe.")
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
@@ -2755,9 +2759,16 @@ func _drink_from_tap() -> void:
 	tap_uses += 1
 	thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
 	toast("You drink from the tap")
+	_tap_sickness()
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
+
+
+func _tap_sickness() -> void:
+	if randf() < TAP_SICK:
+		toast("The tap water was bad. You feel sick.")
+		sick = maxf(sick, SICK_RISKY)
 
 
 # ---------------------------------------------------------------- falls
