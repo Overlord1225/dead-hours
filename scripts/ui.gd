@@ -32,6 +32,9 @@ const MAPS := {"suburb": ["Villa Sampaguita", "Suburb, 6 km"], "city": ["Bayanih
 	"ulap": ["Hagdang Ulap", "Mountains, 8 km"], "playtest": ["Playtest", "Test ground, 128 m"]}
 const CREDIT := "© OpenStreetMap contributors"
 const CREDIT_MAPS := ["suburb", "city", "ulap"]  # the maps made from OpenStreetMap data
+## Each paint's own colour, laid thinly inside a framed plate: the dirt stays, but does not fight the words on it.
+const WASH := {"white": Color(0.77, 0.74, 0.66, 0.6), "yellow": Color(0.69, 0.54, 0.17, 0.6), "red": Color(0.52, 0.15, 0.16, 0.5),
+	"green": Color(0.25, 0.33, 0.22, 0.5), "steel": Color(0.18, 0.175, 0.165, 0.5), "black": Color(0.1, 0.095, 0.09, 0.5)}
 
 ## 24 px line icons, for the signs that have no solid drawing in STENCILS.
 const ICONS := {
@@ -118,7 +121,6 @@ const PICTURE_BY_TYPE := {"food": "ration", "drink": "bottle", "medical": "pills
 static var _cache := {}
 static var _theme: Theme
 static var _fonts := {}
-static var _plates := 0
 
 
 static func font(bold := false) -> Font:
@@ -215,15 +217,15 @@ static func box(color: Color, _radius := 0, pad := 0, border := 0, border_color 
 
 
 ## A painted metal plate: paint is "yellow", "white", "red", "green", "steel" or "black"; line is the painted
-## frame inside its edge; shape is "", "octagon" or "diamond".
+## frame inside its edge; shape is "", "octagon", "diamond" or "round".
 static func plate(paint: String, line := Color.TRANSPARENT, pad := 16, shadow := true, shape := "") -> Plate:
 	var s := Plate.new()
 	s.tex = texture(paint)
 	s.line = line
 	s.shadow = shadow
 	s.shape = shape
-	_plates += 1
-	s.seed_at = _plates
+	s.paint = paint
+	s.seed_at = hash([paint, line, pad, shadow, shape]) % 997
 	s.set_content_margin_all(pad)
 	s.content_margin_top = minf(pad, 10.0)  # stencil letters are tall already
 	s.content_margin_bottom = minf(pad, 10.0)
@@ -504,6 +506,7 @@ class Switch extends Button:
 ## A plate of painted metal with worn edges, drawn from one of the textures in assets/ui/sign.
 class Plate extends StyleBox:
 	var tex: Texture2D
+	var paint := ""
 	var line := Color.TRANSPARENT
 	var shadow := true
 	var shape := ""
@@ -515,6 +518,11 @@ class Plate extends StyleBox:
 			unit = [[0.29, 0], [0.71, 0], [1, 0.29], [1, 0.71], [0.71, 1], [0.29, 1], [0, 0.71], [0, 0.29]]
 		elif shape == "diamond":
 			unit = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]
+		elif shape == "round":
+			unit = []
+			for i in 32:
+				var p := Vector2.from_angle(TAU * i / 32) * 0.5 + Vector2(0.5, 0.5)
+				unit.append([p.x, p.y])
 		var out := PackedVector2Array()
 		for u in unit:
 			out.append(r.position + r.size * Vector2(u[0], u[1]))
@@ -522,7 +530,7 @@ class Plate extends StyleBox:
 
 	func _draw(item: RID, rect: Rect2) -> void:
 		var size := tex.get_size()
-		# every plate is cut from a different part of the sheet
+		# every kind of plate is cut from a different part of the sheet; one made again on a refresh keeps its dirt
 		# The place depends on the plate alone, not on its size: a plate that grows keeps its dirt where it was.
 		var from := Vector2(seed_at * 113, seed_at * 71).posmodv((size * 0.5).max(Vector2.ONE))
 		var points := _points(rect)
@@ -545,6 +553,8 @@ class Plate extends StyleBox:
 				uvs.append((p - rect.position + from) / size)
 			RenderingServer.canvas_item_add_polygon(item, points, PackedColorArray([Color.WHITE]), uvs, tex.get_rid())
 		if line.a > 0.0 and minf(rect.size.x, rect.size.y) > 40.0:
+			if shape == "":  # under the frame drawn next, so the wash has no edge of its own
+				RenderingServer.canvas_item_add_rect(item, rect.grow(-9.0), WASH[paint])
 			var frame := _points(rect.grow(-9.0 if shape == "" else -13.0))
 			frame.append(frame[0])
 			frame.append(frame[1])

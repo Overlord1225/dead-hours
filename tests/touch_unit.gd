@@ -316,6 +316,7 @@ func _run() -> void:
 	await _check_locks()
 	await _check_driving()
 	_check_reset()
+	await _check_hud()
 	_restore_settings()
 	_end()
 
@@ -819,6 +820,101 @@ func _check_reset() -> void:
 	settings.load_settings()
 	check("places saved since are kept", settings.button_pos.has("attack"), str(settings.button_pos))
 	settings.button_pos = was
+
+
+## The HUD: the ATTACK stick, the needs row over the status chips, the chat button, steady dirt and the store toast.
+func _check_hud() -> void:
+	await calm()
+	var UI = load("res://scripts/ui.gd")
+	var hud = p.hud
+	var net = root.get_node("/root/Net")
+	var base: Vector2 = c._attack_pos()
+	check("the ATTACK knob rests on its base", c._knob_at() == base, str(c._knob_at()))
+	touch(0, base, true)
+	await frames(2)
+	drag(0, base + Vector2(0, -85), Vector2(0, -85))
+	await frames(2)
+	var knob: Vector2 = c._knob_at()
+	check("the knob moves with the drag", knob.y < base.y - 20.0 and absf(knob.x - base.x) < 1.0, str(knob - base))
+	touch(0, base + Vector2(0, -85), false)
+	await frames(2)
+	check("and goes back", c._knob_at() == base, str(c._knob_at()))
+
+	var effects := [{"id": "bleeding", "name": "Bleeding"}, {"id": "hungry", "name": "Hungry"}]
+	var was_needs: bool = settings.always_needs
+	var tops: Array = []
+	for on in [true, false]:
+		settings.always_needs = on
+		hud.set_process(false)
+		hud._status_ids = ""
+		hud._refresh_status(effects)
+		hud.set_process(true)
+		await frames(1)
+		hud.set_process(false)
+		hud._status_ids = ""
+		hud._refresh_status(effects)
+		await frames(3)
+		var row: Rect2 = hud._needs.get_global_rect()
+		var chips: Rect2 = hud._status.get_global_rect()
+		check("needs %s: the row is straight under the bars" % on,
+			hud._needs.get_index() == hud._stamina.get_index() + 1 and row.position.y - hud._stamina.get_global_rect().end.y < 12.0, str(row))
+		check("needs %s: every chip is below the row" % on, hud._status.get_child_count() > 0 and chips.position.y >= row.end.y, "%s %s" % [row, chips])
+		tops.append(chips.position.y)
+		hud.set_process(true)
+	check("hiding the needs does not move the chips up", tops[0] == tops[1], str(tops))
+	await frames(3)
+	var hidden_chip: Button = hud._needs.get_child(0)
+	check("hidden needs are not seen or touched", hud._needs.modulate.a == 0.0 and hidden_chip.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and not c.blocked.has(hidden_chip.get_global_rect()))
+	settings.always_needs = true
+	await frames(3)
+	var wide: float = hidden_chip.size.x
+	var held: float = p.hunger
+	p.hunger = 7.0
+	await frames(3)
+	check("a need chip keeps its width", hidden_chip.size.x == wide, "%s %s" % [wide, hidden_chip.size.x])
+	p.hunger = held
+	settings.always_needs = was_needs
+
+	hud.set_vehicle_text("Repairing 5%")
+	await frames(2)
+	var card_at: Rect2 = hud._vehicle.get_global_rect()
+	hud.set_vehicle_text("Repairing 100%")
+	await frames(2)
+	check("the task sign does not shift as it counts", hud._vehicle.get_global_rect() == card_at, "%s %s" % [card_at, hud._vehicle.get_global_rect()])
+	hud.set_vehicle_text("")
+
+	var a = UI.plate("red", UI.BONE)
+	var b = UI.plate("red", UI.BONE)
+	check("a plate made again keeps its dirt", a.seed_at == b.seed_at, "%s %s" % [a.seed_at, b.seed_at])
+	check("another kind of plate has other dirt", a.seed_at != UI.plate("yellow", UI.INK, 0).seed_at)
+
+	check("no chat button alone", net.solo and not hud._chat_btn.visible)
+	var chat_was: bool = settings.chat_enabled
+	settings.chat_enabled = true
+	net.solo = false
+	await frames(2)
+	check("a chat button with others, in the world", hud._chat_btn.visible)
+	for screen in [["the bag", func(): hud.toggle_panel(true), func(): hud.toggle_panel(false)],
+			["the pause menu", func(): hud.toggle_pause(true), func(): hud.toggle_pause(false)],
+			["the big map", func(): hud.minimap.open(), func(): hud.minimap.close()],
+			["the sleep question", func(): hud.show_sleep(), func(): hud.hide_sleep()],
+			["character creation", func(): hud.show_creation(), func(): hud.hide_creation()],
+			["the death screen", func(): p.dead = true, func(): p.dead = false]]:
+		screen[1].call()
+		await process_frame
+		await process_frame
+		check("no chat button over %s" % screen[0], not hud._chat_btn.visible)
+		screen[2].call()
+		await process_frame
+		await process_frame
+	check("and it is back", hud._chat_btn.visible)
+	net.solo = true
+	settings.chat_enabled = chat_was
+
+	hud._cont_cap = 0.0
+	hud._drag_store({})
+	check("storing where nothing can be stored says so", hud._toast.text.replace("\n", " ") == "Nothing can be stored here", hud._toast.text)
 
 
 func _restore_settings() -> void:

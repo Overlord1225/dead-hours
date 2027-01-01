@@ -175,12 +175,7 @@ func _build_stats() -> void:
 	_root.add_child(box)
 	_health = _bar(box, 24, UI.HEALTH)
 	_stamina = _bar(box, 12, UI.BONE)
-	_status = HFlowContainer.new()
-	_status.add_theme_constant_override("h_separation", 8)
-	_status.add_theme_constant_override("v_separation", 8)
-	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(_status)
-	_needs = UI.hbox(8)
+	_needs = UI.hbox(8)  # straight under the bars; it keeps its place when hidden, so the chips never move up
 	box.add_child(_needs)
 	for n in NEEDS:
 		var chip := _button("100", 0, 56, "Glass", n[1], 26)
@@ -188,6 +183,14 @@ func _build_stats() -> void:
 		chip.add_theme_constant_override("icon_max_width", 34)
 		chip.pressed.connect(_open_health)
 		_needs.add_child(chip)
+		chip.text = "888"  # one width whatever the number: a sign that resizes moves its neighbours' dirt
+		chip.custom_minimum_size.x = chip.get_combined_minimum_size().x
+		chip.text = "100"
+	_status = HFlowContainer.new()
+	_status.add_theme_constant_override("h_separation", 8)
+	_status.add_theme_constant_override("v_separation", 8)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_status)
 
 
 func _build_overlays() -> void:
@@ -220,6 +223,9 @@ func _build_overlays() -> void:
 	var row := UI.hbox(18)
 	_drive_card.add_child(row)
 	_speed = UI.label("0", 52, UI.TEXT, true)
+	_speed.custom_minimum_size.x = _speed.get_theme_font("font").get_string_size("888", HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_speed.get_theme_font_size("font_size")).x
+	_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(_speed)
 	row.add_child(UI.label("km/h", 28, UI.DIM))
 	row.add_child(UI.icon_rect(UI.icon("fuel", 40), UI.BONE))
@@ -525,7 +531,15 @@ func toast(text: String) -> void:
 
 
 func set_vehicle_text(text: String) -> void:
+	if text == _vehicle.text:
+		return
 	_vehicle.text = text
+	# As wide as with three digits in every number, so that the sign and its dirt stay put while it counts.
+	var widest := RegEx.create_from_string("\\d+").sub(text, "888", true)
+	_vehicle.custom_minimum_size.x = _vehicle.get_theme_font("font").get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_vehicle.get_theme_font_size("font_size")).x
+	_vehicle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vehicle_card.reset_size()
 
 
 ## Escape or the phone's back: close the bag if it is open, else pause or resume. During character creation it leaves.
@@ -975,7 +989,7 @@ func _can_drag(cell: Button, id: String, drop: Callable) -> void:
 
 func _drag_store(s: Dictionary) -> void:
 	if _cont_cap <= 0.0:
-		toast("Only crates and lockers can be filled")
+		toast("Nothing can be stored here")
 		return
 	_store(s)
 
@@ -1289,7 +1303,7 @@ func _tick_controls() -> void:
 		controls.blocked.append(minimap.small.get_global_rect())
 	if _chat_btn.visible:
 		controls.blocked.append(_chat_btn.get_global_rect())
-	for chip in _status.get_children() + (_needs.get_children() if _needs.visible else []):
+	for chip in _status.get_children() + (_needs.get_children() if Settings.always_needs else []):
 		controls.blocked.append(chip.get_global_rect())
 
 
@@ -1311,10 +1325,11 @@ func _process(delta: float) -> void:
 	_stamina.max_value = player.max_stamina
 	_stamina.value = player.stamina
 	_refresh_status(player.status_effects())
-	_needs.visible = Settings.always_needs
-	if _needs.visible:
-		for i in NEEDS.size():
-			(_needs.get_child(i) as Button).text = str(int(player.get(NEEDS[i][0])))
+	_needs.modulate.a = 1.0 if Settings.always_needs else 0.0
+	for i in NEEDS.size():
+		var chip := _needs.get_child(i) as Button
+		chip.mouse_filter = Control.MOUSE_FILTER_STOP if Settings.always_needs else Control.MOUSE_FILTER_IGNORE
+		chip.text = str(int(player.get(NEEDS[i][0])))
 	_clock.text = GameState.clock_text().replace("  ", ", ")
 	_clock_icon.texture = UI.icon("moon" if GameState.daylight() < 0.5 else WEATHER_ICONS.get(GameState.weather, "sun"), 40)
 	_toast_t -= delta
@@ -1327,7 +1342,10 @@ func _process(delta: float) -> void:
 		_fuel.max_value = car.max_fuel
 		_fuel.value = car.fuel
 	_vehicle_card.visible = car == null and _vehicle.text != ""
-	_chat_btn.visible = not Net.solo and Settings.chat_enabled
+	# Only in the world and with others: not over the bag, a menu, the big map or the death screen.
+	var full_screen: bool = _panel.visible or _create.visible or _pause_menu.visible or minimap.is_open() \
+		or _sleep_ask != null and _sleep_ask.visible or player.dead or player._world().loading
+	_chat_btn.visible = not Net.solo and Settings.chat_enabled and not full_screen
 	_place_action()
 	_tick_controls()
 	_respawn_btn.disabled = player.respawning

@@ -1,7 +1,7 @@
 extends Control
-## The minimap beside the Pause sign and the big map it opens (tap, or M). Both show the map's picture turned as
-## the camera is, so that up on the map is up on the screen; the player, teammates and the loot bag of the last death
-## are drawn over it. The picture is one texture (map_renderer.gd), so a redraw is a few quads.
+## The minimap beside the Pause sign and the big map it opens (tap, or M). Both show the map's picture with north
+## up, however the view is turned; the player's arrow turns instead. The player, teammates and the loot bag of the last
+## death are drawn over it. The picture is one texture (map_renderer.gd), so a redraw is a few quads.
 
 const PlayerBadge := preload("res://scripts/player_badge.gd")
 const UI := preload("res://scripts/ui.gd")
@@ -25,7 +25,6 @@ var _thread: Thread
 var _hint: Label
 var _wait := 0.0
 var _seen: Array = []  # what the last redraw showed
-var _seen_turn := 0.0
 var _fingers := {}  # finger or -1 (mouse) -> position, on the big map
 var _travel := 0.0
 
@@ -167,32 +166,24 @@ func close() -> void:
 	hud.controls.enabled = not hud.is_panel_open()
 
 
-## World (x, z) to screen: as the camera is turned.
-func turn() -> float:
-	return hud.player.cam_yaw
-
-
-## Pixels per meter at which the whole turned map fits the screen.
+## Pixels per meter at which the whole map fits the screen.
 func _fit() -> float:
 	var size: Vector2 = world.map.world_rect().size
-	var c := absf(cos(turn()))
-	var s := absf(sin(turn()))
-	var across := maxf(size.x * c + size.y * s, size.x * s + size.y * c)
-	return minf(minf(big.size.x, big.size.y) / across, ZOOM_MAX)
+	return minf(minf(big.size.x, big.size.y) / maxf(size.x, size.y), ZOOM_MAX)
 
 
 func zoom(factor: float, about := Vector2.INF) -> void:
 	var old := _big_view.ppm
 	_big_view.ppm = clampf(old * factor, _fit(), ZOOM_MAX)
 	if about != Vector2.INF:  # what is under `about` stays there
-		var from_middle := (about - _big_view.size * 0.5).rotated(-turn())
+		var from_middle := about - _big_view.size * 0.5
 		_big_view.centre += from_middle / old - from_middle / _big_view.ppm
 	_big_view.queue_redraw()
 
 
 func pan(pixels: Vector2) -> void:
 	var rect: Rect2 = world.map.world_rect()
-	_big_view.centre = (_big_view.centre - pixels.rotated(-turn()) / _big_view.ppm).clamp(rect.position, rect.end)
+	_big_view.centre = (_big_view.centre - pixels / _big_view.ppm).clamp(rect.position, rect.end)
 	_big_view.queue_redraw()
 
 
@@ -262,7 +253,7 @@ func marks() -> Array:
 			var at: Vector3 = world._vehicle_pos(vid)
 			out.append(["car", Vector2(at.x, at.z), ""])
 	var yaw: float = me.rotation.y
-	out.append(["me", Vector2(me.position.x, me.position.z), Vector2(sin(yaw), cos(yaw)).rotated(turn())])
+	out.append(["me", Vector2(me.position.x, me.position.z), Vector2(sin(yaw), cos(yaw))])
 	return out
 
 
@@ -277,9 +268,8 @@ func _process(delta: float) -> void:
 		return
 	_wait = 0.05
 	var now := marks()
-	if now != _seen or turn() != _seen_turn:
+	if now != _seen:
 		_seen = now
-		_seen_turn = turn()
 		_small_view.centre = now.back()[1]
 		_small_view.queue_redraw()
 		_big_view.queue_redraw()
@@ -299,14 +289,14 @@ class View extends Control:
 		clip_contents = true
 
 	func to_screen(at: Vector2) -> Vector2:
-		return size * 0.5 + (at - centre).rotated(owner_map.turn()) * ppm
+		return size * 0.5 + (at - centre) * ppm
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), UI.INK)
 		var map = owner_map.world.map
 		if picture != null:
 			var rect: Rect2 = map.world_rect()
-			draw_set_transform_matrix(Transform2D(owner_map.turn(), Vector2(ppm, ppm), 0.0, to_screen(rect.position)))
+			draw_set_transform_matrix(Transform2D(0.0, Vector2(ppm, ppm), 0.0, to_screen(rect.position)))
 			draw_texture_rect(picture, Rect2(Vector2.ZERO, picture.get_size() / MapRenderer.mini_scale(map)), false)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		var font: Font = UI.font(true)
@@ -336,8 +326,7 @@ class View extends Control:
 					arrow.append(arrow[0])
 					draw_polyline(arrow, UI.BONE, 2.5, true)
 		if not full:  # where the map's up is on the screen
-			var north := Vector2.UP.rotated(owner_map.turn())
-			var n := size * 0.5 + north * (size.x * 0.5 - 16.0) * 1.25
+			var n := Vector2(size.x * 0.5, 16.0)
 			draw_string_outline(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, 6, UI.INK)
 			draw_string(font, n + Vector2(-20, 9), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 26, UI.BONE)
 

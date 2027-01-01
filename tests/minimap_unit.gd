@@ -123,6 +123,21 @@ func _run() -> void:
 	touch(middle, false)
 	await frames(3)
 	check("a tap on the minimap opens the big map", map.is_open() and p.hud.is_panel_open() and not p.hud.controls.enabled)
+	# North stays up on both maps however the view is turned; only the arrow turns.
+	var yaw_was: float = p.cam_yaw
+	var faced: float = p.rotation.y
+	for yaw in [PI / 4.0, -2.0]:
+		p.cam_yaw = yaw
+		for view in [map._big_view, map._small_view]:
+			var off: Vector2 = view.to_screen(view.centre + Vector2(0, -10)) - view.size * 0.5
+			check("north is up on the %s map, view %.1f" % ["big" if view.full else "small", yaw],
+				absf(off.x) < 0.01 and off.y < 0.0, str(off))
+		for turn in [[0.0, Vector2(0, 1)], [PI / 2.0, Vector2(1, 0)]]:
+			p.rotation.y = turn[0]
+			var arrow: Vector2 = map.marks().back()[2]
+			check("the arrow turns with the player, view %.1f" % yaw, arrow.distance_to(turn[1]) < 0.01, str(arrow))
+	p.cam_yaw = yaw_was
+	p.rotation.y = faced
 	var centre: Vector2 = map._big_view.centre
 	map.zoom(4.0)
 	map.pan(Vector2(120, 0))
