@@ -15,11 +15,13 @@ func _path(world_seed: int) -> String:
 
 func save_world(data: Dictionary) -> bool:
 	DirAccess.make_dir_recursive_absolute(dir)
-	var f := FileAccess.open(_path(int(data["seed"])), FileAccess.WRITE)
+	var path := _path(int(data["seed"]))
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(data))
-	return true
+	f.close()  # written whole beside the old save, then swapped in: a kill cannot leave half a world
+	return DirAccess.rename_absolute(path + ".tmp", path) == OK
 
 
 func delete_world(world_seed: int) -> void:

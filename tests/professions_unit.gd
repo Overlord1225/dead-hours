@@ -159,7 +159,7 @@ func shot_damage() -> int:
 	return total
 
 
-## Health comes back slowly by itself, faster well fed, and not at all under anything that drains it.
+## Health comes back slowly by itself, faster well fed, even under damage; not with food, water or rest at 0.
 func _check_regen() -> void:
 	p.wounds.clear()
 	p._add_wound("arms", "bite")
@@ -169,12 +169,15 @@ func _check_regen() -> void:
 	check("health comes back by itself", near(gained, 100.0 * p.REGEN_RATE), str(gained))
 	gained = regen({"hunger": 100.0})
 	check("and faster well fed", near(gained, 100.0 * p.REGEN_FED_RATE), str(gained))
-	for bad in [{"sick": 500.0}, {"infected": true}, {"hunger": 0.0}, {"thirst": 0.0}, {"fatigue": 0.0}]:
+	for hurt in [{"sick": 500.0}, {"infected": true}]:
+		gained = regen(hurt)
+		check("healing goes on under %s, its damage still counting" % str(hurt), gained < 100.0 * p.REGEN_RATE, str(gained))
+	for bad in [{"hunger": 0.0}, {"thirst": 0.0}, {"fatigue": 0.0}]:
 		gained = regen(bad)
 		check("no healing with %s" % str(bad), gained < 0.0, str(gained))
 	p._add_wound("arms", "bite")
 	gained = regen({})
-	check("no healing while bleeding", gained < 0.0, str(gained))
+	check("bleeding outruns healing", gained < 0.0, str(gained))
 	p.wounds[0]["treated"] = true
 	gained = regen({})
 	check("a bandaged wound lets health come back", gained > 0.0, str(gained))
@@ -402,7 +405,7 @@ func health_lost(setup: Callable) -> float:
 	p.health = 90.0
 	setup.call()
 	p._tick_wounds_and_survival(10.0)
-	var lost: float = 90.0 - p.health
+	var lost: float = 90.0 - p.health + p.REGEN_FED_RATE * 10.0  # well fed, it heals meanwhile
 	p.wounds.clear()
 	p.sick = 0.0
 	p.clear_infection()

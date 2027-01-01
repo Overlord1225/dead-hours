@@ -103,6 +103,7 @@ func _run() -> void:
 	await _check_screens()
 	await _check_stomp()
 	await _check_fall_save()
+	_check_saves()
 
 	print("ALL PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(fails)
@@ -271,3 +272,13 @@ func _check_fall_save() -> void:
 	p._fall_t = 0.0
 	p.invulnerable = true
 	await frames(2)
+
+
+func _check_saves() -> void:
+	var slots = load("res://scripts/save_slots.gd")
+	check("a 0.26.0 save still continues", not slots.old({"game": "0.26.0"}) and not slots.old({"game": "0.27.0"}) and not slots.old({"game": "1.0.0"}))
+	check("an older or unmarked save does not", slots.old({"game": "0.25.9"}) and slots.old({}))
+	var saves = root.get_node("/root/SaveSystem")
+	check("a save is written over the last one", saves.save_world({"seed": 5, "a": 1}) and saves.save_world({"seed": 5, "a": 2})
+		and int(saves.latest().get("a", 0)) == 2, str(saves.latest()))
+	saves.delete_world(5)

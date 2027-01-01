@@ -136,7 +136,8 @@ func refresh() -> void:
 			for state in ["normal", "hover", "pressed", "hover_pressed"]:
 				b.add_theme_stylebox_override(state, style)
 		b.name = "Slot_" + slot
-		b.pressed.connect(pick.bind(slot))
+		# deferred: hiding the screen under a resting finger releases the slot, and it cannot be rebuilt mid-hide
+		b.pressed.connect(pick.bind(slot), CONNECT_DEFERRED)
 		box.add_child(b)
 		var cap := UI.label(SLOT_NAMES[slot], 26)
 		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

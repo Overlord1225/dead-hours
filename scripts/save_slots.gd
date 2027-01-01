@@ -18,9 +18,24 @@ static func read(root: String, map: String, slot: int, kind := "solo") -> Dictio
 	return {} if files.is_empty() else _parse(files[0])
 
 
-## While the game is in pre-release, only a save of this very version can be continued.
+## The oldest version whose saves still load. Raise it only when a change makes older worlds unreadable.
+const SAVES_FROM := "0.26.0"
+
+
+## A save from before SAVES_FROM, or one that does not say, cannot be continued.
 static func old(data: Dictionary) -> bool:
-	return str(data.get("game", "")) != Net.GAME_VERSION
+	return older_than(str(data.get("game", "")), SAVES_FROM)
+
+
+static func older_than(a: String, b: String) -> bool:
+	var x := a.split(".")
+	var y := b.split(".")
+	for i in 3:
+		var n := int(x[i]) if i < x.size() else 0
+		var m := int(y[i]) if i < y.size() else 0
+		if n != m:
+			return n < m
+	return false
 
 
 ## When the slot was last written, 0 when empty.

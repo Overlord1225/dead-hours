@@ -671,6 +671,8 @@ func _show(screen: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _entering:
+			return  # the world is loading: nothing to go back to, and quitting now would cut it off
 		if _asking:
 			_close_ask()
 		elif _connecting:

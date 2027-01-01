@@ -659,7 +659,7 @@ func _physics_process(delta: float) -> void:
 	if controls:
 		controls.gun_mode = Combat.is_ranged(weapon_stats()["class"])
 	var i_down := Input.is_key_pressed(KEY_I) and not typing
-	if i_down and not _i_was:
+	if i_down and not _i_was and hud.bag_key_allowed():
 		hud.toggle_panel()
 	_i_was = i_down
 
