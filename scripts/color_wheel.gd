@@ -12,6 +12,7 @@ const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
 const MAX_RADIUS := 115.0  # pixels: the owner found a ring as big as the panel too large
 
+var beside := Vector2.ZERO  # the right edge of the colour button, in the wheel's pixels: the ring sits by it
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
 var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
 var title := ""
@@ -44,7 +45,8 @@ func close() -> void:
 
 
 func _middle() -> Vector2:
-	return Vector2(size.x - MAX_RADIUS - 40.0, size.y * 0.5)  # in the empty right side, off the choices
+	var r := MAX_RADIUS + 12.0
+	return Vector2(clampf(beside.x + r, r, size.x - r), clampf(beside.y, r, size.y - r))
 
 
 func _radius() -> float:

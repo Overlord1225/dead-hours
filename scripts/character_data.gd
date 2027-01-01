@@ -18,7 +18,7 @@ const HAIR_STYLE_LABELS := {"short": "Short", "long": "Long", "bob": "Bob", "pon
 const BEARDS := ["none", "stubble", "moustache", "goatee", "beard"]
 const BEARD_LABELS := {"none": "No facial hair", "stubble": "Stubble", "moustache": "Moustache", "goatee": "Goatee",
 	"beard": "Full beard"}
-const HAIR_COLORS := ["#1b1410", "#3a2616", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b",
+const HAIR_COLORS := ["#1b1410", "#5a3219", "#6b4423", "#a8793a", "#d8b45c", "#8c8c8c", "#a8321c", "#2a3f6b",
 	"#d9d4cb", "#b8602a", "#5b2a1a", "#c4628a", "#5a3a7a", "#2f6b5a"]
 const TOP_STYLES := ["tshirt", "long_sleeve", "tank", "jacket", "hoodie", "polo", "uniform", "vest",
 	"sando", "barong", "jersey", "duster"]
@@ -41,7 +41,7 @@ const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "rou
 ## What a hat looks like until it is given a colour of its own (see "hat_color").
 const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232")}
 ## The choices around the colour wheel, from the top. Any #rrggbb stays valid in a saved look.
-const HAIR_WHEEL := ["#0b0a0a", "#1b1410", "#3a2616", "#4e3220", "#6b4423", "#8a5a30", "#a8793a", "#c49a52",
+const HAIR_WHEEL := ["#1b1410", "#5a3219", "#6b4423", "#7c4f2a", "#8a5a30", "#9a6934", "#a8793a", "#c49a52",
 	"#d8b45c", "#ecd79a", "#f4f1ea", "#d9d4cb", "#b4b4b4", "#8c8c8c", "#55524f", "#5b2a1a",
 	"#7a1f14", "#a8321c", "#b8602a", "#d97a34", "#e0c83a", "#9ac24a", "#4fa05a", "#2f6b5a",
 	"#3aa8a0", "#3f7ac4", "#2a3f6b", "#5a3a7a", "#8a4fc0", "#c4628a", "#e882b4", "#d93a3a"]
