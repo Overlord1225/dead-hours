@@ -82,7 +82,6 @@ const ABOUT := {
 	"first_aid_kit": "Treats every wound at once.",
 	"water_bottle_empty": "Fill it with water at a tap or barrel.",
 	"dirty_water": "Boil it before you drink it, or it makes you sick.",
-	"tap_water": "Tap water can make you sick, so boil it to be safe.",
 	"crate_kit": "Places a crate to store things in.",
 	"locker_kit": "Places a large locker to store things in.",
 	"generator": "Powers nearby buildings while it has fuel, loudly.",

@@ -34,10 +34,10 @@ const WALK_NOISE_RADIUS := 4.0  # crouching is silent
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const RECOIL_UNSETTLE := 0.4  # of its settling time, what a shot takes back from the aim
-const INTERACT_RANGE := 2.3
-const SINK_RANGE := 1.8
+const INTERACT_RANGE := 1.8
+const SINK_RANGE := 1.4
 const VEHICLE_RANGE := 2.4
-const ANY_WAY_RANGE := 1.2  # m: this near, USE works whichever way one faces
+const ANY_WAY_RANGE := 0.8  # m: this near, USE works whichever way one faces
 const USE_CONE := 0.25  # further off: the cosine of the widest angle from straight ahead
 const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
 const CAM_YAW := PI / 4.0  # 45 degrees: the view at the start, turned by dragging from there (cam_yaw)
@@ -195,7 +195,6 @@ var locked: Node3D  # the zombie a gun aimed by touch is locked on
 var _lock_t := 0.0  # s on that target
 var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
 var _lock_dir := Vector3.ZERO  # and the way of the drag
-var _lock_free := false  # the drag was turned off a target: no taking the nearest until the aim is let go
 var _view_shift := Vector3.ZERO  # camera, away from the player
 var _view_zoom := 1.0
 var _cam_size := CAM_SIZE  # as zoomed by wheel or pinch
@@ -1025,13 +1024,12 @@ func _read_mouse(reach: float) -> bool:
 
 
 ## A gun aimed by touch locks on by itself: onto the target by the crosshair, else the one nearest the way of the
-## drag, else the nearest. It holds, wherever the target walks, until the drag is turned away from where it was; onto
-## another target if one lies that way, else the aim is free until one does.
+## drag. It holds, wherever the target walks, until the drag is turned away from where it was; onto
+## another target if one lies that way, else the aim is free.
 func _tick_lock(delta: float) -> void:
 	var st := weapon_stats()
 	if not (readying and controls and controls.aiming and Combat.is_ranged(st["class"])):
 		locked = null
-		_lock_free = false
 		return
 	var reach: float = st["range"]
 	var drag := aim_dir  # as the thumb has it: a lock turns aim_dir below
@@ -1046,14 +1044,10 @@ func _tick_lock(delta: float) -> void:
 		var i := Combat.pick_target(crosshair, offsets, reach)
 		if i < 0:
 			i = Combat.pick_bearing(drag, offsets, reach, Combat.LOCK_CONE)
-		if i < 0 and held == null and not _lock_free:
-			i = Combat.pick_nearest(offsets, reach)
 		if i >= 0:
 			found = open[i]
-			_lock_free = false
 		elif turned:  # dragged away from it into the open
 			found = null
-			_lock_free = true
 		_lock_at = crosshair
 		_lock_dir = drag
 	_lock_t = _lock_t + delta if found != null and found == held else 0.0
@@ -2850,12 +2844,10 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 			sick = maxf(sick, SICK_RISKY)
 		else:
 			toast("Dirty water. You got away with it. Boil it first.")
-	elif info.get("tap", false):
-		_tap_sickness()
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "tap_water", "dirty_water", "soda", "juice_box", "energy_drink"]:
+	if s["id"] in ["water_bottle", "dirty_water", "soda", "juice_box", "energy_drink"]:
 		inv.add("water_bottle_empty", 1)
 
 
@@ -2876,8 +2868,8 @@ func use_tap() -> void:
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)
-	inv.add("tap_water", 1)
-	toast("You fill a bottle. Boil it to be safe.")
+	inv.add("dirty_water", 1)
+	toast("You fill a bottle with dirty water. Boil it first.")
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")

@@ -111,9 +111,9 @@ func _run() -> void:
 	check("the attack wedge stops at the wall", p.wall_reach(EAST, 1.5) < 0.6, str(p.wall_reach(EAST, 1.5)))
 	check("the wedge is full length away from it", p.wall_reach(-EAST, 1.5) == 1.5, str(p.wall_reach(-EAST, 1.5)))
 
-	var bed := box("bed", SPOT + Vector3(2.0, 0, 0))
+	var bed := box("bed", SPOT + Vector3(1.7, 0, 0))
 	check("USE does not reach a bed behind a wall", await near(SPOT, bed.position) != bed and p.near_verb != "SLEEP", p.near_verb)
-	check("USE reaches the bed from its own side", await near(SPOT + Vector3(2.0, 0, 1.5), bed.position) == bed)
+	check("USE reaches the bed from its own side", await near(SPOT + Vector3(1.7, 0, 1.3), bed.position) == bed)
 	w.free()
 	check("USE reaches the bed once the wall is gone", await near(SPOT, bed.position) == bed)
 	check("USE ignores what one has turned away from", await near(SPOT, SPOT * 2.0 - bed.position) != bed)
@@ -122,7 +122,7 @@ func _run() -> void:
 	check("USE reaches a tall container in the open", await near(SPOT, shelf.position) == shelf)
 	check("a punch goes past furniture", await punch(SPOT, 1.4) < 100)
 	shelf.free()
-	var sink := box("sink", SPOT + Vector3(2.0, 0, 0))
+	var sink := box("sink", SPOT + Vector3(1.8, 0, 0))
 	check("USE reaches a sink only from close by", await near(SPOT, sink.position) != sink
 		and await near(SPOT + Vector3(0.5, 0, 0), sink.position) == sink)
 	sink.free()
@@ -134,14 +134,14 @@ func _run() -> void:
 	door.id = "reach_door"
 	door.rotation.y = PI * 0.5
 	add(door, SPOT + Vector3(1.0, 0, 0))
-	var chest := box("cupboard", SPOT + Vector3(2.0, 0, 0))
+	var chest := box("cupboard", SPOT + Vector3(1.7, 0, 0))
 	for is_open in [false, true]:
 		door.apply_state(is_open, 0, true)
 		await frames(3)
 		var state: String = "open" if is_open else "shut"
 		check("USE works the %s door from the west" % state, await near(SPOT, door.position) == door)
 		check("USE works the %s door from the east" % state, await near(SPOT + Vector3(3.0, 0, 0.6), door.position) in [door, chest])
-		check("USE works the %s door from beside its wall" % state, await near(SPOT + Vector3(0.45, 0, 1.9), door.position) == door)
+		check("USE works the %s door from beside its wall" % state, await near(SPOT + Vector3(0.45, 0, 1.5), door.position) == door)
 	door.apply_state(false, 0, true)
 	await frames(3)
 	door.remove_from_group("interactables")  # nearer than the cupboard behind it

@@ -198,18 +198,6 @@ static func pick_bearing(dir: Vector3, offsets: Array, reach: float, cone: float
 	return best
 
 
-## Index of the offset nearest to the player, at most `reach` away. -1 for none.
-static func pick_nearest(offsets: Array, reach: float) -> int:
-	var best := -1
-	var best_d := reach
-	for i in offsets.size():
-		var d := Vector2(offsets[i].x, offsets[i].z).length()
-		if d <= best_d:
-			best = i
-			best_d = d
-	return best
-
-
 ## How many metres a unit screen direction (right, up) can go before it leaves a screen of half size `half`.
 static func screen_reach(right: float, up: float, half: Vector2) -> float:
 	var reach := INF

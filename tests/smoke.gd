@@ -718,33 +718,28 @@ func _tap_limit() -> void:
 	check("full with no bottle: nothing happens", player._use.is_empty() and player.tap_uses == 1)
 	player.tap_uses = 0
 	player.inv.add("water_bottle_empty", player.TAP_SAFE + 1)
-	var before := [player.inv.count_of("tap_water"), player.inv.count_of("dirty_water")]
+	var before: int = player.inv.count_of("dirty_water")
 	for i in player.TAP_SAFE + 1:
 		player.use_tap()
 		player.finish_use()
 	check("the tap gives a day's water, then nothing",
-		player.inv.count_of("tap_water") == before[0] + player.TAP_SAFE
-		and player.inv.count_of("dirty_water") == before[1] and player.inv.count_of("water_bottle_empty") >= 1)
+		player.inv.count_of("dirty_water") == before + player.TAP_SAFE
+		and player.inv.count_of("water_bottle_empty") >= 1)
 	check("the tap count is saved", player.to_save()["tap_uses"] == player.TAP_SAFE)
 	gs.day += 1
 	player.inv.add("water_bottle_empty", 1)
 	player.use_tap()
 	check("the tap is good again next day", player.tap_uses == 1)
 	gs.day -= 1
-	# Tap water makes some sick, from the tap and from the bottle; boiled it is clean.
-	var ill := [0, 0]
+	# Drinking at the tap makes some sick; what fills a bottle there is dirty water, which boils clean.
+	var ill := 0
 	for i in 200:
 		player.sick = 0.0
-		player.inv.add("tap_water", 1)
-		player._eat(player.inv.stacks.filter(func(s): return s["id"] == "tap_water")[0], root.get_node("/root/ItemDB").info("tap_water"))
-		ill[0] += int(player.sick > 0.0)
-		player.sick = 0.0
 		player._drink_from_tap()
-		ill[1] += int(player.sick > 0.0)
-	player.inv.remove("water_bottle_empty", 200)
-	check("about 15 in 100 drinks of tap water sicken", ill[0] > 10 and ill[0] < 55 and ill[1] > 10 and ill[1] < 55, str(ill))
-	check("tap water can be boiled", root.get_node("/root/ItemDB").COOK.any(func(c): return c["in"] == "tap_water" and c["out"] == "water_bottle"))
-	player.inv.remove("tap_water", player.TAP_SAFE + 1)
+		ill += int(player.sick > 0.0)
+	check("about 15 in 100 drinks at the tap sicken", ill > 10 and ill < 55, str(ill))
+	check("dirty water can be boiled", root.get_node("/root/ItemDB").COOK.any(func(c): return c["in"] == "dirty_water" and c["out"] == "water_bottle"))
+	player.inv.remove("dirty_water", player.TAP_SAFE)
 	player.inv.remove("water_bottle_empty", 1)
 	player.tap_day = saved[0]
 	player.tap_uses = saved[1]
