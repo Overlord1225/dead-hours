@@ -106,14 +106,14 @@ func _process(_delta: float) -> bool:
 ## Rooms the player is not in are extremely dim, and nobody in them or out of sight is drawn.
 func _dim() -> void:
 	var view = load("res://scripts/indoor_view.gd").new()
-	check("unseen rooms are extremely dim", is_equal_approx(view.DIM_ALPHA, 1.0), str(view.DIM_ALPHA))
+	check("unseen rooms are extremely dim", is_equal_approx(view.DIM_ALPHA, 0.96), str(view.DIM_ALPHA))
 	# The player stands in the west room of a two room building, with no sight line out of it.
 	view._building = Rect2(0, 0, 12, 6)
 	view._lit.append(Rect2(0, 0, 6, 6))
 	view._dark.append(Rect2(6, 0, 6, 6))
 	view._eye = Vector2(3, 3)
 	view._bins.resize(view.SIGHT_BINS)
-	check("the dark is lighter near the player", is_equal_approx(view.DIM_NEAR_ALPHA, 0.9) and view.DIM_FAR == 10.0)
+	check("the dark is lighter near the player", is_equal_approx(view.DIM_NEAR_ALPHA, 0.75) and view.DIM_FAR == 10.0)
 	var code: String = view.SHADER.code
 	check("the shader fades the dark by distance", code.contains("uniform float near_share") and code.contains("smoothstep(DIM_FROM, dim_far"))
 	check("someone in the player's room is seen", view.sees(Vector3(2, 0, 2)))
