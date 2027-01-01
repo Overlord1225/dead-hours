@@ -38,6 +38,9 @@ sfx/horn_1.ogg | https://opengameart.org/content/car-sound-effects-pack-low-qual
 sfx/hurt_1.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
 sfx/hurt_2.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
 sfx/hurt_3.ogg | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0
+sfx/hurt_female_1.ogg | https://opengameart.org/content/female-hurt-grunts-groans | Nocturnal_Vanguard (AuraVoice) | CC0
+sfx/hurt_female_2.ogg | https://opengameart.org/content/female-hurt-grunts-groans | Nocturnal_Vanguard (AuraVoice) | CC0
+sfx/hurt_female_3.ogg | https://opengameart.org/content/female-hurt-grunts-groans | Nocturnal_Vanguard (AuraVoice) | CC0
 sfx/locked_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
 sfx/open_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
 sfx/open_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0

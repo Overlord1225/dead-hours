@@ -7,10 +7,10 @@ const POOL := 10
 const HEAR_DISTANCE := 28.0
 ## One-shot sounds: sfx/<name>_1.ogg, _2 and so on; one of them is picked each time.
 const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
-	"eat", "drink", "fall", "hurt", "groan", "engine", "horn", "thunder"]
+	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder"]
 ## dB on top of the caller's: every file is recorded equally loud, and these set them apart.
 const LEVEL := {"step": -9.0, "swing": -6.0, "reload": -5.0, "door": -3.0, "locked": -4.0, "pickup": -8.0,
-	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "groan": -3.0}
+	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "hurt_female": -4.0, "groan": -3.0}
 const QUIET := -80.0
 const MENU_MUSIC_DB := -8.0
 

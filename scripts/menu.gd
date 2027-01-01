@@ -613,6 +613,7 @@ func _build_password() -> Control:
 const SOUND_CREDITS := [  # every file, source and licence: assets/audio/credits.txt
 	"Music: Cleyton Kauffman",
 	"Effects: Kenney (www.kenney.nl), rubberduck, qubodup, artisticdude",
+	"Voice: Nocturnal_Vanguard (AuraVoice)",
 	"BMacZero, GGBotNet, Ben Jaszczak and others (Free Firearm Sound Library)",
 	"Ambience: Ylmir, IgnasD, isaiah658, Wolfgang_",
 ]

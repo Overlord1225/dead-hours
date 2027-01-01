@@ -3,7 +3,7 @@ extends SceneTree
 ## Run: godot --headless --path <project> --script res://tests/sound_unit.gd
 
 const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
-	"eat", "drink", "fall", "hurt", "groan", "engine", "horn", "thunder"]
+	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder"]
 const LOOPS := ["wind", "rain", "day", "night", "menu"]
 
 var fails := 0
@@ -43,6 +43,19 @@ func _run() -> void:
 	check("engine loops", sfx.stream("engine") is AudioStreamOggVorbis and sfx.stream("engine").loop)
 	var step: AudioStream = sfx.stream("step")
 	check("steps vary", step is AudioStreamRandomizer and step.streams_count >= 4)
+
+	var player_script: GDScript = load("res://scripts/player.gd")
+	var cry: Node = player_script.new()
+	for g in ["female", "male"]:
+		cry.look_gender = g
+		cry.hurt_cry()
+		var played: AudioStreamPlayer = sfx._pool[(sfx._pool_i + sfx.POOL - 1) % sfx.POOL]
+		var want := "hurt_female" if g == "female" else "hurt"
+		check("a %s character cries in their own voice" % g, played.stream == sfx.stream(want))
+	cry.free()
+	var rpc: Dictionary = player_script.get_rpc_config().get(&"hurt_cry", {})
+	check("the other players hear the cry", rpc.get("call_local", false)
+			and rpc.get("rpc_mode") == MultiplayerAPI.RPC_MODE_AUTHORITY, str(rpc))
 
 	sfx.menu_music(true)
 	check("menu music plays on the Music bus", sfx._music.playing and sfx._music.bus == "Music")

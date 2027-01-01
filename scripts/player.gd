@@ -1640,6 +1640,12 @@ func rest() -> void:
 	toast("Resting... move to stop")
 
 
+## Called on everyone by the owner: the cry of pain, in the voice of the character's gender.
+@rpc("authority", "call_local", "unreliable")
+func hurt_cry() -> void:
+	Sfx.play("hurt_female" if look_gender == "female" else "hurt", position)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func take_damage(amount: float, bite: bool) -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
@@ -1655,7 +1661,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	stop_window_task("You stopped")
 	stop_use("You stopped")
 	hud.hide_sleep()
-	Sfx.play("hurt", position)
+	hurt_cry.rpc()
 	if bite:
 		show_emote("grab")
 		if randf() >= prot:
@@ -2036,7 +2042,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 func cut_on_glass() -> void:
 	if invulnerable or dead:
 		return
-	Sfx.play("hurt", position)
+	hurt_cry.rpc()
 	_add_wound("arms", "scratch")
 
 
@@ -2546,7 +2552,7 @@ func _hurt_prying() -> void:
 	if invulnerable:
 		return
 	health -= BreakIn.ROUGH_DAMAGE
-	Sfx.play("hurt", position)
+	hurt_cry.rpc()
 	_add_wound("arms", "scratch")
 
 
@@ -2709,7 +2715,7 @@ func fall() -> bool:
 	hud.set_vehicle_text("")
 	_fall_t = FALL_SECONDS + Anim.seconds("getup")
 	Sfx.play("fall", position)
-	Sfx.play("hurt", position)
+	hurt_cry.rpc()
 	toast("You fall down")
 	return true
 
