@@ -212,7 +212,7 @@ func _check_sleep() -> void:
 	await frames(3)
 	check("alone, sleep skips to 06:00", state.day == 4 and absf(state.time - 6.0) < 0.1 and not p.asleep,
 		"day %d %f" % [state.day, state.time])
-	check("+60 health, -25 food and water", absf(p.health - 80.0) < 1.0 and absf(p.hunger - 55.0) < 1.0
+	check("no health, -25 food and water", absf(p.health - 20.0) < 1.0 and absf(p.hunger - 55.0) < 1.0
 		and absf(p.thirst - 55.0) < 1.0, "%f %f %f" % [p.health, p.hunger, p.thirst])
 	state.time = 2.0
 	p.hunger = 80.0

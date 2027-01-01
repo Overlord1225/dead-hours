@@ -159,20 +159,45 @@ func shot_damage() -> int:
 	return total
 
 
-## Nothing heals by itself, and a wound does not stop bleeding by luck.
-func _check_no_healing() -> void:
+## Health comes back slowly by itself, faster well fed, and not at all under anything that drains it.
+func _check_regen() -> void:
 	p.wounds.clear()
 	p._add_wound("arms", "bite")
 	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
 	p.wounds.clear()
-	p.health = 50.0
-	p.hunger = 100.0
-	p.thirst = 100.0
-	p.sick = 0.0
-	p._tick_wounds_and_survival(600.0)
-	check("well fed, health does not come back by itself", p.health == 50.0, str(p.health))
+	var gained := regen({})
+	check("health comes back by itself", near(gained, 100.0 * p.REGEN_RATE), str(gained))
+	gained = regen({"hunger": 100.0})
+	check("and faster well fed", near(gained, 100.0 * p.REGEN_FED_RATE), str(gained))
+	for bad in [{"sick": 500.0}, {"infected": true}, {"hunger": 0.0}, {"thirst": 0.0}, {"fatigue": 0.0}]:
+		gained = regen(bad)
+		check("no healing with %s" % str(bad), gained < 0.0, str(gained))
+	p._add_wound("arms", "bite")
+	gained = regen({})
+	check("no healing while bleeding", gained < 0.0, str(gained))
+	p.wounds[0]["treated"] = true
+	gained = regen({})
+	check("a bandaged wound lets health come back", gained > 0.0, str(gained))
 	p.wounds.clear()
 	p.health = 100.0
+
+
+## Health gained over 100 seconds from half health, fed 50 and well otherwise but for `state`.
+func regen(state: Dictionary) -> float:
+	p.health = 50.0
+	p.hunger = 50.0
+	p.thirst = 100.0
+	p.fatigue = 100.0
+	p.sick = 0.0
+	p.infected = false
+	p.heat = 1.0
+	for k in state:
+		p.set(k, state[k])
+	p._tick_wounds_and_survival(100.0)
+	var gained: float = p.health - 50.0
+	p.clear_infection()
+	p.sick = 0.0
+	return gained
 
 
 ## True when a zombie `dist` m away and looking at the player takes up the chase.
@@ -277,7 +302,7 @@ func _run() -> void:
 		ratio("unemployed: %s XP 25%% slower" % s, xp_gain(s), xp, 0.75)
 	check("unemployed: 20% more health", near(p.max_health, 120.0))
 	check("unemployed: stamina and punches as usual", near(sprint_drain(), stamina) and near(punch_cost(), effort))
-	_check_no_healing()
+	_check_regen()
 
 	become("security_guard")
 	check("security guard: melee hits are as usual", await punch_damage() == punch, "baseline %d" % punch)

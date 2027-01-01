@@ -645,7 +645,7 @@ func _build_sleep() -> void:
 	top.add_child(UI.label("Sleep until morning?", 50, UI.TEXT, true))
 	_sleep_when = UI.label("", 32)
 	col.add_child(_sleep_when)
-	for line in [["hp", "+%d health" % int(player.SLEEP_HEAL), UI.GOOD], ["food", "-%d food" % int(player.SLEEP_HUNGER), UI.FOOD],
+	for line in [["bed", "Full rest", UI.GOOD], ["food", "-%d food" % int(player.SLEEP_HUNGER), UI.FOOD],
 			["water", "-%d water" % int(player.SLEEP_THIRST), UI.WATER]]:
 		var row := UI.hbox(16)
 		row.add_child(UI.icon_rect(UI.icon(line[0], 40), line[2]))

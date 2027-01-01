@@ -10,7 +10,7 @@ Task-level plan. Nothing here is built yet. "Now" notes come from reading the co
 - No review links.
 
 ## Owner's answers (2027-01-01)
-- Health comes back only from sleeping through the night. Food, bandages, first aid kits, slow healing and daytime sleep in rain give none. Bandages still stop bleeding. This replaces the healing values agreed on 2026-12-31.
+- Sleeping restores rest only, no health. Health comes back slowly on its own, faster when well fed, and not at all while bleeding, infected, sick (food, water or corpses), starving, dehydrated or exhausted. Food, bandages and first aid kits give no health. Bandages still stop bleeding. Rates (our figures): 0.03 health a second, 0.12 with food at 75 or more. This replaces the healing values agreed on 2026-12-31 and the sleep-only rule.
 - The tap gives nothing after 6 uses in a day.
 - Learning slows more at higher levels. Total XP for levels 1 to 5: 375, 1250, 3250, 7250, 14250 (now 250, 750, 1750, 3500, 6250; figures are ours). Old saves keep their levels (`skills.gd`).
 - Guns: do not cut ammo. Reduce damage, add deviation so a shot can miss or hit the wrong body part, and add recoil.
@@ -51,7 +51,7 @@ Task-level plan. Nothing here is built yet. "Now" notes come from reading the co
 | Carpenter | 20 nails | 25 nails |
 
 - Starting weapons are already equipped.
-- Health comes back only from sleeping through the night .
+- Health comes back slowly on its own (faster well fed, not while bleeding, infected or sick); sleep restores rest only.
 - Tap water: hard stop after 6 uses a day.
 - Slower learning: the new XP table above.
 - Gun damage, deviation and recoil as above. Loot distribution and chances reviewed with batch 5, without cutting ammo.

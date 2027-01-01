@@ -464,9 +464,9 @@ func interact(player: Node) -> void:
 	var world := get_tree().current_scene
 	match kind:
 		"bed":
-			# By day a bed is only for a rest; by night it asks about sleeping until morning.
+			# By day in dry weather a bed is only for a rest; else it asks about sleeping until morning.
 			var state := get_node("/root/GameState")  # by path: the map checker compiles this script without autoloads
-			if state.is_night():
+			if state.is_night() or state.is_wet_weather():
 				player.hud.show_sleep()
 			else:
 				player.rest()

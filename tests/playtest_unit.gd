@@ -118,8 +118,8 @@ func _player() -> void:
 	check("a bandage stops the bleeding and gives no health", p.health == 20.0 and p.wound_bleed(p.wounds[0]) == 0.0, str(p.health))
 	p.wounds.clear()
 
-	for c in [["by day in clear weather a rest does not heal", 12.0, "clear"], ["a rest at night does not heal", 23.0, "clear"],
-			["a rest in daytime rain does not heal", 12.0, "rain"]]:
+	for c in [["by day in clear weather a rest gives no health", 12.0, "clear"], ["a rest at night gives no health", 23.0, "clear"],
+			["a rest in daytime rain gives no health", 12.0, "rain"]]:
 		gs.time = c[1]
 		gs.weather = c[2]
 		p.health = 20.0
@@ -131,14 +131,15 @@ func _player() -> void:
 		for i in 5:
 			await physics_frame
 		p.set_physics_process(false)
-		check(c[0], p.health == 20.0 and p.hunger > 70.0, "health %.1f food %.1f water %.1f" % [p.health, p.hunger, p.thirst])
+		check(c[0], p.health < 21.0 and p.hunger > 70.0, "health %.1f food %.1f water %.1f" % [p.health, p.hunger, p.thirst])
 	gs.time = 23.0
 	p.health = 20.0
 	p.hunger = 80.0
 	p.thirst = 80.0
+	p.fatigue = 10.0
 	p.asleep = true
 	p.woke()
-	check("a night slept through heals, for food and water", p.health == 80.0 and p.hunger == 55.0 and p.thirst == 55.0, "%.1f %.1f %.1f" % [p.health, p.hunger, p.thirst])
+	check("a night slept through restores rest and no health, for food and water", p.health == 20.0 and p.fatigue == 100.0 and p.hunger == 55.0 and p.thirst == 55.0, "%.1f %.1f %.1f" % [p.health, p.hunger, p.thirst])
 	p.health = 20.0
 	p.hunger = 10.0
 	p.rest()

@@ -56,7 +56,10 @@ const THIRST_RATE := 0.10
 const FATIGUE_RATE := 0.04
 const REST_SECONDS := 8.0
 const REST_RATE := 9.0  # fatigue regained per second while resting
-const SLEEP_HEAL := 60.0
+# Health comes back slowly by itself, faster when well fed, and not at all under anything that drains it.
+const REGEN_RATE := 0.03  # health per second
+const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
+const REGEN_FED := 75.0
 const SLEEP_HUNGER := 25.0  # what a sleep costs
 const SLEEP_THIRST := 25.0
 
@@ -1436,6 +1439,8 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
+	elif health < max_health:  # bleeding, infected, sick, starving, parched and exhausted all drain
+		health = minf(max_health, health + (REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE) * delta)
 
 
 func infection_serious() -> bool:
@@ -1489,18 +1494,17 @@ func _add_wound(part: String, type: String) -> void:
 
 func rest() -> void:
 	_resting = REST_SECONDS
-	toast("Resting... move to stop. Health comes back only from a night's sleep")
+	toast("Resting... move to stop")
 
 
-## A night slept through: health back, for food and water. Nothing else heals.
+## A night slept through: rest back (woke), for food and water. Sleep gives no health.
 func _slept() -> void:
 	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
 		toast("Too hungry or thirsty to sleep well")
 		return
 	hunger -= SLEEP_HUNGER
 	thirst -= SLEEP_THIRST
-	health = minf(max_health, health + SLEEP_HEAL)
-	toast("You slept well: health restored, but you wake hungry")
+	toast("You slept well: rested, but you wake hungry")
 
 
 @rpc("any_peer", "call_local", "reliable")
