@@ -621,6 +621,8 @@ func _advance(delta: float, moving: bool) -> void:
 			_clip_t = 0.0
 		return
 	if held != _was_held:
+		if _was_held == "sleep" and held == "" and not moving:
+			_start("getup")  # off the bed or the ground, not snapped upright
 		_marks.clear()
 		_was_held = held
 		_held_t = 0.0
@@ -694,7 +696,8 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			p = Anim.moving(name, cycle, amount, _clock)
 		"fall", "getup", "death":
 			var long := _getup_seconds() if name == "getup" else Anim.seconds(name)
-			p = Anim.pose(name, Anim.time_of(name, _played(name) / long), _clock)
+			var shown: String = "zgetup" if _zombie and name == "getup" else name
+			p = Anim.pose(shown, Anim.time_of(name, _played(name) / long), _clock)
 		"climb":
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry":

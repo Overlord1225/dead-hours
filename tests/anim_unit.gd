@@ -58,9 +58,14 @@ func _check_select() -> void:
 		and Anim.act_clip(0, "sword") == "blade" and Anim.act_clip(0, "polearm") == "thrust" and Anim.act_clip(0, "") == "blade")
 	check("shot, sling, stomp, shove", Anim.act_clip(1, "rifle") == "recoil" and Anim.act_clip(1, "sling") == "sling"
 		and Anim.act_clip(2, "") == "stomp" and Anim.act_clip(3, "") == "shove")
+	check("breaking in is a kick or a shoulder, whatever is held", Anim.act_clip(4, "blunt") == "kick" and Anim.act_clip(5, "") == "ram"
+		and Anim.seconds("kick") < 0.85 and Anim.seconds("ram") < 0.85)
 
 
 func _check_poses() -> void:
+	for clip in ["getup", "zgetup"]:
+		check("%s starts flat and ends on its feet" % clip, Anim.pose(clip, 0.0)["pitch"] < -1.5
+			and is_zero_approx(Anim.pose(clip, 1.0).get("pitch", 0.0)) and is_zero_approx(Anim.pose(clip, 1.0).get("y", 0.0)))
 	var missing: Array = []
 	for clip in Anim.CLIPS:
 		if Anim.seconds(clip) <= 0.0 or Anim.pose(clip if clip != "lunge" else "lunge", Anim.time_of(clip, 0.5), 0.3).is_empty():

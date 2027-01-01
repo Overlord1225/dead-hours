@@ -419,13 +419,31 @@ static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") 
 				[0.45, {"pitch": -1.6, "y": 0.2, "hl": -0.6, "kl": 0.7, "hr": -0.15, "al": -2.7, "ar": -2.5, "ol": 0.6, "or": 0.7, "plant": false}],
 				[0.55, {"pitch": -1.52, "y": 0.17, "hl": -0.2, "kl": 0.3, "al": -2.8, "ar": -0.3, "ol": 0.7, "or": 1.0, "plant": false, "roll": 0.4}],
 				[1.0, {"pitch": -1.55, "y": 0.16, "hl": -0.15, "kl": 0.25, "al": -2.8, "ar": -0.2, "ol": 0.7, "or": 1.05, "plant": false, "roll": 0.45}]])
-		"getup":
+		"getup":  # up on the hands, one leg drawn under, onto a knee, a push off it and up
 			var flat := {"pitch": -1.55, "y": 0.16, "al": -0.2, "ar": -0.3, "ol": 0.8, "or": 0.9, "plant": false}
-			return keys(t, [[0.0, flat], [0.14, flat],
-				[0.36, {"y": -0.68, "lean": -0.15, "hl": -1.5, "kl": 0.3, "hr": -1.7, "kr": 1.2, "al": 0.5, "ar": 0.6, "el": 0.0, "er": 0.0, "plant": false, "head": 0.3}],
-				[0.6, {"y": -0.34, "lean": 0.9, "hl": -0.2, "kl": 1.8, "hr": -1.4, "kr": 1.5, "al": -1.0, "ar": -0.6, "plant": false, "head": -0.5}],
-				[0.82, {"lean": 0.7, "hl": -0.7, "kl": 1.0, "hr": -0.2, "kr": 0.8, "al": -0.9, "ar": -0.8, "roll": 0.4}],
-				[1.0, {"lean": 0.15, "al": -1.3, "ar": -1.2, "roll": 0.15}]])
+			var sit := {"y": -0.73, "z": -0.6, "lean": -0.5, "hl": -1.6, "kl": 0.15, "hr": -2.2, "kr": 1.8, "al": 0.9, "ar": 0.85,
+				"el": -0.1, "er": -0.1, "ol": 0.35, "or": 0.35, "head": 0.45, "plant": false}
+			var tuck := {"y": -0.66, "z": -0.4, "lean": 0.35, "hl": -1.3, "kl": 2.5, "hr": -2.2, "kr": 1.8, "al": 0.5, "ar": -0.9,
+				"el": -0.2, "er": -0.6, "ol": 0.4, "twist": 0.35, "head": 0.1, "plant": false}
+			var knee := {"z": -0.12, "hl": -1.5, "kl": 1.5, "hr": 0.05, "kr": 1.6, "lean": 0.35, "al": -0.55, "el": -0.7, "ar": -0.75,
+				"er": -0.35, "head": -0.1, "y": -0.4, "plant": false}
+			var push := {"hl": -0.95, "kl": 1.35, "hr": 0.3, "kr": 0.9, "lean": 0.65, "al": -0.8, "el": -0.3, "ar": -0.8,
+				"er": -0.3, "head": -0.45, "y": -0.21, "plant": false}
+			return keys(t, [[0.0, flat], [0.08, flat], [0.28, sit], [0.46, tuck], [0.64, knee], [0.8, push], [1.0, {}]])
+		"zgetup":  # the dead: bolt upright from the waist, then over onto hands and knee, and lurching up
+			var flat := {"pitch": -1.55, "y": 0.16, "al": -0.1, "ar": -0.15, "ol": 0.5, "or": 0.7, "plant": false}
+			var stir := flat.duplicate()
+			stir.merge({"head": 0.7, "roll": 0.5, "ar": -0.7, "er": -1.2}, true)
+			var bolt := {"y": -0.73, "z": -0.6, "lean": 0.05, "hl": -1.57, "kl": 0.05, "hr": -1.57, "kr": 0.2, "al": -1.45,
+				"ar": -1.3, "el": -0.1, "er": -0.1, "head": -0.15, "roll": 0.55, "plant": false}
+			var roll := {"y": -0.65, "z": -0.4, "lean": 0.75, "twist": 0.6, "tip": 0.2, "hl": -1.3, "kl": 2.4, "hr": -1.5, "kr": 0.5,
+				"al": -0.9, "ar": 0.35, "el": -0.2, "er": -0.1, "head": 0.4, "roll": 0.2, "plant": false}
+			var crawl := {"z": -0.12, "hl": -1.5, "kl": 1.5, "hr": 0.05, "kr": 1.6, "lean": 1.15, "al": -1.5, "ar": -1.35, "el": -0.1,
+				"er": -0.25, "head": -0.9, "roll": -0.2, "y": -0.4, "plant": false}
+			var lurch := {"hl": -0.6, "kl": 1.15, "hr": 0.2, "kr": 0.8, "lean": 0.85, "al": -0.35, "ar": -0.2, "head": 0.45,
+				"roll": 0.55, "tip": -0.12, "y": -0.14, "plant": false}
+			return keys(t, [[0.0, flat], [0.08, flat], [0.2, stir], [0.36, bolt], [0.46, bolt], [0.58, roll], [0.72, crawl],
+				[0.86, lurch], [1.0, {"lean": 0.15, "al": -1.3, "ar": -1.2, "roll": 0.15}]])
 		"death":
 			return keys(t, [[0.0, {}], [0.15, {"lean": -0.2, "head": -0.4, "al": -0.5, "ar": -0.3, "ol": 0.5, "or": 0.6}],
 				[0.32, {"hl": -0.8, "kl": 1.6, "hr": -0.6, "kr": 1.3, "lean": 0.35, "head": 0.5, "ol": 0.3, "or": 0.3}],
