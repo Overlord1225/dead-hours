@@ -10,6 +10,7 @@ const UI := preload("res://scripts/ui.gd")
 const SLID := 30.0  # pixels from where it was pressed before letting go counts as a pick
 const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
+const MAX_RADIUS := 190.0  # pixels: the owner found a ring as big as the panel too large
 
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
 var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
@@ -47,7 +48,7 @@ func _middle() -> Vector2:
 
 
 func _radius() -> float:
-	return minf(size.x * 0.5, size.y * 0.5) - 18.0  # room for the segment under the finger
+	return minf(minf(size.x * 0.5, size.y * 0.5) - 18.0, MAX_RADIUS)  # room for the segment under the finger
 
 
 ## Where the middle of segment `i` is, in the wheel's own pixels.
