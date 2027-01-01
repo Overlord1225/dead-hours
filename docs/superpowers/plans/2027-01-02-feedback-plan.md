@@ -88,7 +88,6 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 
 ### Waiting for their own day
 - Banaue map (`2026-12-31-banaue-design.md`); it was planned for 2027-01-01 and is not built.
-- 3D pan-and-zoom viewer of Villa Sampaguita.
 - Phone performance check.
 - Release work: changelog, known issues, SERVER.md update, licence choice, signed release, then the player guide.
 - Server safety: the password does not stop a modified client; PvP hits have no wall or rate check.
