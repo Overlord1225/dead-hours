@@ -11,7 +11,7 @@ extends RefCounted
 ## Fighting moves, as character_model.act numbers them.
 const ACTS := ["swing", "shot", "stomp", "shove"]
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
-const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab"]
+const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab", "reach", "reach_up", "crouch"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
 const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook", "fall", "getup"]
 ## The hands-only actions: a ring fills over the head.
@@ -28,6 +28,7 @@ const CLIPS := {
 	"recoil": [0.9, 0.3, 0.75], "shove": [0.9, 0.15, 1.0], "stomp": [0.7, 0.0, 1.0],
 	"eat": [1.6, 0.0, 1.0], "drink": [2.2, 0.0, 1.0], "craft": [1.6, 0.0, 1.0], "bandage": [1.6, 0.0, 1.0],
 	"search": [1.6, 0.0, 1.0], "door": [0.6, 0.0, 1.0], "car": [0.8, 0.0, 1.0], "grab": [1.2, 0.0, 1.0],
+	"reach": [1.1, 0.0, 1.0], "reach_up": [1.2, 0.0, 1.0], "crouch": [1.3, 0.0, 1.0],
 	"lunge": [1.4, 0.3, 1.0], "stagger": [1.0, 0.0, 1.0], "flinch": [1.4, 0.29, 0.75],
 	"fall": [1.3, 0.0, 1.0], "getup": [1.2, 0.0, 1.0], "death": [2.4, 0.0, 1.0],
 }
@@ -284,6 +285,16 @@ static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
 			return keys(t, [[0.0, {}], [0.35, {"ar": -1.2, "er": -0.75, "al": 0.1, "lean": 0.12, "hl": -0.2, "kl": 0.2, "twist": -0.15}],
 				[0.6, {"ar": -1.5, "er": -0.1, "al": 0.15, "lean": 0.3, "hl": -0.5, "kl": 0.5, "hr": 0.35, "twist": -0.35, "z": 0.08}],
 				[1.0, {}]])
+		"reach":  # both hands out to open it, leaning in
+			var out := {"ar": -1.35, "er": -0.35, "al": -1.2, "el": -0.5, "lean": 0.25, "head": 0.1, "hl": -0.2, "kl": 0.2}
+			return keys(t, [[0.0, {}], [0.3, out], [0.75, out], [1.0, {}]])
+		"reach_up":  # a hand up to the top of something tall
+			var up := {"ar": -2.6, "er": -0.25, "al": -1.1, "el": -0.7, "head": -0.35, "lean": -0.06}
+			return keys(t, [[0.0, {}], [0.3, up], [0.75, up], [1.0, {}]])
+		"crouch":  # down on one knee to it and up again
+			var down := _KNEEL.duplicate()
+			down.merge({"al": -0.9, "el": -0.8, "ar": -1.05, "er": -0.7})
+			return keys(t, [[0.0, {}], [0.3, down], [0.75, down], [1.0, {}]])
 		"car":  # duck the head, a leg in, sit down
 			return keys(t, [[0.0, {}], [0.3, {"ar": -1.1, "er": -0.6, "al": -0.7, "el": -0.8, "lean": 0.35, "head": 0.2, "hl": -0.3, "kl": 0.4}],
 				[0.65, {"lean": 0.6, "head": 0.35, "hr": -1.5, "kr": 1.3, "hl": -0.2, "kl": 0.5, "ar": -1.2, "er": -0.4, "al": -0.9, "el": -0.7, "plant": false, "y": -0.12}],
