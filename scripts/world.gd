@@ -60,6 +60,7 @@ const BARREL_MAX := 10.0
 const GENERATOR_MAX_FUEL := 20.0
 const VEHICLE_NOISE_SECONDS := 1.0  # how often running engines make noise
 const MAX_DEATH_STACKS := 200  # stacks a loot bag from a death can hold
+const PUMP_SECONDS := 2.5  # s the hose is out
 const BED_BLOCK_RADIUS := 1.6  # a built object this close to a bed destroys it as a spawn point
 const LIGHTNING_FLASH := 0.25  # seconds a lightning flash lasts
 const VEHICLE_ENTER_RANGE := 8.0  # metres from the vehicle centre to get in
@@ -103,6 +104,8 @@ var key_slots := {}  # host: container id -> key item ids waiting inside it for 
 var stone_chunks := {}  # host: chunk -> true once its roadside stones were put down (saved)
 var haunted_chunks := {}  # host: chunk -> true once the zombies waiting in its houses were put there (saved)
 var opened_trunks := {}  # wreck trunks that have been opened, by anyone: their lids are no longer jammed
+var _open_wait := 0.0
+var _open_ids := {}  # what was shown open at the last look
 var pump_state := {}  # host: pump container id -> litres left. Nothing refills a pump
 var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 ## vehicle id -> {type, pos: Vector3, rot, fuel, hp, seats, driver, keyed, locked, flipped, touched: bool}. A vehicle
@@ -1664,6 +1667,25 @@ func _notice_tick() -> void:
 		_notice_sent[who] = v
 
 
+# ---------------------------------------------------------------- things open
+
+## Shows open what any player has open (player.opened), and shuts the rest. Also what a newly built chunk brings in.
+func _tick_openings(delta: float) -> void:
+	_open_wait -= delta
+	if _open_wait > 0.0:
+		return
+	_open_wait = 0.1
+	var now := {}
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.opened != "" and not p.dead:
+			now[p.opened] = true
+	if now.is_empty() and _open_ids.is_empty():
+		return
+	_open_ids = now
+	for n in get_tree().get_nodes_in_group("openables"):
+		n.set_open(now.has(n.open_id()))
+
+
 # ---------------------------------------------------------------- windows
 
 ## {broken, barricade, placed}
@@ -1956,6 +1978,7 @@ func _show_container(cid: String, contents: Array, cap: float) -> void:
 	var p := local_player()
 	if p:
 		p.hud.show_container(cid, contents, cap, container_kind(cid), str(container_meta.get(cid, {}).get("table", "")))
+		p.open_thing(cid)
 
 
 ## The kind of the container `cid`, "" if unknown here. Told from what every peer has, so it is not sent.
@@ -3005,8 +3028,12 @@ func pump_verb(cid: String, player: Node) -> String:
 func use_pump(cid: String, player: Node) -> void:
 	var car := _pump_vehicle(cid)
 	if car != null:
+		player.show_emote("reach")
+		player.open_thing(cid, PUMP_SECONDS)
 		request_pump_vehicle.rpc_id(1, cid, car.id)
 	elif player.inv.count_of("fuel_can_empty") > 0:
+		player.show_emote("reach")
+		player.open_thing(cid, PUMP_SECONDS)
 		request_pump_can.rpc_id(1, cid)
 	else:
 		player.toast("Park a vehicle next to the pump, or bring an empty fuel can")
@@ -3336,6 +3363,7 @@ func _process(delta: float) -> void:
 	elif not loading:
 		_stream_one_chunk()
 	_update_roofs(delta)
+	_tick_openings(delta)
 	_update_silhouettes(delta)
 	var lp := local_player()
 	if lp:

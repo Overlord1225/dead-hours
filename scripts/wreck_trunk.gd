@@ -4,6 +4,7 @@ extends Node3D
 
 const Extras := preload("res://scripts/loot_extras.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
+const Opening := preload("res://scripts/opening.gd")
 const BACK := 2.3  # m from the middle of the wreck to just behind it (its bonnet points along local +x)
 
 var cid := ""
@@ -16,12 +17,25 @@ static func make(wreck: Dictionary) -> Node3D:
 	var yaw: float = wreck["yaw"]
 	n.cid = Extras.wreck_id(at)
 	n.position = Vector3(at.x - cos(yaw) * BACK, 0.8, at.y + sin(yaw) * BACK)
+	n.rotation.y = yaw + PI * 0.5  # its back (-z) points away from the wreck, as a car's trunk does
 	return n
 
 
 func _ready() -> void:
 	add_to_group("interactables")
 	add_to_group("wreck_trunks")
+	add_to_group("openables")
+
+
+func open_id() -> String:
+	return cid
+
+
+func set_open(on: bool) -> void:
+	Opening.set_on(self, on, "trunk", Vector3(1.8, 1.0, 4.4))  # a sedan's
+	var lid := get_node_or_null("Opening") as Node3D
+	if lid != null:
+		lid.rotation.y = PI
 
 
 ## Nothing left to do once it was seen empty, so it leaves USE to whatever else is near.
@@ -60,5 +74,5 @@ func open_lid(player: Node) -> void:
 
 func _search(player: Node) -> void:
 	var world := get_tree().current_scene
-	player.show_emote("search")
+	player.show_emote(Opening.motion("trunk"))
 	world.open_container.rpc_id(1, cid, "trunk")

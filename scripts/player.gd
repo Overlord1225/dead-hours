@@ -144,6 +144,11 @@ var emote := 0:  # counts things done once, the last four bits say which (Anim.E
 		emote = v
 		_heard_emote = true
 var _heard_emote := false
+var opened := ""  # the thing they have open (container id or "s_<built id>"), "" none: every peer shows it (opening.gd)
+var _open_from := Vector3.ZERO
+var _open_left := 0.0  # s until it shuts by itself; 0: it stays while its screen is open
+const OPEN_WALK := 1.0  # m from where it was opened
+const OPEN_NOISE := 4.0  # m
 var pose_state := 0:  # what goes on (Anim.STATES)
 	set(v):
 		pose_state = clampi(v, 0, Anim.STATES.size() - 1)
@@ -290,7 +295,7 @@ func _ready() -> void:
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
 			^".:look_beard_color", ^".:look_extra", ^".:look_held",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
-			^".:stance", ^".:action", ^".:emote", ^".:pose_state", ^".:limping"]:
+			^".:stance", ^".:action", ^".:emote", ^".:pose_state", ^".:limping", ^".:opened"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -475,6 +480,7 @@ func _process(_delta: float) -> void:
 		_update_camera()
 	if is_multiplayer_authority():
 		pose_state = Anim.STATES.find(_state_now())
+		_tick_opened(_delta)
 		limping = health < max_health * LIMP_HEALTH or wounds.any(func(w): return w["type"] == "fracture")
 	_animate(_delta)
 	# A death is seen out before the body goes, and so is getting into a car.
@@ -591,6 +597,31 @@ func _bed_near() -> Node3D:
 			best = n
 			best_d = n.global_position.distance_to(global_position)
 	return best
+
+
+## Owner only. Opens the thing `id` for every peer, for `secs`, or while its screen is open. Zombies close by may hear.
+func open_thing(id: String, secs: float = 0.0) -> void:
+	if not is_multiplayer_authority() or dead:
+		return
+	if id != opened:
+		opened = id
+		_open_from = position
+		_world().noise.rpc_id(1, position, OPEN_NOISE * (0.5 if crouching else 1.0))
+	_open_left = secs
+
+
+## Shuts what is open once its screen is closed or they have gone from it.
+func _tick_opened(delta: float) -> void:
+	if opened == "":
+		return
+	if dead or _fall_t > 0.0 or position.distance_to(_open_from) > OPEN_WALK:
+		opened = ""
+	elif _open_left > 0.0:
+		_open_left -= delta
+		if _open_left <= 0.0:
+			opened = ""
+	elif not (hud.panel_open() or _use.get("kind", "") == "cook"):  # the stove burns on while they cook
+		opened = ""
 
 
 ## Shows a thing done once on every peer (Anim.EMOTES).

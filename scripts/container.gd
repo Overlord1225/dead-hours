@@ -59,6 +59,7 @@ const YAW := {"n": 0.0, "w": PI * 0.5, "s": PI, "e": -PI * 0.5}  # turns the bac
 const REACH := 1.3  # from the middle of its cell to the face of a wall one cell away (see tools/suburb_templates.py)
 const Exterior := preload("res://scripts/exterior.gd")
 const Grit := preload("res://scripts/grit.gd")
+const Opening := preload("res://scripts/opening.gd")
 
 static var _meshes := {}  # [kind, variant] -> Mesh, drawn with grit.gd's furniture material
 
@@ -422,6 +423,7 @@ var on_outer_wall := false  # its back is to a north or west outer wall
 func _ready() -> void:
 	if not kind in FURNITURE:
 		add_to_group("interactables")
+		add_to_group("openables")
 	var size: Vector3 = SIZES.get(kind, Vector3(1, 1, 1))
 
 	var col := CollisionShape3D.new()
@@ -447,6 +449,14 @@ func _ready() -> void:
 	if left_meal:
 		_extra("meal", Vector3(0.0, size.y, 0.0))
 		_extra("blood", Vector3(0.25, 0.0, size.z * 0.5 + 0.1))
+
+
+func open_id() -> String:
+	return id
+
+
+func set_open(on: bool) -> void:
+	Opening.set_on(self, on, kind, SIZES.get(kind, Vector3.ONE))
 
 
 func _known_empty() -> bool:
@@ -493,13 +503,18 @@ func interact(player: Node) -> void:
 			world.request_claim_bed.rpc_id(1, id)
 		"stove":
 			if world.building_powered(global_position):
+				player.show_emote(Opening.motion(kind))
+				player.open_thing(id)
 				player.hud.show_cook("stove")
 			else:
 				player.toast("The stove has no power")
 		"sink":
+			if get_node("/root/GameState").grid_water():
+				player.show_emote(Opening.motion(kind))
+				player.open_thing(id, 2.0)
 			world.request_water.rpc_id(1)
 		"pump":
 			world.use_pump(id, player)
 		_:
-			player.show_emote("search")
+			player.show_emote(Opening.motion(kind))
 			world.open_container.rpc_id(1, id, table)

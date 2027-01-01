@@ -4,11 +4,15 @@ extends StaticBody3D
 ## visual and the interaction. Zombies bash walls, barrels and generators via the "bash_id" meta.
 
 const GROW_HOURS := 48.0
+const Opening := preload("res://scripts/opening.gd")
+const Fx := preload("res://scripts/fx.gd")
 
 var bid := 0
 var type := "wall"
 var rot := 0.0
 
+var _size := Vector3.ONE
+var _smoke := 0.0  # s to the next puff of a running generator
 var _plant: MeshInstance3D
 var _plant_mat: StandardMaterial3D
 
@@ -59,6 +63,9 @@ func _ready() -> void:
 			size = Vector3(0.7, 0.45, 0.5)
 			color = Color(0.3, 0.22, 0.15)
 
+	_size = size
+	if type in ["barrel", "generator", "campfire", "crate", "locker", "workbench"]:
+		add_to_group("openables")
 	if type != "crop":
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -173,7 +180,20 @@ func _backpack(color: Color) -> void:
 	add_child(bedroll)
 
 
-func _process(_delta: float) -> void:
+func open_id() -> String:
+	return "s_%d" % bid
+
+
+func set_open(on: bool) -> void:
+	Opening.set_on(self, on, type, _size)
+
+
+func _process(delta: float) -> void:
+	if type == "generator" and _extra().get("on", false):
+		_smoke -= delta
+		if _smoke <= 0.0:
+			_smoke = 0.6
+			Fx.puff(_world(), global_position + Vector3(-0.4, _size.y + 0.1, 0), Fx.SMOKE, 0.08, 1.2)
 	if type == "crop" and _plant:
 		var p := _progress()
 		_plant.scale = Vector3.ONE * (0.3 + 0.7 * p)
@@ -225,11 +245,18 @@ func verb(player: Node) -> String:
 
 func interact(player: Node) -> void:
 	var world := _world()
+	if type in ["crate", "locker", "workbench", "campfire", "barrel", "generator"]:
+		player.show_emote(Opening.motion(type))
+	if type in ["workbench", "campfire"]:
+		player.open_thing(open_id())
+	elif type in ["barrel", "generator"]:
+		player.open_thing(open_id(), 1.5)
 	match type:
 		"workbench":
 			player.hud.show_craft()
 		"crate", "locker", "lootbag":
-			player.show_emote("search")
+			if type == "lootbag":
+				player.show_emote("search")
 			world.open_container.rpc_id(1, "s_%d" % bid, "")
 		"barrel":
 			world.request_barrel.rpc_id(1, bid)

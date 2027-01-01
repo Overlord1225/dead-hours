@@ -568,6 +568,11 @@ func is_panel_open() -> bool:
 		or _sleep_ask != null and _sleep_ask.visible
 
 
+## The bag, craft and container screen.
+func panel_open() -> bool:
+	return _panel.visible
+
+
 func toggle_panel(force = null) -> void:
 	minimap.close()
 	var want_open: bool = (not _panel.visible) if force == null else bool(force)
