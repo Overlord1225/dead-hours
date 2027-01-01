@@ -27,10 +27,7 @@ static func wall_segments(b: Dictionary) -> Array:
 	var out: Array = []
 	if b.get("look", "") in OPEN_GROUND:
 		return b.get("walls", []).duplicate()
-	_outer_wall(out, b, "n", Vector2i(x0, z0), Vector2i(x1, z0))
-	_outer_wall(out, b, "w", Vector2i(x0, z0), Vector2i(x0, z1))
-	_outer_wall(out, b, "e", Vector2i(x1, z0), Vector2i(x1, z1))
-	_outer_wall(out, b, "s", Vector2i(x0, z1), Vector2i(x1, z1))
+	out = outer_segments(r, b["doors"])
 	var part: Dictionary = b["partition"]
 	if not part.is_empty():
 		var px: int = part["x"]
@@ -41,11 +38,50 @@ static func wall_segments(b: Dictionary) -> Array:
 	return out
 
 
+## The outer walls of a ground floor on `r`, with a gap for each of `doors`.
+static func outer_segments(r: Rect2i, doors: Array) -> Array:
+	var out: Array = []
+	var ne := Vector2i(r.end.x, r.position.y)
+	var sw := Vector2i(r.position.x, r.end.y)
+	_outer_wall(out, doors, "n", r.position, ne)
+	_outer_wall(out, doors, "w", r.position, sw)
+	_outer_wall(out, doors, "e", ne, r.end)
+	_outer_wall(out, doors, "s", sw, r.end)
+	return out
+
+
+## What is left of `segments` (each min end first) where no wall of `covered` runs along the same line.
+static func trim_segments(segments: Array, covered: Array) -> Array:
+	var out: Array = []
+	for s in segments:
+		var along := 0 if s[0].y == s[1].y else 1
+		var left: Array = [s]
+		for c in covered:
+			if (c[0].y == c[1].y) != (along == 0) or c[0][1 - along] != s[0][1 - along]:
+				continue
+			var rest: Array = []
+			for p in left:
+				if c[1][along] <= p[0][along] or c[0][along] >= p[1][along]:
+					rest.append(p)
+					continue
+				if c[0][along] > p[0][along]:
+					var end: Vector2i = p[1]
+					end[along] = c[0][along]
+					rest.append([p[0], end])
+				if c[1][along] < p[1][along]:
+					var from: Vector2i = p[0]
+					from[along] = c[1][along]
+					rest.append([from, p[1]])
+			left = rest
+		out.append_array(left)
+	return out
+
+
 ## Appends the outer wall from a to b (a is the min end) to `out`, leaving a gap for each door on `side`.
-static func _outer_wall(out: Array, b: Dictionary, side: String, a: Vector2i, end: Vector2i) -> void:
+static func _outer_wall(out: Array, doors: Array, side: String, a: Vector2i, end: Vector2i) -> void:
 	var along := Vector2i(1, 0) if a.y == end.y else Vector2i(0, 1)
 	var gaps: Array = []  # door middles, as offsets from a
-	for door in b["doors"]:
+	for door in doors:
 		if door["side"] == side:
 			var off: Vector2i = door["pos"] - a
 			gaps.append(off.x + off.y)

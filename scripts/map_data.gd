@@ -400,6 +400,7 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	for f in range(1, floors.size() + 1):
 		upper.append(_make_floor(floors[f - 1], rect, f))
 	var stairs: Array = []
+	var flights := {}  # floor -> the walls of the flights on it
 	for st in _list(tpl.get("stairs", [])):
 		if not _is_stair(st) or int(st["floor"]) >= upper.size():
 			continue  # reported by _check_stairs
@@ -407,7 +408,9 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		stairs.append(flight)
 		var around: Dictionary = GEOM.stair_walls(flight)
 		for f in around:
-			(walls if f == 0 else upper[f - 1]["segments"]).append_array(around[f])
+			if not flights.has(f):
+				flights[f] = []
+			flights[f].append_array(around[f])
 	var room_doors: Array = []
 	for f in upper.size() + 1:
 		var source: Dictionary = tpl if f == 0 else floors[f - 1]
@@ -434,6 +437,12 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	var front := "" if doors.is_empty() else str(doors[0]["side"])
 	if str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
 		doors = []  # door_x only tells which way the building faces
+	# A flight beside an outer wall needs no second wall there: two in one place flicker, windows and boards too.
+	for f in flights:
+		var outer: Array = GEOM.outer_segments(rect, doors) if f == 0 else upper[f - 1]["segments"].slice(0, 4)
+		if f == 0 and str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
+			outer = []
+		(walls if f == 0 else upper[f - 1]["segments"]).append_array(GEOM.trim_segments(flights[f], outer))
 	return {"id": id, "door_id": door_id, "rect": rect, "full": rect, "kind": tpl["kind"], "look": str(tpl.get("look", "")),
 		"door_x": ox + int(tpl["door_x"]) if int(tpl["door_x"]) >= 0 else -1, "doors": doors, "front": front, "partition": part, "walls": walls, "rooms": rooms,
 		"storeys": upper.size() + 1, "stairs": stairs, "upper": upper, "room_doors": room_doors}
