@@ -11,9 +11,8 @@
 
 ## Reports (same ledger folder)
 - `hunt-cheater.md`: done. `hunt-impatient.md`: done.
-- `hunt-wanderer.md`: was still running.
-- `hunt-weapons.md` plus `build/videos/melee.mp4` and `guns.mp4` in the isometric view: was still running.
-- Female hurt sound: was still running; should commit itself and make `build/videos/hurt_female.wav`. The owner asked to hear only the new grunts.
+- `hunt-wanderer.md`: done, partial (stomp misses; cars, windows, edges, consumables and 13 melee not tested).
+- `hunt-weapons.md`: done. Female hurt sound: done and approved. All agents have finished.
 
 ## Other carried items
 - Continue needs the exact game version: a version bump would block 0.26.0 saves. Fix before release.
