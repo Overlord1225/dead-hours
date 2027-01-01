@@ -148,6 +148,16 @@ static func styles_for(key: String, values: Array, gender: String) -> Array:
 	return values.filter(func(v): return not other.has(v))
 
 
+## `values` in the order the editor's arrows go through them: the male-only styles together, then the shared ones, then
+## the female-only ones together. Nothing is left out.
+static func grouped(key: String, values: Array) -> Array:
+	var male: Array = ONE_SIDE["male"].get(key, [])
+	var female: Array = ONE_SIDE["female"].get(key, [])
+	return values.filter(func(v): return male.has(v)) \
+		+ values.filter(func(v): return not male.has(v) and not female.has(v)) \
+		+ values.filter(func(v): return female.has(v))
+
+
 static func defaults() -> Dictionary:
 	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": DEFAULT_SKIN,
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
