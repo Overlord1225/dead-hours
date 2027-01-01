@@ -54,7 +54,7 @@ const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 const HUNGER_RATE := 100.0 / (45.0 * 60.0)  # full to empty in 45 real minutes
 const THIRST_RATE := 100.0 / (30.0 * 60.0)  # in 30
 const FATIGUE_RATE := 100.0 / (60.0 * 60.0)  # in 60
-const REST_SECONDS := 8.0
+const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
 # Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
 # (their damage still counts). It does not come back while food, water or rest is at 0, so each of those kills.
@@ -708,7 +708,7 @@ func _physics_process(delta: float) -> void:
 	if _resting > 0.0:
 		_resting -= delta
 		fatigue = minf(100.0, fatigue + REST_RATE * delta)
-		if input.length() > 0.3:
+		if fatigue >= 100.0 or input.length() > 0.3:
 			_resting = 0.0
 		velocity = Vector3.ZERO
 		_stand_down()
