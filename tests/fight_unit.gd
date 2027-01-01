@@ -107,6 +107,7 @@ func _run() -> void:
 	await _check_arms()
 	await _check_corpses()
 	await _check_disposal()
+	await _check_pinned()
 	await _check_stones()  # last: the zombies' looks follow from how many were made before
 	_end()
 
@@ -669,6 +670,38 @@ func _check_mouse_and_space() -> void:
 	check("a press of space shoves", p._shove_cd > 2.0, str(p._shove_cd))
 	key(KEY_SPACE, false)
 	await frames(3)
+
+
+## A stomped zombie stays down, and claws at the legs of whoever stands over it.
+func _check_pinned() -> void:
+	await rest_with()
+	var z := zombie(SPOT + EAST * 0.9)
+	z.hp = 100000
+	z.set_physics_process(true)
+	z.knock_down()
+	p.invulnerable = false
+	p.inv.worn.clear()
+	p.health = p.max_health
+	p.wounds.clear()
+	var hurt := false
+	var stood := false
+	for i in 12 * 60:
+		if i % 60 == 0:
+			z.strike(1, 0.0)
+		await physics_frame
+		stood = stood or not z.downed
+		p._fall_t = 0.0
+	hurt = p.health < p.max_health
+	check("stomped again and again it stays down", not stood)
+	check("and gets at the legs", hurt and p.wounds.all(func(w): return w["part"] == "legs" and w["type"] != "laceration"),
+		"%s %s" % [p.health, p.wounds])
+	await frames(6 * 60)
+	check("left alone it gets up", not z.downed)
+	p.invulnerable = true
+	p.wounds.clear()
+	p.clear_infection()
+	p.health = p.max_health
+	z.free()
 
 
 ## A stone in hand hits what is near, and is thrown, and lost, at what is farther off.

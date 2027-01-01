@@ -1747,13 +1747,15 @@ func hurt_cry() -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func take_damage(amount: float, bite: bool) -> void:
+func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
 		return
 	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading:
 		return
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))
+	if PART_SLOTS.has(where):  # one on the ground reaches only the legs
+		part = where
 	var prot := _protection(part)
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
@@ -1768,6 +1770,8 @@ func take_damage(amount: float, bite: bool) -> void:
 		if randf() >= prot:
 			var r := randf()
 			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
+			if where != "":  # from the ground: a scratch or a bite
+				t = "scratch" if r < 0.7 else "bite"
 			_add_wound(part, t)
 			if t == "bite" and not infected and randf() < INFECT_CHANCE:
 				infect(part)

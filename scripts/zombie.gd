@@ -23,6 +23,11 @@ const DOWN_MIN := 2.5  # s a knocked down zombie lies, at least
 const DOWN_MAX := 4.0
 const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
+const PIN_SECONDS := 2.0  # a stomped zombie cannot get up for this long
+const PIN_REACH := 1.3  # m: from the ground it gets at legs this near
+const PIN_BITE_EVERY := 1.0  # s between tries
+const PIN_BITE_CHANCE := 0.4  # of a try landing
+const PIN_BITE := 5.0  # damage: half a bite
 const WAKE_DIST := 3.0  # m: a lurking zombie gets up for a player this near, with nothing between
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
@@ -44,6 +49,7 @@ var _heard_move := false  # the first value heard is history
 var _rise_t := 0.0  # s left of getting up
 
 var _down_t := 0.0
+var _pin_t := 0.0  # s a stomp still holds it down
 var _stagger_t := 0.0
 var _push := Vector3.ZERO  # the whole way of the shove under way
 var _push_t := 0.0
@@ -395,9 +401,28 @@ func _reel(delta: float, world: Node) -> void:
 	_stagger_t = maxf(0.0, _stagger_t - delta)
 	_rise_t = maxf(0.0, _rise_t - delta)
 	if downed:
+		if _pin_t > 0.0:
+			_pin_t -= delta
+			_claw_legs(delta, world)
 		_down_t -= delta
 		if _down_t <= 0.0:
 			get_up()
+
+
+## Held down under a boot, it still gets at the legs of one standing over it.
+func _claw_legs(delta: float, world: Node) -> void:
+	_bite_cd -= delta
+	if _bite_cd > 0.0:
+		return
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.dead or p.in_car or not GEOM.same_level(p.position.y, position.y) \
+				or Vector2(p.position.x - position.x, p.position.z - position.z).length() > PIN_REACH or not _sees_past(p):
+			continue
+		_bite_cd = PIN_BITE_EVERY
+		if randf() < PIN_BITE_CHANCE:
+			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
+			p.take_damage.rpc_id(p.name.to_int(), PIN_BITE * hard, true, "legs")
+		return
 
 
 ## Host only. A zombie already down is left alone, so more hits do not keep it there.
@@ -414,6 +439,7 @@ func get_up() -> void:
 		return
 	downed = false
 	_down_t = 0.0
+	_pin_t = 0.0
 	_bite_cd = 0.5
 	_rise_t = Anim.ZOMBIE_GETUP_SECONDS
 
@@ -484,9 +510,13 @@ func damage(amount: int) -> void:
 func strike(amount: int, chance: float) -> void:
 	if not multiplayer.is_server():
 		return
+	var stomped := downed and chance <= 0.0  # only a stomp has no chance of its own to floor
 	damage(amount)
 	if hp <= 0:
 		return
+	if stomped:
+		_pin_t = PIN_SECONDS
+		_down_t = maxf(_down_t, PIN_SECONDS)
 	if Combat.takes_leg(amount, randf()):
 		lose_leg()
 	elif randf() < clampf(chance, 0.0, 1.0):
