@@ -114,7 +114,9 @@ def ways(osm, p, extra):
                 if first >= 0 and last < len(points) and (k - i) * 0.5 <= LONG_CROSSING:
                     a, b = points[first][:2], points[last][:2]
                     mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-                    if inside(mx, mz, 20) and inside(*a, 4) and inside(*b, 4) and \
+                    px, pz, tx, tz = points[(i + k) // 2]  # water on both sides: a way that grazes a bank has no deck
+                    over = all(wet(px - tz * off, pz + tx * off) for off in (-2.0, 2.0))
+                    if over and inside(mx, mz, 20) and inside(*a, 4) and inside(*b, 4) and \
                             all(math.hypot(mx - o["m"][0], mz - o["m"][1]) > 30 for o in bridges):
                         rc = river[int(math.floor(points[(i + k) // 2][1])) + HALF,
                                    int(math.floor(points[(i + k) // 2][0])) + HALF]
