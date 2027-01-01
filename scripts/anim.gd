@@ -36,6 +36,7 @@ const CLIPS := {
 ## Metres walked in one cycle of the legs, per radian of phase: the footfalls follow the speed.
 const RATE := {"walk": 2.4, "run": 1.6, "sneak": 1.8, "limp": 2.4, "zombie": 1.7, "crawl": 4.4}
 const CRAWL_SECONDS := 1.8
+const ZOMBIE_GETUP_SECONDS := 2.6  # the dead are slower off the ground than the "getup" clip of the living
 
 
 ## The seconds a clip takes in the game.

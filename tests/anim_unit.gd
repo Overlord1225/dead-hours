@@ -186,6 +186,6 @@ func _check_crawler() -> void:
 	z.strike(30, 1.0)
 	check("else the knockdown is rolled as before", z.downed and not z.crawler)
 	z.get_up()
-	check("getting up takes a moment", z._rise_t > 0.5)
+	check("getting up takes a while", z._rise_t > 2.0)
 	z.free()
 	Combat.leg_chance = was
