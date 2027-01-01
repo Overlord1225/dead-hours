@@ -29,6 +29,7 @@ const NARROW := 8  # m: a road this wide or less is a side street
 const MAIN_RUN := 40  # m of straight road, 6 m wide or more, for a waiting shed
 const FRONT_YARD := 14  # m a home may stand back from the street it lines
 const HOOP_HOMES := 14.0  # m: a hoop is put up where at least two homes stand this close
+const HOOP_CLEAR := 8  # m beside and behind a hoop that hold no road: it stands where a street ends, not along one
 # m kept between a lamp and a thing with a face to read or a board, so that the pole does not run across it
 const LAMP_ROOM := {"hoop": 2.0, "shed": 2.0, "water": 1.6, "tarp": 2.4, "street_sign": 1.0, "warning": 1.6}
 const DIRS := [Vector2.DOWN, Vector2.RIGHT, Vector2.UP, Vector2.LEFT]
@@ -245,9 +246,20 @@ static func _spot_suits(id: String, spot: Array, plan: Dictionary, area: Rect2, 
 			var q := p + n * 3.0
 			var homes: Array = plan["buildings"].filter(func(b): return b["kind"] in Exterior.HOMES \
 					and Rect2(b["full"]).grow(HOOP_HOMES).has_point(p))
-			return 1.0 if homes.size() >= 2 and across >= 14 and at_cell.call(p - n) != 1 \
+			return 1.0 if homes.size() >= 2 and across >= 14 and _road_ends(at_cell, p, n) \
 					and _across(at_cell, q, along) + _across(at_cell, q, -along) < NARROW else 0.0
 	return 0.0
+
+
+## True if no road runs beside or behind the verge cell `p` that has its road towards `n`. A road at a slant is laid as
+## a staircase of cells, and a notch in its side would otherwise pass for the end of a street.
+static func _road_ends(at_cell: Callable, p: Vector2, n: Vector2) -> bool:
+	var along := Vector2(absf(n.y), absf(n.x))
+	for back in HOOP_CLEAR:
+		for side in range(-HOOP_CLEAR, HOOP_CLEAR + 1):
+			if at_cell.call(p - n * back + along * side) == 1:
+				return false
+	return true
 
 
 ## What a warning sign may say there.
