@@ -81,8 +81,8 @@ func _process(_delta: float) -> bool:
 	check("the map credit is on the Credits screen only", said.call("credits").has(ui.CREDIT)
 		and not screens.keys().any(func(k): return k != "credits" and said.call(k).any(func(t): return t.contains(ui.CREDIT))))
 	menu._show("main")
-	check("the maps are Suburb, City, Forest and Playtest, in that order", menu._map_cards["solo"].keys() == ["suburb", "city", "ulap", "playtest"]
-		and menu._map_cards["host"].keys() == ["suburb", "city", "ulap", "playtest"])
+	check("the maps are Suburb, City and Forest, in that order; Playtest is hidden", menu._map_cards["solo"].keys() == ["suburb", "city", "ulap"]
+		and menu._map_cards["host"].keys() == ["suburb", "city", "ulap"])
 	var old_map: String = settings.last_map
 	settings.last_map = "town"
 	settings.save_settings()
@@ -359,7 +359,7 @@ func _host_settings() -> void:
 		menu._screens[screen].find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with(starts))[0].pressed.emit()
 	menu._show("main")
 	press.call("main", "Multiplayer")
-	check("Multiplayer asks for the map first", menu._current == "host_map" and menu._map_cards["host"].size() == menu.MAP_IDS.size())
+	check("Multiplayer asks for the map first", menu._current == "host_map" and menu._map_cards["host"].size() == menu.MAP_IDS.size() - menu.HIDDEN_MAPS.size())
 	press.call("host_map", "Join a game")
 	check("joining is one tap from there", menu._current == "servers")
 	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -399,9 +399,7 @@ func _host_settings() -> void:
 	check("hardcore locks permadeath on", c["respawn"].button_pressed and c["respawn"].disabled)
 	c["difficulty"].selected = 0
 	c["difficulty"].picked.emit(0)
-	check("and another difficulty unlocks it", c["respawn"].button_pressed and not c["respawn"].disabled)
-	tap.call()
-	yes_of.call().pressed.emit()
+	check("and another difficulty unlocks it, as it was before", not c["respawn"].button_pressed and not c["respawn"].disabled)
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()

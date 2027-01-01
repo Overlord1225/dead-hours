@@ -157,6 +157,14 @@ func _times(e: Dictionary) -> int:
 
 
 ## The first thing in the way, in a few words.
+## "plank" -> "planks" for more than one. Stuff that is not counted in ones keeps its name.
+static func plural(name: String, n: int) -> String:
+	if n == 1 or name.ends_with("s") or ["cloth", "duct tape", "rope", "wire", "ammo", "water", "metal", "meat", "bread"].any(
+			func(m): return name.ends_with(m)):
+		return name
+	return name + ("es" if name.ends_with("ch") else "s")
+
+
 func _lacks(e: Dictionary) -> String:
 	if e["kind"] == "cook" and cook_source == "":
 		return "Needs a fire or stove"
@@ -169,7 +177,7 @@ func _lacks(e: Dictionary) -> String:
 	for id in ins:
 		var short: int = int(ins[id]) - player.inv.count_of(id)
 		if short > 0:
-			return "Need %d %s" % [short, ItemDB.item_name(id).to_lower()]
+			return "Need %d %s" % [short, plural(ItemDB.item_name(id).to_lower(), short)]
 	if e["kind"] == "recipe":
 		for sk in r.get("skill", {}):
 			if player.skills.lvl(sk) < int(r["skill"][sk]):

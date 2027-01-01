@@ -1892,7 +1892,7 @@ func finish_respawn(pos: Vector3, at_bed: bool) -> void:
 	wake_up()
 	report_state()
 	hud.hide_death()
-	toast("You wake up beside your bed" if at_bed else "You wake up somewhere new")
+	toast("You wake up beside your bed" if at_bed else "You wake up where you first started")
 
 
 ## On your feet again as the same survivor: skills, look and profession stay, the body is healthy. An empty bag

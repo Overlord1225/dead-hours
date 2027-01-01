@@ -28,6 +28,7 @@ var _pages: Array[VBoxContainer] = []
 var _styles := {}  # data key -> [label, style names]
 var _strips := {}  # data key -> its colour strip
 var _shape_picks := {}  # data key -> [Segmented, values]
+var _skins := {}  # skin tone -> its swatch
 var _job_buttons := {}
 var _job_name: Label
 var _job_text: Label
@@ -219,6 +220,7 @@ func _build_body(page: VBoxContainer) -> void:
 		b.button_pressed = data["skin"] == c
 		b.pressed.connect(_choose.bind("skin", c))
 		skin.add_child(b)
+		_skins[c] = b
 
 
 func _build_hair(page: VBoxContainer) -> void:
@@ -379,6 +381,8 @@ func _refresh() -> void:
 		var choices: Array = CharData.HAIR_WHEEL if key in ["hair_color", "beard_color"] else CharData.CLOTH_WHEEL
 		_strips[key].show_color(choices, "#" + _color_of(key).to_html(false))
 	_strips["hat_color"].disabled = d["hat"] == "none"
+	for c in _skins:
+		_skins[c].set_pressed_no_signal(c == d["skin"])
 	var p: Dictionary = CharData.PROFESSIONS[d["profession"]]
 	for id in _job_buttons:
 		_job_buttons[id].set_pressed_no_signal(id == d["profession"])

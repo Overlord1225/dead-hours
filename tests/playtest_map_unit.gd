@@ -43,8 +43,8 @@ func _listed() -> void:
 	var menu = load("res://scripts/menu.gd")
 	check("a server accepts map playtest, listed last", ServerConfig.MAPS.back() == "playtest"
 		and ServerConfig.parse('[server]\nmap="playtest"\n')["errors"].is_empty(), str(ServerConfig.MAPS))
-	check("the menu lists it last, in Solo and Host, as Playtest", menu.MAP_IDS.back() == "playtest"
-		and ui.MAPS.keys().back() == "playtest" and str(ui.MAPS.get("playtest", [""])[0]) == "Playtest")
+	check("the menu knows it as Playtest and does not offer it", menu.MAP_IDS.back() == "playtest"
+		and menu.HIDDEN_MAPS.has("playtest") and ui.MAPS.keys().back() == "playtest" and str(ui.MAPS.get("playtest", [""])[0]) == "Playtest")
 	check("it has a menu picture", ResourceLoader.exists("res://assets/ui/map-playtest.webp"))
 	var export := FileAccess.get_file_as_string("res://export_presets.cfg")
 	check("the export includes it", export.contains('include_filter="maps/*"') and not export.contains("maps/playtest"))

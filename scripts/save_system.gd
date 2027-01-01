@@ -40,6 +40,8 @@ func _drop_replaced(keep: String) -> void:
 	if not replacing:
 		return
 	replacing = false
+	if not DirAccess.dir_exists_absolute(dir):  # nothing was ever saved here
+		return
 	for fn in DirAccess.get_files_at(dir):
 		if fn != keep and fn.begins_with("world_") and fn.ends_with(".json"):
 			DirAccess.remove_absolute(dir + "/" + fn)
