@@ -132,18 +132,7 @@ const STENCILS := {
 	"bolt": {"f": "M6 50L44 12L42 8L56 8V22L52 20L14 58L12 52Z M4 42L14 44L10 52Z M14 60L20 50L24 54Z", "l": "M40 18L46 24"},
 	"flare": {"f": "M20 8H44V58H20Z", "l": "M20 18H44 M20 46H44 M32 24V40"},
 }
-const PICTURE_OF := {"heavy_pistol": "heavy_pistol", "compact_pistol": "compact_pistol", "compact_smg": "compact_smg", "tactical_smg": "tactical_smg", "vintage_smg": "vintage_smg", "assault_rifle": "assault_rifle", "compact_rifle": "compact_rifle", "military_rifle": "military_rifle", "improvised_rifle": "improvised_rifle", "marksman_rifle": "marksman_rifle", "bolt_rifle": "bolt_rifle", "double_shotgun": "double_shotgun", "pump_shotgun": "pump_shotgun", "light_mg": "light_mg", "improvised_mg": "improvised_mg", "crossbow": "crossbow", "flare_gun": "flare_gun", "bolt": "bolt", "flare": "flare", "canned_beans": "tin", "warm_beans": "tin", "crackers": "box", "soda": "can", "water_bottle_empty": "bottle", "bandage": "band", "splint": "plank",
-	"antibiotics": "pills", "rehydration_salts": "pills", "first_aid_kit": "aid", "repair_kit": "aid", "cloth": "cloth", "plank": "plank",
-	"nails": "nails", "hammer": "hammer", "lockpick": "pick", "matches": "matches", "pipe": "pipe", "bat": "bat", "crowbar": "bar", "shovel": "shovel", "axe": "axe",
-	"knife": "blade", "machete": "blade", "sword": "blade", "pistol": "pistol", "rifle": "long", "shotgun": "long",
-	"balisong": "blade", "bolo": "cleaver", "kampilan": "blade", "sibat": "long", "sumpit": "long", "paltik": "pistol", "stone": "box",
-	"sling_bag": "pack", "school_backpack": "pack", "hiking_pack": "pack",
-	"canned_sardines": "tin", "canned_meat": "tin", "instant_noodles": "box", "chocolate_bar": "box", "juice_box": "box", "energy_drink": "can",
-	"raw_fish": "fish", "cooked_fish": "fish", "trauma_kit": "aid", "duct_tape": "coil", "rope": "coil", "wire": "coil", "scrap_metal": "plank",
-	"saw": "saw", "screwdriver": "pick", "revolver": "pistol", "carbine": "long", "sawed_off": "long", "hatchet": "axe", "frying_pan": "hammer",
-	"golf_club": "bat", "sledgehammer": "hammer", "nightstick": "pipe", "pitchfork": "long", "duffel_bag": "pack"}
-const PICTURE_BY_TYPE := {"food": "ration", "drink": "bottle", "medical": "pills", "material": "cloth", "tool": "hammer", "fuel": "jerry",
-	"seed": "seed", "ammo": "ammo", "kit": "kit", "key": "key", "melee": "pipe", "firearm": "pistol"}
+const ItemIcons := preload("res://scripts/item_icons.gd")
 
 static var _cache := {}
 static var _theme: Theme
@@ -218,20 +207,14 @@ static func icon(icon_name: String, px := 44) -> Texture2D:
 	return _cache[key]
 
 
-## A white stencil of an item. Placeable kits look alike, so their colour is painted on by `item_tint`.
+## The picture of an item, in its own colours (item_icons.gd).
 static func item_icon(id: String, px := 72) -> Texture2D:
-	var info: Dictionary = ItemDB.info(id)
-	var pic: String = PICTURE_OF.get(id, "")
-	if pic == "":
-		pic = str(info.get("slot", "")) if info.get("type", "") == "clothing" else str(PICTURE_BY_TYPE.get(info.get("type", ""), "box"))
-	return _stencil(pic if STENCILS.has(pic) else "box", px)
+	return ItemIcons.icon(id, px)
 
 
-static func item_tint(id: String, ink := BONE) -> Color:
-	var info: Dictionary = ItemDB.info(id)
-	if info.get("type", "") == "kit" and ink != INK:
-		return Color(info.get("color", "#d3ccba")).lightened(0.3)
-	return ink
+## What the picture is drawn with: its own colours, as clear as the ink beside it.
+static func item_tint(_id: String, ink := BONE) -> Color:
+	return Color(1, 1, 1, ink.a)
 
 
 static func box(color: Color, _radius := 0, pad := 0, border := 0, border_color := Color.TRANSPARENT) -> StyleBoxFlat:

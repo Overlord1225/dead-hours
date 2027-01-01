@@ -165,7 +165,7 @@ func refresh() -> void:
 		card.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.62), 0, 8))
 		var row := UI.hbox(10)
 		card.add_child(row)
-		var pic := UI.icon_rect(UI.item_icon(id, 64), UI.BONE)
+		var pic := UI.icon_rect(UI.item_icon(id, 64), UI.item_tint(id))
 		pic.custom_minimum_size = Vector2(72, 72)
 		row.add_child(pic)
 		var words := UI.vbox(0)

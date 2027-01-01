@@ -194,9 +194,13 @@ static func _item(st: SurfaceTool, id: String) -> void:
 		"ammo_9mm", "ammo_rifle", "ammo_shell":
 			var brass := BRASS if id != "ammo_shell" else Color("#8f342b")
 			_carton(st, Vector3(0.17, 0.08, 0.11), Color("#5a5340"), brass)
-			var high := 0.07 if id == "ammo_rifle" else 0.045
 			for i in 3:
-				_cy(st, 0.013, 0.013, high, Vector3(0.12, 0.014, -0.04 + 0.04 * i), brass, Vector3(0, 0, PI * 0.5))
+				if id == "ammo_rifle":  # long and pointed, stood up beside the box
+					var at := Vector3(0.12, 0.0, -0.04 + 0.04 * i)
+					_cy(st, 0.016, 0.016, 0.09, at + Vector3(0, 0.045, 0), brass)
+					_cy(st, 0.012, 0.0, 0.045, at + Vector3(0, 0.112, 0), Color("#a8622e"))
+				else:
+					_cy(st, 0.013, 0.013, 0.045, Vector3(0.12, 0.014, -0.04 + 0.04 * i), brass, Vector3(0, 0, PI * 0.5))
 		"bolt":  # three bolts lying side by side
 			for x in [-0.03, 0.0, 0.03]:
 				_rod(st, Vector3(-0.13, 0.008, x), Vector3(0.11, 0.008, x), 0.006, WOOD)
@@ -255,9 +259,60 @@ static func _item(st: SurfaceTool, id: String) -> void:
 				_bx(st, Vector3(0.022, 0.018, 0.035), Vector3(x, 0.012, 0.028), BRASS)
 		_:
 			if info.get("type", "") == "clothing":
-				_clothing(st, info, tint)
+				_clothing(st, id, info, tint)
 			else:
 				_carton(st, Vector3(0.22, 0.14, 0.18), tint, tint.darkened(0.3))
+
+
+## What tells one top from another, on the folded cloth.
+static func _top_details(st: SurfaceTool, id: String, style: String, tint: Color) -> void:
+	var dark := tint.darkened(0.4)
+	var pale := Color("#d3ccbb")
+	match id:
+		"tshirt":  # a faded print
+			_bx(st, Vector3(0.12, 0.008, 0.09), Vector3(0, 0.043, -0.01), Color("#7a4a42"))
+		"sando":  # two thin straps
+			for x in [-0.08, 0.08]:
+				_bx(st, Vector3(0.045, 0.035, 0.09), Vector3(x, 0.02, -0.21), tint)
+		"basketball_jersey":  # the number and the trim
+			_bx(st, Vector3(0.03, 0.008, 0.12), Vector3(-0.045, 0.043, 0.01), dark)
+			_bx(st, Vector3(0.07, 0.008, 0.12), Vector3(0.035, 0.043, 0.01), dark)
+			_bx(st, Vector3(0.282, 0.042, 0.035), Vector3(0, 0.021, 0.13), Color("#3f5a8a"))
+		"jacket":  # a zip and two pockets
+			_bx(st, Vector3(0.016, 0.01, 0.3), Vector3(0, 0.043, 0.01), pale)
+			for x in [-0.08, 0.08]:
+				_bx(st, Vector3(0.07, 0.01, 0.02), Vector3(x, 0.043, 0.08), dark)
+		"leather_jacket":  # wide lapels, a zip off the middle and a belted hem
+			for x in [-1.0, 1.0]:
+				_bx(st, Vector3(0.055, 0.012, 0.14), Vector3(0.05 * x, 0.044, -0.09), tint.lightened(0.25), Vector3(0, 0.45 * x, 0))
+			_bx(st, Vector3(0.012, 0.01, 0.17), Vector3(0.03, 0.043, 0.06), Color("#949b9e"), Vector3(0, 0.35, 0))
+			_bx(st, Vector3(0.285, 0.044, 0.03), Vector3(0, 0.022, 0.155), Color("#1e1a17"))
+		"raincoat":  # a hood and press studs
+			_ball(st, 0.08, Vector3(0, 0.052, -0.22), tint.darkened(0.1))
+			for i in 4:
+				_ball(st, 0.014, Vector3(0, 0.045, -0.08 + 0.07 * i), dark)
+		"hoodie":  # the hood, its cords and the pouch pocket
+			_ball(st, 0.085, Vector3(0, 0.056, -0.21), tint.darkened(0.15))
+			for x in [-0.025, 0.025]:
+				_bx(st, Vector3(0.008, 0.008, 0.08), Vector3(x, 0.044, -0.08), pale)
+			_bx(st, Vector3(0.17, 0.01, 0.08), Vector3(0, 0.043, 0.09), dark)
+		"long_sleeve":  # a button band
+			for i in 5:
+				_ball(st, 0.01, Vector3(0, 0.042, -0.09 + 0.055 * i), pale)
+			for x in [-0.045, 0.045]:
+				_bx(st, Vector3(0.07, 0.012, 0.03), Vector3(x, 0.044, -0.13), tint.lightened(0.25), Vector3(0, x * -8.0, 0))
+		"barong":  # the embroidery down the front
+			for x in [-0.035, 0.035]:
+				for i in 7:
+					_ball(st, 0.011, Vector3(x, 0.042, -0.1 + 0.035 * i), Color("#8a7a55"))
+		"duster":  # a wide skirt and flowers
+			_bx(st, Vector3(0.36, 0.035, 0.14), Vector3(0, 0.018, 0.22), tint)
+			for at: Vector2 in [Vector2(-0.08, -0.02), Vector2(0.06, 0.05), Vector2(-0.04, 0.13), Vector2(0.1, 0.22), Vector2(-0.12, 0.23)]:
+				_ball(st, 0.018, Vector3(at.x, 0.04, at.y), Color("#d9c98a"))
+		"work_vest":  # reflective bands and an open front
+			_bx(st, Vector3(0.05, 0.012, 0.34), Vector3(0, 0.043, 0), Color("#3a342c"))
+			for z in [0.04, 0.11]:
+				_bx(st, Vector3(0.284, 0.044, 0.03), Vector3(0, 0.022, z), Color("#d9d6c8"))
 
 
 ## Rings of `r` lying on one another: tape, rope and wire.
@@ -272,7 +327,7 @@ static func _coil(st: SurfaceTool, r: float, thick: float, turns: int, color: Co
 
 
 ## Clothes lie as they fell: flat and folded, shoes in pairs, belts coiled, bags slumped.
-static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
+static func _clothing(st: SurfaceTool, id: String, info: Dictionary, tint: Color) -> void:
 	var style := str(info.get("style", ""))
 	match str(info.get("slot", "")):
 		"torso":
@@ -283,6 +338,7 @@ static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
 					_bx(st, Vector3(0.09, 0.035, long), Vector3(0.17 * x, 0.019, -0.12 + long * 0.5), tint.darkened(0.15),
 						Vector3(0, -0.4 * x, 0))
 			_bx(st, Vector3(0.1, 0.008, 0.06), Vector3(0, 0.043, -0.15), tint.darkened(0.4))  # the neck
+			_top_details(st, id, style, tint)
 		"legs":
 			var long := 0.2 if style in ["jersey_shorts", "school_skirt", "shorts"] else 0.44
 			_bx(st, Vector3(0.24, 0.045, 0.09), Vector3(0, 0.023, -long * 0.5), tint.darkened(0.2))
@@ -291,6 +347,18 @@ static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
 			else:
 				for x in [-0.063, 0.063]:
 					_bx(st, Vector3(0.1, 0.035, long), Vector3(x * (1.0 + long), 0.018, 0.02), tint, Vector3(0, x * 1.2, 0))
+					var leg: float = x * (1.0 + long)
+					match style:
+						"cargo":  # a pocket on each thigh
+							_bx(st, Vector3(0.07, 0.02, 0.09), Vector3(leg * 1.5, 0.042, 0.0), tint.darkened(0.25))
+						"work":  # knee patches
+							_bx(st, Vector3(0.105, 0.012, 0.08), Vector3(leg * 1.2, 0.04, 0.05), Color("#2c2b2a"))
+						"jeans":  # turned-up cuffs
+							_bx(st, Vector3(0.11, 0.012, 0.045), Vector3(leg * 1.7, 0.04, 0.02 + long * 0.45), tint.lightened(0.35))
+						"school_trousers":  # a sharp crease
+							_bx(st, Vector3(0.012, 0.008, long * 0.9), Vector3(leg * 1.15, 0.038, 0.02), tint.lightened(0.3), Vector3(0, x * 1.2, 0))
+						"jersey_shorts":  # a side stripe
+							_bx(st, Vector3(0.022, 0.012, long), Vector3(leg * 1.7, 0.039, 0.02), Color("#d3ccbb"), Vector3(0, x * 1.2, 0))
 		"feet":
 			for x in [-0.08, 0.08]:
 				if style == "slippers":  # a flat sole and a strap over it
@@ -319,6 +387,18 @@ static func _clothing(st: SurfaceTool, info: Dictionary, tint: Color) -> void:
 				_bx(st, Vector3(0.17, 0.08, 0.09), Vector3(0, 0.045, 0.12), tint.darkened(0.15))
 		_:  # bags on the back
 			var big: float = clampf(float(info.get("carry", 8.0)) / 14.0, 0.6, 1.3)
+			if id == "duffel_bag":  # a long roll with two handles
+				_cy(st, 0.11, 0.11, 0.44, Vector3(0, 0.11, 0), tint, Vector3(0, 0, PI * 0.5))
+				for x in [-0.23, 0.23]:
+					_cy(st, 0.112, 0.112, 0.02, Vector3(x, 0.11, 0), tint.darkened(0.3), Vector3(0, 0, PI * 0.5))
+				for x in [-0.08, 0.08]:
+					_rod(st, Vector3(x, 0.21, -0.05), Vector3(x * 0.5, 0.27, 0), 0.014, DARK)
+					_rod(st, Vector3(x * 0.5, 0.27, 0), Vector3(x, 0.21, 0.05), 0.014, DARK)
+				return
+			if id == "hiking_pack":  # a bedroll strapped on the end
+				_cy(st, 0.07, 0.07, 0.36, Vector3(0, 0.09, 0.27), Color("#6a6a4a"), Vector3(0, 0, PI * 0.5))
+			elif id == "sling_bag":  # one strap from corner to corner
+				_rod(st, Vector3(-0.1, 0.11, -0.1), Vector3(0.26, 0.015, 0.2), 0.02, DARK)
 			_bx(st, Vector3(0.28, 0.16, 0.34) * big, Vector3(0, 0.08 * big, 0), tint)
 			_bx(st, Vector3(0.2, 0.06, 0.18) * big, Vector3(0, 0.17 * big, 0.04 * big), tint.darkened(0.2))
 			for x in [-0.09, 0.09]:

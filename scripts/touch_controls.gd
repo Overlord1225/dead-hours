@@ -768,7 +768,7 @@ func _weapon_picture(id: String, at: Vector2, side: float, color: Color) -> void
 	if id == "":
 		_icon("fist", at, side, color)
 	else:
-		draw_texture_rect(UI.item_icon(id, 128), Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, color)
+		draw_texture_rect(UI.item_icon(id, 128), Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, UI.item_tint(id, color))
 
 
 func _draw_wheel() -> void:

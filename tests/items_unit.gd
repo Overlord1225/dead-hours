@@ -142,10 +142,24 @@ func _more_items(db: Node, weapons) -> void:
 		return not weapons.has(id) or weapons.mesh_of(id).get_surface_count() == 0)
 	check("each new weapon has a model in the hand", unmodelled.is_empty(), str(unmodelled))
 	var unpictured: Array = ids.filter(func(id):
-		var info: Dictionary = db.ITEMS[id]
-		var pic: String = ui.PICTURE_OF.get(id, str(info.get("slot", "")) if info["type"] == "clothing" else str(ui.PICTURE_BY_TYPE.get(info["type"], "")))
-		return not ui.STENCILS.has(pic))
+		return ui.item_icon(id, 64).get_image().get_used_rect().size.x < 8)
 	check("each new item has a picture", unpictured.is_empty(), str(unpictured))
+	# Every item its own picture: no two alike, nor nearly so.
+	var seen: Array = []
+	var alike := ""
+	var began := Time.get_ticks_msec()
+	for id in db.ITEMS:
+		var data: PackedByteArray = ui.item_icon(id, 48).get_image().get_data()
+		for other in seen:
+			var differ := 0
+			for i in range(0, data.size(), 4):
+				if absi(data[i] - other[1][i]) + absi(data[i + 1] - other[1][i + 1]) + absi(data[i + 2] - other[1][i + 2]) + absi(data[i + 3] - other[1][i + 3]) > 40:
+					differ += 1
+			if differ < 60:  # of 2304 pixels
+				alike += "%s=%s(%d) " % [id, other[0], differ]
+		seen.append([id, data])
+	print("      %d pictures in %d ms" % [seen.size(), Time.get_ticks_msec() - began])
+	check("every item has its own picture", alike == "", alike)
 	var undrawn: Array = ADDED["clothing"].filter(func(id):
 		var info: Dictionary = db.ITEMS[id]
 		var styles: Array = {"torso": chars.TOP_STYLES, "legs": chars.LEG_STYLES, "feet": chars.SHOE_STYLES, "back": chars.BACKS}[info["slot"]]
