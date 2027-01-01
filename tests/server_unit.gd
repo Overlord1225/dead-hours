@@ -40,6 +40,17 @@ func _rules() -> void:
 	new_file["difficulty"] = "hardcore"
 	m = Rules.merge(new_file, {"pvp": true, "difficulty": "easy"}, old_file)
 	check("a save from when it was called hard keeps the change made in game", m["difficulty"] == "easy" and m["pvp"], str(m))
+	var soft := Rules.sanitize({"respawn": true, "difficulty": "easy"})
+	m = Rules.merge(file, soft, soft.duplicate())
+	check("a saved world keeps permadeath off when the file says on", m["respawn"], str(m))
+	var on_file := file.duplicate()
+	on_file["respawn"] = true
+	check("and stays permadeath when the file turns it off", not Rules.merge(on_file, file, on_file)["respawn"]
+		and not Rules.merge(on_file, file, {})["respawn"])
+	var hard_file := file.duplicate()
+	hard_file["difficulty"] = "hardcore"
+	m = Rules.merge(hard_file, soft, file)
+	check("a hardcore file cannot add permadeath to a saved world", m["respawn"] and m["difficulty"] == "easy", str(m))
 	check("hardcore is always permadeath", not Rules.sanitize({"difficulty": "hard", "respawn": true})["respawn"])
 	check("permadeath is on by default", not Rules.DEFAULTS["respawn"])
 	var warned := ServerConfig.parse('[server]\nrespawn="on"\n')
@@ -124,8 +135,10 @@ func _process(_delta: float) -> bool:
 	check("admin handler runs", Admin.run("/players", admin) == "ok players")
 	check("unfinished command says so", Admin.run("/kick bob", admin).contains("not available yet"))
 	check("unknown command reported", Admin.run("/nope", admin).contains("Unknown"))
-	for line in ["/respawn off", "/difficulty hard", "/keepinventory on", "/pvp on"]:
+	for line in ["/difficulty hard", "/keepinventory on", "/pvp on"]:
 		check("non-admin refused " + line, Admin.run(line, user).contains("permission"))
+	for line in ["/respawn off", "/revive bob"]:
+		check("no such command " + line, Admin.run(line, admin).contains("Unknown"))
 	check("permission checked before availability", Admin.run("/kick bob", user).contains("permission"))
 
 	# Query packets.

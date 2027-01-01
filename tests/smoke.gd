@@ -547,13 +547,14 @@ func _process(_delta: float) -> bool:
 			var bag: Array = player.inv.stacks.map(func(s): return "%s x%d" % [s["id"], s["count"]])
 			check("an empty bag stays empty", bag.is_empty(), str(bag))
 			check("the death screen is gone", not player.hud._death.visible)
+			root.get_node("/root/Net").rules["respawn"] = false  # hardcore needs a permadeath world
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
 			check("the host changes the difficulty", said == "Difficulty is hardcore." and rules["difficulty"] == "hardcore", said)
 			var saved: Dictionary = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
 			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hardcore" and not saved.has("rules_file"), str(saved.get("rules")))
 			world.set_rule("difficulty", "normal")
-			world.set_rule("respawn", true)  # hardcore switched it off
+			root.get_node("/root/Net").rules["respawn"] = true  # the checks below respawn
 			# Keep inventory: the same penalty, but the things stay with the character.
 			world.set_rule("keep_inventory", true)
 			player.inv.clear()
@@ -577,14 +578,14 @@ func _process(_delta: float) -> bool:
 			check("after respawn exactly what the penalty left, and nothing more", not player.dead and _listed(have["stacks"]) == _listed(want["stacks"]),
 				"%s not %s" % [_listed(have["stacks"]), _listed(want["stacks"])])
 			check("the weapon in hand and the worn jacket stay", have["equipped"] == want["equipped"] and have["worn"] == want["worn"], "%s %s not %s %s" % [have["equipped"], have["worn"], want["equipped"], want["worn"]])
-			# No respawn: the host dies, leaves and continues the world, and stays dead until /revive.
-			world.set_rule("respawn", false)
+			# Permadeath: the host dies, leaves and continues the world, and stays dead.
+			root.get_node("/root/Net").rules["respawn"] = false  # set_rule refuses it: permadeath is fixed
 			player.health = 0.0
 			player._die()
 			wait_until = frames + 30
 			step = 21
 		21:
-			check("no respawn button, a chat button", not player.hud._respawn_btn.visible and player.hud._death_chat_btn.visible and player.hud._death_label.text.contains("revive yourself"), player.hud._death_label.text)
+			check("no respawn button, a chat button", not player.hud._respawn_btn.visible and player.hud._death_chat_btn.visible and player.hud._death_label.text == "This world has permadeath. Your character is gone for good.", player.hud._death_label.text)
 			player.respawn()
 			player.hud.toggle_chat(true)
 			check("chat opens while dead, in front of the death screen", player.hud.is_chat_open() and not player.hud._death.visible)
@@ -604,13 +605,6 @@ func _process(_delta: float) -> bool:
 		23:
 			player = get_first_node_in_group("local_player")
 			check("Continue does not bring the dead host back", world.starts_dead and player.dead and player.health == 0.0 and player.hud._death.visible)
-			var name: String = root.get_node("/root/Net").player_name
-			var said: String = world._chat.run_command("/revive " + name, 1, false)
-			check("/revive wakes the host", said == "Revived %s." % name, said)
-			wait_until = frames + 30
-			step = 24
-		24:
-			check("and they are on their feet", not player.dead and player.health == player.max_health and not player.hud._death.visible and world.fallen.is_empty())
 			print("---- done: ", fails, " failure(s) ----")
 			quit(1 if fails > 0 else 0)
 	return false

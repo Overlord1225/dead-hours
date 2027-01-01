@@ -90,5 +90,28 @@ Set-Content (Join-Path $data "console.txt") "/stop"
 Check "whitelist server stops on /stop" ($srv.WaitForExit(30000))
 if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
 
+# A third server with permadeath: dead stays dead, also after a restart that asks for permadeath off.
+$port = 9163
+$data = Join-Path $work "data3"
+$cfg3 = Join-Path $work "server3.cfg"
+$text = "[server]`nname=`"Permadeath Test`"`nmap=`"town`"`nport=$port`nmax_players=4`nsave_dir=`"$($data.Replace('\', '/'))`"`npassword=`"open sesame`"`n"
+foreach ($step in @("perma", "gone")) {
+	if ($step -eq "gone") {
+		$text += "respawn=`"on`"`n"
+		Remove-Item (Join-Path $data "server.log")
+	}
+	Set-Content $cfg3 $text
+	$srv = Start-Server $cfg3
+	Check "$step server is ready" (Wait-Log "Ready\." 60)
+	if ($step -eq "gone") { Check "the file's respawn=on is warned about and ignored" (Wait-Log "respawn in the settings file is ignored" 10) }
+	$b = Start-Client "res://tests/rules_client.gd" @("B", "$port", $step) $step
+	if (-not $b.WaitForExit(180000)) { Write-Output "TIMEOUT: killing pid $($b.Id)"; Stop-Process -Id $b.Id -Force; $fails++ }
+	Get-Content "$work\$step.out" | Where-Object { $_ -match "FAIL|done" } | ForEach-Object { Write-Output "[$step] $_" }
+	if ((Get-Content "$work\$step.out" | Select-String "done: 0 failure").Count -eq 0) { $fails++ }
+	Set-Content (Join-Path $data "console.txt") "/stop"
+	Check "$step server stops on /stop" ($srv.WaitForExit(30000))
+	if (-not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+}
+
 if ($fails -eq 0) { Write-Output "RULES TEST PASSED" } else { Write-Output "$fails rules check(s) FAILED" }
 exit $fails

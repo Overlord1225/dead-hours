@@ -20,7 +20,8 @@ admins=""
 ; Folder for the world save and server.log. Relative paths are relative to where the server starts.
 save_dir="server_data"
 ; The settings below can be changed in game by an admin. A change stays until you edit that line here.
-; "off" (permadeath): a dead player is out until an admin revives them. "on" turns permadeath off: dead players come back.
+; "off" (permadeath): a dead player is gone for good. "on" turns permadeath off: dead players come back.
+; Chosen when the world is created: a saved world keeps its setting, whatever this line says.
 respawn="off"
 ; "easy", "normal" or "hardcore": how many zombies there are and how hard they bite. Hardcore is always permadeath.
 difficulty="normal"
@@ -96,7 +97,7 @@ static func parse(text: String) -> Dictionary:
 		out["respawn"] = false
 		warnings.append('difficulty "hardcore" is always permadeath. respawn="on" is ignored.')
 	elif out["respawn"]:
-		warnings.append('Permadeath is OFF (respawn="on"): dead players come back. Set respawn="off" to turn it on.')
+		warnings.append('Permadeath is OFF (respawn="on"): dead players come back. Set respawn="off" before a world is created to turn it on; a saved world cannot change.')
 	out["password"] = _clean(str(cf.get_value("server", "password", "")), PASSWORD_MAX, "")
 	# A password or whitelist under a mistyped section name would be ignored, leaving the server open.
 	var fatal := ""

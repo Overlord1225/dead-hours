@@ -3439,7 +3439,7 @@ func load_save(d: Dictionary) -> void:
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()
 	_update_look()
-	if was_dead and _world().starts_dead:  # no respawn: stay down until /revive
+	if was_dead and _world().starts_dead:  # permadeath: stay down
 		dead = true
 		health = 0.0
 		hud.show_death()

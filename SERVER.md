@@ -61,7 +61,7 @@ whitelist="off"
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |
 | `save_dir` | Where the world save, `server.log`, `bans.json` and `whitelist.json` go. |
-| `respawn` | `off` (default, permadeath): a dead player is out until an admin runs `/revive`. `on` turns permadeath off and dead players come back; the server logs a warning. |
+| `respawn` | `off` (default, permadeath): a dead player is gone for good. `on` turns permadeath off and dead players come back; the server logs a warning. Chosen when the world is created and fixed for that world: a saved world keeps its setting and the server logs a warning if this line says otherwise. |
 | `difficulty` | `easy`, `normal` (default) or `hardcore`: how many zombies there are and how hard they bite. `hardcore` is always permadeath, whatever `respawn` says. The old value `hard` means `hardcore`. |
 | `sight`, `hearing`, `memory` | `low`, `normal` (default) or `high`: how far zombies see and hear, and how long they search for a lost player. |
 | `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
@@ -71,7 +71,7 @@ whitelist="off"
 
 A wrong value does not stop the server: it prints a warning and uses the default for that key. A wrong `whitelist` value turns the whitelist on, so a typo cannot open the server. The one exception: if the file cannot be read and it sets a password or whitelist, or one of them is outside the `[server]` section, the server does not start.
 
-**Changes made in game.** `respawn`, `difficulty`, `sight`, `hearing`, `memory`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
+**Changes made in game.** `difficulty`, `sight`, `hearing`, `memory`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
 
 **Whitelist.** The list is `whitelist.json` in `save_dir`, so it belongs to the server, not to one world. To let someone in, ask them to try to join once, then run `/whitelist add <name>`. A device id works too.
 
@@ -132,9 +132,7 @@ Type them in the server console, one per line. When the server runs as a service
 | `/ban <player>` | Remove a connected player and keep them out. The list is `bans.json` in `save_dir`. |
 | `/unban <player or id>` | Lift a ban, by name or device id. |
 | `/whitelist <add\|remove> <player or id>` | Change who may join. `add` takes a connected player, one who was just turned away, or a device id. `remove` does not kick. |
-| `/revive <player or id>` | Bring back a player who died while respawn is off. |
-| `/respawn <on\|off>` | Turn permadeath off (dead players come back) or on. |
-| `/difficulty <easy\|normal\|hardcore>` | Set how hard the zombies are. Hardcore is permadeath. |
+| `/difficulty <easy\|normal\|hardcore>` | Set how hard the zombies are. Hardcore is permadeath, so a world created without permadeath cannot be switched to it. |
 | `/sight`, `/hearing`, `/memory <low\|normal\|high>` | Set how sharp the zombies' senses are. |
 | `/keepinventory <on\|off>` | Keep things on death, or drop them. |
 | `/pvp <on\|off>` | Let players hurt each other, or not. |
@@ -160,7 +158,7 @@ Ctrl+C or a termination signal also saves before the server exits.
 - **Reset the world:** stop the server and delete `world_*.json`.
 - **Update:** stop the server, replace the game files with the new version, start it. Tell your players to update too, because mismatched versions cannot join. A save made by an older version loads in a newer one when the format is compatible; keep a backup before you update.
 - **0.10.1:** 0.10.0 games cannot join a 0.10.1 server. Saves from 0.10.0 load; buildings nobody has used there may now be locked or boarded.
-- A dedicated server never ends the world when everyone dies. Players who died keep their character and skills when they rejoin. With respawn off they stay out until an admin revives them.
+- A dedicated server never ends the world when everyone dies. Players who died keep their character and skills when they rejoin. With permadeath a dead character is gone for good in that world: the player cannot rejoin.
 
 ## 8. Get listed in the community list
 

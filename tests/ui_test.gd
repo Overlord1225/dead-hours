@@ -422,7 +422,7 @@ func _host_settings() -> void:
 	menu._open_host()
 	menu._show("host")
 	c = menu._host_rules
-	check("the used slot shows the values of its save", not c["respawn"].button_pressed and not c["respawn"].disabled
+	check("the used slot shows the values of its save, permadeath locked", not c["respawn"].button_pressed and c["respawn"].disabled
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
 		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
 	var data: Dictionary = slots.read(menu_root, "town", 0, "host")

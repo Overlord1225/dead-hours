@@ -123,7 +123,7 @@ var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a ke
 var _discover_timer := 0.0
 var death_rng := RandomNumberGenerator.new()  # host: only for the death penalty, so that a test can seed it
 var fallen := {}  # host: uid -> name of players who died and have not come back
-var starts_dead := false  # the host player continues a world it died in, which has no respawn
+var starts_dead := false  # the host player continues a world it died in, which has permadeath
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
@@ -284,7 +284,9 @@ func _init_host() -> void:
 		if not data.is_empty():
 			Net.rules = Rules.merge(rules_file, data.get("rules", {}), data.get("rules_file", {}))
 		for key in Net.rules:
-			if Net.rules[key] != rules_file[key]:
+			if key == "respawn" and Net.rules[key] != rules_file[key]:
+				Server.log_line("Warning: respawn in the settings file is ignored. This world was created with permadeath %s, and that cannot change." % ("off" if Net.rules[key] else "on"))
+			elif Net.rules[key] != rules_file[key]:
 				Server.log_line("%s (changed in game; the settings file says otherwise)" % Rules.text(key, Net.rules))
 	_world_ready = true
 	var at := spawn_pos()  # of the host's own player
@@ -1313,7 +1315,7 @@ func _client_ready(uid: String, player_name: String) -> void:
 		return
 	if fallen.has(uid):
 		if not Net.rules["respawn"]:
-			Net.reject_peer(id, "You died in this world and it has no respawn. Ask an admin to run /revive <name>.")
+			Net.reject_peer(id, "You died in this world and it has permadeath. Your character is gone for good.")
 			return
 		fallen.erase(uid)  # the character they are sent is dead, so it wakes up on loading
 	Net.peer_uids[id] = uid
@@ -1382,13 +1384,17 @@ func color_of(peer: int) -> Color:
 	return PlayerColors.COLORS[index] if index >= 0 and index < PlayerColors.COLORS.size() else Color.WHITE
 
 
-## Host: changes one rule, tells everyone and saves.
+## Host: changes one rule, tells everyone and saves. Permadeath is fixed for the world, so a change that would
+## alter it (respawn itself, or hardcore without permadeath) does nothing.
 func set_rule(key: String, value: Variant) -> void:
 	if not multiplayer.is_server():
 		return
 	var next: Dictionary = Net.rules.duplicate()
 	next[key] = value
-	Net.rules = Rules.sanitize(next)
+	next = Rules.sanitize(next)
+	if next["respawn"] != Net.rules["respawn"]:
+		return
+	Net.rules = next
 	for peer in _ready_peers:
 		_sync_rules.rpc_id(peer, Net.rules)
 	Net.rules_changed.emit()
@@ -3753,20 +3759,6 @@ func _wake(peer: int, uid: String) -> void:
 	if not bool(r["bed"]):
 		_bed_state.rpc_id(peer, false)
 	_respawn_at.rpc_id(peer, r["pos"], r["bed"])
-
-
-## Host (/revive): a dead player may come back. One who is still connected gets up at once.
-func revive(uid: String) -> void:
-	if not fallen.erase(uid):
-		return
-	save_now()
-	var peer := 1 if uid == Net.player_uid and not Net.dedicated else 0
-	for id in Net.peer_uids:
-		if str(Net.peer_uids[id]) == uid:
-			peer = id
-	var body := entities.get_node_or_null(str(peer))
-	if body and body.dead:
-		_wake(peer, uid)
 
 
 @rpc("authority", "call_local", "reliable")
