@@ -205,7 +205,49 @@ func _run() -> void:
 	check("a drop facing a wall stays on this side",
 		dropped.size() == 1 and world._ground_nodes[dropped[0]].position.x < SPOT.x + 0.4)
 	w.free()
+	await _check_through_walls()
 	_end()
+
+
+## Leftovers: a dead player's seat, the barricade kit at walls, a searched wreck trunk.
+func _check_through_walls() -> void:
+	world.vehicle_state["reach_car"] = {"type": "sedan", "seats": [0, 0, 0, 0], "hp": 100.0, "flipped": false,
+		"keyed": false, "locked": false, "pos": SPOT, "rot": 0.0, "fuel": 1.0, "driver": 0, "touched": false}
+	p.position = SPOT + Vector3(1.5, 0, 0)
+	p.dead = true
+	world.request_enter.rpc_id(1, "reach_car", false)
+	check("a dead player gets no seat", world.vehicle_state["reach_car"]["seats"][0] == 0)
+	p.dead = false
+	world.request_enter.rpc_id(1, "reach_car", false)
+	check("a living one does", world.vehicle_state["reach_car"]["seats"][0] == 1)
+	world.vehicle_state.erase("reach_car")
+
+	var door = load("res://scripts/door.gd").new()
+	door.id = "reach_kit_door"
+	door.rotation.y = PI * 0.5
+	add(door, SPOT + Vector3(1.5, 0, 0))
+	var w := wall(SPOT + Vector3(0.7, 0, 0))
+	p.position = SPOT
+	p.inv.add("hammer", 1)
+	p.inv.add("barricade_kit", 1)
+	await frames(3)
+	var kit: Dictionary = p.inv.stacks.filter(func(s): return s["id"] == "barricade_kit")[0]
+	p.use_stack(kit)
+	check("the barricade kit does not reach a door behind a wall",
+		world.door_info("reach_kit_door")["barricade"] == 0 and p.inv.count_of("barricade_kit") == 1)
+	w.free()
+	await frames(3)
+	p.use_stack(kit)
+	check("it boards a door in plain reach", world.door_info("reach_kit_door")["barricade"] > 0)
+	door.free()
+
+	p.position = SPOT
+	world.open_container.rpc_id(1, "wreck_1_1", "trunk")
+	var saved: Variant = JSON.parse_string(JSON.stringify(world._save_data()))
+	check("a searched wreck trunk is in the save", (saved["containers"] as Dictionary).has("wreck_1_1"))
+	world.opened_trunks.clear()
+	world._load_save(saved)
+	check("and stays pried open after a restart", world.opened_trunks.has("wreck_1_1"))
 
 
 func _end() -> void:

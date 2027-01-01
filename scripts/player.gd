@@ -2814,7 +2814,8 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			var best := 3.0
 			for d in get_tree().get_nodes_in_group("doors"):
 				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0 and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y):
+				if dist < best and d.barricade == 0 and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y) \
+						and _line_clear(d.global_position, d):  # no reaching through a wall
 					best = dist
 					door = d
 			var window: Dictionary = w.window_near(self, 2.0)
