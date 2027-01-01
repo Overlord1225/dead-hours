@@ -223,8 +223,8 @@ func _check_locked() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
 	check("a crowbar pries", door.verb(p) == "PRY")
 	door.interact(p)
-	await frames(270)
-	check("a crowbar opens it within 4.5 s", door.open and not door.locked)
+	await frames(192)
+	check("a crowbar opens it within 3.2 s", door.open and not door.locked)
 
 	reset(BreakIn.LOCKED, ["bat"])
 	p.inv.equipped = p.inv.stacks[0]
@@ -261,7 +261,7 @@ func _check_boarded() -> void:
 	check("a hammer pulls planks", door.verb(p) == "PLANKS")
 	p.inv.add("crowbar", 1)  # without one the planks may split
 	door.interact(p)
-	await frames(330)
+	await frames(240)
 	check("the boards come off and give 2 planks", door.barricade == 0 and not door.open and p.inv.count_of("plank") == 2,
 		"bar=%d planks=%d" % [door.barricade, p.inv.count_of("plank")])
 	world.request_break(door.id, "planks")
@@ -274,7 +274,7 @@ func _check_boarded() -> void:
 func _check_stopping() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
 	door.interact(p)
-	await frames(120)
+	await frames(84)
 	var said: String = p.hud._vehicle.text
 	check("prying says how far it is", p.hud._vehicle_card.visible and said.begins_with("Prying ") and absi(said.to_int() - 50) < 8, said)
 	p.controls.move_vector = Vector2(0, -1)
@@ -293,7 +293,7 @@ func _check_save() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
 	var other := "d_9_9_0"
 	door.interact(p)
-	await frames(270)
+	await frames(192)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))
 	world._load_save(saved)
 	check("a pried door is still open after a load", world.door_info(door.id)["open"] and not world.door_info(door.id)["locked"])

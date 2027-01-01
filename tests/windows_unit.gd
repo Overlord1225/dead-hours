@@ -190,8 +190,8 @@ func _check_windows() -> void:
 	p.window_force(win)
 	await frames(360)
 	check("by hand it is not done in 6 s", world.window_info(win["id"])["barricade"] > 0 and not p._window_task.is_empty())
-	await frames(390)
-	check("by hand the boards come off in 12 s", world.window_info(win["id"])["barricade"] == 0 and p._window_task.is_empty())
+	await frames(180)
+	check("by hand the boards come off in 8.4 s", world.window_info(win["id"])["barricade"] == 0 and p._window_task.is_empty())
 
 	reset(Windows.BOARDED, ["bat"])
 	p.inv.equipped = p.inv.stacks[0]
@@ -210,7 +210,7 @@ func _check_windows() -> void:
 		and p.inv.count_of("plank") == 0 and p._window_task.is_empty())
 	reset(Windows.BOARDED, ["crowbar"])
 	p.window_force(win)
-	await frames(330)
+	await frames(240)
 	check("a crowbar pulls the boards and gives 1 plank", world.window_info(win["id"])["barricade"] == 0
 		and p.inv.count_of("plank") == 1, str(p.inv.count_of("plank")))
 
