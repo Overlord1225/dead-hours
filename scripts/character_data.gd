@@ -33,13 +33,27 @@ const LEG_STYLE_LABELS := {"trousers": "Trousers", "jeans": "Jeans", "cargo": "C
 # Body type and what is worn besides top, bottoms and shoes. Belts, bags and the weapon on the back come only
 # from items carried, the rest can be chosen in the creator or worn.
 const BUILDS := ["slim", "average", "heavy"]
-const HATS := ["none", "salakot", "cap", "beanie"]
-const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie"}
+const HATS := ["none", "salakot", "cap", "beanie",
+	"cap_back", "bandana", "bucket", "buri", "hard_hat", "helmet"]  # new ones at the end
+const HAT_LABELS := {"none": "No hat", "salakot": "Salakot", "cap": "Cap", "beanie": "Beanie",
+	"cap_back": "Backward cap", "bandana": "Bandana", "bucket": "Bucket hat", "buri": "Buri hat",
+	"hard_hat": "Hard hat", "helmet": "Motor helmet"}
 const GLASSES := ["none", "glasses", "round", "shades", "aviator", "sport"]
 const GLASSES_LABELS := {"none": "No glasses", "glasses": "Square glasses", "round": "Round glasses",
 	"shades": "Shades", "aviator": "Aviators", "sport": "Sport visor"}
+## The creator shows styles by side, the chosen gender's first: what is listed here is shown on that side only,
+## everything else on both. Any look may still use any style.
+const ONE_SIDE := {
+	"male": {"hair_style": ["spiky", "mohawk", "side_part", "center_part", "slick", "crew", "mullet", "top_knot"],
+		"beard": ["stubble", "moustache", "goatee", "beard"], "top_style": ["sando", "barong"],
+		"legs_style": ["school_trousers"]},
+	"female": {"hair_style": ["bob", "pigtails", "bun", "braid", "pixie", "shoulder", "bangs", "high_pony", "twin_braids",
+			"twin_buns"], "top_style": ["duster"], "legs_style": ["capri", "school_skirt"]},
+}
 ## What a hat looks like until it is given a colour of its own (see "hat_color").
-const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232")}
+const HAT_OWN := {"salakot": Color("#b9964f"), "cap": Color("#2e6f40"), "beanie": Color("#a83232"),
+	"cap_back": Color("#2a3f6b"), "bandana": Color("#7a2e3a"), "bucket": Color("#5a5a3a"), "buri": Color("#c9ab66"),
+	"hard_hat": Color("#e0b020"), "helmet": Color("#3a3a3a")}
 ## The choices around the colour wheel, from the top. Any #rrggbb stays valid in a saved look.
 const HAIR_WHEEL := ["#1b1410", "#5a3219", "#6b4423", "#7c4f2a", "#8a5a30", "#9a6934", "#a8793a", "#c49a52",
 	"#d8b45c", "#ecd79a", "#f4f1ea", "#d9d4cb", "#b4b4b4", "#8c8c8c", "#55524f", "#5b2a1a",
@@ -49,22 +63,24 @@ const CLOTH_WHEEL := ["#c24a4a", "#a83232", "#7a2e3a", "#b05a78", "#d88aa0", "#8
 	"#2f4a7a", "#4a78c2", "#5a7fa8", "#18998a", "#4ac27a", "#2e6f40", "#5a5a3a", "#b9964f",
 	"#c59b34", "#e0b020", "#e07a2a", "#8a6a48", "#6b4a2e", "#4a3320", "#4a2a2a", "#a89674",
 	"#e2d9bd", "#eeeeee", "#d6d6d6", "#7a7a82", "#3a3a3a", "#35384f", "#1c1c24", "#211f1f"]
-const TOWELS := ["none", "towel"]
 const BELTS := ["none", "belt", "tool_belt", "belt_bag"]
 const BACKS := ["none", "sling", "backpack", "hiking"]
 const SLUNGS := ["none", "pipe", "bat", "crowbar", "shovel", "axe", "machete", "sword", "rifle", "shotgun", "golf_club", "sledgehammer", "pitchfork", "carbine",
 	"assault_rifle", "compact_rifle", "military_rifle", "improvised_rifle", "marksman_rifle", "bolt_rifle", "double_shotgun", "pump_shotgun", "light_mg", "improvised_mg", "crossbow"]
 ## The keys a player replicates together as one string, in this order (see extra_of and extra_into).
+## "towel" (the face towel, no longer worn) keeps its place, sent as "none": saves and other devices go by position.
 const EXTRA_KEYS := ["build", "hat", "glasses", "towel", "belt", "back", "slung", "hat_color"]  # new ones at the end
 const SHOE_STYLES := ["sneakers", "shoes", "boots", "slippers", "high_tops", "rubber_boots", "sandals"]
 const SHOE_STYLE_LABELS := {"sneakers": "Sneakers", "shoes": "Shoes", "boots": "Boots", "slippers": "Slippers",
 	"high_tops": "High-tops", "rubber_boots": "Rubber boots", "sandals": "Sandals"}
 const SHOE_COLORS := ["#211f1f", "#4a3320", "#8a6a48", "#eeeeee", "#7a7a82", "#2f4a7a", "#a83232", "#2e6f40"]
-const SKIN_TONES := ["#f1d0b4", "#e0b48e", "#c68e63", "#a06b43", "#7a4a2c", "#5a3520"]
+const SKIN_TONES := ["#f7dcc4", "#f1d0b4", "#e9c19c", "#e0b48e", "#d4a277", "#c68e63", "#b47d53",
+	"#a06b43", "#8d5a36", "#7a4a2c", "#6a4026", "#5a3520", "#48291a", "#3a2014"]  # light to dark
 const TOP_COLORS := ["#4a78c2", "#c24a4a", "#4ac27a", "#e0b020", "#8e5ac2", "#d6d6d6", "#3a3a3a", "#e07a2a",
 	"#2e6f40", "#7a2e3a", "#2a3f6b", "#d88aa0", "#e2d9bd", "#b05a78"]
 const LEG_COLORS := ["#35384f", "#2f4a7a", "#5a5a3a", "#3a3a3a", "#6b4a2e", "#7a7a82", "#1c1c24", "#4a2a2a",
 	"#a89674", "#5a7fa8", "#26345c", "#c59b34"]
+const DEFAULT_SKIN := "#e0b48e"
 const DEFAULT_TOP := "#4a78c2"
 const DEFAULT_LEGS := "#35384f"
 const DEFAULT_SHOES := "#211f1f"
@@ -126,11 +142,17 @@ static func perks_text(profession: String) -> String:
 	return "+ %s\n- %s" % [p["buff"], p["debuff"]]
 
 
+## The styles of `values` (a list for `key`) that the side of `gender` shows, in the list's order.
+static func styles_for(key: String, values: Array, gender: String) -> Array:
+	var other: Array = ONE_SIDE["female" if gender == "male" else "male"].get(key, [])
+	return values.filter(func(v): return not other.has(v))
+
+
 static func defaults() -> Dictionary:
-	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": SKIN_TONES[1],
+	return {"gender": "male", "hair_style": "short", "hair_color": HAIR_COLORS[1], "skin": DEFAULT_SKIN,
 		"top": DEFAULT_TOP, "legs": DEFAULT_LEGS, "top_style": "tshirt", "legs_style": "trousers",
 		"shoes": "sneakers", "shoe_color": DEFAULT_SHOES, "beard": "none", "beard_color": HAIR_COLORS[1], "profession": "unemployed",
-		"build": "average", "hat": "none", "glasses": "none", "towel": "none", "belt": "none", "back": "none", "slung": "none",
+		"build": "average", "hat": "none", "glasses": "none", "belt": "none", "back": "none", "slung": "none",
 		"hat_color": ""}
 
 
@@ -141,7 +163,7 @@ static func sanitize(d: Dictionary) -> Dictionary:
 	if GENDERS.has(str(d.get("gender", ""))):
 		out["gender"] = str(d["gender"])
 	for pair in [["hair_style", HAIR_STYLES], ["top_style", TOP_STYLES], ["legs_style", LEG_STYLES], ["shoes", SHOE_STYLES],
-			["beard", BEARDS], ["build", BUILDS], ["hat", HATS], ["glasses", GLASSES], ["towel", TOWELS], ["belt", BELTS],
+			["beard", BEARDS], ["build", BUILDS], ["hat", HATS], ["glasses", GLASSES], ["belt", BELTS],
 			["back", BACKS], ["slung", SLUNGS]]:
 		if pair[1].has(str(d.get(pair[0], ""))):
 			out[pair[0]] = str(d[pair[0]])

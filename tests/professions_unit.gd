@@ -510,7 +510,7 @@ func _check_looks() -> void:
 	var empty := ""
 	for pair in [["hair_style", data.HAIR_STYLES], ["beard", data.BEARDS], ["top_style", data.TOP_STYLES],
 			["legs_style", data.LEG_STYLES], ["shoes", data.SHOE_STYLES], ["build", data.BUILDS], ["hat", data.HATS],
-			["glasses", data.GLASSES], ["towel", data.TOWELS], ["belt", data.BELTS], ["back", data.BACKS], ["slung", data.SLUNGS]]:
+			["glasses", data.GLASSES], ["belt", data.BELTS], ["back", data.BACKS], ["slung", data.SLUNGS]]:
 		for value in pair[1]:
 			var look: Dictionary = data.defaults()
 			look[pair[0]] = value
@@ -539,6 +539,17 @@ func _check_looks() -> void:
 	var own: Mesh = model._head.mesh
 	capped["hat_color"] = "#2a3f6b"
 	model.dress(capped)
+	var heads := {}
+	var lost := ""
+	for value in data.HATS:
+		var look: Dictionary = data.defaults()
+		look["hat"] = value
+		model.dress(look)
+		heads[model._head.mesh] = true
+		if data.extra_into(data.extra_of(look), {})["hat"] != value or not data.HAT_LABELS.has(value) \
+				or (value != "none" and not data.HAT_OWN.has(value)):
+			lost += value + " "
+	check("each hat has its own head, a name, a colour and reaches the others", heads.size() == data.HATS.size() and lost == "", lost)
 	check("each glasses and each hat colour has its own head", seen.size() == data.GLASSES.size() and model._head.mesh != own)
 	var through := ""
 	var styles_seen := {}
@@ -566,7 +577,7 @@ func _check_looks() -> void:
 ## Belts, bags, clothes worn over the creator's choices, and the string that carries them to the other players.
 func _check_wearing() -> void:
 	var data = p.CharData
-	p.create_character({"profession": "park_ranger", "build": "heavy", "towel": "towel", "hat": "salakot"})
+	p.create_character({"profession": "park_ranger", "build": "heavy", "hat": "salakot"})
 	var base: float = p.inv.max_weight
 	var put := func(id: String) -> Dictionary:
 		p.inv.add(id, 1)
@@ -584,7 +595,7 @@ func _check_wearing() -> void:
 	p._update_look()
 	var look: Dictionary = data.sanitize(p.look_data())
 	check("they show on the body, with what the creator chose", look["belt"] == "belt_bag" and look["back"] == "hiking"
-		and look["build"] == "heavy" and look["towel"] == "towel" and look["hat"] == "salakot", str(look))
+		and look["build"] == "heavy" and look["hat"] == "salakot", str(look))
 	check("the long weapon not in hand is on the back", look["slung"] == "axe", look["slung"])
 	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "axe")[0])
 	check("in hand it is not", data.sanitize(p.look_data())["slung"] == "none")
@@ -594,12 +605,27 @@ func _check_wearing() -> void:
 	check("a dropped bag takes its kilos along", is_equal_approx(p.inv.max_weight, base + 3.0), str(p.inv.max_weight))
 	put.call("jeans")
 	put.call("duster")
-	check("a duster takes the bottoms off", not p.inv.worn.has("legs") and p.look_top_style == "duster")
+	check("a duster goes over the bottoms", p.inv.worn["legs"]["id"] == "jeans" and p.look_top_style == "duster" and p.look_legs_style == "jeans")
 	put.call("jersey_shorts")
-	check("and bottoms take the duster off", not p.inv.worn.has("torso") and p.look_legs_style == "jersey_shorts")
+	check("and bottoms can be changed under it", p.inv.worn["torso"]["id"] == "duster" and p.look_legs_style == "jersey_shorts")
+	for gender in data.GENDERS:
+		var under: Dictionary = data.defaults()
+		under.merge({"gender": gender, "top_style": "duster", "top": "#b05a78", "legs_style": "trousers", "legs": "#35384f"}, true)
+		var m = load("res://scripts/character_model.gd").new()
+		root.add_child(m)
+		m.setup(Color.RED, Color.BLUE)
+		m.dress(under)
+		var drawn: Mesh = m._whole[m._leg_meshes[0]]
+		under["legs"] = "#c59b34"
+		m.dress(under)
+		check("%s: the chosen bottom is drawn under the duster" % gender, m._whole[m._leg_meshes[0]] != drawn and m._look["legs_style"] == "trousers")
+		m.free()
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
 	p.load_save(saved)
 	check("belt and bag survive a save", is_equal_approx(p.inv.max_weight, base + 3.0) and p.inv.worn["belt"]["id"] == "belt_bag")
+	var old: Dictionary = data.sanitize(data.extra_into("slim,cap,round,towel,belt,sling,none,#112233", {}))
+	check("a look saved with the face towel loads without it, the rest in place", not old.has("towel") and old["belt"] == "belt"
+		and old["back"] == "sling" and old["hat_color"] == "#112233" and data.extra_of(old).split(",")[3] == "none", str(old))
 	check("junk from another device is dropped", data.sanitize(data.extra_into("giant,crown,,,x", {}))["build"] == "average"
 		and data.sanitize(data.extra_into("giant,crown", {}))["hat"] == "none")
 	var model_script = load("res://scripts/character_model.gd")

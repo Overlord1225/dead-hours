@@ -127,9 +127,15 @@ func _run() -> void:
 	editor.show_tab(2)
 	await frames(3)
 	check("the Hair tab looks at the head", editor._camera.size < 1.0)
+	editor.size = Vector2(1216, 684)
 	editor.show_tab(1)
 	await frames(3)
 	check("the Body tab shows the whole person", editor._camera.size > 2.0)
+	var swatches: Array = editor._pages[1].find_children("*", "GridContainer", true, false)[0].get_children()
+	var room := Rect2(editor.global_position, Vector2(editor.size.x, editor._next.get_global_rect().position.y - editor.global_position.y))
+	var hidden := swatches.filter(func(b): return not room.encloses(b.get_global_rect()))
+	check("every skin tone is in sight at 1216", swatches.size() == CharData.SKIN_TONES.size() and hidden.is_empty(), str(hidden.size()))
+	editor.size = Vector2(1536, 684)
 
 	# The strip: an existing colour shows as the nearest box and stays as it is until slid.
 	editor.show_tab(2)
@@ -162,6 +168,10 @@ func _run() -> void:
 
 	# Clothes, and a hat that still has its own colour.
 	editor.show_tab(3)
+	editor._choose("top_style", "duster")
+	editor._choose("legs_style", "jeans")
+	check("a bottom is chosen under the duster", editor._styles["legs_style"][0].text == "Jeans"
+		and editor.get_data()["legs_style"] == "jeans", editor._styles["legs_style"][0].text)
 	editor._choose("hat", "cap")
 	await frames(3)
 	for key in ["top", "legs", "shoe_color", "hat_color"]:
@@ -170,6 +180,21 @@ func _run() -> void:
 	check("an unpainted hat stays unpainted until slid", editor.data["hat_color"] == "")
 	slide(1.0)
 	check("and takes the slid colour", editor.data["hat_color"] == CharData.CLOTH_WHEEL[strip.index], editor.data["hat_color"])
+	# One finger, many moves: every strip must follow it the whole way.
+	var short := ""
+	for key in ["top", "legs", "shoe_color", "hat_color"]:
+		strip = editor._strips[key]
+		var start: int = strip.index
+		var from: Vector2 = strip.get_global_transform_with_canvas() * strip.frame_middle()
+		mouse(from, true)
+		for i in range(1, 21):
+			move(from - Vector2(strip.step() * 5.0 * i / 20.0, 0))
+		mouse(from - Vector2(strip.step() * 5.0, 0), false)
+		var went: int = posmod(strip.index - start, strip.colors.size())
+		if went != 5:
+			short += "%s went %d of 5; " % [key, went]
+	check("one slide carries every strip as far as the finger", short == "", short)
+	strip = editor._strips["hat_color"]
 	editor._choose("hat", "none")
 	slide(2.0)
 	check("no hat, no hat colour", strip.disabled and editor.data["hat_color"] == "")
@@ -194,6 +219,39 @@ func _run() -> void:
 	move(from - Vector2(strip.step() * 1.4, 0))
 	check("a finger held between two boxes still shows them whole", strip.boxes() == rest and _uneven(strip) == "")
 	mouse(from - Vector2(strip.step() * 1.4, 0), false)
+	# Styles by side: the gender's first, the other a tap away, and nothing out of reach.
+	editor._choose("gender", "female")
+	check("the gender chooses the side shown", editor._side == "female"
+		and editor._side_picks.all(func(p): return p.selected == 1))
+	var unreachable := ""
+	for pair in [["hair_style", CharData.HAIR_STYLES], ["beard", CharData.BEARDS], ["top_style", CharData.TOP_STYLES],
+			["legs_style", CharData.LEG_STYLES]]:
+		var seen := {}
+		for side in CharData.GENDERS:
+			editor.show_side(side)
+			var list := CharData.styles_for(pair[0], pair[1], side)
+			for i in list.size() + 1:
+				editor._flip(pair[0], pair[1], 1)
+				seen[editor.data[pair[0]]] = true
+				if not list.has(editor.data[pair[0]]):
+					unreachable += "%s strayed on %s; " % [editor.data[pair[0]], side]
+		if seen.size() != pair[1].size():
+			unreachable += "%s %d of %d; " % [pair[0], seen.size(), pair[1].size()]
+	check("the arrows keep to the side and the two sides reach everything", unreachable == "", unreachable)
+	editor.show_side("male")
+	editor.data["top_style"] = "duster"
+	editor._refresh()
+	check("a style of the other side stays as it is", editor.get_data()["top_style"] == "duster")
+	editor._flip("top_style", CharData.TOP_STYLES, -1)
+	check("and an arrow leaves it for this side", CharData.styles_for("top_style", CharData.TOP_STYLES, "male").has(editor.data["top_style"]))
+	editor._choose("gender", "male")
+	var strayed := ""
+	for i in 40:
+		editor.random_look()
+		for key in ["hair_style", "top_style", "legs_style"]:
+			if CharData.ONE_SIDE["female"][key].has(editor.data[key]):
+				strayed += editor.data[key] + " "
+	check("a random look keeps to the gender's side", strayed == "" and editor._side == "male", strayed.left(200))
 	editor.free()
 	print("FAILS: ", fails)
 	quit(1 if fails > 0 else 0)

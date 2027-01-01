@@ -1,8 +1,9 @@
 extends RefCounted
-## What is worn over the body: hats, glasses, skirts, the towel, belts, bags and the weapon on the back.
+## What is worn over the body: hats, glasses, skirts, belts, bags and the weapon on the back.
 ## All of it goes into the torso or head mesh of character_model.gd (`m`), so a body stays 6 draw calls and
 ## the downed tint and the silhouette cover it too.
 
+const CharData := preload("res://scripts/character_data.gd")
 const TORSO_Y := 1.15  # height of the torso part; the heights here are from the ground
 const HEAD_K := 0.86  # head accessories were drawn for a head this much bigger
 const DOME_AT := Vector3(0, 0.056, -0.004)  # m: the middle of the rim of a cap or beanie, from the head's middle
@@ -61,11 +62,14 @@ static func tube(m, st: SurfaceTool, at: Vector3, r0: float, r1: float, long: fl
 ## `at` and sizes are of the drawings; HEAD_K fits them to the head.
 static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 	var k := HEAD_K
+	var hat := str(look.get("hat", "none"))
 	var painted := str(look.get("hat_color", ""))
 	var straw := STRAW if painted == "" else Color(painted)
 	var cap := CAP if painted == "" else Color(painted)
 	var beanie := BEANIE if painted == "" else Color(painted)
-	match str(look.get("hat", "none")):
+	# the hats with no colour constant of their own
+	var own: Color = Color(painted) if painted != "" else CharData.HAT_OWN.get(hat, Color.GRAY)
+	match hat:
 		"salakot":
 			var dark := STRAW_DARK if painted == "" else straw.darkened(0.35)
 			# the head ring, snug on the brow: what the cone sits on, so that it does not hang in the air
@@ -75,10 +79,7 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 				[0.063, 0.250, 0.250, 0.0, straw], [0.205, 0.013, 0.013, 0.0, straw], [0.205, 0.0, 0.0, 0.0, straw]], 14, 2.0)
 		"cap":
 			_dome(m, st, cap, -0.17)
-			var peak := Basis(Vector3.RIGHT, 0.16)  # rounded, and down a little at the front
-			m._loft(st, [[-0.004, 0.0, 0.0, 0.0, cap.darkened(0.3)], [-0.004, 0.070, 0.074, 0.0, cap.darkened(0.3)],
-				[0.004, 0.070, 0.074, 0.0, cap.darkened(0.15)], [0.004, 0.0, 0.0, 0.0, cap.darkened(0.15)]],
-				12, 2.0, Transform3D(peak, Vector3(0, 0.068, 0.112)))
+			_peak(m, st, cap, 0.0, Vector3(0, 0.068, 0.112))
 			m._ball(st, Vector3(0, 0.146, -0.022), Vector3(0.012, 0.008, 0.012), cap.darkened(0.3), 6, 3)
 		"beanie":
 			_dome(m, st, beanie, -0.22)
@@ -86,6 +87,66 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 			var cuff := beanie.darkened(0.3)
 			m._loft(st, [[-0.014, 0.106, 0.118, 0.0, cuff], [-0.008, 0.111, 0.123, 0.0, cuff],
 				[0.020, 0.108, 0.120, 0.0, cuff], [0.026, 0.102, 0.114, 0.0, cuff]], 10, 2.0, tilt)
+		"cap_back":
+			_dome(m, st, own, -0.10)
+			_peak(m, st, own, PI, Vector3(0, 0.052, -0.118))
+			m._ball(st, Vector3(0, 0.146, -0.012), Vector3(0.012, 0.008, 0.012), own.darkened(0.3), 6, 3)
+			# the gap and strap of the back, now over the forehead
+			box(m, st, Vector3(0, 0.060, 0.114), Vector3(0.050, 0.022, 0.006), own.darkened(0.55))
+			box(m, st, Vector3(0, 0.050, 0.117), Vector3(0.056, 0.008, 0.006), own.lightened(0.1))
+		"bandana":
+			_dome(m, st, own, -0.12)
+			var tilt := Transform3D(Basis(Vector3.RIGHT, -0.12), DOME_AT)
+			var fold := own.darkened(0.25)
+			m._loft(st, [[-0.014, 0.105, 0.117, 0.0, fold], [0.010, 0.104, 0.116, 0.0, fold]], 10, 2.0, tilt)
+			for i in 9:  # the print
+				var a := i * 2.4
+				var y := 0.028 + 0.04 * fmod(i * 0.37, 1.0)
+				var r := lerpf(0.100, 0.066, (y - 0.022) / 0.055)
+				m._ball(st, tilt * Vector3(sin(a) * r, y, cos(a) * r * 1.12), Vector3.ONE * 0.004, own.lightened(0.5), 5, 3)
+			# the knot at the back and its two ends
+			m._ball(st, Vector3(0, 0.040, -0.125), Vector3(0.022, 0.018, 0.018), fold, 6, 4)
+			for side in [-1.0, 1.0]:
+				box(m, st, Vector3(side * 0.022, 0.002, -0.135), Vector3(0.026, 0.072, 0.008), own,
+					Basis(Vector3.BACK, side * 0.4) * Basis(Vector3.RIGHT, 0.25))
+		"bucket":
+			var band := own.darkened(0.3)
+			m._loft(st, [[0.052, 0.0, 0.0, 0.0, own], [0.052, 0.112, 0.124, 0.0, own], [0.138, 0.090, 0.100, 0.0, own],
+				[0.152, 0.072, 0.080, 0.0, own.lightened(0.05)], [0.152, 0.0, 0.0, 0.0, own.lightened(0.05)]], 12, 2.0)
+			m._loft(st, [[0.060, 0.114, 0.126, 0.0, band], [0.082, 0.109, 0.120, 0.0, band]], 12, 2.0)
+			# the brim, sloping down all round
+			m._loft(st, [[0.028, 0.0, 0.0, 0.0, band], [0.028, 0.160, 0.170, 0.0, band], [0.035, 0.162, 0.172, 0.0, own],
+				[0.068, 0.110, 0.122, 0.0, own], [0.068, 0.0, 0.0, 0.0, own]], 12, 2.0)
+		"buri":  # a farmer's woven hat: a round crown and a wide flat brim, worn at the edge
+			var weave := own.darkened(0.18)
+			m._loft(st, [[0.050, 0.0, 0.0, 0.0, weave], [0.050, 0.214, 0.214, 0.0, weave], [0.060, 0.222, 0.222, 0.0, own],
+				[0.068, 0.165, 0.165, 0.0, own.darkened(0.08)], [0.072, 0.0, 0.0, 0.0, own]], 14, 2.0)
+			m._loft(st, [[0.060, 0.0, 0.0, 0.0, own], [0.060, 0.112, 0.124, 0.0, own], [0.128, 0.104, 0.114, 0.0, weave],
+				[0.160, 0.076, 0.084, 0.0, own], [0.172, 0.0, 0.0, 0.0, own]], 12, 2.0)
+			m._loft(st, [[0.072, 0.115, 0.127, 0.0, LEATHER], [0.096, 0.112, 0.123, 0.0, LEATHER]], 12, 2.0)
+			for i in 14:  # loose ends at the edge
+				var a := TAU * (i + 0.3) / 14.0
+				box(m, st, Vector3(sin(a) * 0.222, 0.056, cos(a) * 0.222), Vector3(0.010, 0.004, 0.030 + 0.016 * (i % 3)), weave,
+					Basis(Vector3.UP, a))
+		"hard_hat":
+			var edge := own.darkened(0.25)
+			m._loft(st, [[0.040, 0.0, 0.0, 0.0, edge], [0.040, 0.128, 0.142, 0.0, edge], [0.056, 0.128, 0.142, 0.0, own],
+				[0.060, 0.112, 0.124, 0.0, own], [0.104, 0.102, 0.113, 0.0, own], [0.140, 0.076, 0.084, 0.0, own.lightened(0.05)],
+				[0.160, 0.0, 0.0, 0.0, own.lightened(0.08)]], 12, 2.0)
+			for p in [[0.100, 0.100, 0.9], [0.142, 0.058, 0.45], [0.159, 0.0, 0.0], [0.142, -0.058, -0.45], [0.100, -0.100, -0.9]]:
+				box(m, st, Vector3(0, p[0], p[1]), Vector3(0.032, 0.012, 0.062), own.lightened(0.12), Basis(Vector3.RIGHT, p[2]))
+		"helmet":  # the half helmet of a motorcycle rider
+			var trim := Color("#18191d")
+			m._loft(st, [[0.040, 0.0, 0.0, 0.0, trim], [0.040, 0.122, 0.136, 0.0, trim], [0.052, 0.128, 0.142, 0.0, own],
+				[0.104, 0.120, 0.134, 0.0, own], [0.146, 0.092, 0.102, 0.0, own], [0.170, 0.046, 0.052, 0.0, own.lightened(0.08)],
+				[0.176, 0.0, 0.0, 0.0, own.lightened(0.08)]], 14, 2.0)
+			box(m, st, Vector3(0, 0.066, 0.146), Vector3(0.150, 0.012, 0.050), trim, Basis(Vector3.RIGHT, 0.2))  # the visor
+			box(m, st, Vector3(0, 0.168, -0.004), Vector3(0.030, 0.012, 0.100), RED)  # a stripe
+			for side in [-1.0, 1.0]:  # ear covers and the strap to under the chin
+				box(m, st, Vector3(side * 0.108, 0.018, -0.022), Vector3(0.020, 0.070, 0.086), trim)
+				_bar(m, st, Vector3(side * 0.108, -0.010, -0.004), Vector3(side * 0.062, -0.090, 0.050), 0.010, trim)
+			_bar(m, st, Vector3(-0.062, -0.090, 0.050), Vector3(0.0, -0.118, 0.090), 0.010, trim)
+			_bar(m, st, Vector3(0.062, -0.090, 0.050), Vector3(0.0, -0.118, 0.090), 0.010, trim)
 		"nurse":
 			box(m, st, Vector3(0, 0.15, 0.05) * k, Vector3(0.16, 0.05, 0.07) * k, WHITE)
 			box(m, st, Vector3(0, 0.15, 0.087) * k, Vector3(0.04, 0.012, 0.006) * k, RED)
@@ -105,6 +166,14 @@ static func _dome(m, st: SurfaceTool, color: Color, tilt: float) -> void:
 	m._loft(st, [[-0.012, 0.0, 0.0, 0.0, low], [-0.012, 0.103, 0.115, 0.0, low], [0.022, 0.100, 0.112, 0.0, color],
 		[0.052, 0.085, 0.095, 0.0, color], [0.077, 0.054, 0.060, 0.0, color], [0.090, 0.0, 0.0, 0.0, color]],
 		10, 2.0, Transform3D(Basis(Vector3.RIGHT, tilt), DOME_AT))
+
+
+## The peak of a cap at `at`, turned round the head by `turn`: rounded, and down a little at its far edge.
+static func _peak(m, st: SurfaceTool, color: Color, turn: float, at: Vector3) -> void:
+	var basis := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, 0.16)
+	m._loft(st, [[-0.004, 0.0, 0.0, 0.0, color.darkened(0.3)], [-0.004, 0.070, 0.074, 0.0, color.darkened(0.3)],
+		[0.004, 0.070, 0.074, 0.0, color.darkened(0.15)], [0.004, 0.0, 0.0, 0.0, color.darkened(0.15)]],
+		12, 2.0, Transform3D(basis, at))
 
 
 ## A lens facing forward: a flat disc, `wide` by `high` across.
@@ -223,17 +292,9 @@ static func torso(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
 		skirt(m, st, 1.04, 0.52, 0.19, 0.25, Color("#7d5a6a"), hang)
 		box(m, st, hang * Vector3(0, 0.82 - TORSO_Y, 0.205), Vector3(0.26, 0.46, 0.012), Color("#b9b39c"), hang.basis * Basis(Vector3.RIGHT, -0.1))
 		m._ball(st, hang * Vector3(0.04, 0.82 - TORSO_Y, 0.225), Vector3(0.06, 0.08, 0.01), m.BLOOD, 6, 4)
-	_towel(m, st, rings, look)
 	_belt(m, st, str(look.get("belt", "none")))
 	_back(m, st, rings, str(look.get("back", "none")))
 	_slung(m, st, str(look.get("slung", "none")), str(look.get("back", "none")))
-
-
-static func _towel(m, st: SurfaceTool, rings: Array, look: Dictionary) -> void:
-	if str(look.get("towel", "none")) != "towel":
-		return
-	m._strap(st, rings, -0.11, 1.17 - TORSO_Y, 1.19 - TORSO_Y, 0.042, WHITE, 0.016)
-	box(m, st, m._surface(rings, 1.19 - TORSO_Y, -0.11, 1.0) + Vector3(0, 0, 0.019), Vector3(0.084, 0.022, 0.006), RED)
 
 
 static func _ring(m, st: SurfaceTool, y: float, high: float, w: float, d: float, color: Color) -> void:

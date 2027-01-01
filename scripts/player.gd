@@ -2918,11 +2918,6 @@ func wear_stack(s: Dictionary) -> void:
 	if inv.worn.has(slot) and is_same(inv.worn[slot], s):
 		inv.worn.erase(slot)
 	else:
-		# A duster covers top and bottom: it and a pair of bottoms take each other off.
-		if ItemDB.info(s["id"]).get("covers_legs", false):
-			inv.worn.erase("legs")
-		elif slot == "legs" and _worn_info("torso").get("covers_legs", false):
-			inv.worn.erase("torso")
 		inv.worn[slot] = s
 	inv.changed.emit()
 

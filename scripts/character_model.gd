@@ -72,7 +72,7 @@ const ZOMBIE_LOOKS := [
 	{"local": "vendor", "build": "heavy", "gender": "female", "hair_style": "bun", "top_style": "tshirt", "top": "#8c6a7a",
 		"legs_style": "shorts", "legs": "#5a4a55", "shoes": "slippers"},
 	{"local": "driver", "gender": "male", "hair_style": "buzz", "top_style": "polo", "top": "#3f6f80", "legs_style": "jeans",
-		"legs": "#33415c", "shoes": "slippers", "hat": "cap", "towel": "towel", "belt": "belt_bag"},
+		"legs": "#33415c", "shoes": "slippers", "hat": "cap", "belt": "belt_bag"},
 	{"local": "student", "build": "slim", "gender": "female", "hair_style": "long", "top_style": "polo", "top": "#bdb9a8",
 		"legs_style": "school_skirt", "legs": "#26345c", "shoes": "shoes", "back": "backpack"},
 	{"local": "nurse", "gender": "female", "hair_style": "bob", "top_style": "tshirt", "top": "#6fa8a0", "legs_style": "trousers",
@@ -1001,15 +1001,12 @@ func _refresh() -> void:
 	_leg_r.position.x = lx * lerpf(1.0, k[0], 0.7)
 	_base = [Vector3(0, 1.15, 0), Vector3(0, HEAD_Y, _base[1].z if _base.size() > 1 else 0.0),
 		_arm_l.position, _arm_r.position, _leg_l.position, _leg_r.position]
-	if str(_look["top_style"]) == "duster":  # one piece: it covers the bottom too
-		_look["legs_style"] = "school_skirt"  # bare legs: the dress hangs over them
-		_look["legs"] = _look["top"]
 	var z := variant if _zombie else -1
 	var g: String = _look["gender"]
 	var skin: String = _look["skin"]
 	var top: Array = [g, _look["top"], _look["top_style"], skin, z]
 	var worn := [_look["legs_style"]]
-	for key in ["towel", "belt", "back", "slung"]:
+	for key in ["belt", "back", "slung"]:
 		worn.append(_look.get(key, "none"))
 	_torso.mesh = _cached(["torso", _look["legs"]] + top + worn, _build_torso)
 	_head.mesh = _cached(["head", g, _look["hair_style"], _look["hair_color"], _look["beard"], _look.get("beard_color", ""),
