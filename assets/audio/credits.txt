@@ -6,6 +6,11 @@ ambience/night.ogg | https://opengameart.org/content/crickets-ambient-noise-loop
 ambience/rain.ogg | https://opengameart.org/content/rain-loopable | Ylmir | CC0
 ambience/wind.ogg | https://opengameart.org/content/wind | IgnasD | CC0
 music/menu.ogg | https://opengameart.org/content/ambient-horror-track-01 | Cleyton Kauffman | CC0
+sfx/blow_1.ogg | https://bigsoundbank.com/blow-hard-1-s1602.html | Joseph SARDIN (BigSoundBank) | CC0
+sfx/blow_2.ogg | https://bigsoundbank.com/blow-hard-2-s1603.html | Joseph SARDIN (BigSoundBank) | CC0
+sfx/bow_1.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
+sfx/bow_2.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
+sfx/bow_3.ogg | https://archive.org/details/SSE_Library_WEAPONS | Craig Smith (USC sound effects library) | CC0
 sfx/craft_1.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
 sfx/craft_2.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
 sfx/craft_3.ogg | https://opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0
@@ -51,6 +56,9 @@ sfx/reload_2.ogg | https://opengameart.org/content/gun-reload-sound-effects | BM
 sfx/shot_1.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
 sfx/shot_2.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
 sfx/shot_3.ogg | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak and others (Free Firearm Sound Library) | CC0
+sfx/sling_1.ogg | https://archive.org/details/Red_Library_Foley_Props_3 | Craig Smith (USC sound effects library) | CC0
+sfx/sling_2.ogg | https://archive.org/details/Red_Library_Foley_Props_3 | Craig Smith (USC sound effects library) | CC0
+sfx/sling_3.ogg | https://archive.org/details/Red_Library_Foley_Props_3 | Craig Smith (USC sound effects library) | CC0
 sfx/step_1.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
 sfx/step_2.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
 sfx/step_3.ogg | https://opengameart.org/content/50-rpg-sound-effects | Kenney (www.kenney.nl) | CC0
