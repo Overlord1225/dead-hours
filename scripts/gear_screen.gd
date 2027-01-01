@@ -3,6 +3,7 @@ extends HBoxContainer
 ## the picked slot: what is in it, to take off, and what in the bag fits it.
 
 const UI := preload("res://scripts/ui.gd")
+const ItemText := preload("res://scripts/item_text.gd")
 const BodyView := preload("res://scripts/body_view.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
 
@@ -96,21 +97,13 @@ func _clear(box: Node) -> void:
 		c.queue_free()
 
 
+## What it does, and how worn it is.
 func _facts(s: Dictionary) -> String:
 	var id := str(s["id"])
-	var info: Dictionary = ItemDB.info(id)
-	var parts: Array = []
-	if info.has("carry"):
-		parts.append("Carry %d kg more" % int(info["carry"]))
-	elif info.get("type", "") == "clothing":
-		parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
-		if info.get("rain", false):
-			parts.append("keeps rain off")
-	else:
-		parts.append("%d damage" % int(info["damage"]))
-	if info.has("durability"):
-		parts.append("%d of %d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
-	return ", ".join(parts) + "."
+	var said := ItemText.about(id)
+	if ItemDB.info(id).has("durability"):
+		said += "\n%d of %d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
+	return said
 
 
 func _wear(s: Dictionary) -> void:

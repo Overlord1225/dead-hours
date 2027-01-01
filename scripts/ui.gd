@@ -218,7 +218,7 @@ static func box(color: Color, _radius := 0, pad := 0, border := 0, border_color 
 
 
 ## A painted metal plate: paint is "yellow", "white", "red", "green", "steel" or "black"; line is the painted
-## frame inside its edge; shape is "", "octagon", "diamond" or "round".
+## frame inside its edge; shape is "", "octagon" or "diamond".
 static func plate(paint: String, line := Color.TRANSPARENT, pad := 16, shadow := true, shape := "") -> Plate:
 	var s := Plate.new()
 	s.tex = texture(paint)
@@ -519,11 +519,6 @@ class Plate extends StyleBox:
 			unit = [[0.29, 0], [0.71, 0], [1, 0.29], [1, 0.71], [0.71, 1], [0.29, 1], [0, 0.71], [0, 0.29]]
 		elif shape == "diamond":
 			unit = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]
-		elif shape == "round":
-			unit = []
-			for i in 32:
-				var p := Vector2.from_angle(TAU * i / 32) * 0.5 + Vector2(0.5, 0.5)
-				unit.append([p.x, p.y])
 		var out := PackedVector2Array()
 		for u in unit:
 			out.append(r.position + r.size * Vector2(u[0], u[1]))

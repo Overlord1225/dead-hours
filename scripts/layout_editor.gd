@@ -48,7 +48,9 @@ func _draw() -> void:
 		var b: Dictionary = Touch.button_at(button, size)
 		var paint: String = {"attack": "red", "use": "yellow"}.get(button, "white")
 		var shape: String = {"attack": "octagon", "use": "diamond"}.get(button, "")
-		var side: float = b["r"] * (2.0 if button == "attack" else (2.25 if button == "use" else 1.85))
+		var side: float = b["r"] * (Touch.KNOB if button == "attack" else (2.25 if button == "use" else 1.85))
+		if button == "attack":
+			Touch.stick_base(self, b["pos"], b["r"])
 		draw_style_box(UI.plate(paint, UI.BONE if button == "attack" else UI.INK, 0, true, shape), Rect2(b["pos"] - Vector2.ONE * side * 0.5, Vector2.ONE * side))
 		draw_texture_rect(UI.icon(ICONS[button], 96), Rect2(b["pos"] - Vector2.ONE * b["r"] * 0.5, Vector2.ONE * b["r"]), false, UI.BONE if button == "attack" else UI.INK)
 

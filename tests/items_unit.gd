@@ -36,6 +36,10 @@ func _process(_delta: float) -> bool:
 		"%s %s" % [cleaver, machete])
 	var silent: Array =db.ITEMS.keys().filter(func(id): return text.about(id) == "")
 	check("every item has a description", silent.is_empty(), str(silent))
+	var long: Array = (db.ITEMS.keys() + ["key:sedan:v1"]).filter(func(id):
+		var said: String = text.about(id)
+		return said.length() > 70 or not said.ends_with(".") or RegEx.create_from_string("[.!?]").search_all(said).size() != 1)
+	check("every description is one short sentence", long.is_empty(), str(long))
 	var bare: Array = db.ITEMS.keys().filter(func(id): return (id == "stone" or not weapons.has(id)) and models.item_mesh(id).get_surface_count() == 0)
 	check("every other item has a model on the ground", bare.is_empty(), str(bare))
 	check("a key has one too", models.item_mesh("key:sedan:v1").get_surface_count() == 1)

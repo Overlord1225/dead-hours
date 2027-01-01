@@ -27,6 +27,7 @@ const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [422.0, 290.0, 64.0], "
 const DRIVE := {"up": [130.0, 280.0], "down": [130.0, 130.0], "left": [280.0, 130.0], "right": [130.0, 130.0],
 	"horn": [130.0, 280.0], "lights": [280.0, 280.0], "exit": [430.0, 280.0]}
 const ARROW := 100.0  # an arrow's plate
+const KNOB := 1.3  # the side of ATTACK's sign, in radii of the button
 const HORN_R := 54.0  # HORN and LIGHTS
 const PAD_SLACK := 15.0  # a thumb this far outside a pair of arrows still counts
 const LOCKED_REACH := 1.6  # a locked stick answers a thumb this many rings from its middle
@@ -652,8 +653,7 @@ func _draw() -> void:
 		return
 	var center := _origin if _stick_id != -1 else _stick_rest()
 	var ring := _radius()
-	draw_circle(center, ring, Color(UI.INK, 0.36))
-	draw_arc(center, ring - 4.0, 0.0, TAU, 64, UI.BONE, 8.0, true)
+	stick_base(self, center, ring)
 	var knob := center if _stick_id == -1 else center + (_pos - _origin).limit_length(ring)
 	_sign(knob, 84.0 * Settings.joystick_size, "white", Color.TRANSPARENT, "octagon")
 
@@ -665,23 +665,24 @@ func _draw() -> void:
 		if reload_part > 0.0:
 			draw_arc(_reload_pos(), _r("reload") + 8.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, UI.YELLOW, 7.0, true)
 
-	# ATTACK is one joystick, drawn as a fighting game stick: a small grey base, and on it the knob that follows the
-	# thumb's drag. The ground a thumb has for it is larger than what is drawn.
-	var atk := _attack_pos()
+	# ATTACK is one joystick, drawn as a fighting game stick: a worn base like the move stick's, and on it the red sign
+	# as the knob that follows the thumb's drag. The ground a thumb has for it is larger than what is drawn.
 	var ar := _r("attack")
 	var grip := _knob_at()
-	draw_circle(atk, ar * 0.74, UI.INK, true, -1.0, true)
-	draw_circle(atk, ar * 0.68, UI.LINE, true, -1.0, true)
-	if grip != atk:
-		draw_line(atk, grip, UI.INK, ar * 0.26, true)  # the shaft shows once the stick leans
-	_sign(grip, ar * 1.04, "red", Color.TRANSPARENT, "round")
-	draw_arc(grip, ar * 0.52, 0.0, TAU, 48, UI.INK, 4.0, true)
-	_weapon_picture(weapon_id, grip, ar * 0.74, UI.BONE)
+	stick_base(self, _attack_pos(), ar)
+	_sign(grip, ar * KNOB, "red", UI.BONE, "octagon")
+	_weapon_picture(weapon_id, grip, ar * 0.8, UI.BONE)
 
 	_draw_weapon()
 	_draw_hint(center)
 	if wheel_open:
 		_draw_wheel()
+
+
+## What a stick stands on, drawn on `on`: also by the layout editor.
+static func stick_base(on: CanvasItem, at: Vector2, r: float) -> void:
+	on.draw_circle(at, r, Color(UI.INK, 0.36))
+	on.draw_arc(at, r - 4.0, 0.0, TAU, 64, UI.BONE, 8.0, true)
 
 
 ## Where the ATTACK knob is drawn: on its base, or leaning the way the thumb drags.
