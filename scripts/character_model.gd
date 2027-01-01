@@ -527,12 +527,19 @@ func lie() -> void:
 	_put(Anim.pose("death", 1.0))
 
 
+func _feed() -> String:
+	return Anim.feed_of(_held_spec.get_slice(":", 0), _weapon_class())
+
+
 ## The class of the weapon in hand (combat.gd), "" with none.
 func _weapon_class() -> String:
 	var db: Node = get_node_or_null("/root/ItemDB") if is_inside_tree() else null
 	if db == null or _held_spec == "":
 		return ""
-	var info: Dictionary = db.info(_held_spec.get_slice(":", 0))
+	var id := _held_spec.get_slice(":", 0)
+	var info: Dictionary = db.info(id)
+	if id == "axe":
+		return "blunt"  # swung in both hands, as it looks; what it does is decided elsewhere
 	if info.get("type", "") == "firearm":
 		return str(info.get("class", "pistol"))
 	return str(info.get("class", "blunt" if info.get("type", "") == "melee" else ""))
@@ -659,8 +666,11 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 			p = Anim.pose(name, Anim.time_of(name, _played(name) / Anim.seconds(name)), _clock)
 		"climb":
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
-		"pry", "reload":
-			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0) if name == "pry" else clampf(_held_t / held_seconds, 0.0, 1.0))
+		"pry":
+			p = Anim.pose(name, fposmod(_held_t / held_seconds, 1.0))
+		"reload":
+			var feed := _feed()
+			p = Anim.pose(name, clampf(_held_t / held_seconds, 0.0, 1.0), 0.0, Anim.hold_of(cls) if feed == "mag" else feed)
 		"sleep", "work", "cook":
 			p = Anim.pose(name, 0.0, _held_t)
 		_:
@@ -669,7 +679,7 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 				t = Anim.time_of(name, _clip_t / Anim.seconds(name))
 			elif held == name:
 				t = clampf(_held_t / held_seconds, 0.0, 1.0)
-			p = Anim.pose(name, t, _clip_t)
+			p = Anim.pose(name, t, _clip_t, Anim.hold_of(cls))
 	# The legs keep walking under a move of the arms.
 	if moving and Anim.UPPER.has(name):
 		var legs := Anim.zombie(cycle, amount, gait) if _zombie else Anim.moving(_gait_name(), cycle, amount, _clock)
@@ -820,7 +830,7 @@ func _effects(name: String, delta: float) -> void:
 				Fx.spray(host, _held_node.to_global(Vector3(0, 0.13, 0)), ahead * 6.0, 0.0, 1, Color("#8d897d"), 0.045, 0.0, 0.18)
 		"reload":
 			# The old magazine drops.
-			if _held_node != null and _held_t / held_seconds > 0.2 and _reached("drop%d" % int(_held_t / held_seconds), 1.0, 0.0):
+			if _held_node != null and _feed() == "mag" and _held_t / held_seconds > 0.2 and _reached("drop%d" % int(_held_t / held_seconds), 1.0, 0.0):
 				Fx.spray(host, _held_node.to_global(Vector3(0, -0.08, -0.02)), Vector3.ZERO, 0.05, 1, Color("#1c1c20"), 0.07, 6.0, 0.6)
 		"pry":
 			var round := _held_t / held_seconds
@@ -893,7 +903,7 @@ func _props(name: String) -> void:
 				(fork + hand) * 0.5)
 		_bands[2].global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.045), hand)
 	var part := _held_t / held_seconds
-	var carrying := name == "reload" and part > 0.36 and part < 0.7
+	var carrying := name == "reload" and _feed() == "mag" and part > 0.36 and part < 0.7
 	if carrying and _mag == null:
 		_mag = _box_piece(Color("#3a3a40"))
 		_joints[0].add_child(_mag)

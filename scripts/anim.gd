@@ -67,6 +67,22 @@ static func act_clip(kind: int, cls: String) -> String:
 	return "blade"
 
 
+## How a gun of class `cls` (combat.gd) is held to fire.
+static func hold_of(cls: String) -> String:
+	if cls in ["rifle", "shotgun", "mg", "crossbow"]:
+		return "long"
+	return "blow" if cls == "blowgun" else ""
+
+
+## How it is loaded: "mag", "shell" (round by round), "draw" (a string) or "dart".
+static func feed_of(id: String, cls: String) -> String:
+	if cls == "shotgun" or cls == "flare" or id in ["revolver", "heavy_revolver", "paltik", "bolt_rifle", "improvised_rifle"]:
+		return "shell"
+	if cls == "crossbow":
+		return "draw"
+	return "dart" if cls == "blowgun" else "mag"
+
+
 ## The pose held in the stance: 1 melee, 2 gun.
 static func stance_pose(stance: int, cls: String) -> String:
 	if stance == 0:
@@ -145,7 +161,9 @@ static func moving(name: String, t: float, amount: float, clock: float) -> Dicti
 	var breathe := sin(clock * TAU / 3.0)
 	match name:
 		"walk":
-			return _gait(t, 0.42 * a, 0.8 * a, 0.4 * a, 0.06, 0.03 * a, -0.2)
+			var walk := _gait(t, 0.42 * a, 1.0 * a, 0.55 * a, 0.06, 0.03 * a, -0.35)
+			walk["y"] = absf(cos(t * TAU)) * 0.035 * a
+			return walk
 		"run":
 			var run := _gait(t, 0.8, 1.5, 0.9, 0.3, 0.12, -1.3)
 			run["y"] = absf(cos(t * TAU)) * 0.05
@@ -197,21 +215,29 @@ static func crawl(t: float) -> Dictionary:
 
 const _AIM := {"ar": -1.45, "er": -0.12, "or": -0.22, "al": -1.4, "el": -0.35, "ol": -0.4, "wpn": 0.0, "hl": -0.25,
 	"kl": 0.2, "hr": 0.2, "kr": 0.15, "lean": 0.08, "head": 0.06}
+## The stock against the shoulder, the other hand out along the barrel.
+const _AIM_LONG := {"ar": -0.5, "er": -1.4, "or": -0.16, "al": -1.35, "el": -0.25, "ol": -0.42, "wpn": 0.0, "hl": -0.25,
+	"kl": 0.2, "hr": 0.2, "kr": 0.15, "lean": 0.1, "head": 0.1}
+## The tube at the mouth, one hand there and the other further along it.
+const _AIM_BLOW := {"ar": -1.45, "er": -2.15, "or": -0.15, "erz": -0.8, "al": -1.55, "el": -0.55, "ol": -0.45, "wpn": 0.0,
+	"hl": -0.25, "kl": 0.2, "hr": 0.2, "kr": 0.15, "lean": 0.06, "head": 0.04}
 const _DRAWN := {"al": -1.57, "el": 0.0, "ol": 0.0, "ar": -1.2, "er": -2.3, "or": 0.45, "wpn": 0.0, "twist": 0.45,
 	"head": 0.08, "hl": -0.3, "hr": 0.25, "kl": 0.25, "kr": 0.15, "lean": -0.06}
 const _BLUNT := {"ar": -0.5, "er": -1.2, "al": -0.3, "el": -1.0, "wpn": 0.5, "hl": -0.25, "kl": 0.25, "hr": 0.2, "kr": 0.15}
 const _BLADE := {"ar": -0.6, "er": -1.1, "al": -0.4, "el": -1.3, "wpn": 0.9, "hl": -0.3, "kl": 0.35, "hr": 0.25, "kr": 0.2}
-const _THRUST := {"ar": 0.25, "er": -1.5, "al": -1.25, "el": -0.45, "ol": -0.35, "wpn": 1.57, "hl": -0.4, "kl": 0.4,
+const _THRUST := {"ar": 0.25, "er": -1.5, "al": -0.6, "el": -0.65, "ol": -0.4, "wpn": 1.57, "hl": -0.4, "kl": 0.4,
 	"hr": 0.3, "kr": 0.25, "twist": 0.4}
 ## Kneeling on one knee.
 const _KNEEL := {"hl": -1.5, "kl": 1.5, "hr": 0.05, "kr": 1.6, "lean": 0.2, "head": 0.35, "ol": -0.3, "or": -0.3}
 
 
 ## The pose of a move at its own time `t` (0 to 1). `clock` seconds drive what repeats within it.
-static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
+## `hold` is how the gun in hand is held (hold_of): "", "long", "blow", and for reloading also how it is fed.
+static func pose(name: String, t: float, clock: float = 0.0, hold: String = "") -> Dictionary:
+	var at_aim: Dictionary = _AIM_LONG if hold == "long" else (_AIM_BLOW if hold == "blow" else _AIM)
 	match name:
 		"aim":
-			return _AIM
+			return at_aim
 		"drawn":
 			return _DRAWN
 		"ready_blunt":
@@ -234,7 +260,7 @@ static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
 				[1.0, _BLADE]])
 		"thrust":
 			return keys(t, [[0.0, _THRUST],
-				[0.34, {"ar": 0.8, "er": -1.7, "al": -0.9, "el": -1.1, "ol": -0.35, "wpn": 1.55, "twist": 0.7, "lean": -0.08, "hl": -0.2, "kl": 0.25, "hr": 0.25, "kr": 0.5}],
+				[0.34, {"ar": 0.55, "er": -1.6, "al": -0.35, "el": -0.7, "ol": -0.45, "wpn": 1.55, "twist": 0.7, "lean": -0.08, "hl": -0.2, "kl": 0.25, "hr": 0.25, "kr": 0.5}],
 				[0.5, {"ar": -1.35, "er": -0.1, "al": -1.55, "el": -0.05, "ol": -0.3, "wpn": 1.62, "twist": -0.15, "lean": 0.45, "hl": -0.9, "kl": 0.9, "hr": 0.6, "kr": 0.05, "z": 0.12}],
 				[0.66, {"ar": -1.35, "er": -0.1, "al": -1.55, "el": -0.05, "ol": -0.3, "wpn": 1.62, "twist": -0.15, "lean": 0.4, "hl": -0.85, "kl": 0.85, "hr": 0.6, "kr": 0.05, "z": 0.1}],
 				[1.0, _THRUST]])
@@ -242,18 +268,41 @@ static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
 			var rest := {"wpn": 0.9, "al": -0.3, "el": -0.5}
 			return keys(t, [[0.0, rest], [0.2, {"al": -1.57, "el": 0.0, "ol": 0.0, "ar": -1.45, "er": -0.2, "or": -0.3, "wpn": 0.0, "hl": -0.2, "hr": 0.2, "kl": 0.15, "kr": 0.1}],
 				[0.5, _DRAWN], [0.68, _DRAWN],
-				[0.73, {"al": -1.75, "el": -0.1, "ar": -0.9, "er": -2.3, "or": 0.6, "wpn": 0.5, "twist": 0.5}], [1.0, rest]])
+				[0.73, {"al": -1.75, "el": -0.1, "ar": -0.9, "er": -2.3, "or": 0.6, "wpn": 0.5, "twist": 0.5}], [1.0, _DRAWN]])
 		"recoil":
-			var kick := _AIM.duplicate()
-			kick.merge({"ar": -1.75, "er": -0.55, "al": -1.65, "el": -0.7, "wpn": -0.55, "lean": -0.1, "head": -0.1, "z": -0.05}, true)
-			return keys(t, [[0.0, _AIM], [0.3, _AIM], [0.37, kick], [0.62, _AIM], [1.0, _AIM]])
+			# A small rise only: the flash and tracer leave level, and must not float off the barrel.
+			var kick := at_aim.duplicate()
+			kick.merge({"ar": float(at_aim["ar"]) - 0.12, "er": float(at_aim["er"]) - 0.08, "al": float(at_aim["al"]) - 0.12,
+				"wpn": -0.14, "lean": -0.08, "head": -0.08, "z": -0.05}, true)
+			return keys(t, [[0.0, at_aim], [0.3, at_aim], [0.37, kick], [0.62, at_aim], [1.0, at_aim]])
 		"reload":
-			var up := {"ar": -1.45, "er": -0.12, "al": -1.4, "el": -0.35, "ol": -0.4, "or": -0.22}
-			var low := {"ar": -0.7, "er": -1.3, "or": -0.15, "wpn": -0.4, "head": 0.35, "lean": 0.1, "al": -0.55, "el": -1.45, "ol": -0.35}
+			# The gun comes down to the belt, and what goes into it says what the free hand does.
+			var up := at_aim
+			var low := {"ar": -0.15, "er": -1.3, "or": -0.15, "wpn": -0.35, "head": 0.4, "lean": 0.12, "al": -0.2, "el": -1.3, "ol": -0.4}
 			var belt := low.duplicate()
 			belt.merge({"al": 0.15, "el": -0.9, "ol": 0.15}, true)
 			var slap := low.duplicate()
-			slap.merge({"al": -0.65, "el": -1.6, "wpn": -0.5}, true)
+			slap.merge({"al": -0.35, "el": -1.45, "wpn": -0.45}, true)
+			match hold:
+				"shell":  # one round after another from the belt into the broken-open gun
+					var open := low.duplicate()
+					open.merge({"wpn": 0.5}, true)
+					var take := open.duplicate()
+					take.merge({"al": 0.15, "el": -0.9, "ol": 0.15}, true)
+					var push := open.duplicate()
+					push.merge({"al": -0.3, "el": -1.4}, true)
+					return keys(t, [[0.0, up], [0.14, open], [0.26, take], [0.38, push], [0.5, take], [0.62, push], [0.74, take],
+						[0.86, push], [1.0, up]])
+				"draw":  # nose down, both hands haul the string back, then a bolt is laid in
+					var down := {"ar": -0.5, "er": -0.5, "al": -0.5, "el": -0.5, "or": -0.2, "ol": -0.25, "wpn": 1.4, "lean": 0.55, "head": 0.3}
+					var haul := down.duplicate()
+					haul.merge({"ar": -0.15, "er": -1.6, "al": -0.15, "el": -1.6, "lean": 0.2}, true)
+					return keys(t, [[0.0, up], [0.18, down], [0.42, haul], [0.6, belt], [0.78, slap], [1.0, up]])
+				"dart":  # a dart from the pouch into the mouth end
+					var tip := {"ar": -1.0, "er": -1.2, "or": -0.15, "wpn": -0.5, "al": -0.9, "el": -1.3, "ol": -0.35, "head": 0.2}
+					var pouch := tip.duplicate()
+					pouch.merge({"al": 0.15, "el": -0.9, "ol": 0.15}, true)
+					return keys(t, [[0.0, up], [0.2, tip], [0.45, pouch], [0.7, tip], [0.82, tip], [1.0, up]])
 			return keys(t, [[0.0, up], [0.16, low], [0.38, belt], [0.6, low], [0.7, slap], [0.8, low], [1.0, up]])
 		"shove":
 			var ready := {"al": -0.8, "el": -2.0, "ar": -0.8, "er": -2.0, "hl": -0.2, "hr": 0.2, "kl": 0.2, "kr": 0.2}
