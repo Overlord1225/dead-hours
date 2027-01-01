@@ -912,6 +912,25 @@ func _check_hud() -> void:
 	net.solo = true
 	settings.chat_enabled = chat_was
 
+	p.inv.clear()
+	p.inv.add("cloth", 3)
+	p.inv.add("knife", 1)
+	var ItemText = load("res://scripts/item_text.gd")
+	for i in 2:
+		hud.toggle_panel(true)
+		hud._set_tab(0)
+		hud._sel = {}
+		hud._select({"stack": p.inv.stacks[i]})
+		await frames(3)
+		var said: Array = hud._action.find_children("*", "Label", true, false).filter(func(l): return not l.is_queued_for_deletion()) \
+			.map(func(l): return l.text)
+		var id: String = p.inv.stacks[i]["id"]
+		var want := "0.1" if id == "cloth" else "0.5, 100/100 left"
+		check("the %s card is its name, one sentence and its figures" % id,
+			said.size() == 3 and said[1] == ItemText.about(id) and said[2] == want, str(said))
+		hud.toggle_panel(false)
+	p.inv.clear()
+
 	hud._cont_cap = 0.0
 	hud._drag_store({})
 	check("storing where nothing can be stored says so", hud._toast.text.replace("\n", " ") == "Nothing can be stored here", hud._toast.text)

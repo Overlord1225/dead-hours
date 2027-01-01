@@ -1008,60 +1008,11 @@ func _tear(s: Dictionary) -> void:
 	toast("Tore it into %d cloth" % n)
 
 
-## What an item does, in a few words.
-func _describe(id: String) -> String:
-	var info: Dictionary = ItemDB.info(id)
-	var parts: Array = []
-	match str(info.get("type", "")):
-		"food", "drink":
-			if info.get("hunger", 0.0) > 0.0:
-				parts.append("+%d food" % int(info["hunger"]))
-			if info.get("thirst", 0.0) > 0.0:
-				parts.append("+%d water" % int(info["thirst"]))
-			if info.get("heal", 0.0) > 0.0:
-				parts.append("+%d health" % int(info["heal"]))
-			if info.get("raw", false) or info.get("dirty", false):
-				parts.append("cook it first")
-		"medical":
-			if info.get("treat_all", false):
-				parts.append("Treats every wound")
-			elif info.get("treat", "") == "wound":
-				parts.append("Stops bleeding")
-			elif info.get("treat", "") == "fracture":
-				parts.append("Splints a broken bone")
-			elif info.get("cure_infection", false):
-				parts.append("Cures infection")
-			elif info.get("cure_sick", false):
-				parts.append("Cures sickness")
-		"melee", "firearm":
-			parts.append("%d damage" % int(info["damage"]))
-		"ammo":
-			parts.append("Ammunition")
-		"attachment":
-			parts.append({"suppressor": "Halves a gun's noise, wears out", "scope": "Tighter aim, longer view",
-				"ext_mag": "Half as many rounds again", "flashlight": "Lights the way at night",
-				"gun_sling": "Brings a long gun up faster"}[id])
-			parts.append("for %s. Hold the gun and use" % ", ".join(info["fits"]))
-		"clothing":
-			if info.has("carry"):
-				parts.append("Carry %d kg more" % int(info["carry"]))
-			else:
-				parts.append("Stops %d%% of bites" % int(float(info.get("protect", 0.0)) * 100.0))
-			if info.get("rain", false):
-				parts.append("keeps rain off")
-		"kit":
-			parts.append("Place it where you stand")
-		"seed":
-			parts.append("Plant it")
-		"material":
-			parts.append("For crafting")
-	return ", ".join(parts)
-
-
+## The figures a player acts on: the weight as a bare number, then condition, rounds, what is fitted and freshness.
 func _facts(s: Dictionary) -> String:
 	var id := str(s["id"])
 	var info: Dictionary = ItemDB.info(id)
-	var parts: Array = [_describe(id), "%s kg%s" % [str(snappedf(float(info.get("weight", 0.1)), 0.01)), " each" if int(s["count"]) > 1 else ""]]
+	var parts: Array = [str(snappedf(float(info.get("weight", 0.1)), 0.01))]
 	if info.has("durability"):
 		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
