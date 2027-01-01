@@ -208,7 +208,7 @@ var cam: Camera3D
 var _glow: OmniLight3D
 var cam_yaw := CAM_YAW  # where the camera looks from; everything that depends on the view reads this
 var _spin_held := false  # the middle mouse button
-var _yaw_save_t := 0.0  # above 0 while a turned view is not yet saved
+var _yaw_save_t := 0.0  # above 0 while a turned or zoomed view is not yet saved
 var near_prompt := ""
 var near_verb := ""  # short word for the USE button, "" when nothing is in reach
 var driving: Node3D  # the vehicle, when this player is in seat 0
@@ -318,7 +318,8 @@ func _ready() -> void:
 		add_to_group("local_player")
 		cam = Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-		cam.size = CAM_SIZE
+		_cam_size = clampf(Settings.view_size, CAM_SIZE_MIN, CAM_SIZE_MAX)
+		cam.size = _cam_size
 		cam.near = 0.1
 		cam.far = 80.0
 		cam.top_level = true
@@ -897,6 +898,9 @@ func _poll_menu_keys() -> void:
 ## Shows `factor` times as much of the world, within the limits.
 func zoom_view(factor: float) -> void:
 	_cam_size = clampf(_cam_size * factor, CAM_SIZE_MIN, CAM_SIZE_MAX)
+	if factor != 1.0:  # kept for the next game
+		Settings.view_size = _cam_size
+		_yaw_save_t = YAW_SAVE_S
 
 
 ## The wheel zooms, unless a list or panel under the mouse took it.
