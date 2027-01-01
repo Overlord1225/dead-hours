@@ -1085,7 +1085,7 @@ func _check_settling() -> void:
 		await physics_frame
 		if p.locked == z:
 			break
-	check("a new lock starts loose", p.locked == z and absf(p.current_spread() - 0.14) < 0.005, str(p.current_spread()))
+	check("a new lock starts loose", p.locked == z and absf(p.current_spread() - 0.17) < 0.005, str(p.current_spread()))
 	var rose := false
 	var last: float = p.current_spread()
 	var halfway := 0.0
@@ -1095,7 +1095,7 @@ func _check_settling() -> void:
 		last = p.current_spread()
 		if i == 26:
 			halfway = last
-	check("and settles over 0.9 s, never widening", not rose and absf(halfway - 0.09) < 0.006 and absf(last - 0.04) < 0.001,
+	check("and settles over 0.9 s, never widening", not rose and absf(halfway - 0.12) < 0.006 and absf(last - 0.07) < 0.001,
 		"%s %s %s" % [rose, halfway, last])
 
 	z.knock_down()  # the lock ends
@@ -1112,7 +1112,7 @@ func _check_settling() -> void:
 		await physics_frame
 		if p.locked == other:
 			break
-	check("another target starts loose again", p.locked == other and absf(p.current_spread() - 0.14) < 0.005, str(p.current_spread()))
+	check("another target starts loose again", p.locked == other and absf(p.current_spread() - 0.17) < 0.005, str(p.current_spread()))
 	await frames(60)
 	p._stand_down()
 	check("standing down loses the settled aim", p.settled() == 0.0, str(p.settled()))
@@ -1138,13 +1138,18 @@ func _check_settling() -> void:
 
 
 func _check_falloff() -> void:
-	for c in [[4.0, 45], [13.9, 22]]:
+	for c in [[4.0, 35], [13.9, 17]]:
 		ready_up("pistol")
 		var z := zombie(SPOT + EAST * float(c[0]))
 		z.hp = 1000
-		p.crouching = true  # with the aim settled the cone is then too narrow to miss
-		p._settle_t = float(p.weapon_stats()["settle"])
-		shoot()
+		p.crouching = true  # the tightest cone there is; far off a shot can still miss
+		for i in 20:
+			p._settle_t = float(p.weapon_stats()["settle"])
+			p._recoil = 0.0
+			p._attack_cd = 0.0
+			shoot()
+			if z.hp < 1000:
+				break
 		check("a pistol hit %s m away takes %d" % c, z.hp == 1000 - int(c[1]), str(1000 - z.hp))
 		p.crouching = false
 	clear_zombies()

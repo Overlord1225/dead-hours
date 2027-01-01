@@ -33,6 +33,7 @@ const SPRINT_NOISE_RADIUS := 10.0
 const WALK_NOISE_RADIUS := 4.0  # crouching is silent
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
+const RECOIL_UNSETTLE := 0.4  # of its settling time, what a shot takes back from the aim
 const INTERACT_RANGE := 2.1
 const SINK_RANGE := 1.6
 const VEHICLE_RANGE := 2.4
@@ -59,8 +60,7 @@ const SLEEP_HEAL := 60.0
 const SLEEP_HUNGER := 25.0  # what a sleep costs
 const SLEEP_THIRST := 25.0
 
-const TAP_SAFE := 6  # drinks and fills from taps in a game day before the water turns bad
-const TAP_SICK_CHANCE := 0.6  # per drink past that, the chance of dirty water
+const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
 const SICK_DRAIN := 0.05  # health per second while sick
@@ -81,10 +81,6 @@ const REPORT_SECONDS := 10.0
 const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
-const LUCK_MIN := 120.0
-const LUCK_MAX := 300.0
-const LUCK_HEAL := 4
-const LUCK_CLOT := 0.2
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
 const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.075, "bite": 0.125, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
@@ -97,7 +93,6 @@ const DEFAULT_LEGS := "#35384f"
 var health := 100.0
 var max_health := 100.0  # the profession's
 var max_stamina := 100.0
-var _luck_t := 0.0  # s until the next bit of random healing
 var dead := false
 var display_name := ""
 var in_car := false
@@ -232,7 +227,6 @@ var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, 
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
-var _sleeping := false  # this rest heals at its end
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var _bubble: Label3D
@@ -606,8 +600,6 @@ func _physics_process(delta: float) -> void:
 		fatigue = minf(100.0, fatigue + REST_RATE * delta)
 		if input.length() > 0.3:
 			_resting = 0.0
-		elif _resting <= 0.0 and _sleeping:
-			_slept()
 		velocity = Vector3.ZERO
 		_stand_down()
 		return
@@ -1444,30 +1436,6 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
-	elif hunger > 50.0 and thirst > 50.0 and health < max_health:
-		health = minf(max_health, health + 0.3 * delta)
-	if _mod("random_heal") > 1.0 and health > 0.0:
-		_tick_luck(delta)
-
-
-## The Unemployed's luck: every 2 to 5 minutes 0 to 4 health, and 1 time in 5 a wound stops bleeding.
-func _tick_luck(delta: float) -> void:
-	if _luck_t <= 0.0:
-		_luck_t = randf_range(LUCK_MIN, LUCK_MAX)
-	_luck_t -= delta
-	if _luck_t > 0.0:
-		return
-	health = minf(max_health, health + float(randi_range(0, LUCK_HEAL)))
-	if randf() < LUCK_CLOT:
-		stop_a_bleeding()
-
-
-## One bleeding wound stops bleeding, without a bandage.
-func stop_a_bleeding() -> void:
-	for wd in wounds:
-		if wound_bleed(wd) > 0.0:
-			wd["stopped"] = true
-			return
 
 
 func infection_serious() -> bool:
@@ -1521,11 +1489,10 @@ func _add_wound(part: String, type: String) -> void:
 
 func rest() -> void:
 	_resting = REST_SECONDS
-	_sleeping = GameState.is_night() or GameState.is_wet_weather()
-	toast("Sleeping... move to stop" if _sleeping else "Resting... move to stop. Sleep heals only at night or in rain")
+	toast("Resting... move to stop. Health comes back only from a night's sleep")
 
 
-## A sleep not broken off: health back, for food and water.
+## A night slept through: health back, for food and water. Nothing else heals.
 func _slept() -> void:
 	if hunger < SLEEP_HUNGER or thirst < SLEEP_THIRST:
 		toast("Too hungry or thirsty to sleep well")
@@ -1576,7 +1543,6 @@ func treat_wound(wd: Dictionary) -> void:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
 			return
-		health = minf(max_health, health + float(ItemDB.info("bandage")["heal"]) + 2.0 * skills.lvl("survival"))
 	wd["treated"] = true
 	show_emote("bandage")
 	skills.add_xp("survival", 6.0)
@@ -1948,12 +1914,16 @@ func _targets() -> Array:
 
 
 var headshots := true  # tests turn these two chances off
+var _leg_hit := false  # the last hit rolled was a head shot gone down to a leg
 var sure_wear := false
 
 
 ## `amount`, or more if this hit on a zombie takes it in the head.
-func _headed(target: Node3D, amount: float, chance: float) -> float:
+func _headed(target: Node3D, amount: float, chance: float, stray: float = 0.0) -> float:
 	if headshots and target.is_in_group("zombies") and randf() < chance:
+		if randf() < stray:  # it lands lower: on the body, or half the time on a leg
+			_leg_hit = randf() < 0.5
+			return amount * (Combat.LEG_HIT_MULT if _leg_hit else 1.0)
 		_headshot = true
 		return amount * Combat.HEADSHOT_MULT
 	return amount
@@ -1961,11 +1931,12 @@ func _headed(target: Node3D, amount: float, chance: float) -> float:
 
 ## One weapon hit on a target.
 func _hit(target: Node3D, amount: int, chance: float) -> void:
-	var low: bool = _is_down(target) or target.get("crawler") == true
+	var low: bool = _leg_hit or _is_down(target) or target.get("crawler") == true
 	var away := _flat_to(target.position)
 	_world().fx_hit.rpc(target.position, 0.25 if low else (1.6 if _headshot else 1.22),
 		away.normalized() if away.length() > 0.01 else Vector3(sin(rotation.y), 0.0, cos(rotation.y)), _headshot)
 	_headshot = false
+	_leg_hit = false
 	if target.is_in_group("players"):  # no knockdown for players
 		_world().request_player_hit.rpc_id(1, str(target.name).to_int(), float(amount))
 		return
@@ -2163,6 +2134,7 @@ func _use_weapon(dir: Vector3) -> void:
 		var reach: float = float(st["range"]) * (1.0 + 0.06 * combat)
 		var spread := current_spread()
 		var head := Combat.headshot_chance(true, combat, settled(), _moving)
+		var stray := Combat.stray_chance(combat, settled())
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var dirs := Combat.shot_dirs(dir, st, spread, rng)
@@ -2173,7 +2145,7 @@ func _use_weapon(dir: Vector3) -> void:
 		var hits := Combat.resolve_shots(position, dirs, spots, reach, _wall_dist)
 		for i in hits:
 			var z: Node3D = zs[i]
-			_hit(z, int(_headed(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), head)), chance)
+			_hit(z, int(_headed(z, int(dmg * Combat.falloff(st, _flat_to(z.position).length())) * int(hits[i]), head, stray)), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")
 		if hits.is_empty() and not dirs.is_empty():
@@ -2190,6 +2162,7 @@ func _use_weapon(dir: Vector3) -> void:
 		if landed:
 			skills.add_xp("combat", 7.0)
 		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
+		_settle_t = maxf(0.0, _settle_t - float(st["settle"]) * RECOIL_UNSETTLE)
 	w.noise.rpc_id(1, position, noise_r)
 
 	_wear_weapon(weapon, winfo)
@@ -2448,8 +2421,6 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 			sick = maxf(sick, SICK_RISKY)
 		else:
 			toast("Dirty water. You got away with it. Boil it first.")
-	if fresh != "rotten" and not info.get("raw", false):
-		health = minf(max_health, health + float(info.get("heal", 0.0)))
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	show_emote("drink" if info.get("type", "") == "drink" else "eat")
@@ -2458,27 +2429,25 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		inv.add("water_bottle_empty", 1)
 
 
-## The tap runs: an empty bottle is filled, else they drink from their hands. Past TAP_SAFE uses in a game day the
-## water comes brown: a bottle fills with dirty water, and drinking it may make you sick.
+## The tap runs: an empty bottle is filled, else they drink from their hands. After TAP_SAFE uses in a game day it
+## gives nothing until the next.
 func use_tap() -> void:
 	if tap_day != GameState.day:
 		tap_day = GameState.day
 		tap_uses = 0
+	if tap_uses >= TAP_SAFE:
+		toast("The tap is dry. Try again tomorrow.")
+		return
 	tap_uses += 1
-	var foul := tap_uses > TAP_SAFE
 	if inv.remove("water_bottle_empty", 1):
-		inv.add("dirty_water" if foul else "water_bottle", 1)
-		toast("The tap runs brown: dirty water. Boil it first." if foul else "You fill a bottle")
+		inv.add("water_bottle", 1)
+		toast("You fill a bottle")
 	else:
 		show_emote("drink")
 		thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
-		if foul and randf() < TAP_SICK_CHANCE:
-			toast("Bad tap water... you feel sick.")
-			sick = maxf(sick, SICK_RISKY)
-		else:
-			toast("The tap water tastes bad. Stop for today." if foul else "You drink from the tap")
+		toast("You drink from the tap")
 	if tap_uses == TAP_SAFE:
-		toast("That is enough from the tap today. More may make you sick.")
+		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
 
 
@@ -2492,7 +2461,6 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		if not any:
 			toast("No wounds to treat")
 			return
-		health = minf(max_health, health + float(info.get("heal", 0.0)) + 2.0 * skills.lvl("survival"))
 		skills.add_xp("survival", 10.0)
 		show_emote("bandage")
 		inv.remove_ref(s, 1)

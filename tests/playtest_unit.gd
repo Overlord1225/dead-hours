@@ -101,24 +101,25 @@ func _player() -> void:
 	check("sneaking is 2.4 m/s", is_equal_approx(p._move_speed(), 2.4 * p._mod("run_speed")), str(p._move_speed()))
 	p.crouching = false
 
-	for c in [["canned_beans", 4.0], ["crackers", 4.0], ["warm_beans", 10.0], ["cooked_chicken", 10.0], ["water_bottle", 0.0], ["raw_potato", 0.0]]:
-		p.inv.add(c[0], 1)
-		var stack: Dictionary = p.inv.stacks.filter(func(s): return s["id"] == c[0])[0]
+	for c in ["canned_beans", "crackers", "warm_beans", "cooked_chicken", "water_bottle", "raw_potato", "first_aid_kit"]:
+		p.inv.add(c, 1)
+		var stack: Dictionary = p.inv.stacks.filter(func(s): return s["id"] == c)[0]
+		p.wounds = [{"part": "arms", "type": "laceration", "treated": false, "age": 0.0, "heal": 0.0}]
 		p.health = 20.0
 		p.sick = 0.0
 		seed(1)
 		p.use_stack(stack)
-		check("%s gives %d health" % [c[0], c[1]], is_equal_approx(p.health, 20.0 + c[1]), str(p.health))
+		check("%s gives no health" % c, p.health == 20.0, str(p.health))
 	p.sick = 0.0
 	p.inv.add("bandage", 1)
 	p.wounds = [{"part": "arms", "type": "laceration", "treated": false, "age": 0.0, "heal": 0.0}]
 	p.health = 20.0
 	p.treat_wound(p.wounds[0])
-	check("a bandage gives 8 health and stops the bleeding", is_equal_approx(p.health, 28.0) and p.wound_bleed(p.wounds[0]) == 0.0, str(p.health))
+	check("a bandage stops the bleeding and gives no health", p.health == 20.0 and p.wound_bleed(p.wounds[0]) == 0.0, str(p.health))
 	p.wounds.clear()
 
-	for c in [["by day in clear weather a rest does not heal", 12.0, "clear", false], ["at night a sleep heals", 23.0, "clear", true],
-			["in rain a sleep heals", 12.0, "rain", true]]:
+	for c in [["by day in clear weather a rest does not heal", 12.0, "clear"], ["a rest at night does not heal", 23.0, "clear"],
+			["a rest in daytime rain does not heal", 12.0, "rain"]]:
 		gs.time = c[1]
 		gs.weather = c[2]
 		p.health = 20.0
@@ -130,9 +131,14 @@ func _player() -> void:
 		for i in 5:
 			await physics_frame
 		p.set_physics_process(false)
-		var healed: bool = p.health > 75.0 and p.hunger < 56.0 and p.thirst < 56.0
-		check(c[0], healed == c[3], "health %.1f food %.1f water %.1f" % [p.health, p.hunger, p.thirst])
+		check(c[0], p.health == 20.0 and p.hunger > 70.0, "health %.1f food %.1f water %.1f" % [p.health, p.hunger, p.thirst])
 	gs.time = 23.0
+	p.health = 20.0
+	p.hunger = 80.0
+	p.thirst = 80.0
+	p.asleep = true
+	p.woke()
+	check("a night slept through heals, for food and water", p.health == 80.0 and p.hunger == 55.0 and p.thirst == 55.0, "%.1f %.1f %.1f" % [p.health, p.hunger, p.thirst])
 	p.health = 20.0
 	p.hunger = 10.0
 	p.rest()

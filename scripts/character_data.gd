@@ -53,33 +53,33 @@ const DEFAULT_SHOES := "#211f1f"
 ## "mods": multipliers that last for the character's life, on top of skill effects (see mod()).
 ##   xp, stamina_drain, melee_damage, rest_drain, hunger_drain, thirst_drain, notice (how far zombies
 ##   notice you), carry, build_hp (walls and barricades), material_cost (crafting), run_speed, ranged_damage,
-##   max_health, max_stamina, random_heal.
+##   max_health, max_stamina.
 ## "buff" and "debuff" are what the character and skills screens say about them.
 const PROFESSIONS := {
 	"unemployed": {"name": "Unemployed", "skill": "",
 		"desc": "The challenge start: no skills at all. A water bottle and a knife.",
-		"buff": "Heals a little now and then, and a wound may stop bleeding",
-		"debuff": "All skills gain XP 50% slower",
-		"mods": {"xp": 0.5, "random_heal": 2.0},  # random_heal is read as on or off
+		"buff": "20% more health",
+		"debuff": "All skills gain XP 25% slower",
+		"mods": {"xp": 0.75, "max_health": 1.2},
 		"items": [["water_bottle", 1], ["knife", 1]]},
 	"security_guard": {"name": "Security guard", "skill": "combat",
 		"desc": "Trained to shoot. Starts with a loaded pistol, boots and a bandage.",
-		"buff": "Guns do 20% more damage",
+		"buff": "Guns do 15% more damage",
 		"debuff": "Rest drains 25% faster",
-		"mods": {"ranged_damage": 1.2, "rest_drain": 1.25},
+		"mods": {"ranged_damage": 1.15, "rest_drain": 1.25},
 		"items": [["pistol", 1, 12], ["boots", 1], ["bandage", 1]]},  # a third value: rounds loaded
 	"athlete": {"name": "Athlete", "skill": "fitness",
 		"desc": "Fit and quick. Starts with a baseball bat and water.",
-		"buff": "15% more stamina, and it drains 25% slower",
+		"buff": "20% more stamina, and it drains 20% slower",
 		"debuff": "Food drains 20% faster",
-		"mods": {"stamina_drain": 0.75, "hunger_drain": 1.2, "max_stamina": 1.15},
+		"mods": {"stamina_drain": 0.8, "hunger_drain": 1.2, "max_stamina": 1.2},
 		"items": [["bat", 1], ["water_bottle", 2]]},
 	"burglar": {"name": "Burglar", "skill": "stealth",
-		"desc": "Quiet and light-fingered. Starts with a crowbar.",
-		"buff": "Moves 10% faster, and zombies must be 20% closer to notice you",
+		"desc": "Quiet and light-fingered. Starts with a crowbar and a lock pick.",
+		"buff": "Moves 15% faster, and zombies must be 20% closer to notice you",
 		"debuff": "Carries 15% less weight",
-		"mods": {"notice": 0.8, "carry": 0.85, "run_speed": 1.1},
-		"items": [["crowbar", 1], ["cloth", 2], ["beanie", 1]]},
+		"mods": {"notice": 0.8, "carry": 0.85, "run_speed": 1.15},
+		"items": [["crowbar", 1], ["lockpick", 1], ["cloth", 2], ["beanie", 1]]},
 	"park_ranger": {"name": "Park ranger", "skill": "survival",
 		"desc": "Knows the wild. Starts with an axe and a first aid kit.",
 		"buff": "Food and water drain 15% slower",
@@ -91,7 +91,7 @@ const PROFESSIONS := {
 		"buff": "15% more health, and building and crafting cost 25% fewer materials",
 		"debuff": "Runs 10% slower",
 		"mods": {"material_cost": 0.75, "run_speed": 0.9, "max_health": 1.15},
-		"items": [["hammer", 1], ["nails", 20], ["plank", 2]]},
+		"items": [["hammer", 1], ["nails", 25], ["plank", 2]]},
 }
 
 

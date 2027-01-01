@@ -159,32 +159,20 @@ func shot_damage() -> int:
 	return total
 
 
-func _check_luck() -> void:
+## Nothing heals by itself, and a wound does not stop bleeding by luck.
+func _check_no_healing() -> void:
 	p.wounds.clear()
 	p._add_wound("arms", "bite")
 	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
-	p.stop_a_bleeding()
-	check("a wound can stop bleeding by itself", p.wound_bleed(p.wounds[0]) == 0.0 and not p.wounds[0]["treated"])
-	var healed := 0.0
-	for i in 40:
-		p.health = 50.0
-		p._luck_t = 0.01
-		p._tick_luck(1.0)
-		check_quiet(p.health >= 50.0 and p.health <= 54.0)
-		healed = maxf(healed, p.health - 50.0)
-	check("unemployed: now and then 0 to 4 health", healed > 0.0 and healed <= 4.0 and quiet_ok, str(healed))
-	p._luck_t = 0.0
-	p._tick_luck(1.0)
-	check("unemployed: the next one is 2 to 5 minutes off", p._luck_t >= 119.0 and p._luck_t <= 299.0, str(p._luck_t))
+	p.wounds.clear()
+	p.health = 50.0
+	p.hunger = 100.0
+	p.thirst = 100.0
+	p.sick = 0.0
+	p._tick_wounds_and_survival(600.0)
+	check("well fed, health does not come back by itself", p.health == 50.0, str(p.health))
 	p.wounds.clear()
 	p.health = 100.0
-
-
-var quiet_ok := true
-
-
-func check_quiet(cond: bool) -> void:
-	quiet_ok = quiet_ok and cond
 
 
 ## True when a zombie `dist` m away and looking at the player takes up the chase.
@@ -286,9 +274,10 @@ func _run() -> void:
 
 	become("unemployed")
 	for s in p.skills.NAMES:
-		ratio("unemployed: %s XP 50%% slower" % s, xp_gain(s), xp, 0.5)
+		ratio("unemployed: %s XP 25%% slower" % s, xp_gain(s), xp, 0.75)
+	check("unemployed: 20% more health", near(p.max_health, 120.0))
 	check("unemployed: stamina and punches as usual", near(sprint_drain(), stamina) and near(punch_cost(), effort))
-	_check_luck()
+	_check_no_healing()
 
 	become("security_guard")
 	check("security guard: melee hits are as usual", await punch_damage() == punch, "baseline %d" % punch)
@@ -296,17 +285,17 @@ func _run() -> void:
 	var guard_shot: int = await shot_damage()
 	become(NONE)
 	var plain_shot: int = await shot_damage()
-	check("security guard: guns do 20% more", plain_shot > 0 and guard_shot == int(plain_shot * 1.2),
+	check("security guard: guns do 15% more", plain_shot > 0 and guard_shot == int(plain_shot * 1.15),
 		"%d against %d" % [guard_shot, plain_shot])
 	become("security_guard")
 	ratio("security guard: rest drains 25% faster", survival_drain()["fatigue"], body["fatigue"], 1.25)
 	check("security guard: zombies notice as usual", p.CharData.mod("security_guard", "notice") == 1.0)
 
 	become("athlete")
-	check("athlete: 15% more stamina, health as usual", near(p.max_stamina, 115.0) and near(p.max_health, 100.0))
-	ratio("athlete: stamina drains 25% slower", sprint_drain(), stamina, 0.75)
+	check("athlete: 20% more stamina, health as usual", near(p.max_stamina, 120.0) and near(p.max_health, 100.0))
+	ratio("athlete: stamina drains 20% slower", sprint_drain(), stamina, 0.8)
 	p.skills.reset()
-	ratio("athlete: a punch costs 25% less stamina", punch_cost(), effort, 0.75)
+	ratio("athlete: a punch costs 20% less stamina", punch_cost(), effort, 0.8)
 	ratio("athlete: food drains 20% faster", survival_drain()["hunger"], body["hunger"], 1.2)
 
 	become("burglar")
@@ -314,8 +303,8 @@ func _run() -> void:
 	check("burglar: noticed from 20% less far by sound", not heard_from(9.0) and heard_from(7.5))
 	ratio("burglar: carries 15% less", p.inv.max_weight, carry, 0.85)
 
-	ratio("burglar: moves 10% faster", walk_speed(), speed, 1.1)
-	check("burglar: the buff says so", p.CharData.PROFESSIONS["burglar"]["buff"] == "Moves 10% faster, and zombies must be 20% closer to notice you")
+	ratio("burglar: moves 15% faster", walk_speed(), speed, 1.15)
+	check("burglar: the buff says so", p.CharData.PROFESSIONS["burglar"]["buff"] == "Moves 15% faster, and zombies must be 20% closer to notice you")
 
 	become("park_ranger")
 	var d := survival_drain()
@@ -560,9 +549,9 @@ func _check_starting_items() -> void:
 		"unemployed": {"water_bottle": 1, "knife": 1, "bandage": 0, "canned_beans": 0, "crackers": 0},
 		"security_guard": {"pistol": 1, "boots": 1, "bandage": 1, "bat": 0, "ammo_9mm": 0, "water_bottle": 0},
 		"athlete": {"bat": 1, "water_bottle": 2, "bandage": 0, "crackers": 0},
-		"burglar": {"crowbar": 1, "cloth": 2, "beanie": 1, "knife": 0, "bandage": 0},
+		"burglar": {"crowbar": 1, "lockpick": 1, "cloth": 2, "beanie": 1, "knife": 0, "bandage": 0},
 		"park_ranger": {"axe": 1, "first_aid_kit": 1, "bandage": 0, "knife": 0, "canned_beans": 0},
-		"carpenter": {"hammer": 1, "nails": 20, "plank": 2, "water_bottle": 0},
+		"carpenter": {"hammer": 1, "nails": 25, "plank": 2, "water_bottle": 0},
 	}
 	var db = root.get_node("/root/ItemDB")
 	for prof in wanted:

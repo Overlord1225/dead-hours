@@ -16,8 +16,9 @@ const HINTS := {
 const LEVEL_NAMES := ["Untrained", "Novice", "Competent", "Skilled", "Expert", "Master"]
 const MAX_LEVEL := 5
 ## Total XP needed to reach each level (index = level).
-const XP_TOTAL := [0, 250, 750, 1750, 3500, 6250]
-const XP_SCALE := 2.5  # how much dearer levels became; older saves are scaled by it
+const XP_TOTAL := [0, 375, 1250, 3250, 7250, 14250]
+const XP_TOTAL_V2 := [0, 250, 750, 1750, 3500, 6250]  # the table of "v": 2 saves
+const XP_SCALE := 2.5  # "v": 1 saves count XP this much cheaper than "v": 2
 
 ## Old save skill names -> new skill, for saves made before Phase 3.
 const LEGACY := {"fitness": "fitness", "strength": "fitness", "melee": "combat", "shooting": "combat",
@@ -42,6 +43,14 @@ static func level_for(total: float) -> int:
 		if total >= XP_TOTAL[i]:
 			lv = i
 	return lv
+
+
+## XP from the "v": 2 table as XP of today: the same level, and as far towards the next.
+static func _from_v2(total: float) -> float:
+	for l in MAX_LEVEL:
+		if total < XP_TOTAL_V2[l + 1]:
+			return lerpf(XP_TOTAL[l], XP_TOTAL[l + 1], (total - XP_TOTAL_V2[l]) / (XP_TOTAL_V2[l + 1] - XP_TOTAL_V2[l]))
+	return XP_TOTAL[MAX_LEVEL]
 
 
 func lvl(skill: String) -> int:
@@ -73,15 +82,18 @@ func progress(skill: String) -> Dictionary:
 
 
 func to_save() -> Dictionary:
-	return {"xp": xp.duplicate(), "v": 2}
+	return {"xp": xp.duplicate(), "v": 3}
 
 
 func load_save(d: Dictionary) -> void:
 	reset()
 	if d.has("xp") and not d.has("level"):
-		var scale := 1.0 if int(d.get("v", 1)) >= 2 else XP_SCALE  # an older save keeps its levels
+		var v := int(d.get("v", 1))
 		for n in NAMES:
-			xp[n] = clampf(float(d["xp"].get(n, 0.0)) * scale, 0.0, float(XP_TOTAL[MAX_LEVEL]))
+			var total := maxf(0.0, float(d["xp"].get(n, 0.0))) * (XP_SCALE if v < 2 else 1.0)
+			if v < 3:
+				total = _from_v2(total)  # an older save keeps its levels
+			xp[n] = clampf(total, 0.0, float(XP_TOTAL[MAX_LEVEL]))
 		return
 	# Old format: {level: {old skill: 0..10}, xp: {...}}. Keep the best old level, scaled to 0..5.
 	var lv: Dictionary = d.get("level", {})

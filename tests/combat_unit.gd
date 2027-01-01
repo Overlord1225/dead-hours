@@ -146,12 +146,14 @@ func _process(_delta: float) -> bool:
 		check("pistol falloff at %s m" % c[0], is_equal_approx(Combat.falloff(pistol, c[0]), c[1]), str(Combat.falloff(pistol, c[0])))
 	check("rifle falloff at 24 m", is_equal_approx(Combat.falloff(rifle, 24.0), 0.7))
 	check("a pipe has no falloff", Combat.falloff(Combat.stats(ItemData.ITEMS["pipe"]), 30.0) == 1.0)
-	check("headshots: none unsettled or moving, 5 to 30% shooting, 0 to 25% swinging", Combat.headshot_chance(true, 0, 0.9) == 0.0 and Combat.headshot_chance(true, 5, 1.0, true) == 0.0
+	check("headshots: none under half settled or moving, 5 to 30% shooting, 0 to 25% swinging", Combat.headshot_chance(true, 0, 0.4) == 0.0 and Combat.headshot_chance(true, 5, 1.0, true) == 0.0
 		and is_equal_approx(Combat.headshot_chance(true, 0), 0.05) and is_equal_approx(Combat.headshot_chance(true, 5), 0.3)
 		and Combat.headshot_chance(false, 0) == 0.0 and is_equal_approx(Combat.headshot_chance(false, 5), 0.25))
-	check("a far rifle hit still takes more than 50 hp", int(float(rifle["damage"]) * Combat.falloff(rifle, 24.0)) > 50)
+	check("a far rifle hit still takes nearly half a zombie", int(float(rifle["damage"]) * Combat.falloff(rifle, 24.0)) >= 49)
+	check("head shots stray less with skill and a settled aim", is_equal_approx(Combat.stray_chance(0, 1.0), 0.35)
+		and is_equal_approx(Combat.stray_chance(5, 1.0), 0.1) and is_equal_approx(Combat.stray_chance(0, 0.5), 0.6))
 	# Aim settling.
-	for c in [[1.0, 0.04], [0.0, 0.14], [0.5, 0.09]]:
+	for c in [[1.0, 0.07], [0.0, 0.17], [0.5, 0.12]]:
 		var got := Combat.spread_now(pistol, false, 0.0, false, c[0])
 		check("still pistol spread settled %s" % c[0], is_equal_approx(got, c[1]), str(got))
 	check("spread without settling is the settled one",

@@ -677,7 +677,7 @@ func _check_take_all() -> void:
 	_tap_limit()
 
 
-## The tap gives TAP_SAFE good drinks a game day, then dirty water and a risk of sickness.
+## The tap gives TAP_SAFE drinks a game day, then nothing.
 func _tap_limit() -> void:
 	var saved := [player.tap_day, player.tap_uses, player.sick, player.thirst]
 	player.tap_day = 0
@@ -685,17 +685,17 @@ func _tap_limit() -> void:
 	var before := [player.inv.count_of("water_bottle"), player.inv.count_of("dirty_water")]
 	for i in player.TAP_SAFE + 1:
 		player.use_tap()
-	check("the tap gives a day's good water, then dirty water",
+	check("the tap gives a day's water, then nothing",
 		player.inv.count_of("water_bottle") == before[0] + player.TAP_SAFE
-		and player.inv.count_of("dirty_water") == before[1] + 1)
-	check("the tap count is saved", player.to_save()["tap_uses"] == player.TAP_SAFE + 1)
+		and player.inv.count_of("dirty_water") == before[1] and player.inv.count_of("water_bottle_empty") >= 1)
+	check("the tap count is saved", player.to_save()["tap_uses"] == player.TAP_SAFE)
 	gs.day += 1
 	player.inv.add("water_bottle_empty", 1)
 	player.use_tap()
 	check("the tap is good again next day", player.tap_uses == 1)
 	gs.day -= 1
 	player.inv.remove("water_bottle", player.TAP_SAFE + 1)
-	player.inv.remove("dirty_water", 1)
+	player.inv.remove("water_bottle_empty", 1)
 	player.tap_day = saved[0]
 	player.tap_uses = saved[1]
 	player.sick = saved[2]
@@ -1064,7 +1064,7 @@ func _check_crafting() -> void:
 	player.inv.add("plank", 10)
 	player.inv.add("nails", 16)
 	player.inv.add("hammer", 1)
-	player.skills.xp["crafting"] = 750.0  # level 2
+	player.skills.xp["crafting"] = 1250.0  # level 2
 	check("a workbench recipe works next to the workbench", player.has_station("workbench") and player.can_craft(wall))
 	var here: Vector3 = player.position
 	player.position = Vector3(5000, 0, 5000)
@@ -1072,7 +1072,7 @@ func _check_crafting() -> void:
 	player.position = here
 	player.skills.xp["crafting"] = 0.0
 	check("a skill-gated recipe is refused without the skill", not player.can_craft(wall))
-	player.skills.xp["crafting"] = 750.0
+	player.skills.xp["crafting"] = 1250.0
 	player.craft(wall)
 	check("crafting at the workbench makes the kit", player.inv.count_of("locker_kit") == 1
 		and player.inv.count_of("plank") == 10 - player.recipe_ins(wall)["plank"])

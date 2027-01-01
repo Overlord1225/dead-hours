@@ -71,12 +71,24 @@ const HEADSHOT_MULT := 2.5
 const HEADSHOT_PER_LEVEL := 0.05  # per combat level
 
 
-## Chance that a hit on a zombie takes it in the head: a shot only once the aim has settled and standing still
+const HEAD_SETTLE := 0.5  # how far the aim must have settled for a shot to go for the head
+const STRAY := 0.35  # of such shots at combat 0 and a settled aim, the share that lands lower
+const STRAY_PER_LEVEL := 0.05  # per combat level
+const STRAY_UNSETTLED := 0.5  # more of them, the less settled the aim
+const LEG_HIT_MULT := 0.7  # damage of a head shot that strayed to a leg
+
+
+## Chance that a hit on a zombie takes it in the head: a shot only once the aim is half settled and standing still
 ## (5% at combat 0, 30% at 5), a swing from combat 1 on (25% at 5).
 static func headshot_chance(ranged: bool, level: int, settled: float = 1.0, moving: bool = false) -> float:
 	if not ranged:
 		return HEADSHOT_PER_LEVEL * level
-	return 0.0 if moving or settled < 1.0 else HEADSHOT_PER_LEVEL * (level + 1)
+	return 0.0 if moving or settled < HEAD_SETTLE else HEADSHOT_PER_LEVEL * (level + 1)
+
+
+## Chance that a shot aimed at the head lands on the body or a leg instead.
+static func stray_chance(level: int, settled: float) -> float:
+	return clampf(STRAY - STRAY_PER_LEVEL * level + STRAY_UNSETTLED * (1.0 - settled), 0.0, 1.0)
 
 
 const CROSSHAIR_MIN := 1.0  # m from the player
