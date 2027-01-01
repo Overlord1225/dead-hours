@@ -16,7 +16,7 @@ const GAME_PORT := 8910
 const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
-const GAME_VERSION := "0.27.0"
+const GAME_VERSION := "0.28.0"
 const PROTOCOL := 25  # raise when the network messages change in a way old clients cannot understand
 const AUTH_TIMEOUT := 10.0  # a peer that has not given the password by then loses its slot
 

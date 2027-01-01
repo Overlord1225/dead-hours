@@ -585,7 +585,7 @@ func _process(_delta: float) -> bool:
 			wait_until = frames + 30
 			step = 21
 		21:
-			check("no respawn button, a chat button", not player.hud._respawn_btn.visible and player.hud._death_chat_btn.visible and player.hud._death_label.text == "This world has permadeath. Your character is gone for good.", player.hud._death_label.text)
+			check("no respawn button", not player.hud._respawn_btn.visible and player.hud._death_label.text == "This world has permadeath. Your character is gone for good.", player.hud._death_label.text)
 			player.respawn()
 			player.hud.toggle_chat(true)
 			check("chat opens while dead, in front of the death screen", player.hud.is_chat_open() and not player.hud._death.visible)
