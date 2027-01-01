@@ -208,14 +208,15 @@ void vertex() {
 }
 
 void fragment() {
-	// What hangs between the camera and the player thins to a screen of dots.
+	// What hangs between the camera and the player is cut away, with only a thin rim of dots: a whole screen of them
+	// crawls as the player walks.
 	if (peek.w > 0.0 && at.y > 0.7) {
 		vec3 rel = at - peek.xyz;
 		float near = dot(rel, eye);
 		float off = length(rel - eye * near);
 		if (near > 0.4 && off < peek.w) {
 			float dots = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-			if (dots < 0.86 * (1.0 - smoothstep(0.6 * peek.w, peek.w, off))) {
+			if (dots >= smoothstep(0.85 * peek.w, peek.w, off)) {
 				discard;
 			}
 		}
