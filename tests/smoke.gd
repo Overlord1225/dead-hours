@@ -230,6 +230,7 @@ func _process(_delta: float) -> bool:
 				if world.built[bid]["type"] == "generator":
 					gen_id = bid
 			world.built[gen_id]["extra"]["fuel"] = 10.0
+			player.position = world.built[gen_id]["pos"] + Vector3(0, 0, 1.5)  # the host refuses a switch from across the yard
 			world.request_gen(gen_id, false)
 			wait_until = frames + 10
 			set_meta("gen_id", gen_id)
@@ -972,6 +973,8 @@ func _check_storage() -> void:
 	var net = root.get_node("/root/Net")
 	var bag_before: Dictionary = player.inv.to_save()  # restored at the end so later checks see the same bag
 	var spot := Vector3(floorf(player.position.x) + 0.5, 0.0, floorf(player.position.z) + 0.5) + Vector3(6, 0, 0)
+	var stood: Vector3 = player.position
+	player.position = spot + Vector3(1, 0, 2)  # in reach of the crate, the locker and the bags
 	world.request_place("crate", spot, 0.0, 0, {})
 	var crate_id := 0
 	for bid in world.built:
@@ -1049,6 +1052,7 @@ func _check_storage() -> void:
 	world._world_tick()
 	check("a loot bag despawns after its time", not world.built.has(mine) and not world.container_state.has("s_%d" % mine))
 	player.inv.load_save(bag_before)
+	player.position = stood
 
 
 ## Workbench station, recipe gating, weapon repair and boiling water.
