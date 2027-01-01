@@ -306,6 +306,14 @@ func _enter_world() -> void:
 			break
 
 
+func _make_character() -> void:
+	for i in 600:
+		await process_frame
+		if current_scene.local_player() != null and not current_scene.loading:
+			break
+	current_scene.local_player().create_character({})
+
+
 ## The Game settings screen of a local host, and the difficulty picker of Solo.
 func _host_settings() -> void:
 	var net = root.get_node("/root/Net")
@@ -348,6 +356,7 @@ func _host_settings() -> void:
 		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
 		"%s %s" % [net.rules, saves.dir])
 	await _enter_world()
+	await _make_character()  # a world nobody played in is not saved
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["host"] = "town"
@@ -392,6 +401,7 @@ func _host_settings() -> void:
 		and hard == load("res://scripts/server_rules.gd").DEFAULTS and net.password == "", str(net.rules))
 	await _enter_world()
 	var seed_one: int = state.world_seed
+	await _make_character()  # a world nobody played in is not saved
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["solo"] = "city"
