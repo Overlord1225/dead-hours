@@ -104,6 +104,7 @@ func _run() -> void:
 	await _check_stomp()
 	await _check_fall_save()
 	_check_saves()
+	await _check_reach()
 
 	print("ALL PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(fails)
@@ -275,6 +276,9 @@ func _check_fall_save() -> void:
 
 
 func _check_saves() -> void:
+	var settings = load("res://scripts/settings.gd")
+	check("a sharp phone starts below full resolution", settings.safe_scale(Vector2i(2400, 1080)) < 0.9 and settings.safe_scale(Vector2i(3200, 1440)) <= 0.65)
+	check("a plain one at full", settings.safe_scale(Vector2i(1600, 720)) == 1.0 and settings.safe_scale(Vector2i.ZERO) == 1.0)
 	var slots = load("res://scripts/save_slots.gd")
 	check("a 0.26.0 save still continues", not slots.old({"game": "0.26.0"}) and not slots.old({"game": "0.27.0"}) and not slots.old({"game": "1.0.0"}))
 	check("an older or unmarked save does not", slots.old({"game": "0.25.9"}) and slots.old({}))
@@ -282,3 +286,26 @@ func _check_saves() -> void:
 	check("a save is written over the last one", saves.save_world({"seed": 5, "a": 1}) and saves.save_world({"seed": 5, "a": 2})
 		and int(saves.latest().get("a", 0)) == 2, str(saves.latest()))
 	saves.delete_world(5)
+
+
+## The host hands nothing to someone who has walked (or driven) away from it.
+func _check_reach() -> void:
+	var bid: int = world._next_id
+	world.request_place("crate", SPOT + EAST * 2.0, 0.0, 0, {})
+	var cid := "s_%d" % bid
+	world.store_in_container(cid, "axe", 1, 5)
+	p.inv.clear()
+	world.request_drop("pipe", 1, 5, SPOT)
+	var gid := newest_ground()
+	p.position = SPOT + EAST * 40.0
+	world.take_from_container(cid, 0)
+	world.take_all(cid, 50.0, "")
+	world.request_pickup(gid)
+	check("nothing is taken from far off", p.inv.count_of("axe") == 0 and p.inv.count_of("pipe") == 0, str(p.inv.stacks))
+	p.position = SPOT
+	world.take_all(cid, 50.0, "")
+	world.request_pickup(gid)
+	check("and both are taken from beside them", p.inv.count_of("axe") == 1 and p.inv.count_of("pipe") == 1, str(p.inv.stacks))
+	p.inv.clear()
+	world._remove_built(bid)
+	await frames(2)

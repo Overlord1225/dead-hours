@@ -486,7 +486,8 @@ func _effect_popup() -> void:
 		_title(UI.icon_rect(UI.icon(EFFECT_ICONS.get(effect, "hp"), 40), (e["color"] as Color).lightened(0.3)), str(e["name"]))
 		_say(str(e["cure"]))
 		if effect == "sick":
-			_item_button("rehydration_salts", _use.bind("rehydration_salts"))
+			for id in ["stomach_pills", "rehydration_salts"]:
+				_item_button(id, _use.bind(id))
 		return
 	effect = ""  # it has passed
 

@@ -2032,6 +2032,8 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 	var st: Dictionary = container_state.get(cid, {})
 	var arr: Array = st.get("items", [])
 	var who := _sender()
+	if not _can_reach_container(who, cid):
+		return
 	# The list may have changed since the player's screen drew it (another player took something).
 	if idx < 0 or idx >= arr.size() or (expect_id != "" and str(arr[idx]["id"]) != expect_id):
 		_send_container(who, cid)
@@ -2056,6 +2058,8 @@ func take_all(cid: String, free: float, cat: String) -> void:
 
 
 func _do_take_all(who: int, cid: String, free: float, cat: String) -> Dictionary:
+	if not _can_reach_container(who, cid):
+		return {"taken": [], "left": 0}
 	var st: Dictionary = container_state.get(cid, {})
 	var arr: Array = st.get("items", [])
 	if not ItemDB.CATEGORIES.has(cat):
@@ -2296,6 +2300,8 @@ func request_pickup(gid: int) -> void:
 	if not multiplayer.is_server() or not ground.has(gid):
 		return
 	var g: Dictionary = ground[gid]
+	if not _can_reach(_sender(), g["pos"]):
+		return
 	_remove_ground.rpc(gid)
 	_grant.rpc_id(_sender(), g["id"], g["count"], g["dur"], float(g.get("t", 0.0)))
 
@@ -2387,7 +2393,7 @@ func _remove_built(bid: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_barrel(bid: int) -> void:
-	if not multiplayer.is_server() or not built.has(bid):
+	if not multiplayer.is_server() or not built.has(bid) or not _can_reach(_sender(), built[bid]["pos"]):
 		return
 	var e: Dictionary = built[bid]["extra"]
 	var n := int(float(e.get("water", 0.0)))
@@ -2401,7 +2407,8 @@ func request_barrel(bid: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_gen(bid: int, refuel: bool) -> void:
-	if not multiplayer.is_server() or not built.has(bid) or built[bid]["type"] != "generator":
+	if not multiplayer.is_server() or not built.has(bid) or built[bid]["type"] != "generator" \
+			or not _can_reach(_sender(), built[bid]["pos"]):
 		return
 	var e: Dictionary = built[bid]["extra"]
 	if refuel:
@@ -2917,6 +2924,33 @@ func bite_car(peer: int, dmg: float) -> bool:
 	if v == null or bool(v.stats.get("open", false)) or v.hp <= 0.0:
 		return false
 	_apply_hp.rpc(vid, maxf(0.0, v.hp - dmg))
+	return true
+
+
+const TAKE_RANGE := 6.0  # generous: the host's copy of where a player stands is a little behind
+
+
+## Host: false only if `peer` has a body and it is clearly too far from `pos` to take anything there.
+func _can_reach(peer: int, pos: Vector3, radius: float = TAKE_RANGE) -> bool:
+	return entities.get_node_or_null(str(peer)) == null or _near_peer(peer, pos, radius)
+
+
+## _can_reach for a container by its id. One whose place is not known is let be.
+func _can_reach_container(peer: int, cid: String) -> bool:
+	if cid.begins_with("s_"):
+		var b: Dictionary = built.get(int(cid.substr(2)), {})
+		return b.is_empty() or _can_reach(peer, b["pos"])
+	if cid.begins_with("body_"):
+		var body: Dictionary = corpses.get(int(cid.substr(5)), {})
+		return body.is_empty() or _can_reach(peer, body["pos"])
+	if cid.ends_with("_trunk"):
+		var vid := cid.trim_suffix("_trunk")
+		return not vehicle_state.has(vid) or _can_reach(peer, _vehicle_pos(vid), VEHICLE_ENTER_RANGE)
+	if cid.begins_with("wreck_"):
+		return _can_reach(peer, Extras.wreck_pos(cid), VEHICLE_ENTER_RANGE)
+	if container_meta.has(cid):
+		var at: Vector2 = container_meta[cid]["pos"]
+		return _can_reach(peer, Vector3(at.x, 0.0, at.y))
 	return true
 
 

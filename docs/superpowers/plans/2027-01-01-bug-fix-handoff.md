@@ -24,3 +24,8 @@
 
 ## After bugs
 Release: APK for the owner to test, version fix, Windows server download with one-file start, UPnP, Vercel site with hosting guide, YouTube trailers (owner publishes). Android only.
+
+## Done 2027-01-01 (fix session)
+- All hunt reports and carried items fixed on `phase10-variety`, not pushed. Regressions: `tests/bugs_unit.gd`. Contact sheets: `tools/render_poses.gd`. PROTOCOL 22.
+- The old joystick flake was a real bug: players spawning on one spot could not move. They now pass through each other.
+- Left: sfx `bow_1`, `sling_1`, `blow_1.ogg` files (opengameart refuses automated downloads); phone check of the new 3D resolution default; soda, juice and energy drink leave no bottle on purpose (can or box).

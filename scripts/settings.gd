@@ -88,6 +88,8 @@ func load_radius() -> int:
 
 
 func load_settings() -> void:
+	if OS.has_feature("mobile"):
+		render_scale = safe_scale(DisplayServer.screen_get_size())  # only until the player has chosen one
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
@@ -141,6 +143,15 @@ func save_settings() -> void:
 	cfg.set_value("controls", "attack_shown", attack_shown)
 	cfg.set_value("controls", "view_yaw", view_yaw)
 	cfg.save(PATH)
+
+
+## The 3D resolution a phone starts with: never more than SAFE_LINES on the short side, which a weak one can draw.
+const SAFE_LINES := 900.0
+
+
+static func safe_scale(screen: Vector2i) -> float:
+	var lines := mini(screen.x, screen.y)
+	return 1.0 if lines <= 0 else clampf(snappedf(SAFE_LINES / lines, 0.05), 0.5, 1.0)
 
 
 ## Push the current values to the engine, tell listeners, and persist.

@@ -7,12 +7,14 @@ const POOL := 10
 const HEAR_DISTANCE := 28.0
 ## One-shot sounds: sfx/<name>_1.ogg, _2 and so on; one of them is picked each time.
 const EVENTS := ["step", "hit", "swing", "shot", "reload", "door", "locked", "glass", "pickup", "craft", "open",
-	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder"]
+	"eat", "drink", "fall", "hurt", "hurt_female", "groan", "engine", "horn", "thunder", "bow", "sling", "blow"]
 ## dB on top of the caller's: every file is recorded equally loud, and these set them apart.
 const LEVEL := {"step": -9.0, "swing": -6.0, "reload": -5.0, "door": -3.0, "locked": -4.0, "pickup": -8.0,
 	"craft": -6.0, "open": -6.0, "eat": -5.0, "drink": -4.0, "hurt": -4.0, "hurt_female": -4.0, "groan": -3.0}
-## Sounds made from another's recordings at their own pitch: name -> [recordings, pitch].
-const ALIAS := {"shot_big": ["shot", 0.72], "shot_small": ["shot", 1.22], "twang": ["swing", 1.7]}
+## Sounds with no recording of their own are another's at their own pitch: name -> [recordings, pitch]. The quiet
+## weapons take their own the moment sfx/bow_1.ogg, sling_1.ogg or blow_1.ogg is there.
+const ALIAS := {"shot_big": ["shot", 0.72], "shot_small": ["shot", 1.22], "bow": ["swing", 1.7], "sling": ["swing", 1.5],
+	"blow": ["swing", 2.1]}
 const QUIET := -80.0
 const MENU_MUSIC_DB := -8.0
 
@@ -92,7 +94,7 @@ func volume_db_for(pos: Vector3, hear: float = HEAR_DISTANCE) -> float:
 
 func play(sound: String, pos: Vector3 = Vector3.INF, base_db: float = 0.0, hear: float = HEAR_DISTANCE) -> void:
 	var pitch := 1.0
-	if ALIAS.has(sound):
+	if ALIAS.has(sound) and not _streams.has(sound):
 		pitch = float(ALIAS[sound][1])
 		sound = ALIAS[sound][0]
 	if not _streams.has(sound):

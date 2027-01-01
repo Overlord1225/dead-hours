@@ -285,6 +285,12 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	# Players pass through each other: they all start and respawn on one spot, and two bodies in the same place
+	# could not move at all.
+	for other in get_tree().get_nodes_in_group("players"):
+		if other != self:
+			add_collision_exception_with(other)
+			other.add_collision_exception_with(self)
 	_build_body()
 	_heard_action = is_multiplayer_authority()
 	_heard_emote = _heard_action
@@ -2355,7 +2361,7 @@ func _use_weapon(dir: Vector3) -> void:
 			if far <= reach:
 				w.fx_impact.rpc(position + Vector3(0, 1.25, 0) + (dirs[0] as Vector3) * far, dirs[0])
 		_show_move(1)
-		var bang := "twang"
+		var bang: String = {"crossbow": "bow", "blowgun": "blow"}.get(st["class"], "sling")
 		if float(st["noise"]) >= 10.0:
 			bang = "shot_big" if st["class"] in ["rifle", "shotgun", "mg"] else "shot_small"
 		w.play_fx.rpc(bang, position)
