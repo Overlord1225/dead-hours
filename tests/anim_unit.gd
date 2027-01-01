@@ -89,7 +89,7 @@ func _check_body() -> void:
 	model._far = false
 	model._set_joints()
 	model.play("eat")
-	await frames(30)
+	await create_timer(0.5).timeout  # game time: 30 frames are too short for the arm without --fixed-fps
 	check("eating takes the hand to the mouth", model._joints[1].rotation.x < -1.5 and model._arm_r.rotation.x < -1.0,
 		"%s %s" % [model._joints[1].rotation.x, model._arm_r.rotation.x])
 	check("a ring fills over the head", model._ring != null and model._ring.visible)
