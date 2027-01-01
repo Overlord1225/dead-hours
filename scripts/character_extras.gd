@@ -61,8 +61,12 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 	var beanie := BEANIE if painted == "" else Color(painted)
 	match str(look.get("hat", "none")):
 		"salakot":
-			tube(m, st, Vector3(0, 0.165, 0) * k, 0.30 * k, 0.015 * k, 0.17 * k, straw, Basis.IDENTITY, 14)
-			tube(m, st, Vector3(0, 0.08, 0) * k, 0.305 * k, 0.305 * k, 0.014 * k, STRAW_DARK if painted == "" else straw.darkened(0.35), Basis.IDENTITY, 14)
+			var dark := STRAW_DARK if painted == "" else straw.darkened(0.35)
+			# the head ring, snug on the brow: what the cone sits on, so that it does not hang in the air
+			m._loft(st, [[0.030, 0.0, 0.0, 0.0, dark], [0.030, 0.096, 0.107, 0.0, dark], [0.056, 0.098, 0.109, 0.0, dark],
+				[0.056, 0.0, 0.0, 0.0, dark]], 14, 2.0)
+			m._loft(st, [[0.050, 0.0, 0.0, 0.0, dark], [0.050, 0.262, 0.262, 0.0, dark], [0.063, 0.264, 0.264, 0.0, dark],
+				[0.063, 0.250, 0.250, 0.0, straw], [0.205, 0.013, 0.013, 0.0, straw], [0.205, 0.0, 0.0, 0.0, straw]], 14, 2.0)
 		"cap":
 			_dome(m, st, cap, -0.17)
 			var peak := Basis(Vector3.RIGHT, 0.16)  # rounded, and down a little at the front
@@ -84,7 +88,8 @@ static func head(m, st: SurfaceTool, look: Dictionary) -> void:
 			tube(m, st, Vector3(0, 0.125, 0) * k, 0.125 * k, 0.155 * k, 0.06 * k, POLICE, Basis.IDENTITY, 10)
 			box(m, st, Vector3(0, 0.095, 0.15) * k, Vector3(0.17, 0.012, 0.08) * k, Color("#18191d"), Basis(Vector3.RIGHT, 0.2))
 			m._ball(st, Vector3(0, 0.125, 0.145) * k, Vector3(0.02, 0.022, 0.012) * k, GOLD, 6, 3)
-	_glasses(m, st, str(look.get("glasses", "none")), _arm_x(look))
+	# the arms hug the head and go into the hair: wider than this they stick out like wings seen from the front
+	_glasses(m, st, str(look.get("glasses", "none")), 0.088 if look.get("hair_style", "short") == "bald" else 0.091)
 
 
 ## The crown of a cap or beanie, over the skull and the pressed hair; `tilt` lifts its front off the brow.
@@ -94,16 +99,6 @@ static func _dome(m, st: SurfaceTool, color: Color, tilt: float) -> void:
 	m._loft(st, [[-0.012, 0.0, 0.0, 0.0, low], [-0.012, 0.103, 0.115, 0.0, low], [0.022, 0.100, 0.112, 0.0, color],
 		[0.052, 0.085, 0.095, 0.0, color], [0.077, 0.054, 0.060, 0.0, color], [0.090, 0.0, 0.0, 0.0, color]],
 		10, 2.0, Transform3D(Basis(Vector3.RIGHT, tilt), DOME_AT))
-
-
-## How far out from the middle, in metres, the arms of glasses run to lie over the hair at the temples.
-static func _arm_x(look: Dictionary) -> float:
-	var hair: String = look.get("hair_style", "short")
-	if hair == "bald":
-		return 0.091
-	if str(look.get("hat", "none")) != "none" or hair in ["undercut", "mohawk", "top_knot"]:
-		return 0.098
-	return 0.117 if hair in ["long", "bob", "curly", "afro", "shoulder", "bangs", "pixie"] else 0.111
 
 
 ## A lens facing forward: a flat disc, `wide` by `high` across.
@@ -121,11 +116,36 @@ static func _bar(m, st: SurfaceTool, a: Vector3, b: Vector3, thick: float, color
 ## One arm: from the corner of the frame back along the head to the ear, with a hook down behind it.
 static func _arm(m, st: SurfaceTool, side: float, corner: float, out: float, y: float, color: Color) -> void:
 	var hinge := Vector3(side * corner, y, 0.105)
-	var temple := Vector3(side * out, y, 0.068)
+	var temple := Vector3(side * out, y, 0.050)
 	var ear := Vector3(side * out, y - 0.002, -0.004)
-	_bar(m, st, hinge, temple, 0.010, color)
-	_bar(m, st, temple, ear, 0.010, color)
-	_bar(m, st, ear, ear + Vector3(0, -0.026, -0.016), 0.010, color)
+	_bar(m, st, hinge, temple, 0.007, color)
+	_bar(m, st, temple, ear, 0.007, color)
+	_bar(m, st, ear, ear + Vector3(-side * 0.004, -0.026, -0.016), 0.007, color)
+
+
+## A wraparound visor: one tinted band bent round the face in short flat pieces, lifted over the nose.
+static func _visor(m, st: SurfaceTool, out: float) -> void:
+	var tint := Color("#d2571f")
+	var dark := Color("#18191d")
+	var high := [0.020, 0.028, 0.034, 0.035, 0.026, 0.035, 0.034, 0.028, 0.020]  # from one side to the other
+	var at := func(i: int) -> Vector3:
+		var a := lerpf(-1.15, 1.15, float(i) / high.size())
+		return Vector3(sin(a) * 0.092, 0.0, cos(a) * 0.108)
+	for i in high.size():
+		var from: Vector3 = at.call(i)
+		var to: Vector3 = at.call(i + 1)
+		var turn := Basis(Vector3.UP, atan2(from.z - to.z, to.x - from.x))
+		var mid := (from + to) * 0.5
+		var long := from.distance_to(to) + 0.002
+		box(m, st, mid + Vector3(0, 0.035 - float(high[i]) * 0.5, 0), Vector3(long, high[i], 0.005), tint, turn)
+		box(m, st, mid + Vector3(0, 0.037, 0), Vector3(long, 0.007, 0.007), dark, turn)
+		if i == 2:  # a glint
+			box(m, st, mid + Vector3(0, 0.026, 0) + turn.z * 0.003, Vector3(long * 0.7, 0.005, 0.002), tint.lightened(0.55), turn)
+	for side in [-1.0, 1.0]:
+		var end := Vector3(side * 0.084, 0.034, 0.044)
+		var ear := Vector3(side * out, 0.028, -0.004)
+		_bar(m, st, end, ear, 0.008, dark)
+		_bar(m, st, ear, ear + Vector3(-side * 0.004, -0.026, -0.016), 0.007, dark)
 
 
 static func _glasses(m, st: SurfaceTool, kind: String, out: float) -> void:
@@ -135,13 +155,8 @@ static func _glasses(m, st: SurfaceTool, kind: String, out: float) -> void:
 	var dark := Color("#18191d")
 	var frame := GOLD if kind == "aviator" else (METAL if kind == "round" else dark)
 	var clear := Color("#9fc3d6")
-	if kind == "sport":  # one band of tinted plastic round the face
-		var tint := Color("#d2571f")
-		box(m, st, Vector3(0, 0.022, 0.126) * k, Vector3(0.13, 0.04, 0.008) * k, tint)
-		box(m, st, Vector3(0, 0.046, 0.126) * k, Vector3(0.135, 0.01, 0.012) * k, dark)
-		for side in [-1.0, 1.0]:
-			box(m, st, Vector3(side * 0.082, 0.022, 0.115) * k, Vector3(0.05, 0.04, 0.008) * k, tint, Basis(Vector3.UP, side * 0.5))
-			_arm(m, st, side, 0.087, out, 0.027, dark)
+	if kind == "sport":
+		_visor(m, st, out)
 		return
 	box(m, st, Vector3(0, 0.028 if kind == "aviator" else 0.02, 0.122) * k, Vector3(0.03, 0.008, 0.008) * k, frame)
 	for side in [-1.0, 1.0]:

@@ -22,9 +22,7 @@ var name_edit: LineEdit
 var _model
 var _preview_root: Node3D
 var _camera: Camera3D
-var _close_up := false  # the head fills the preview
-var _turned := false  # a finger has turned the person, who then holds still
-var _turn_t := 0.0
+const FACING := 0.35  # rad: a little to one side, so the face reads as solid
 var _tabs: UI.Segmented
 var _pages: Array[VBoxContainer] = []
 var _styles := {}  # data key -> [label, style names]
@@ -95,7 +93,7 @@ func show_tab(at: int) -> void:
 		_pages[i].visible = i == at
 	_next.text = "Start surviving" if at == TABS.size() - 1 else "Next"
 	_wheel.close()
-	_turned = false
+	_preview_root.rotation.y = FACING
 	_look_at(at == 1)
 
 
@@ -172,24 +170,14 @@ func _build_preview(parent: Control) -> void:
 
 ## The whole person, or the head and shoulders when hair, beard, hat or glasses are being chosen.
 func _look_at(close: bool) -> void:
-	_close_up = close
 	_camera.size = 0.9 if close else 2.3
 	_camera.position = Vector3(0, 1.62 if close else 1.0, 4.0)
 
 
-## A finger slid across the person turns them; they stay as left until another tab is opened.
+## A finger slid across the person turns them; nothing else does, until another tab is opened.
 func _turn(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		_turned = true
 		_preview_root.rotation.y += e.relative.x * 0.015
-
-
-func _process(delta: float) -> void:
-	if not is_visible_in_tree() or _turned:
-		return
-	_turn_t += delta
-	# close up the face stays towards the viewer
-	_preview_root.rotation.y = sin(_turn_t * 0.8) * 0.7 if _close_up else _preview_root.rotation.y + delta * 0.8
 
 
 func _build_profession(page: VBoxContainer) -> void:

@@ -1,14 +1,14 @@
 extends Control
-## The colour wheel: a ring of square swatches, worked as the WEAPON wheel is (touch_controls.gd): hold a colour button, slide to a slice
+## The colour wheel: one ring of colour segments, with no panel behind it, worked as the WEAPON wheel is (touch_controls.gd): hold a colour button, slide to a slice
 ## and let go; or tap the button and then tap a colour. A press off the wheel closes it. A finger works it as
 ## the mouse does (the engine makes mouse events of touches). Only the direction from the middle counts, as on
-## the WEAPON wheel, so a thumb has much more to hit than the swatch itself.
+## the WEAPON wheel, so a thumb has much more to hit than the segment itself.
 
 signal picked(color: String)
 
 const UI := preload("res://scripts/ui.gd")
 const SLID := 30.0  # pixels from where it was pressed before letting go counts as a pick
-const SWATCH := 56.0  # the side of a square, where there is room
+const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
 
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
@@ -18,7 +18,6 @@ var _over := ""  # the colour under the finger
 var _from := Vector2.ZERO  # where the opening press was
 var _opening := false  # that press has not been let go yet
 var _pressed := false  # a later press on the wheel
-var _plate: StyleBox = UI.plate("white", UI.INK, 0, true, "octagon")
 
 
 func _ready() -> void:
@@ -44,21 +43,16 @@ func close() -> void:
 
 
 func _middle() -> Vector2:
-	return Vector2(size.x * 0.5, size.y * 0.5 + 22.0)  # under the title
+	return size * 0.5
 
 
 func _radius() -> float:
-	return minf(size.x * 0.5 - 8.0, size.y * 0.5 - 30.0)
+	return minf(size.x * 0.5, size.y * 0.5) - 18.0  # room for the segment under the finger
 
 
-## The distance from the middle to the swatches.
-func _ring() -> float:
-	return _radius() - SWATCH * 0.75
-
-
-## Where the middle of swatch `i` is, in the wheel's own pixels.
+## Where the middle of segment `i` is, in the wheel's own pixels.
 func slice_at(i: int) -> Vector2:
-	return _middle() + Vector2.UP.rotated(TAU * i / colors.size()) * _ring()
+	return _middle() + Vector2.UP.rotated(TAU * i / colors.size()) * _radius() * (1.0 + BAND) * 0.5
 
 
 ## The colour a finger at `at` stands for, "" off the ring.
@@ -109,36 +103,49 @@ func _release(at: Vector2) -> void:
 		picked.emit(c)
 
 
-## One square, turned to face the middle.
-func _swatch(i: int, side: float, fill: Color, edge: Color, width: float) -> void:
-	draw_set_transform(slice_at(i), TAU * i / colors.size())
-	var r := Rect2(-Vector2.ONE * side * 0.5, Vector2.ONE * side)
-	draw_rect(r.grow(width), UI.INK)
-	draw_rect(r.grow(width - 2.0), edge)
-	draw_rect(r, fill)
-	draw_set_transform(Vector2.ZERO, 0.0)
+## The piece of the band that is segment `i`, `grow` pixels proud of the ring inside and out.
+func _segment(i: int, grow := 0.0) -> PackedVector2Array:
+	var mid := -PI * 0.5 + TAU * i / colors.size()
+	var half := PI / colors.size() * (1.0 + grow / 24.0)
+	var points := PackedVector2Array()
+	for edge in [[_radius() + grow, 1.0], [_radius() * BAND - grow, -1.0]]:
+		for k in 5:
+			points.append(_middle() + Vector2.from_angle(mid + half * float(edge[1]) * (k / 2.0 - 1.0)) * float(edge[0]))
+	return points
+
+
+func _outline(points: PackedVector2Array, color: Color, width: float) -> void:
+	var loop := points.duplicate()
+	loop.append(loop[0])
+	draw_polyline(loop, color, width, true)
 
 
 func _draw() -> void:
 	var mid := _middle()
 	var r := _radius()
-	draw_circle(mid, r + 8.0, Color(UI.INK, 0.94))
-	draw_arc(mid, r + 5.0, 0.0, TAU, 96, UI.YELLOW, 6.0, true)
-	var side := minf(SWATCH, TAU * _ring() / colors.size() - 8.0)
+	var hole := r * BAND
+	draw_circle(mid, hole, Color(UI.INK, 0.94))
 	for i in colors.size():
-		var worn: bool = colors[i] == current
-		_swatch(i, side, Color(colors[i]), UI.BONE if worn else UI.INK, 6.0 if worn else 3.0)
+		draw_colored_polygon(_segment(i), Color(colors[i]))
+		var edge := Vector2.from_angle(-PI * 0.5 + TAU * (i + 0.5) / colors.size())
+		draw_line(mid + edge * hole, mid + edge * r, UI.INK, 2.0, true)
+	draw_arc(mid, r, 0.0, TAU, 128, UI.INK, 7.0, true)
+	draw_arc(mid, hole, 0.0, TAU, 128, UI.INK, 7.0, true)
+	draw_arc(mid, r + 5.0, 0.0, TAU, 128, UI.YELLOW, 4.0, true)
+	var worn := colors.find(current)
+	if worn >= 0:
+		_outline(_segment(worn), UI.BONE, 5.0)
 	# the one under the finger stands out, as the weapon wheel's yellow sign does
 	var over := colors.find(_over)
 	if over >= 0:
-		_swatch(over, side * 1.5, Color(_over), UI.YELLOW, 8.0)
-	var hub := r * HUB - 12.0
-	draw_style_box(_plate, Rect2(mid - Vector2.ONE * hub, Vector2.ONE * hub * 2.0))
+		var big := _segment(over, 14.0)
+		draw_colored_polygon(big, Color(_over))
+		_outline(big, UI.INK, 9.0)
+		_outline(big, UI.YELLOW, 5.0)
 	var shown := _over if _over != "" else current
 	if shown != "":
-		draw_rect(Rect2(mid - Vector2.ONE * hub * 0.45, Vector2.ONE * hub * 0.9).grow(5.0), UI.INK)
-		draw_rect(Rect2(mid - Vector2.ONE * hub * 0.45, Vector2.ONE * hub * 0.9), Color(shown))
+		draw_circle(mid + Vector2(0, 22), hole * 0.34, Color(shown))
+		draw_arc(mid + Vector2(0, 22), hole * 0.34, 0.0, TAU, 48, UI.BONE, 4.0, true)
 	var f := UI.font(true)
 	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	draw_style_box(UI.box(UI.INK, 8, 0, 3, UI.YELLOW), Rect2(mid.x - w * 0.5 - 18.0, mid.y - r - 50.0, w + 36.0, 44.0))
-	draw_string(f, Vector2(mid.x - w * 0.5, mid.y - r - 18.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.TEXT)
+	draw_string(f, Vector2(mid.x - w * 0.5, mid.y - hole * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.TEXT)
