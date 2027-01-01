@@ -639,11 +639,9 @@ func _draw() -> void:
 		if reload_part > 0.0:
 			draw_arc(_reload_pos(), _r("reload") + 8.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, UI.YELLOW, 7.0, true)
 
-	# ATTACK is one joystick: its ring, and the stop sign as the knob that follows the thumb's drag.
+	# ATTACK is one joystick: the stop sign is the knob that follows the thumb's drag. No ring around it.
 	var atk := _attack_pos()
 	var ar := _r("attack")
-	draw_circle(atk, ar, Color(UI.RED, 0.28) if aiming else Color(UI.INK, 0.36))
-	draw_arc(atk, ar - 4.0, 0.0, TAU, 64, UI.RED, 8.0, true)
 	var grip := atk
 	if _aim_id != -1:
 		grip += (_aim_pos - _aim_origin).limit_length(AIM_TRAVEL) * (ar / AIM_TRAVEL)
