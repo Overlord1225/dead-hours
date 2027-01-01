@@ -61,6 +61,8 @@ const REST_RATE := 9.0  # fatigue regained per second while resting
 const REGEN_RATE := 0.03  # health per second
 const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
+const IDLE_AFTER := 5.0  # s of standing still, neither hit nor hitting, before health comes back faster
+const IDLE_REGEN_MULT := 2.5
 const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until rested
 
 const FALL_SECONDS := 1.3  # going down and lying there; getting up takes Anim.seconds("getup") more
@@ -268,6 +270,8 @@ var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, 
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
+var _idle_t := 0.0  # s they have been idle, see IDLE_AFTER
+var _idle_at := Vector3.ZERO
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var hidden_from_camera := false  # a wall, door or roof is in the way (world.gd), so the line shows
@@ -1632,8 +1636,13 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
+	var idle := _idle_t >= IDLE_AFTER
+	var still := position.distance_squared_to(_idle_at) < 0.0001 and _attack_cd <= 0.0 and not in_car
+	_idle_t = _idle_t + delta if still else 0.0
+	_idle_at = position
 	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0:
-		health = minf(max_health, health + (REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE) * delta)
+		var rate := REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE
+		health = minf(max_health, health + rate * (IDLE_REGEN_MULT if idle else 1.0) * delta)
 
 
 func infection_serious() -> bool:
@@ -1715,6 +1724,7 @@ func take_damage(amount: float, bite: bool) -> void:
 	var prot := _protection(part)
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
+	_idle_t = 0.0
 	stop_sleeping("Something woke you!")
 	stop_window_task("You stopped")
 	stop_use("You stopped")

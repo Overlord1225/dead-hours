@@ -185,6 +185,8 @@ func _check_regen() -> void:
 	check("health comes back by itself", near(gained, 100.0 * p.REGEN_RATE), str(gained))
 	gained = regen({"hunger": 100.0})
 	check("and faster well fed", near(gained, 100.0 * p.REGEN_FED_RATE), str(gained))
+	gained = regen({"_idle_t": p.IDLE_AFTER})
+	check("and faster when idle", near(gained, 100.0 * p.REGEN_RATE * p.IDLE_REGEN_MULT), str(gained))
 	for hurt in [{"sick": 500.0}, {"infected": true}]:
 		gained = regen(hurt)
 		check("healing goes on under %s, its damage still counting" % str(hurt), gained < 100.0 * p.REGEN_RATE, str(gained))
@@ -217,6 +219,11 @@ func regen(state: Dictionary) -> float:
 	p.heat = 1.0
 	for k in state:
 		p.set(k, state[k])
+	p._idle_t = 0.0  # not idle unless asked for
+	if state.has("_idle_t"):
+		p._idle_t = state["_idle_t"]
+		p._idle_at = p.position
+		p._attack_cd = 0.0
 	p._tick_wounds_and_survival(100.0)
 	var gained: float = p.health - 50.0
 	p.clear_infection()
