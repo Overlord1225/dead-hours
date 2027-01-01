@@ -162,13 +162,31 @@ func shot_damage() -> int:
 ## Health comes back slowly by itself, faster well fed, even under damage; not with food, water or rest at 0.
 func _check_regen() -> void:
 	p.wounds.clear()
+	p.bandage_luck = false
 	p._add_wound("arms", "bite")
-	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.125))
+	check("a bite bleeds at half the old rate", near(p.wound_bleed(p.wounds[0]), 0.1))
+	p.bandage_luck = true
+	var needs := {}
+	for i in 200:
+		p._add_wound("arms", "laceration")
+		needs[p.wounds[-1]["need"]] = true
+		p._add_wound("arms", "scratch")
+		check_quiet("a scratch takes one bandage", p.wounds[-1]["need"] == 1)
+	check("a laceration takes one, two or three bandages", needs.keys().size() == 3, str(needs))
+	p.wounds = [{"part": "arms", "type": "bite", "treated": false, "age": 0.0, "heal": 0.0, "need": 2}]
+	p.inv.add("bandage", 2)
+	p.treat_wound(p.wounds[0])
+	check("one bandage of two leaves it bleeding", not p.wounds[0]["treated"] and p.wound_bleed(p.wounds[0]) > 0.0)
+	p.treat_wound(p.wounds[0])
+	check("the second closes it", p.wounds[0]["treated"] and p.inv.count_of("bandage") == 0)
+	p.bandage_luck = false
 	p.wounds.clear()
 	var gained := regen({})
 	check("health comes back by itself", near(gained, 100.0 * p.REGEN_RATE), str(gained))
 	gained = regen({"hunger": 100.0})
 	check("and faster well fed", near(gained, 100.0 * p.REGEN_FED_RATE), str(gained))
+	gained = regen({"_idle_t": p.IDLE_AFTER})
+	check("and faster when idle", near(gained, 100.0 * p.REGEN_RATE * p.IDLE_REGEN_MULT), str(gained))
 	for hurt in [{"sick": 500.0}, {"infected": true}]:
 		gained = regen(hurt)
 		check("healing goes on under %s, its damage still counting" % str(hurt), gained < 100.0 * p.REGEN_RATE, str(gained))
@@ -185,6 +203,11 @@ func _check_regen() -> void:
 	p.health = 100.0
 
 
+func check_quiet(name: String, cond: bool) -> void:
+	if not cond:
+		check(name, cond)
+
+
 ## Health gained over 100 seconds from half health, fed 50 and well otherwise but for `state`.
 func regen(state: Dictionary) -> float:
 	p.health = 50.0
@@ -196,6 +219,11 @@ func regen(state: Dictionary) -> float:
 	p.heat = 1.0
 	for k in state:
 		p.set(k, state[k])
+	p._idle_t = 0.0  # not idle unless asked for
+	if state.has("_idle_t"):
+		p._idle_t = state["_idle_t"]
+		p._idle_at = p.position
+		p._attack_cd = 0.0
 	p._tick_wounds_and_survival(100.0)
 	var gained: float = p.health - 50.0
 	p.clear_infection()
@@ -270,6 +298,7 @@ func _run() -> void:
 		p = get_first_node_in_group("local_player")
 		if p != null:
 			p.headshots = false
+			p.wound_luck = false
 		if p != null and current_scene._world_ready:
 			break
 	check("lab world loads", p != null)
@@ -403,6 +432,7 @@ func health_lost(setup: Callable) -> float:
 	p.thirst = 100.0
 	p.fatigue = 100.0
 	p.health = 90.0
+	p._idle_t = 0.0
 	setup.call()
 	p._tick_wounds_and_survival(10.0)
 	var lost: float = 90.0 - p.health + p.REGEN_FED_RATE * 10.0  # well fed, it heals meanwhile
@@ -420,12 +450,52 @@ func wound_lost(type: String, age: float) -> float:
 ## Bleeding, sickness and infection: how fast they hurt and how long they last.
 func _check_ailments() -> void:
 	become(NONE)
+	var stopped := 0
+	var healed := 0
+	var cleared := 0
+	for i in 400:
+		p.wounds = [{"part": "arms", "type": "laceration", "treated": false, "age": 0.0, "heal": 0.0},
+			{"part": "legs", "type": "scratch", "treated": false, "age": 0.0, "heal": 0.0},
+			{"part": "torso", "type": "bite", "treated": false, "age": 0.0, "heal": 0.0}]
+		p.infect("arms")
+		p._recover()
+		stopped += int(p.wounds[0].get("stopped", false))
+		healed += int(not p.wounds.any(func(w): return w["type"] == "scratch"))
+		cleared += int(not p.infected)
+		check_quiet("a bite never gets better by itself", p.wounds.any(func(w): return w["type"] == "bite" and p.wound_bleed(w) > 0.0))
+	check("bleeding, scratches and an early infection sometimes clear", stopped > 30 and stopped < 100 and healed > 15
+		and healed < 75 and cleared > 0 and cleared < 30, "%d %d %d" % [stopped, healed, cleared])
+	p.clear_infection()
+	p.wound_luck = true
+	var festered := 0
+	for i in 500:
+		p.wounds = [{"part": "legs", "type": "scratch", "treated": false, "age": 59.0, "heal": 0.0}]
+		p.health = 100.0
+		p._recover_t = 0.0
+		p._tick_wounds_and_survival(2.0)
+		if p.infected:
+			festered += 1
+			check_quiet("and says a scratch did it", p.infected_from == "scratch" and p.infected_part == "legs")
+			p.clear_infection()
+		p.wounds[0]["treated"] = true
+		p.wounds[0]["age"] = 59.0
+		p._tick_wounds_and_survival(2.0)
+		check_quiet("a bandaged scratch never does", not p.infected)
+	p.wound_luck = false
+	check("an unbandaged scratch sometimes infects", festered > 15 and festered < 80, str(festered))
+	p.infect("arms")
+	p.infection_t = p.INFECTION_SERIOUS_AFTER
+	for i in 400:
+		p._recover()
+	check("a serious infection never does", p.infected)
+	p.clear_infection()
+	p.wounds.clear()
 	check("a scratch bleeds 0.02 a second for 60 s", near(wound_lost("scratch", 0.0), 0.2) and wound_lost("scratch", 60.0) <= 0.0)
-	check("a laceration bleeds 0.075 a second", near(wound_lost("laceration", 0.0), 0.75) and near(wound_lost("laceration", 169.0), 0.75))
+	check("a laceration bleeds 0.06 a second", near(wound_lost("laceration", 0.0), 0.6) and near(wound_lost("laceration", 169.0), 0.6))
 	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
-	check("a bite wound bleeds 0.125 a second and does not stop", near(wound_lost("bite", 0.0), 1.25) and near(wound_lost("bite", 250.0), 1.25))
+	check("a bite wound bleeds 0.1 a second and does not stop", near(wound_lost("bite", 0.0), 1.0) and near(wound_lost("bite", 250.0), 1.0))
 	check("sickness drains 0.05 a second", near(health_lost(func(): p.sick = 100.0), 0.5))
-	check("sickness times and infection chance", p.SICK_ROTTEN == 30.0 and p.SICK_RISKY == 22.5 and p.INFECT_CHANCE == 0.1)
+	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 40.0 and p.INFECT_CHANCE == 0.1)
 	p.sick = 1.0
 	p.heat = 1.0
 	check("sickness raises thirst by half", near(p._thirst_mult(), 1.5))

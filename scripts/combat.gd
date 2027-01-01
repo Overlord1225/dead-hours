@@ -8,15 +8,16 @@ const PVP_DAMAGE := 0.5  # of what the same hit does to a zombie: no single hit 
 const PVP_MAX_HIT := 170.0  # the most a hit may claim; no weapon reaches it
 const PVP_MAX_DIST := 35.0
 const MAX_SPREAD := 0.6
+const MELEE_EXTRA := 0.2  # m every blow reaches past its weapon's own range: a zombie is a body, not a point
 const CLOSE_RANGE := 0.6  # melee always connects inside this distance, whatever the arc
 
 const KNOCKDOWN := {"fist": 0.10, "blade": 0.12, "sword": 0.20, "blunt": 0.30, "pistol": 0.10, "rifle": 0.35, "shotgun": 0.50,
-	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0,
+	"polearm": 0.15, "sling": 0.05, "blowgun": 0.0, "throw": 0.08,
 	"smg": 0.08, "mg": 0.25, "crossbow": 0.25, "flare": 0.2}
 const KNOCK_PER_LEVEL := 0.03  # per combat level
 const KNOCK_MAX := 0.75
 
-const STOMP_RANGE := 1.2  # m to a downed zombie
+const STOMP_RANGE := 1.4  # m to a downed zombie
 const STOMP_DAMAGE := 25.0
 const STOMP_COOLDOWN := 0.7
 const STOMP_STAMINA := 6.0
@@ -95,6 +96,8 @@ const CROSSHAIR_MIN := 1.0  # m from the player
 const LOCK_RADIUS := 1.8  # m around the crosshair in which it locks onto a target
 const LOCK_HOLD := 1.5  # m the crosshair may move before the lock is looked for again
 const LOCK_SECONDS := 0.35  # on the same target before the first shot
+const LOCK_CONE := 0.6  # rad either side of the drag in which a target is taken, when none is by the crosshair
+const LOCK_BREAK := 0.35  # rad the drag must turn from where it was to take the lock off a target
 
 const VIEW_CROSSHAIR := 0.92  # furthest the crosshair goes from the middle to the edge of the screen
 const VIEW_SELF := 0.7  # and the character
@@ -103,16 +106,29 @@ const VIEW_SPEED := 5.0  # per second, how fast the view follows
 const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1, "stamina": 5}
 
 
-## Normalised stats for an item info dictionary. Empty or unknown input means bare fists.
-static func stats(info: Dictionary) -> Dictionary:
+## A stone in the hand: a blow with it up close, and thrown, when it is lost.
+const STONE_STRIKE := {"type": "melee", "class": "fist", "damage": 16, "range": 1.5, "arc": 0.7, "cooldown": 0.45, "noise": 3.0,
+	"stamina": 5}
+const STONE_THROW := {"type": "firearm", "class": "throw", "damage": 18, "range": 8.0, "cooldown": 1.0, "spread": 0.08,
+	"move_spread": 0.12, "recoil": 0.02, "noise": 2.0, "lure": 8.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08,
+	"settle": 0.6, "full_to": 4.0, "far_damage": 0.6}
+
+
+## Normalised stats for an item info dictionary. Empty or unknown input means bare fists. `throwing` is of a thing
+## that can be both.
+static func stats(info: Dictionary, throwing: bool = false) -> Dictionary:
+	if info.get("throwable", false):
+		return stats(STONE_THROW if throwing else STONE_STRIKE)
 	var t: String = str(info.get("type", ""))
 	if t != "melee" and t != "firearm":
-		return FIST.duplicate()
+		var bare := FIST.duplicate()
+		bare["range"] = float(bare["range"]) + MELEE_EXTRA
+		return bare
 	var cls: String = str(info.get("class", "blunt" if t == "melee" else "pistol"))
 	var s := {
 		"class": cls,
 		"damage": float(info["damage"]),
-		"range": float(info["range"]),
+		"range": float(info["range"]) + (MELEE_EXTRA if t == "melee" else 0.0),
 		"noise": float(info["noise"]),
 		"cooldown": float(info.get("cooldown", 0.5)),
 		"targets": int(info.get("targets", 1)),
@@ -163,6 +179,32 @@ static func pick_target(spot: Vector3, offsets: Array, reach: float) -> int:
 		var o: Vector3 = offsets[i]
 		var d := Vector2(o.x - spot.x, o.z - spot.z).length()
 		if d <= LOCK_RADIUS and Vector2(o.x, o.z).length() <= reach and d < best_d:
+			best = i
+			best_d = d
+	return best
+
+
+## Index of the offset within `reach` that is closest in bearing to `dir`, at most `cone` off it. -1 for none.
+static func pick_bearing(dir: Vector3, offsets: Array, reach: float, cone: float) -> int:
+	var best := -1
+	var best_a := cone
+	var flat := Vector2(dir.x, dir.z)
+	for i in offsets.size():
+		var o := Vector2(offsets[i].x, offsets[i].z)
+		var a := absf(flat.angle_to(o))
+		if o.length() <= reach and a <= best_a:
+			best = i
+			best_a = a
+	return best
+
+
+## Index of the offset nearest to the player, at most `reach` away. -1 for none.
+static func pick_nearest(offsets: Array, reach: float) -> int:
+	var best := -1
+	var best_d := reach
+	for i in offsets.size():
+		var d := Vector2(offsets[i].x, offsets[i].z).length()
+		if d <= best_d:
 			best = i
 			best_d = d
 	return best

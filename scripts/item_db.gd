@@ -20,6 +20,7 @@ const ITEMS := {
 	"baked_potato": {"name": "Baked potato", "type": "food", "weight": 0.3, "stack": 8, "hunger": 30.0, "spoil": 72.0, "color": "#d9a441"},
 	"warm_beans": {"name": "Warm beans", "type": "food", "weight": 0.5, "stack": 8, "hunger": 42.0, "thirst": 10.0, "spoil": 24.0, "color": "#a35a1b"},
 	"water_bottle": {"name": "Water bottle", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "color": "#5aa9e6"},
+	"tap_water": {"name": "Tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 40.0, "tap": true, "color": "#7fb0c9"},
 	"soda": {"name": "Soda", "type": "drink", "weight": 0.4, "stack": 6, "thirst": 22.0, "hunger": 5.0, "color": "#c0392b"},
 	"canned_sardines": {"name": "Canned sardines", "type": "food", "weight": 0.25, "stack": 8, "hunger": 28.0, "color": "#a8452f"},
 	"canned_meat": {"name": "Canned meat", "type": "food", "weight": 0.4, "stack": 8, "hunger": 40.0, "color": "#3f5a8a"},
@@ -107,7 +108,7 @@ const ITEMS := {
 	"flare_gun": {"name": "Flare gun", "type": "firearm", "class": "flare", "stack": 1, "durability": 100, "weight": 0.8, "damage": 30, "range": 14.0, "cooldown": 1.0, "spread": 0.06, "move_spread": 0.12, "recoil": 0.08, "noise": 18.0, "ammo": "flare", "mag": 1, "reload": 1.8, "settle_spread": 0.09, "settle": 0.9, "full_to": 6.0, "far_damage": 0.6, "lure": 35.0, "wear": 2, "color": "#c0552b"},
 	"bolt": {"name": "Crossbow bolt", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#9a7a48"},
 	"flare": {"name": "Flare cartridge", "type": "ammo", "weight": 0.08, "stack": 20, "color": "#c0392b"},
-	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a"},
+	"stone": {"name": "Stone", "type": "ammo", "weight": 0.05, "stack": 40, "color": "#77736a", "throwable": true},
 	"dart": {"name": "Blowgun dart", "type": "ammo", "weight": 0.01, "stack": 40, "color": "#cbb98d"},
 	# --- gun attachments: "fits" lists the gun classes. One of each per gun, see Combat.attached.
 	"suppressor": {"name": "Homemade suppressor", "type": "attachment", "weight": 0.3, "stack": 1, "fits": ["pistol", "smg", "rifle"], "color": "#5d6166"},
@@ -208,6 +209,7 @@ const COOK := [
 	{"in": "raw_fish", "out": "cooked_fish"},
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
+	{"in": "tap_water", "out": "water_bottle"},
 ]
 
 ## How near (metres) a workbench must be to count as the "workbench" station.
@@ -253,6 +255,12 @@ func wear_slot(id: String) -> String:
 
 func item_name(id: String) -> String:
 	return str(info(id).get("name", id))
+
+
+## True if it can be held to fight with: a weapon, or a thing to hit with and throw.
+func is_weapon(id: String) -> bool:
+	var inf := info(id)
+	return str(inf.get("type", "")) in ["melee", "firearm"] or bool(inf.get("throwable", false))
 
 
 ## Durability left in a packed "dur" value (see WEAR_STEP).

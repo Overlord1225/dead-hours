@@ -462,7 +462,7 @@ func _overlay() -> void:
 		var key := "%s%s" % [color.to_html(), crawler]
 		if not _rims.has(key):
 			# A body on the ground is half in it, which would eat a swollen rim: it gets a line drawn over all.
-			_rims[key] = _flat_line(color) if crawler else _rim(color, 0.025)
+			_rims[key] = _flat_line(color) if crawler else _rim(color, 0.04)
 		rim = _rims[key]
 	if _shaded and _silhouette_mat == null:
 		_silhouette_mat = StandardMaterial3D.new()

@@ -107,6 +107,9 @@ func _run() -> void:
 	await _check_arms()
 	await _check_corpses()
 	await _check_disposal()
+	await _check_roaming()
+	await _check_pinned()
+	await _check_stones()  # last: the zombies' looks follow from how many were made before
 	_end()
 
 
@@ -171,7 +174,7 @@ func _check_downed_seen() -> void:
 		low = minf(low, z._model._leg_l.rotation.x)
 		high = maxf(high, z._model._leg_l.rotation.x)
 	check("a downed zombie twitches", high - low > 0.02, str(high - low))
-	p.position = SPOT - EAST * 1.5
+	p.position = SPOT - EAST * 2.5  # 13 m: past the 12.5 m at which a seen zombie is lost at night
 	await frames(5)
 	check("once seen it stays in sight while down, past the night limit", z.visible)
 	z.get_up()
@@ -414,7 +417,7 @@ func _check_falling() -> void:
 
 ## A rested fighter with no modifiers at SPOT, aiming east with `weapon` ("" for fists) and no zombie left.
 ## Nothing may be awaited before the attack: the next frame reads the controls again and drops the aim.
-func ready_up(weapon: String = "") -> void:
+func ready_up(weapon: String = "", count: int = 1) -> void:
 	clear_zombies()
 	p._cancel_reload()
 	p.profession = ""
@@ -423,7 +426,7 @@ func ready_up(weapon: String = "") -> void:
 	p.inv.clear()
 	p.inv.equipped = {}
 	if weapon != "":
-		p.inv.add(weapon, 1)
+		p.inv.add(weapon, count)
 		p.inv.equipped = p.inv.stacks[0]
 		if weapon == "pistol":
 			p.inv.equipped["dur"] = root.get_node("/root/ItemDB").with_loaded(int(p.inv.equipped["dur"]), 5)
@@ -579,10 +582,10 @@ func hold(dir: Vector3, pixels: float = 130.0) -> void:
 
 
 ## Lifts the thumb and sets up a rested fighter with `weapon`, with the camera at rest.
-func rest_with(weapon: String = "") -> void:
+func rest_with(weapon: String = "", count: int = 1) -> void:
 	touch(0, attack, false)
 	await frames(2)
-	ready_up(weapon)
+	ready_up(weapon, count)
 	p.mouse_aim = false
 	p.aiming = false
 	await frames(2)
@@ -670,6 +673,81 @@ func _check_mouse_and_space() -> void:
 	await frames(3)
 
 
+## With no one to go after, a zombie ambles some way off.
+func _check_roaming() -> void:
+	await rest_with()
+	p.position = SPOT + EAST * 40.0  # out of its sight, near enough that it is awake
+	var pack: Array = []
+	for i in 4:
+		pack.append(zombie(SPOT + Vector3(0, 0, i * 2.0)))
+	var from: Array = pack.map(func(z): return z.position)
+	for z in pack:
+		z.set_physics_process(true)
+	var far := 0.0
+	for i in 20 * 60:
+		await physics_frame
+		for k in pack.size():
+			far = maxf(far, pack[k].position.distance_to(from[k]))
+	check("zombies roam more than a few metres from where they stood", far > 5.0, str(far))
+	clear_zombies()
+	p.position = SPOT
+
+
+## A stomped zombie stays down, and claws at the legs of whoever stands over it.
+func _check_pinned() -> void:
+	await rest_with()
+	var z := zombie(SPOT + EAST * 0.9)
+	z.hp = 100000
+	z.set_physics_process(true)
+	z.knock_down()
+	p.invulnerable = false
+	p.inv.worn.clear()
+	p.health = p.max_health
+	p.wounds.clear()
+	var hurt := false
+	var stood := false
+	for i in 12 * 60:
+		if i % 60 == 0:
+			z.strike(1, 0.0)
+		await physics_frame
+		stood = stood or not z.downed
+		p._fall_t = 0.0
+	hurt = p.health < p.max_health
+	check("stomped again and again it stays down", not stood)
+	check("and gets at the legs", hurt and p.wounds.all(func(w): return w["part"] == "legs" and w["type"] != "laceration"),
+		"%s %s" % [p.health, p.wounds])
+	await frames(6 * 60)
+	check("left alone it gets up", not z.downed)
+	p.invulnerable = true
+	p.wounds.clear()
+	p.clear_infection()
+	p.health = p.max_health
+	z.free()
+
+
+## A stone in hand hits what is near, and is thrown, and lost, at what is farther off.
+func _check_stones() -> void:
+	await rest_with("stone", 3)
+	check("a stone is a weapon", root.get_node("/root/ItemDB").is_weapon("stone") and p.weapon_stats()["class"] == "fist")
+	var z := zombie(SPOT + EAST * 1.2)
+	z.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(1.2, 8.0))
+	await frames(60)
+	check("up close it hits and keeps the stone", z.hp < 1000 and p.inv.count_of("stone") == 3, "%d %d" % [z.hp, p.inv.count_of("stone")])
+	z.free()
+	await rest_with("stone", 2)
+	z = zombie(SPOT + EAST * 5.0)
+	z.hp = 1000
+	await frames(2)
+	hold(EAST, pixels_for(5.0, 8.0))
+	await frames(40)
+	check("farther off it is thrown and lost", p.inv.count_of("stone") == 1 and not p.inv.equipped.is_empty(), str(p.inv.stacks))
+	await frames(90)
+	check("the last one thrown leaves the hand empty", p.inv.count_of("stone") == 0 and p.inv.equipped.is_empty())
+	z.free()
+
+
 func _check_lock() -> void:
 	await rest_with("pistol")
 	hold(EAST, 130.0)
@@ -716,6 +794,24 @@ func _check_lock() -> void:
 	check("sweeping across three zombies spends nothing", ammo() == 5, str(ammo()))
 	for t in three:
 		t.free()
+
+	await rest_with("pistol")
+	var off := zombie(SPOT + EAST.rotated(Vector3.UP, 1.3) * 6.0)  # well off the drag, and off the crosshair
+	await frames(2)
+	hold(EAST, pixels_for(6.0, 14.0))
+	p._attack_cd = 100.0
+	await frames(5)
+	check("with nothing by the crosshair it locks the nearest by itself", p.locked == off)
+	steer(EAST.rotated(Vector3.UP, -1.3), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("dragging away takes the lock off", p.locked == null)
+	steer(EAST.rotated(Vector3.UP, -0.9), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("and it stays off while nothing lies that way", p.locked == null)
+	steer(EAST.rotated(Vector3.UP, 0.9), pixels_for(6.0, 14.0))
+	await frames(5)
+	check("dragging back towards it takes it again", p.locked == off)
+	off.free()
 
 	await rest_with("pistol")
 	var first := zombie(SPOT + EAST * 6.0)

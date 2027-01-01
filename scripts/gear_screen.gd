@@ -88,7 +88,7 @@ func _fitting() -> Array:
 			return false
 		var info: Dictionary = ItemDB.info(str(s["id"]))
 		if picked == "weapon":
-			return info.get("type", "") in ["melee", "firearm"]
+			return ItemDB.is_weapon(str(s["id"]))
 		return info.get("type", "") == "clothing" and ItemDB.wear_slot(str(s["id"])) == picked)
 
 

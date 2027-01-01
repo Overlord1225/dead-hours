@@ -122,7 +122,7 @@ func _run() -> void:
 	check("USE reaches a tall container in the open", await near(SPOT, shelf.position) == shelf)
 	check("a punch goes past furniture", await punch(SPOT, 1.4) < 100)
 	shelf.free()
-	var sink := box("sink", SPOT + Vector3(1.8, 0, 0))
+	var sink := box("sink", SPOT + Vector3(2.0, 0, 0))
 	check("USE reaches a sink only from close by", await near(SPOT, sink.position) != sink
 		and await near(SPOT + Vector3(0.5, 0, 0), sink.position) == sink)
 	sink.free()

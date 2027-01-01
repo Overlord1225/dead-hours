@@ -14,7 +14,7 @@ const SPEED := 2.2
 const Senses := preload("res://scripts/senses.gd")
 const SEEK_MAX := 20.0  # s it walks to where it lost a player, before it gives up
 const REACH := 1.0
-const BITE := 10.0
+const BITE := 9.0
 const Rules := preload("res://scripts/server_rules.gd")
 const FAR_DIST := 25.0  # beyond this from every player: slow AI ticks
 const SLEEP_DIST := 60.0  # beyond this from every player the zombie sleeps: no AI, no movement
@@ -23,6 +23,16 @@ const DOWN_MIN := 2.5  # s a knocked down zombie lies, at least
 const DOWN_MAX := 4.0
 const STAGGER := 0.7  # s a shoved zombie stands dazed
 const PUSH_SECONDS := 0.3  # s a shove takes to move it
+const PIN_SECONDS := 2.0  # a stomped zombie cannot get up for this long
+const PIN_REACH := 1.3  # m: from the ground it gets at legs this near
+const PIN_BITE_EVERY := 1.0  # s between tries
+const PIN_BITE_CHANCE := 0.4  # of a try landing
+const PIN_BITE := 5.0  # damage: half a bite
+const ROAM_SPEED := 0.45  # of walking speed, while it has no one to go after
+const ROAM_MIN := 6.0  # m off that it picks a spot to amble to
+const ROAM_MAX := 18.0
+const ROAM_REST_MIN := 2.0  # s it stands there before the next
+const ROAM_REST_MAX := 7.0
 const WAKE_DIST := 3.0  # m: a lurking zombie gets up for a player this near, with nothing between
 const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const SIGHT_SLACK := 1.5  # m
@@ -46,6 +56,7 @@ var _heard_move := false  # the first value heard is history
 var _rise_t := 0.0  # s left of getting up
 
 var _down_t := 0.0
+var _pin_t := 0.0  # s a stomp still holds it down
 var _stagger_t := 0.0
 var _push := Vector3.ZERO  # the whole way of the shove under way
 var _push_t := 0.0
@@ -57,6 +68,8 @@ var _bite_cd := 0.0
 var _bash_cd := 0.0
 var _wander := Vector3.ZERO
 var _wander_t := 0.0
+var _roam_to := Vector3.ZERO
+var _roam_t := 0.0  # s left to reach _roam_to, 0 while it stands about
 var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
@@ -332,6 +345,8 @@ func _physics_process(delta: float) -> void:
 			_forget()
 
 	var dir := Vector3.ZERO
+	if has_goal or searching:
+		_roam_t = 0.0
 	if has_goal:
 		var flat := goal - position
 		flat.y = 0.0
@@ -355,12 +370,7 @@ func _physics_process(delta: float) -> void:
 			_wander = back.normalized() if back.length() > 2.0 else Vector3(cos(a), 0.0, sin(a))
 		dir = _wander * 0.5
 	else:
-		_wander_t -= delta
-		if _wander_t <= 0.0:
-			_wander_t = randf_range(1.0, 3.0)
-			var a := randf() * TAU
-			_wander = Vector3(cos(a), 0.0, sin(a)) if randf() < 0.6 else Vector3.ZERO
-		dir = _wander * 0.4
+		dir = _roam(delta, world)
 
 	if target:
 		_bite_cd -= delta
@@ -388,6 +398,35 @@ func _physics_process(delta: float) -> void:
 				break
 
 
+## With nothing to go after it ambles from spot to spot, standing a while at each.
+func _roam(delta: float, world: Node) -> Vector3:
+	if _roam_t > 0.0:
+		_roam_t -= delta
+		if _roam_t > 0.0 and Vector2(_roam_to.x - position.x, _roam_to.z - position.z).length() > 1.0:
+			return _follow_path(_roam_to) * ROAM_SPEED
+		_roam_t = 0.0
+		_wander_t = randf_range(ROAM_REST_MIN, ROAM_REST_MAX)
+		return Vector3.ZERO
+	_wander_t -= delta
+	if _wander_t > 0.0:
+		return Vector3.ZERO
+	_wander_t = 1.0  # try again soon if no way is found
+	var a := randf() * TAU
+	var far := randf_range(ROAM_MIN, ROAM_MAX)
+	var spot := position + Vector3(cos(a), 0.0, sin(a)) * far
+	# A blocked spot is left alone: looking for a way to one goes through the whole grid.
+	if world.is_solid_cell(Vector2i(floori(spot.x), floori(spot.z)), GEOM.floor_of(position.y)):
+		return Vector3.ZERO
+	var path: Array = world.find_path(position, Vector3(spot.x, position.y, spot.z))
+	if path.is_empty():
+		return Vector3.ZERO
+	_path = path
+	_path_t = 0.0
+	_roam_to = path[-1]
+	_roam_t = far / (SPEED * ROAM_SPEED) * 2.0
+	return Vector3.ZERO
+
+
 ## How near it has to be to bite. A rider sits inside a body that keeps it further off.
 func reach_to(target: Node3D) -> float:
 	return REACH + (0.7 if get_tree().current_scene._vehicle_of(target.name.to_int()) != "" else 0.0)
@@ -403,9 +442,28 @@ func _reel(delta: float, world: Node) -> void:
 	_stagger_t = maxf(0.0, _stagger_t - delta)
 	_rise_t = maxf(0.0, _rise_t - delta)
 	if downed:
+		if _pin_t > 0.0:
+			_pin_t -= delta
+			_claw_legs(delta, world)
 		_down_t -= delta
 		if _down_t <= 0.0:
 			get_up()
+
+
+## Held down under a boot, it still gets at the legs of one standing over it.
+func _claw_legs(delta: float, world: Node) -> void:
+	_bite_cd -= delta
+	if _bite_cd > 0.0:
+		return
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.dead or p.in_car or not GEOM.same_level(p.position.y, position.y) \
+				or Vector2(p.position.x - position.x, p.position.z - position.z).length() > PIN_REACH or not _sees_past(p):
+			continue
+		_bite_cd = PIN_BITE_EVERY
+		if randf() < PIN_BITE_CHANCE:
+			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
+			p.take_damage.rpc_id(p.name.to_int(), PIN_BITE * hard, true, "legs")
+		return
 
 
 ## Host only. A zombie already down is left alone, so more hits do not keep it there.
@@ -422,6 +480,7 @@ func get_up() -> void:
 		return
 	downed = false
 	_down_t = 0.0
+	_pin_t = 0.0
 	_bite_cd = 0.5
 	_rise_t = Anim.ZOMBIE_GETUP_SECONDS
 
@@ -492,9 +551,13 @@ func damage(amount: int) -> void:
 func strike(amount: int, chance: float) -> void:
 	if not multiplayer.is_server():
 		return
+	var stomped := downed and chance <= 0.0  # only a stomp has no chance of its own to floor
 	damage(amount)
 	if hp <= 0:
 		return
+	if stomped:
+		_pin_t = PIN_SECONDS
+		_down_t = maxf(_down_t, PIN_SECONDS)
 	if Combat.takes_leg(amount, randf()):
 		lose_leg()
 	elif randf() < clampf(chance, 0.0, 1.0):

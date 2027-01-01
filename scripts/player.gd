@@ -34,10 +34,10 @@ const WALK_NOISE_RADIUS := 4.0  # crouching is silent
 const RECOIL_DECAY := 0.08  # radians of extra spread lost per second
 const RECOIL_MAX := 0.3
 const RECOIL_UNSETTLE := 0.4  # of its settling time, what a shot takes back from the aim
-const INTERACT_RANGE := 2.1
-const SINK_RANGE := 1.6
+const INTERACT_RANGE := 2.3
+const SINK_RANGE := 1.8
 const VEHICLE_RANGE := 2.4
-const ANY_WAY_RANGE := 0.9  # m: this near, USE works whichever way one faces
+const ANY_WAY_RANGE := 1.2  # m: this near, USE works whichever way one faces
 const USE_CONE := 0.25  # further off: the cosine of the widest angle from straight ahead
 const CHEST := Vector3(0, 1.0, 0)  # reach is judged at this height above the floor
 const CAM_YAW := PI / 4.0  # 45 degrees: the view at the start, turned by dragging from there (cam_yaw)
@@ -51,9 +51,9 @@ const CAM_SIZE_MAX := 16.0
 const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 
 # Survival rates, per real second. 100 = fine, 0 = starving/dehydrated/exhausted.
-const HUNGER_RATE := 100.0 / (45.0 * 60.0)  # full to empty in 45 real minutes
-const THIRST_RATE := 100.0 / (30.0 * 60.0)  # in 30
-const FATIGUE_RATE := 100.0 / (60.0 * 60.0)  # in 60
+const HUNGER_RATE := 100.0 / (55.0 * 60.0)  # full to empty in 55 real minutes
+const THIRST_RATE := 100.0 / (35.0 * 60.0)  # in 35
+const FATIGUE_RATE := 100.0 / (75.0 * 60.0)  # in 75
 const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
 # Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
@@ -61,6 +61,8 @@ const REST_RATE := 9.0  # fatigue regained per second while resting
 const REGEN_RATE := 0.03  # health per second
 const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
+const IDLE_AFTER := 5.0  # s of standing still, neither hit nor hitting, before health comes back faster
+const IDLE_REGEN_MULT := 2.5
 const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until rested
 
 const FALL_SECONDS := 1.3  # going down and lying there; getting up takes Anim.seconds("getup") more
@@ -75,16 +77,29 @@ const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
 const COOK_SECONDS := 14.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
-const SICK_ROTTEN := 30.0  # seconds sick after rotten food
-const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
+const SICK_ROTTEN := 60.0  # seconds sick after rotten food
+const SICK_RISKY := 40.0  # after raw food, tap or dirty water (when it makes you sick)
+const TAP_SICK := 0.15  # chance that tap water, from the tap or from a bottle filled there, makes one sick
+const DIRTY_SICK := 0.6  # and dirty water
 const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
+const STARVE_DRAIN := 0.2  # health per second with no food left
+const PARCHED_DRAIN := 0.4  # with no water
+const SPENT_DRAIN := 0.05  # with no rest
 const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
 const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
 const INFECT_CHANCE := 0.1  # that a bite wound infects
+const RECOVER_EVERY := 30.0  # s between the body's chances to get over things by itself
+const BLEED_STOP_CHANCE := 0.15  # each time, that an unbandaged scratch or laceration stops bleeding
+const SCRATCH_HEAL_CHANCE := 0.1  # each time, that a scratch is healed
+const INFECTION_CLEAR_CHANCE := 0.02  # each time, that an early infection goes by itself
+const SCRATCH_FESTERS_AT := 60.0  # s an unbandaged scratch is left before it may turn bad
+const SCRATCH_INFECT_CHANCE := 0.08  # and the chance that it does then
+const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
+const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
 const HEAVY_SPEED := 0.85
 
@@ -97,7 +112,7 @@ const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
-const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.075, "bite": 0.125, "fracture": 0.0}
+const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.06, "bite": 0.1, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso", "mid", "outer"], "arms": ["torso", "mid", "outer"], "legs": ["legs", "feet"]}
@@ -171,6 +186,7 @@ var fatigue := 100.0
 var stamina := 100.0
 var exhausted := false  # out of breath: no sprinting until stamina recovers
 var aiming := false  # aim stick or mouse is active this frame
+var _throwing := false  # what is in hand is for throwing just now, see _wants_throw
 var aim_dir := Vector3(0, 0, 1)
 var readying := false  # in the stance: ATTACK dragged, or the right mouse button
 var on_target := false  # in the stance with something to hit
@@ -178,6 +194,8 @@ var crosshair := Vector3.ZERO  # flat offset from the player, while a gun is aim
 var locked: Node3D  # the zombie a gun aimed by touch is locked on
 var _lock_t := 0.0  # s on that target
 var _lock_at := Vector3.ZERO  # the crosshair when it was last looked for
+var _lock_dir := Vector3.ZERO  # and the way of the drag
+var _lock_free := false  # the drag was turned off a target: no taking the nearest until the aim is let go
 var _view_shift := Vector3.ZERO  # camera, away from the player
 var _view_zoom := 1.0
 var _cam_size := CAM_SIZE  # as zoomed by wheel or pinch
@@ -198,7 +216,8 @@ var _corpse_t := 0.0  # s spent by dead bodies lately
 var heavy := false  # carrying more than HEAVY_FRACTION of what the bag holds
 var heat := 1.0  # thirst multiplier from the weather, see GameState.heat_mult
 var infected := false
-var infected_part := ""  # the part whose bite brought the infection
+var infected_part := ""  # the part whose wound brought the infection
+var infected_from := "bite"  # "bite" or "scratch"
 var infection_t := 0.0  # s since infection
 var infection_doses := 0  # taken against a serious infection
 var wounds: Array = []
@@ -265,6 +284,9 @@ var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, 
 var _attack_cd := 0.0
 var _shove_cd := 0.0  # until the next shove
 var _resting := 0.0
+var _idle_t := 0.0  # s they have been idle, see IDLE_AFTER
+var _idle_at := Vector3.ZERO
+var _recover_t := 0.0  # s towards the next RECOVER_EVERY
 var _report_t := REPORT_SECONDS
 var _label: Label3D
 var hidden_from_camera := false  # a wall, door or roof is in the way (world.gd), so the line shows
@@ -677,7 +699,8 @@ func _physics_process(delta: float) -> void:
 	var reload_asked: bool = (r_down and not _r_was) or reload_tap
 	_r_was = r_down
 	if controls:
-		controls.gun_mode = Combat.is_ranged(weapon_stats()["class"])
+		var cls: String = weapon_stats()["class"]
+		controls.gun_mode = Combat.is_ranged(cls) and cls != "throw"
 	var i_down := Input.is_key_pressed(KEY_I) and not typing
 	if i_down and not _i_was and hud.bag_key_allowed():
 		hud.toggle_panel()
@@ -731,6 +754,7 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, cam_yaw)
 	_moving = dir.length() > 0.1
 	var click := _read_aim()  # before the stance: it sets the walking speed
+	_throwing = _wants_throw()
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
@@ -738,7 +762,8 @@ func _physics_process(delta: float) -> void:
 	_tick_lock(delta)
 	_tick_settle(delta)
 	_tick_reload(delta, reload_asked)  # after the stance: sprinting cancels it
-	stance = 0 if not readying else (2 if Combat.is_ranged(weapon_stats()["class"]) else 1)
+	var held_class: String = weapon_stats()["class"]
+	stance = 0 if not readying else (2 if Combat.is_ranged(held_class) and held_class != "throw" else 1)
 	if aiming:
 		rotation.y = lerp_angle(rotation.y, atan2(aim_dir.x, aim_dir.z), 0.5)
 	elif _moving:
@@ -952,7 +977,7 @@ func _input(e: InputEvent) -> void:
 func _read_aim() -> bool:
 	aiming = false
 	readying = false
-	var reach: float = weapon_stats()["range"]
+	var reach: float = weapon_stats(true)["range"]
 	if controls and controls.aiming and not hud.is_panel_open():
 		var v: Vector2 = controls.aim_vector
 		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, cam_yaw).normalized()
@@ -999,23 +1024,38 @@ func _read_mouse(reach: float) -> bool:
 	return click
 
 
-## A gun aimed by touch locks onto the target the crosshair is put on. The lock stays while the crosshair stays
-## near where it locked, wherever the target walks.
+## A gun aimed by touch locks on by itself: onto the target by the crosshair, else the one nearest the way of the
+## drag, else the nearest. It holds, wherever the target walks, until the drag is turned away from where it was; onto
+## another target if one lies that way, else the aim is free until one does.
 func _tick_lock(delta: float) -> void:
 	var st := weapon_stats()
 	if not (readying and controls and controls.aiming and Combat.is_ranged(st["class"])):
 		locked = null
+		_lock_free = false
 		return
 	var reach: float = st["range"]
+	var drag := aim_dir  # as the thumb has it: a lock turns aim_dir below
 	var held: Node3D = null
 	if is_instance_valid(locked) and _lockable(locked, reach):
 		held = locked
 	var found := held
-	if found == null or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
+	var turned := held != null and drag.angle_to(_lock_dir) > Combat.LOCK_BREAK
+	if found == null or turned or Vector2(crosshair.x - _lock_at.x, crosshair.z - _lock_at.z).length() > Combat.LOCK_HOLD:
 		var open := _targets().filter(func(t): return t.get("lurking") != true and _lockable(t, reach))
-		var i := Combat.pick_target(crosshair, open.map(func(t): return _flat_to(t.position)), reach)
-		found = open[i] if i >= 0 else null
+		var offsets := open.map(func(t): return _flat_to(t.position))
+		var i := Combat.pick_target(crosshair, offsets, reach)
+		if i < 0:
+			i = Combat.pick_bearing(drag, offsets, reach, Combat.LOCK_CONE)
+		if i < 0 and held == null and not _lock_free:
+			i = Combat.pick_nearest(offsets, reach)
+		if i >= 0:
+			found = open[i]
+			_lock_free = false
+		elif turned:  # dragged away from it into the open
+			found = null
+			_lock_free = true
 		_lock_at = crosshair
+		_lock_dir = drag
 	_lock_t = _lock_t + delta if found != null and found == held else 0.0
 	if found != held:
 		_dry_told = false
@@ -1037,6 +1077,7 @@ func _lockable(t: Node3D, reach: float) -> bool:
 ## Out of the stance: a menu, a vehicle, resting or death.
 func _stand_down() -> void:
 	readying = false
+	_throwing = false
 	stance = 0
 	aiming = false
 	on_target = false
@@ -1169,9 +1210,10 @@ const STONES_AT_ONCE := 5
 const STONES_ENOUGH := 10  # with fewer than this in the bag, USE picks more up
 
 
-## A tirador's owner outdoors with few stones left, and nothing else in reach.
+## A tirador's owner, or one with a stone in hand, outdoors with few stones left, and nothing else in reach.
 func _can_gather() -> bool:
-	return inv.count_of("tirador") > 0 and inv.count_of("stone") < STONES_ENOUGH and not in_car \
+	return (inv.count_of("tirador") > 0 or inv.equipped.get("id", "") == "stone") and inv.count_of("stone") < STONES_ENOUGH \
+		and not in_car \
 		and _window.is_empty() and _world().can_bury(position)
 
 
@@ -1182,8 +1224,20 @@ func _gather_stones() -> void:
 		toast("Picked up stones")
 
 
-func weapon_stats() -> Dictionary:
-	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", "")))), ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
+func weapon_stats(throwing: bool = false) -> Dictionary:
+	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", ""))), throwing or _throwing),
+		ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
+
+
+## A thing that can be thrown is, in the stance with no zombie near enough to hit with it.
+func _wants_throw() -> bool:
+	if not readying or not ItemDB.info(str(inv.equipped.get("id", ""))).get("throwable", false):
+		return false
+	var reach: float = Combat.stats(Combat.STONE_STRIKE)["range"]
+	for t in _targets():
+		if t.visible and not _is_down(t) and _flat_to(t.position).length() <= reach and _line_clear(t.position):
+			return false
+	return true
 
 
 ## Fits an attachment from the bag to the gun in hand.
@@ -1473,10 +1527,10 @@ func status_effects() -> Array:
 			stage = "serious"
 			cure = "Take two doses of antibiotics."
 		out.append({"id": "infected", "name": "Infected (%s)" % stage, "icon": "I", "color": UI.GOOD,
-			"cause": "A zombie bite on your %s." % infected_part, "cure": cure})
+			"cause": "A zombie %s on your %s." % [infected_from, infected_part], "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": UI.GOOD,
-			"cause": "Rotten or raw food, dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
+			"cause": "Rotten or raw food, tap or dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
 	if heavy:
 		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": UI.LINE,
 			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
@@ -1595,26 +1649,35 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	var bleed := 0.0
 	var heal_mult: float = 1.0 + 0.2 * skills.lvl("survival")
 	for wd in wounds.duplicate():
-		wd["age"] = float(wd["age"]) + delta
+		var was := float(wd["age"])
+		wd["age"] = was + delta
 		var t: String = wd["type"]
 		if wd["treated"]:
 			wd["heal"] = float(wd["heal"]) + delta * heal_mult
 			if float(wd["heal"]) >= float(WOUND_HEAL[t]):
 				wounds.erase(wd)
 		else:
+			if t == "scratch" and was < SCRATCH_FESTERS_AT and float(wd["age"]) >= SCRATCH_FESTERS_AT \
+					and wound_luck and not infected and randf() < SCRATCH_INFECT_CHANCE:
+				infect(wd["part"], "scratch")
 			if t == "scratch" and float(wd["age"]) > 120.0:
 				wounds.erase(wd)
 				continue
 			bleed += wound_bleed(wd)
 	bleeding = bleed > 0.0
+	_recover_t += delta
+	if _recover_t >= RECOVER_EVERY:
+		_recover_t = 0.0
+		if wound_luck:
+			_recover()
 
 	var drain := bleed
 	if hunger <= 0.0:
-		drain += 0.3
+		drain += STARVE_DRAIN
 	if thirst <= 0.0:
-		drain += 0.6
+		drain += PARCHED_DRAIN
 	if fatigue <= 0.0:
-		drain += 0.1
+		drain += SPENT_DRAIN
 	if infected:
 		var was_serious := infection_serious()
 		infection_t += delta
@@ -1628,26 +1691,47 @@ func _tick_wounds_and_survival(delta: float) -> void:
 			toast("You feel better")
 	if drain > 0.0:
 		health -= drain * delta
+	var idle := _idle_t >= IDLE_AFTER
+	var still := position.distance_squared_to(_idle_at) < 0.0001 and _attack_cd <= 0.0 and not in_car
+	_idle_t = _idle_t + delta if still else 0.0
+	_idle_at = position
 	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0:
-		health = minf(max_health, health + (REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE) * delta)
+		var rate := REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE
+		health = minf(max_health, health + rate * (IDLE_REGEN_MULT if idle else 1.0) * delta)
+
+
+## The body's own chances: bleeding that stops, a scratch that heals, an early infection that it fights off.
+func _recover() -> void:
+	for wd in wounds.duplicate():
+		if wd["type"] == "scratch" and randf() < SCRATCH_HEAL_CHANCE:
+			wounds.erase(wd)
+			toast("The scratch on your %s has healed" % wd["part"])
+		elif wd["type"] in ["scratch", "laceration"] and wound_bleed(wd) > 0.0 and randf() < BLEED_STOP_CHANCE:
+			wd["stopped"] = true
+			toast("The bleeding on your %s stopped" % wd["part"])
+	if infected and not infection_serious() and infection_doses == 0 and randf() < INFECTION_CLEAR_CHANCE:
+		clear_infection()
+		toast("Your body fought off the infection")
 
 
 func infection_serious() -> bool:
 	return infected and infection_t >= INFECTION_SERIOUS_AFTER
 
 
-## The bite on `part` infects the whole body.
-func infect(part: String) -> void:
+## The wound on `part` infects the whole body.
+func infect(part: String, from: String = "bite") -> void:
 	clear_infection()
 	infected = true
 	infected_part = part
-	toast("The bite on your %s is infected! Use antibiotics." % part)
+	infected_from = from
+	toast("The %s on your %s is infected! Use antibiotics." % [from, part])
 
 
 ## Cured, dead or respawned: nothing of the infection stays.
 func clear_infection() -> void:
 	infected = false
 	infected_part = ""
+	infected_from = "bite"
 	infection_t = 0.0
 	infection_doses = 0
 
@@ -1677,8 +1761,16 @@ func _add_wound(part: String, type: String) -> void:
 		for wd in wounds:
 			if wd["type"] == "fracture":
 				return
-	wounds.append({"part": part, "type": type, "treated": false, "age": 0.0, "heal": 0.0})
+	wounds.append({"part": part, "type": type, "treated": false, "age": 0.0, "heal": 0.0, "need": _bandages_for(type)})
 	toast("%s on your %s" % [type.capitalize(), part])
+
+
+## How many bandages it takes to close a new wound.
+func _bandages_for(type: String) -> int:
+	if not bandage_luck or type not in ["laceration", "bite"]:
+		return 1
+	var r := randf()
+	return 3 if r < BANDAGES_THREE else (2 if r < BANDAGES_THREE + BANDAGES_TWO else 1)
 
 
 func rest() -> void:
@@ -1693,16 +1785,19 @@ func hurt_cry() -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func take_damage(amount: float, bite: bool) -> void:
+func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
 		return
 	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading:
 		return
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))
+	if PART_SLOTS.has(where):  # one on the ground reaches only the legs
+		part = where
 	var prot := _protection(part)
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
+	_idle_t = 0.0
 	stop_sleeping("Something woke you!")
 	stop_window_task("You stopped")
 	stop_use("You stopped")
@@ -1713,6 +1808,8 @@ func take_damage(amount: float, bite: bool) -> void:
 		if randf() >= prot:
 			var r := randf()
 			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
+			if where != "":  # from the ground: a scratch or a bite
+				t = "scratch" if r < 0.7 else "bite"
 			_add_wound(part, t)
 			if t == "bite" and not infected and randf() < INFECT_CHANCE:
 				infect(part)
@@ -1734,6 +1831,12 @@ func treat_wound(wd: Dictionary) -> void:
 	else:
 		if not inv.remove("bandage", 1):
 			toast("You need a bandage")
+			return
+		wd["need"] = int(wd.get("need", 1)) - 1
+		if wd["need"] > 0:
+			toast("It still bleeds through. %d more bandage%s." % [wd["need"], "" if wd["need"] == 1 else "s"])
+			show_emote("bandage")
+			inv.changed.emit()
 			return
 	wd["treated"] = true
 	show_emote("bandage")
@@ -2142,6 +2245,8 @@ func _targets() -> Array:
 var headshots := true  # tests turn these two chances off
 var _leg_hit := false  # the last hit rolled was a head shot gone down to a leg
 var sure_wear := false
+var wound_luck := true  # tests turn it off: nothing gets better or worse by chance
+var bandage_luck := true  # tests turn it off: every wound then takes one bandage
 
 
 ## `amount`, or more if this hit on a zombie takes it in the head.
@@ -2381,7 +2486,8 @@ func _use_weapon(dir: Vector3) -> void:
 			w.play_fx.rpc("reload", position)
 			return
 		if fed:
-			inv.remove(st["ammo"], 1)
+			if st["class"] != "throw":  # the one thrown leaves the hand below, once the throw is worked out
+				inv.remove(st["ammo"], 1)
 		else:
 			weapon["dur"] = ItemDB.with_loaded(int(weapon["dur"]), rounds - 1)
 		var fitted: int = ItemDB.mods_of(int(weapon["dur"]))
@@ -2410,8 +2516,8 @@ func _use_weapon(dir: Vector3) -> void:
 			var far := _wall_dist(dirs[0])
 			if far <= reach:
 				w.fx_impact.rpc(position + Vector3(0, 1.25, 0) + (dirs[0] as Vector3) * far, dirs[0])
-		_show_move(1)
-		var bang: String = {"crossbow": "bow", "blowgun": "blow"}.get(st["class"], "sling")
+		_show_move(0 if st["class"] == "throw" else 1)
+		var bang: String = {"crossbow": "bow", "blowgun": "blow", "throw": "swing"}.get(st["class"], "sling")
 		if float(st["noise"]) >= 10.0:
 			bang = "shot_big" if st["class"] in ["rifle", "shotgun", "mg"] else "shot_small"
 		w.play_fx.rpc(bang, position)
@@ -2424,9 +2530,23 @@ func _use_weapon(dir: Vector3) -> void:
 			skills.add_xp("combat", 7.0)
 		_recoil = minf(RECOIL_MAX, _recoil + float(st["recoil"]) * (1.0 - 0.06 * combat))
 		_settle_t = maxf(0.0, _settle_t - float(st["settle"]) * RECOIL_UNSETTLE)
+		if st["class"] == "throw":
+			_lose_thrown()
 	w.noise.rpc_id(1, position, noise_r)
 
 	_wear_weapon(weapon, winfo)
+
+
+## The one in hand is gone; another of the stack, or of another, takes its place.
+func _lose_thrown() -> void:
+	var thrown: String = inv.equipped["id"]
+	inv.remove_ref(inv.equipped, 1)
+	if inv.equipped.is_empty():
+		for s in inv.stacks:
+			if s["id"] == thrown:
+				inv.equipped = s
+				inv.changed.emit()
+				return
 
 
 ## One use of the weapon in hand, which costs a point of condition 1 time in its "wear"; true if that broke it.
@@ -2725,15 +2845,17 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		else:
 			toast("Raw food. You got away with it.")
 	elif info.get("dirty", false):
-		if randf() < 0.6:
+		if randf() < DIRTY_SICK:
 			toast("Dirty water... you feel sick. Boil it first.")
 			sick = maxf(sick, SICK_RISKY)
 		else:
 			toast("Dirty water. You got away with it. Boil it first.")
+	elif info.get("tap", false):
+		_tap_sickness()
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "dirty_water", "soda", "juice_box", "energy_drink"]:
+	if s["id"] in ["water_bottle", "tap_water", "dirty_water", "soda", "juice_box", "energy_drink"]:
 		inv.add("water_bottle_empty", 1)
 
 
@@ -2754,8 +2876,8 @@ func use_tap() -> void:
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)
-	inv.add("water_bottle", 1)
-	toast("You fill a bottle")
+	inv.add("tap_water", 1)
+	toast("You fill a bottle. Boil it to be safe.")
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
@@ -2765,9 +2887,16 @@ func _drink_from_tap() -> void:
 	tap_uses += 1
 	thirst = minf(100.0, thirst + float(ItemDB.info("water_bottle")["thirst"]))
 	toast("You drink from the tap")
+	_tap_sickness()
 	if tap_uses == TAP_SAFE:
 		toast("That is all the tap gives today.")
 	Sfx.play("pickup")
+
+
+func _tap_sickness() -> void:
+	if randf() < TAP_SICK:
+		toast("The tap water was bad. You feel sick.")
+		sick = maxf(sick, SICK_RISKY)
 
 
 # ---------------------------------------------------------------- falls
@@ -3194,7 +3323,7 @@ func to_save() -> Dictionary:
 	var wl: Array = []
 	for wd in wounds:
 		wl.append({"part": wd["part"], "type": wd["type"], "treated": wd["treated"],
-			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false)})
+			"age": wd["age"], "heal": wd["heal"], "stopped": wd.get("stopped", false), "need": wd.get("need", 1)})
 	var at := position
 	var car: Node3D = driving if driving else riding
 	if car != null:  # saved standing beside it: on loading they are on foot
@@ -3203,6 +3332,7 @@ func to_save() -> Dictionary:
 		"fall_t": _fall_t, "pos": [at.x, at.y, at.z], "health": health, "hunger": hunger,
 		"thirst": thirst, "fatigue": fatigue, "infected": infected, "sick": sick, "tap_day": tap_day, "tap_uses": tap_uses,
 		"infection_t": infection_t, "infection_doses": infection_doses, "infected_part": infected_part,
+		"infected_from": infected_from,
 		"dead": dead, "created": created, "profession": profession, "look": look_base,
 		"skills": skills.to_save(), "wounds": wl, "inv": inv.to_save(),
 	}
@@ -3230,8 +3360,10 @@ func load_save(d: Dictionary) -> void:
 	wounds = []
 	for wd in d.get("wounds", []):
 		wounds.append({"part": str(wd["part"]), "type": str(wd["type"]), "treated": bool(wd["treated"]),
-			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false))})
+			"age": float(wd["age"]), "heal": float(wd["heal"]), "stopped": bool(wd.get("stopped", false)),
+			"need": maxi(1, int(wd.get("need", 1)))})
 	infected_part = _bitten_part(str(d.get("infected_part", ""))) if infected else ""
+	infected_from = "scratch" if infected and str(d.get("infected_from", "")) == "scratch" else "bite"
 	inv.load_save(d.get("inv", {}))
 	created = bool(d.get("created", not profession.is_empty()))
 	_apply_modifiers()

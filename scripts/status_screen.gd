@@ -257,7 +257,7 @@ func _signature() -> String:
 	for part in PART_NAMES:
 		out.append(_word(part))
 	for w in player.wounds:
-		out.append([w["part"], w["type"], w["treated"], player.wound_bleed(w) > 0.0])
+		out.append([w["part"], w["type"], w["treated"], player.wound_bleed(w) > 0.0, w.get("need", 1)])
 	for e in player.status_effects():
 		out.append(e["name"])
 	for id in ["bandage", "splint", "antibiotics", "penicillin", "first_aid_kit", "trauma_kit", "rehydration_salts"]:
@@ -455,7 +455,9 @@ func _part_popup() -> void:
 	var kits := ["first_aid_kit", "trauma_kit"].filter(func(id): return player.inv.count_of(id) > 0)
 	var kit := not kits.is_empty()
 	if not open_wounds.is_empty():
-		_say("Bleeding" if bleeds else "Scratched", (STATE["bleeding" if bleeds else "scratched"][1] as Color), 30)
+		var need := int(open_wounds[0].get("need", 1))
+		_say(("Bleeding" if bleeds else "Scratched") + (": needs %d bandages" % need if need > 1 else ""),
+			(STATE["bleeding" if bleeds else "scratched"][1] as Color), 30)
 		if player.inv.count_of("bandage") > 0:
 			_item_button("bandage", _treat.bind(open_wounds[0]))
 		elif not kit:
