@@ -107,6 +107,8 @@ Checked against `2026-12-31-playtest-0.16-plan.md`, `2026-12-31-playtest-0.20-li
 
 The round of additional features and changes was removed by the owner (2027-01-01).
 
+Owner, 2027-01-01: do the multiplayer round first, before the maps round.
+
 ## Testing and release (owner, 2027-01-01)
 - No full test suite. Run only the tests that touch the change.
 - No release per batch. One big release at the end for the owner to test.
