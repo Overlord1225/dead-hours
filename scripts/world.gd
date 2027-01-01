@@ -14,6 +14,7 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const ZONES := preload("res://scripts/zone_spawner.gd")
 const MAP := preload("res://scripts/map_data.gd")
+const PLAYGROUND := preload("res://scripts/playground.gd")
 const CHUNK_BUILDER := preload("res://scripts/chunk_builder.gd")
 const MapEdge := preload("res://scripts/map_edge.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
@@ -250,6 +251,8 @@ func _ready() -> void:
 	Net.rejected.connect(_on_rejected)
 
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	if not map.playground.is_empty():
+		add_child(PLAYGROUND.new(self))
 	if multiplayer.is_server():
 		_init_host()
 	else:
@@ -268,6 +271,8 @@ func _init_host() -> void:
 	if data.is_empty():
 		GameState.start_new(randi() % 900000 + 100000)
 		_stock_crates()
+		if not map.playground.is_empty():
+			PLAYGROUND.shut_house(self)
 	else:
 		_load_save(data)
 	if Net.dedicated:  # a local host does not merge: the host screen already decided
@@ -628,7 +633,7 @@ func _finish_chunk() -> void:
 func _stock_crates() -> void:
 	for crate in map.crates:
 		var items: Array = []
-		for entry in crate["items"]:
+		for entry in PLAYGROUND.expand(crate["items"], ItemDB):
 			var id := str(entry[0])
 			if not ItemDB.info(id).is_empty():
 				ItemDB.add_to_stacks(items, id, int(entry[1]), int(ItemDB.make_stack(id, 1)["dur"]))
@@ -640,7 +645,7 @@ func _stock_crates() -> void:
 
 ## Host, once a chunk is first built: sometimes a few stones lie on the shoulder of its road.
 func _drop_stones(c: Vector2i) -> void:
-	if stone_chunks.has(c):
+	if stone_chunks.has(c) or not map.playground.is_empty():  # the playtest world is kept clear
 		return
 	stone_chunks[c] = true
 	var near: Dictionary = map.ground_rects(c)
@@ -664,7 +669,7 @@ func _drop_stones(c: Vector2i) -> void:
 ## Host, once a chunk is first built: zombies are waiting inside some of its houses. Never in one close to a spawn
 ## point (the houses a new character starts at), within view of a player, or past the zombie cap.
 func _haunt(c: Vector2i) -> void:
-	if haunted_chunks.has(c):
+	if haunted_chunks.has(c) or not map.playground.is_empty():  # no zombies in the playtest world
 		return
 	haunted_chunks[c] = true
 	var buildings: Array = map.plan(c)["buildings"].filter(func(b):

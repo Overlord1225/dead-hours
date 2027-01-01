@@ -1,35 +1,61 @@
 {
  "roads": [
   [
-   0,
-   0,
-   32,
-   3
-  ],
-  [
-   0,
-   0,
-   3,
-   32
+   8,
+   2,
+   24,
+   14
   ]
  ],
  "buildings": [],
  "trees": [],
  "vehicles": [
   {
-   "x": 15.0,
-   "z": 1.5,
-   "rot": 1.5708,
-   "fuel": 40.0,
+   "x": 11.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 50.0,
    "type": "sedan",
    "locked": false
   },
   {
-   "x": 21.0,
-   "z": 1.5,
-   "rot": 1.5708,
-   "fuel": 15.0,
-   "type": "motorcycle",
+   "x": 15.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 70.0,
+   "type": "pickup",
+   "locked": false
+  },
+  {
+   "x": 19.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 80.0,
+   "type": "jeepney",
+   "locked": false
+  },
+  {
+   "x": 23.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 65.0,
+   "type": "van",
+   "locked": false
+  },
+  {
+   "x": 27.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 60.0,
+   "type": "jeep",
+   "locked": false
+  },
+  {
+   "x": 31.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 20.0,
+   "type": "tricycle",
    "locked": false
   }
  ]

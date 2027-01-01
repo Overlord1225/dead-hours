@@ -85,6 +85,7 @@ var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of t
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
 var crates: Array = []  # {at: Vector2, items: [[id, count]]}
+var playground := {}  # map.json "playground": the playtest world (playground.gd), kept free of zombies and debris
 var spawn_points: Array[Vector3] = []
 var places: Array[Dictionary] = []  # {name, at: Vector2}, the most important first
 var zones: Array[Dictionary] = []  # {id, rects: Array[Rect2i], density, day, night}
@@ -294,7 +295,8 @@ func validate_all() -> Array[String]:
 func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
 		"walls": [], "posts": [], "soil": [], "trails": [], "tracks": [], "paddy": [], "terraces": [], "steps": [],
-		"contours": [], "bridges": [], "forest": 0, "theme": theme}
+		"contours": [], "bridges": [], "forest": 0, "theme": theme,
+		"clean": not playground.is_empty()}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
@@ -842,6 +844,8 @@ func _load(name: String, base: String) -> void:
 		return
 	rev = int(meta.get("rev", 0))
 	theme = str(meta.get("theme", ""))
+	if meta.get("playground") is Dictionary:
+		playground = meta["playground"]
 	var lo = meta.get("chunk_min")
 	var hi = meta.get("chunk_max")
 	if not (lo is Array and hi is Array and lo.size() == 2 and hi.size() == 2):

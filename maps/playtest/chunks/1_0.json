@@ -2,12 +2,29 @@
  "roads": [
   [
    32,
-   0,
-   32,
-   3
+   2,
+   10,
+   14
   ]
  ],
  "buildings": [],
  "trees": [],
- "vehicles": []
+ "vehicles": [
+  {
+   "x": 35.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 15.0,
+   "type": "motorcycle",
+   "locked": false
+  },
+  {
+   "x": 39.0,
+   "z": 9.0,
+   "rot": 0.0,
+   "fuel": 18.0,
+   "type": "quad",
+   "locked": false
+  }
+ ]
 }

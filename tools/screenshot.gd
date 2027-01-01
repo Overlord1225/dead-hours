@@ -98,7 +98,7 @@ func _hold_still() -> void:
 	state.weather = "clear"
 	state.weather_until = 1e9
 	world._spawn_timer = 1e9
-	for z in get_nodes_in_group("zombies"):
+	for z in get_nodes_in_group("zombies").filter(func(n): return n.scene_file_path != ""):  # playtest dummies stay
 		z.queue_free()
 
 
