@@ -16,6 +16,8 @@ const MapEdge := preload("res://scripts/map_edge.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const INDOOR_VIEW := preload("res://scripts/indoor_view.gd")
 const LOADING_SCREEN := preload("res://scripts/loading_screen.gd")
+const CharacterModel := preload("res://scripts/character_model.gd")
+const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const LOAD_BUDGET_USEC := 25000  # of chunk building per frame while loading
 const SETTLE_FRAMES := 10  # drawn behind the loading screen once all is built, to hide first-use costs
 const LOADING_MAX := 15.0  # s
@@ -163,6 +165,18 @@ var _chunk_timer := 0.0
 var _wanted: Array = []  # chunks to load, nearest first
 var _work := {}  # the chunk being built (_start_chunk), empty when none
 const STREAM_BUDGET_USEC := 4000  # per frame
+const GRID_BUDGET_USEC := 2000  # per frame
+const WALLS_REACH := 4.0  # m: the longest reach asked of window_near, and the metre one may walk before they are looked up again
+var _walls: Array = []  # see _walls_near
+var _walls_at := Vector3.INF
+var _walls_count := -1
+var _warmed := 0  # zombie looks made while loading (_warm_up)
+var _warm: Node3D
+var _leaving: Array = []  # chunks out of reach, unloaded one a frame
+var _next_grid := {}  # the path grid being made for a player who crossed into another chunk (_sync_grids), empty when none
+var _was_gone := false  # a building was opened up at the last look
+var _looked := Vector2.ZERO  # _toward at the last look
+var _seen_chunks := -1  # chunk_stats["built"] at the last look
 var _fx_timer := 0.0
 var _tick_timer := 5.0
 var _autosave_timer := AUTOSAVE_SECONDS
@@ -373,11 +387,8 @@ func _mat(color: Color) -> StandardMaterial3D:
 
 func is_indoors(pos: Vector3) -> bool:
 	var p := Vector2(pos.x, pos.z)
-	for chunk in _chunks.values():
-		for r in chunk.get_meta("rects"):
-			if r.has_point(p):
-				return true
-	return false
+	var chunk: Node3D = _chunks.get(MAP.chunk_of(pos))  # a building is cut at the chunk borders
+	return chunk != null and chunk.get_meta("rects").any(func(r): return r.has_point(p))
 
 
 ## Heat (degrees C) from campfires near pos.
@@ -477,11 +488,10 @@ func _update_chunks() -> void:
 	for c in wanted:
 		if not _chunks.has(c):
 			_wanted.append(c)
-			map.request_plan(c)
+			_builder.prepare(c)
+	_builder.forget_all_but(_wanted)
 	_wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return dist[a] < dist[b])
-	for c in _chunks.keys():
-		if not keep.has(c):
-			_unload_chunk(c)
+	_leaving = _chunks.keys().filter(func(c): return not keep.has(c))
 	if multiplayer.is_server():
 		_sync_grids(radius)
 	if local_player() != null:
@@ -496,41 +506,73 @@ func _tick_loading(delta: float) -> void:
 		if not _wanted_for_me and local_player() != null:
 			_update_chunks()
 		var t0 := Time.get_ticks_usec()
-		while not _wanted.is_empty() and map.plan_ready(_wanted[0]) and Time.get_ticks_usec() - t0 < LOAD_BUDGET_USEC:
+		while _can_build() and Time.get_ticks_usec() - t0 < LOAD_BUDGET_USEC:
 			_stream_one_chunk()
+		_warm_up()
 		_loading_screen.set_progress(float(_chunks.size()) / maxi(1, _chunks.size() + _wanted.size()))
 		if _wanted_for_me and _wanted.is_empty():
 			_settled += 1
-	if (_settled > SETTLE_FRAMES or _loading_t >= LOADING_MAX) and _loading_screen.watched():
+	if (_settled > SETTLE_FRAMES and _warmed >= CharacterModel.ZOMBIE_LOOKS.size() or _loading_t >= LOADING_MAX) and _loading_screen.watched():
 		loading = false
+		if _warm != null:
+			_warm.queue_free()
 		_loading_screen.finish()
 
 
+## Makes one zombie look a frame behind the loading screen, and a vehicle, and lets them be drawn: the first of each
+## costs so much that the game would stand still for it. They share their meshes and materials with the real ones.
+func _warm_up() -> void:
+	var lp := local_player()
+	var looks: int = CharacterModel.ZOMBIE_LOOKS.size()
+	if lp == null or _warmed >= looks:
+		return
+	if _warm == null:
+		_warm = Node3D.new()
+		add_child(_warm)
+		_warm.position = lp.position
+		_warm.add_child(VehicleModel.build("sedan", Color.WHITE))
+	var who := 0
+	while str(who).hash() % looks != _warmed:
+		who += 1
+	var body := CharacterModel.new()
+	_warm.add_child(body)
+	body.setup_dead(str(who))
+	body.set_process(false)
+	_warmed += 1
+
+
+func _can_build() -> bool:
+	return not _wanted.is_empty() and (not _work.is_empty() or _builder.ready(_wanted[0]))
+
+
 ## Builds part of one chunk per call, at most STREAM_BUDGET_USEC of it (or one job, if that takes longer), and only
-## one whose plan a worker thread has finished.
+## one that a worker thread has prepared.
 func _stream_one_chunk() -> void:
+	var t0 := Time.get_ticks_usec()
 	if not _work.is_empty() and not _wanted.has(_work["at"]):
 		_drop_work()
 	if _work.is_empty():
-		if _wanted.is_empty() or not map.plan_ready(_wanted[0]):
-			return  # nearest chunk still reading: wait rather than load a farther one first
+		if not _can_build():
+			return  # nearest chunk still in the making: wait rather than load a farther one first
 		_start_chunk(_wanted[0])
-	var t0 := Time.get_ticks_usec()
 	var jobs: Array = _work["jobs"]
 	while _work["next"] < jobs.size() and Time.get_ticks_usec() - t0 < STREAM_BUDGET_USEC:
 		jobs[_work["next"]].call()
 		_work["next"] += 1
+	if _work["next"] >= jobs.size() and Time.get_ticks_usec() - t0 < STREAM_BUDGET_USEC:
+		_wanted.erase(_work["at"])
+		_finish_chunk()
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
 	chunk_stats["total_ms"] += ms
 	chunk_stats["max_ms"] = maxf(chunk_stats["max_ms"], ms)
-	if _work["next"] >= jobs.size():
-		_wanted.erase(_work["at"])
-		_finish_chunk()
 
 
+## The chunk is in the scene from the start, hidden, so that each job also pays for its nodes entering the tree.
 func _start_chunk(c: Vector2i) -> void:
 	var w := {"at": c, "next": 0, "solid": [], "weighted": [], "rects": [], "stairs": [], "upper": {}}
 	w.merge(_builder.begin(c, map.plan(c), w["solid"], w["weighted"], w["rects"], w["stairs"], w["upper"]))
+	w["chunk"].visible = false
+	chunks_root.add_child(w["chunk"])
 	_work = w
 
 
@@ -546,12 +588,13 @@ func _drop_work() -> void:
 func _finish_chunk() -> void:
 	var c: Vector2i = _work["at"]
 	var chunk: Node3D = _work["chunk"]
-	chunks_root.add_child(chunk)
+	chunk.visible = true
 	for key in ["solid", "weighted", "rects", "stairs", "upper"]:
 		chunk.set_meta(key, _work[key])
 	chunk.set_meta("roofs", chunk.get_children().filter(func(n): return n.is_in_group("roofs")))
 	# A door may have changed while the chunk was in parts.
-	for d in chunk.find_children("*", "", true, false):
+	for e in chunk.get_meta("view"):
+		var d: Node = e["node"]
 		if d.get_script() == DOOR_SCRIPT:
 			var info := BreakIn.door(door_state, door_barricade, GameState.world_seed, d.id, door_locks)
 			d.apply_state(info["open"], info["barricade"], true, info["locked"])
@@ -608,8 +651,12 @@ func _update_roofs(delta: float) -> void:
 	var floor_y := here * GEOM.STOREY
 	_toward = GEOM.toward(lp.cam_yaw) if lp else Vector2.ONE
 	_show_through(lp)
-	for decor in get_tree().get_nodes_in_group("wall_decor"):  # nothing may hang over a wall that is cut down
-		decor.visible = _toward.dot(decor.get_meta("out")) <= SIDE_ON
+	var fresh: bool = _seen_chunks != chunk_stats["built"]  # new nodes, still as they were made
+	_seen_chunks = chunk_stats["built"]
+	if fresh or _looked != _toward:
+		_looked = _toward
+		for decor in get_tree().get_nodes_in_group("wall_decor"):  # nothing may hang over a wall that is cut down
+			decor.visible = _toward.dot(decor.get_meta("out")) <= SIDE_ON
 	_building = building_at(lp.position) if lp else Rect2()
 	if _indoor_view != null:
 		_indoor_view.update(delta, lp, _building, here)
@@ -623,11 +670,13 @@ func _update_roofs(delta: float) -> void:
 				gone[r] = true
 	elif _indoor_view != null and _indoor_view.peeked_building().has_area():
 		gone[_indoor_view.peeked_building()] = true
-	for roof in get_tree().get_nodes_in_group("roofs"):
-		roof.visible = not gone.has(_footprint(roof))
-	for storey in get_tree().get_nodes_in_group("storeys"):
-		var r := _footprint(storey)
-		storey.visible = not gone.has(r) or r == _building and storey.get_meta("floor") <= here
+	if not gone.is_empty() or _was_gone:  # else every building is whole, and was
+		for roof in get_tree().get_nodes_in_group("roofs"):
+			roof.visible = not gone.has(_footprint(roof))
+		for storey in get_tree().get_nodes_in_group("storeys"):
+			var r := _footprint(storey)
+			storey.visible = not gone.has(r) or r == _building and storey.get_meta("floor") <= here
+	_was_gone = not gone.is_empty()
 	for node in _ground_nodes.values() + _built_nodes.values():  # loot bags can lie upstairs
 		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5 \
 			and (_building.has_point(Vector2(node.position.x, node.position.z)) or can_see(node.position))
@@ -843,7 +892,8 @@ func _update_street_lights() -> void:
 
 ## Pathfinding grids (host only). A grid per floor per player covers the chunks around them and is rebuilt when
 ## they cross into another chunk, so memory stays flat however big the map is. Upper floors are solid
-## except where a loaded building has a floor.
+## except where a loaded building has a floor. One that only moves on a chunk is made over several frames
+## (_work_on_grid), and the old one serves until then.
 func _sync_grids(radius: int) -> void:
 	var seen := {}
 	for p in get_tree().get_nodes_in_group("players"):
@@ -853,27 +903,67 @@ func _sync_grids(radius: int) -> void:
 		var g: Dictionary = _grids.get(id, {})
 		if not g.is_empty() and g["chunk"] == pc and g["radius"] == radius:
 			continue
-		var floors: Array = []
-		for f in 3:
-			var a := AStarGrid2D.new()
-			a.region = Rect2i((pc - Vector2i(radius, radius)) * MAP.CHUNK,
-				Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
-			a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-			a.update()
-			if f > 0:
-				a.fill_solid_region(a.region, true)
-			floors.append(a)
-		for c in _chunks:
-			var chunk: Node3D = _chunks[c]
-			_mark_cells(floors[0], chunk.get_meta("solid"), true)
-			_mark_weights(floors[0], chunk.get_meta("weighted"), 4.0)
-			var upper: Dictionary = chunk.get_meta("upper")
-			for f in upper:
-				_mark_floor(floors[f], upper[f], true)
-		_grids[id] = {"chunk": pc, "radius": radius, "astar": floors}
+		var next := {"id": id, "chunk": pc, "radius": radius, "astar": [], "todo": []}
+		var near: bool = not g.is_empty() and g["radius"] == radius \
+			and maxi(absi(g["chunk"].x - pc.x), absi(g["chunk"].y - pc.y)) <= 1
+		if near:
+			if _next_grid.is_empty():  # else it is this one's turn later
+				_next_grid = next
+			continue
+		while not _grid_step(next):
+			pass
+		_grids[id] = next
 	for id in _grids.keys():
 		if not seen.has(id):
 			_grids.erase(id)
+
+
+## Part of the next path grid, at most GRID_BUDGET_USEC of it. A chunk that loads or unloads meanwhile is marked in it
+## too (_all_grids).
+func _work_on_grid() -> void:
+	var t0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t0 < GRID_BUDGET_USEC:
+		if _grid_step(_next_grid):
+			if _grids.has(_next_grid["id"]):  # else that player left
+				_grids[_next_grid["id"]] = _next_grid
+			_next_grid = {}
+			return
+
+
+## Makes one floor of `g`, or once it has them all marks one chunk on them. True when nothing is left.
+func _grid_step(g: Dictionary) -> bool:
+	var floors: Array = g["astar"]
+	if floors.size() < 3:
+		var a := AStarGrid2D.new()
+		var radius: int = g["radius"]
+		a.region = Rect2i((g["chunk"] - Vector2i(radius, radius)) * MAP.CHUNK,
+			Vector2i(radius * 2 + 1, radius * 2 + 1) * MAP.CHUNK)
+		a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		a.update()
+		if not floors.is_empty():
+			a.fill_solid_region(a.region, true)
+		floors.append(a)
+		if floors.size() == 3:
+			g["todo"] = _chunks.keys()  # from now on _all_grids has it, so later ones are not missed
+		return false
+	if g["todo"].is_empty():
+		return true
+	var chunk: Node3D = _chunks.get(g["todo"].pop_back())
+	if chunk != null:
+		_mark_cells(floors[0], chunk.get_meta("solid"), true)
+		_mark_weights(floors[0], chunk.get_meta("weighted"), 4.0)
+		var upper: Dictionary = chunk.get_meta("upper")
+		for f in upper:
+			_mark_floor(floors[f], upper[f], true)
+	return false
+
+
+## Every grid whose floors are all made, the one in the making too.
+func _all_grids() -> Array:
+	var out := _grids.values()
+	if not _next_grid.is_empty() and _next_grid["astar"].size() == 3:
+		out.append(_next_grid)
+	return out
 
 
 func _mark_cells(a: AStarGrid2D, cells: Array, solid: bool) -> void:
@@ -899,19 +989,19 @@ func _mark_floor(a: AStarGrid2D, info: Dictionary, loaded: bool) -> void:
 
 
 func _set_cells(cells: Array, solid: bool) -> void:
-	for id in _grids:
-		_mark_cells(_grids[id]["astar"][0], cells, solid)
+	for g in _all_grids():
+		_mark_cells(g["astar"][0], cells, solid)
 
 
 func _set_weights(cells: Array, weight: float) -> void:
-	for id in _grids:
-		_mark_weights(_grids[id]["astar"][0], cells, weight)
+	for g in _all_grids():
+		_mark_weights(g["astar"][0], cells, weight)
 
 
 func _set_upper(upper: Dictionary, loaded: bool) -> void:
-	for id in _grids:
+	for g in _all_grids():
 		for f in upper:
-			_mark_floor(_grids[id]["astar"][f], upper[f], loaded)
+			_mark_floor(g["astar"][f], upper[f], loaded)
 
 
 ## The floor grids that cover both cells, or an empty array.
@@ -1538,6 +1628,17 @@ func window_looks(pos: Vector3, size: Vector3) -> Array:
 	return Windows.spots(pos, size).map(func(at): return Windows.look(window_info(Windows.id_of(at, floor_no))))
 
 
+## The walls with windows that window_near may find something in: all of them are too many to go through every tick.
+func _walls_near(pos: Vector3) -> Array:
+	var count := get_tree().get_node_count_in_group("windowed_walls")
+	if count != _walls_count or pos.distance_squared_to(_walls_at) > 1.0 or not _walls.all(is_instance_valid):
+		_walls_count = count
+		_walls_at = pos
+		_walls = get_tree().get_nodes_in_group("windowed_walls").filter(func(w):
+			return Vector2(w.position.x - pos.x, w.position.z - pos.z).length() <= w.size.x + w.size.z + WALLS_REACH)
+	return _walls
+
+
 ## The ground floor window within `reach` of `p`, or {}: {id, at: Vector3, out: Vector2, outside: bool}.
 func window_near(p: Node3D, reach: float = Windows.REACH) -> Dictionary:
 	if GEOM.floor_of(p.position.y) != 0:
@@ -1546,7 +1647,7 @@ func window_near(p: Node3D, reach: float = Windows.REACH) -> Dictionary:
 	var facing := Vector2(sin(p.rotation.y), cos(p.rotation.y))
 	var best := reach
 	var out := {}
-	for w in get_tree().get_nodes_in_group("windowed_walls"):
+	for w in _walls_near(p.position):
 		if w.global_position.y > GEOM.STOREY or Vector2(w.position.x, w.position.z).distance_to(at) > w.size.x + w.size.z + reach:
 			continue
 		for spot: Vector2 in Windows.spots(w.global_position, w.size):
@@ -3139,7 +3240,13 @@ func _process(delta: float) -> void:
 	if _chunk_timer <= 0.0:
 		_chunk_timer = 0.5
 		_update_chunks()
-	if not loading:
+	elif not _leaving.is_empty():
+		var c: Vector2i = _leaving.pop_back()
+		if _chunks.has(c):
+			_unload_chunk(c)
+	elif not _next_grid.is_empty():
+		_work_on_grid()
+	elif not loading:
 		_stream_one_chunk()
 	_update_roofs(delta)
 	_update_silhouettes(delta)

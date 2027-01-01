@@ -129,6 +129,11 @@ static func _material() -> ShaderMaterial:
 ## The material for the chunk whose min corner is `corner`, `size` m square. `layers` holds, for this chunk and its
 ## neighbours: roads, soil, water, tracks, trails ([Rect2i]), paddy ([[Rect2i, tone]]) and forest ([[Rect2i, 1 or 2]]).
 static func material(corner: Vector2i, size: int, layers: Dictionary) -> ShaderMaterial:
+	return painted(corner, size, masks(corner, size, layers))
+
+
+## The two mask images of that material, empty where there is only grass. Touches nothing shared: any thread may call it.
+static func masks(corner: Vector2i, size: int, layers: Dictionary) -> Array[Image]:
 	var n := size + MARGIN * 2
 	var first := corner - Vector2i(MARGIN, MARGIN)
 	var area := Rect2i(first, Vector2i(n, n))
@@ -136,9 +141,7 @@ static func material(corner: Vector2i, size: int, layers: Dictionary) -> ShaderM
 	var all: Array = layers["roads"] + layers["soil"] + layers["water"] + layers["tracks"] + layers["trails"] + paddy \
 		+ layers["forest"].map(func(p): return p[0])
 	if not all.any(func(r): return area.intersects(r)):
-		if _plain == null:
-			_plain = _material()
-		return _plain
+		return []
 	var full := func(rects: Array) -> Array: return rects.map(func(r): return [r, 255])
 	var mask := _image(area, [full.call(layers["roads"]), full.call(layers["soil"]), full.call(layers["water"]),
 		layers["forest"].map(func(p): return [p[0], 128 if p[1] == 1 else 255])])
@@ -146,11 +149,20 @@ static func material(corner: Vector2i, size: int, layers: Dictionary) -> ShaderM
 	var tones: Array = layers["paddy"].map(func(p): return [p[0].grow(1), p[1] * 80])
 	tones.append_array(layers["paddy"].map(func(p): return [p[0], p[1] * 80]))
 	var ways := _image(area, [full.call(paddy), tones, full.call(layers["tracks"]), full.call(layers["trails"])], 1)
+	return [mask, ways]
+
+
+## The material for what masks() returned.
+static func painted(corner: Vector2i, size: int, images: Array[Image]) -> ShaderMaterial:
+	if images.is_empty():
+		if _plain == null:
+			_plain = _material()
+		return _plain
 	var mat := _material()
-	mat.set_shader_parameter("mask", ImageTexture.create_from_image(mask))
-	mat.set_shader_parameter("ways", ImageTexture.create_from_image(ways))
-	mat.set_shader_parameter("corner", Vector2(first))
-	mat.set_shader_parameter("cells", float(n))
+	mat.set_shader_parameter("mask", ImageTexture.create_from_image(images[0]))
+	mat.set_shader_parameter("ways", ImageTexture.create_from_image(images[1]))
+	mat.set_shader_parameter("corner", Vector2(corner - Vector2i(MARGIN, MARGIN)))
+	mat.set_shader_parameter("cells", float(size + MARGIN * 2))
 	mat.set_shader_parameter("painted", 1.0)
 	return mat
 

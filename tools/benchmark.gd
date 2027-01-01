@@ -1,8 +1,9 @@
 extends SceneTree
 ## Walks a scripted route across a map in a real game world and reports frame time, chunk build cost, memory.
-## Usage: godot [--headless] --path . --script res://tools/benchmark.gd -- [map] [speed m/s] [view distance 0-3] [drive]
+## Usage: godot [--headless] --path . --script res://tools/benchmark.gd -- [map] [speed m/s] [view distance 0-3] [drive] [terraces]
 ## With `drive` (City and suburb) the map's drive line is driven in a real sedan at its top speed (City: along the CBD
 ## street z = -29; suburb: 3 km of the highway, its widest road), with vehicle streaming on, then 8 more vehicles are made at once to measure what loaded vehicles cost in memory.
+## maps/ulap has two routes: through its deepest forest, and with `terraces` over its densest rice terraces.
 ## Without --headless it also reports draw calls (headless renders nothing, so GPU time is not measured).
 ## It also reports how long a new world takes to be ready: from hosting until the player is in it and every chunk
 ## around them is built.
@@ -16,6 +17,9 @@ const HIGHWAY := [Vector3(497, 0, -1175), Vector3(443, 0, -1057), Vector3(387, 0
 	Vector3(105, 0, 166), Vector3(97, 0, 333), Vector3(90, 0, 460), Vector3(84, 0, 599), Vector3(76, 0, 747),
 	Vector3(68, 0, 907), Vector3(60, 0, 1086), Vector3(55, 0, 1215), Vector3(46, 0, 1379), Vector3(34, 0, 1632)]
 
+const FOREST := [Vector3(-320, 0, -2000), Vector3(-320, 0, -1400), Vector3(200, 0, -1400)]
+const TERRACES := [Vector3(-416, 0, 3050), Vector3(-416, 0, 3600), Vector3(-1150, 0, 2860)]
+
 const DriveHelper := preload("res://tests/drive_helper.gd")
 const CITY_DRIVE := [Vector3(-440, 0, -29), Vector3(-96, 0, -29)]  # the CBD street, west end to east end
 const WAYPOINT_REACH := 9.0  # meters ahead that a drive steers at
@@ -28,6 +32,7 @@ var player
 var world
 var leg := 0
 var times: Array[float] = []
+var stalls17 := 0
 var stalls33 := 0
 var stalls100 := 0
 var peak_mem := 0.0
@@ -74,6 +79,8 @@ func _process(_engine_delta: float) -> bool:
 		if map_name == "suburb":
 			route = HIGHWAY
 			drive_line = HIGHWAY
+		elif map_name == "ulap":
+			route = TERRACES if args.has("terraces") else FOREST
 		host_usec = Time.get_ticks_usec()
 		var net = root.get_node("/root/Net")
 		net.pending_load = {}
@@ -111,6 +118,8 @@ func _process(_engine_delta: float) -> bool:
 	times.append(delta * 1000.0)
 	if frames % 300 == 0:
 		print("... leg %d, pos %s, chunks %d, last frame %.1f ms" % [leg, str(player.position.round()), world._chunks.size(), delta * 1000.0])
+	if delta > 0.0167:
+		stalls17 += 1
 	if delta > 0.1:
 		stalls100 += 1
 	elif delta > 0.033:
@@ -211,7 +220,7 @@ func _report() -> void:
 			root.get_node("/root/Settings").view_distance, root.get_node("/root/Settings").load_radius()],
 		"frames %d in %.1f s" % [n, float(Time.get_ticks_usec() - started_usec) / 1e6],
 		"frame ms: avg %.2f, p50 %.2f, p95 %.2f, p99 %.2f, max %.2f" % [total / n, sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1]],
-		"frames over 33 ms: %d, over 100 ms: %d" % [stalls33 + stalls100, stalls100],
+		"frames over 17 ms: %d, over 33 ms: %d, over 100 ms: %d" % [stalls17, stalls33 + stalls100, stalls100],
 		"chunks built %d, main-thread ms: avg %.2f, max %.2f; most chunks loaded at once %d" % [cs["built"], cs["total_ms"] / maxf(1.0, cs["built"]), cs["max_ms"], peak_chunks],
 		"peak static memory %.0f MB, peak nodes %d, peak draw calls %d%s" % [peak_mem, peak_nodes, peak_draw, " (headless: not measured)" if DisplayServer.get_name() == "headless" else ""],
 		"zombies at end %d" % get_nodes_in_group("zombies").size(),

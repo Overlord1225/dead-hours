@@ -22,6 +22,7 @@ const FENCE_H := 1.2  # free standing walls: mesh and collision
 const FENCE_COLOR := Color(0.45, 0.47, 0.42)
 const POST := Vector3(0.4, 1.6, 0.4)  # at each end of a gate; only drawn
 const STEPS := 10  # per flight
+const CONTAINERS_AT_ONCE := 12  # in one job
 const HOME_KINDS := ["house", "shack", "rowhouse", "apartment", "farm"]
 # finish: [colour, tile size in m (x, z), how far each row is shifted, how strong the stains are]
 const FINISHES := {
@@ -43,6 +44,8 @@ static var _floors := {}  # finish or colour -> ShaderMaterial
 var world: Node
 var _cube: Array  # the mesh arrays of a 1 m cube, scaled into every merged box
 var _fed := {}  # ids of the homes that have their supper on a table already
+var _ahead := {}  # chunk -> what draw_ahead() made of it on a worker thread, null while that runs. Guarded by _mutex
+var _mutex := Mutex.new()
 
 
 func _init(w_: Node) -> void:
@@ -50,6 +53,89 @@ func _init(w_: Node) -> void:
 	Windows.barred.clear()
 	Ground.concrete = GameState.map_name in ["city", "suburb"] or world.map.theme == "mountain"
 	Ground._plain = null  # made again with this map's roads
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for c in _ahead:
+			_free_labels(_ahead[c])
+
+
+## Starts to read and draw chunk `c` on a worker thread, unless that was done. ready() tells when begin() can have it.
+func prepare(c: Vector2i) -> void:
+	_mutex.lock()
+	var known := _ahead.has(c)
+	if not known:
+		_ahead[c] = null
+	_mutex.unlock()
+	if known:
+		return
+	var map: RefCounted = world.map  # the world may be gone before the worker is done
+	WorkerThreadPool.add_task(func():
+		var made := draw_ahead(c, map.plan(c), map)
+		_mutex.lock()
+		var wanted: bool = _ahead.has(c) and _ahead[c] == null
+		if wanted:
+			_ahead[c] = made
+		_mutex.unlock()
+		if not wanted:
+			_free_labels(made))
+
+
+func ready(c: Vector2i) -> bool:
+	_mutex.lock()
+	var done: bool = _ahead.get(c) != null
+	_mutex.unlock()
+	return done
+
+
+## Throws away what was prepared for chunks that are not in `wanted` any more.
+func forget_all_but(wanted: Array) -> void:
+	_mutex.lock()
+	for c in _ahead.keys():
+		if not wanted.has(c):
+			_free_labels(_ahead[c])
+			_ahead.erase(c)
+	_mutex.unlock()
+
+
+static func _free_labels(made: Variant) -> void:
+	if made != null:
+		for label: Label3D in made["street"]["labels"]:
+			label.free()
+
+
+## The slow part of a chunk that needs no scene: the masks of its ground and the shapes of its trees, yards, wrecks and
+## street. Reads only the plan and the map, so that any thread may call it.
+static func draw_ahead(c: Vector2i, plan: Dictionary, map: RefCounted) -> Dictionary:
+	var area := Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))
+	var layers := {"roads": [], "soil": [], "water": [], "trails": [], "tracks": [], "paddy": [], "forest": []}
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var cell := c + Vector2i(x, z)
+			var near: Dictionary = map.ground_rects(cell)
+			for key in ["roads", "soil", "water", "trails", "tracks", "paddy"]:
+				layers[key].append_array(near[key])
+			if near["forest"] > 0:
+				layers["forest"].append([Rect2i(cell * MAP.CHUNK, Vector2i(MAP.CHUNK, MAP.CHUNK)), near["forest"]])
+	# All the yard things of a chunk are one mesh, and all its trees another, which opens up over the player's building.
+	var trees := Exterior.Shape.new()
+	var outdoors := Exterior.Shape.new()
+	var props := Exterior.yards(outdoors, plan, area)
+	for t in plan["trees"]:
+		Exterior.tree(trees, t, plan["forest"] if plan["theme"] == "mountain" else -1)
+	props.append_array(Exterior.ruin(outdoors, plan, area))
+	var beyond: Array = []
+	for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+		beyond.append_array(map.ground_rects(c + off)["roads"].map(func(r): return Rect2(r)))
+	var here: String = map.zone_at((c.x + 0.5) * MAP.CHUNK, (c.y + 0.5) * MAP.CHUNK).get("id", "")
+	var entrances: Array = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].filter(func(e):
+		return map.zone_at((c.x + 0.5 + e.x) * MAP.CHUNK, (c.y + 0.5 + e.y) * MAP.CHUNK).get("id", "") != here)
+	var things := Exterior.Shape.new()
+	var street: Dictionary = Street.build(things, plan, area, props, beyond, entrances)
+	props.append_array(street["solids"])
+	return {"masks": Ground.masks(c * MAP.CHUNK, MAP.CHUNK, layers), "trees": trees, "outdoors": outdoors, "things": things,
+		"props": props, "street": street}
 
 
 ## Returns the chunk node. Fills `solid` (ground cells blocked for pathing), `weighted` (ground cells to avoid),
@@ -64,68 +150,73 @@ func build(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 
 
 ## The same in parts, so that world.gd can spread a chunk over frames: {chunk, jobs: [Callable]}. The chunk is whole,
-## and its arrays filled, when every job has run in order.
+## and its arrays filled, when every job has run in order. Takes what prepare() made, else makes it now.
 func begin(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: Array, stairs: Array,
 		upper: Dictionary) -> Dictionary:
+	_mutex.lock()
+	var made: Variant = _ahead.get(c)
+	if made != null:
+		_ahead.erase(c)
+	_mutex.unlock()
+	if made == null:
+		made = draw_ahead(c, plan, world.map)
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [c.x, c.y]
-	_build_ground(chunk, c)
-	# Water and free standing walls are many: each kind is one mesh (and one body) per chunk.
-	_build_water(chunk, plan["water"], solid)
 	var storeys: Array = []
 	var view: Array = []  # the walls and doors that can fade (world.gd)
-	var jobs: Array = []
+	var cids: Array = []
+	chunk.set_meta("view", view)
+	chunk.set_meta("container_ids", cids)
+	var jobs: Array = [_build_ground.bind(chunk, c, made["masks"]),
+		# Water and free standing walls are many: each kind is one mesh (and one body) per chunk.
+		_build_water.bind(chunk, plan["water"], solid)]
 	for b in plan["buildings"]:
 		jobs.append(_build_building.bind(chunk, c, b, solid, weighted, rects, stairs, upper, storeys, view))
-	chunk.set_meta("view", view)
-	jobs.append(_build_rest.bind(chunk, c, plan, solid, upper, storeys))
+	jobs.append(_build_fences.bind(chunk, plan, solid))
+	for i in range(0, plan["containers"].size(), CONTAINERS_AT_ONCE):
+		jobs.append(_build_containers.bind(chunk, plan, plan["containers"].slice(i, i + CONTAINERS_AT_ONCE), solid, upper,
+			storeys, cids))
+	jobs.append(_build_growth.bind(chunk, c, plan, solid, made))
+	jobs.append(_build_props.bind(chunk, made["props"], solid))
+	jobs.append(_build_street.bind(chunk, c, solid, cids, made))
+	for label: Label3D in made["street"]["labels"]:
+		chunk.add_child(label)
 	return {"chunk": chunk, "jobs": jobs}
 
 
-## What stands around and inside the buildings.
-func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upper: Dictionary, storeys: Array) -> void:
+func _build_fences(chunk: Node3D, plan: Dictionary, solid: Array) -> void:
 	_build_walls(chunk, plan["walls"], solid)
 	_add_boxes(chunk, "Posts", plan["posts"].map(func(p): return AABB(Vector3(p.x - POST.x * 0.5, 0.0, p.y - POST.z * 0.5), POST)),
 		world._mat(FENCE_COLOR))
-	var cids: Array = []
-	for ct in plan["containers"]:
+
+
+func _build_containers(chunk: Node3D, plan: Dictionary, some: Array, solid: Array, upper: Dictionary, storeys: Array,
+		cids: Array) -> void:
+	for ct in some:
 		var f: int = ct["floor"]
 		if f == 0:
 			_build_container(chunk, ct, solid, plan["buildings"])
 		else:
 			_build_container(_storey_at(storeys, f, ct["pos"], chunk), ct, _upper_of(upper, f)["solid"], plan["buildings"])
 		cids.append(ct["id"])
-	chunk.set_meta("container_ids", cids)
-	# All the yard things of a chunk are one mesh, and all its trees another, which opens up over the player's building.
-	var trees := Exterior.Shape.new()
-	var outdoors := Exterior.Shape.new()
-	var props := Exterior.yards(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)))
-	var mountain: bool = plan["theme"] == "mountain"
+
+
+## Trees, and what the mountains add.
+func _build_growth(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, made: Dictionary) -> void:
 	_build_trees(chunk, plan["trees"], solid)
-	for t in plan["trees"]:
-		Exterior.tree(trees, t, plan["forest"] if mountain else -1)
-	Mountain.build(chunk, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)), solid, outdoors)
-	chunk.add_child(trees.node("Trees", Exterior.tree_material()))
-	props.append_array(Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))))
-	var beyond: Array = []
-	for off in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
-		beyond.append_array(world.map.ground_rects(c + off)["roads"].map(func(r): return Rect2(r)))
-	var here: String = world.map.zone_at((c.x + 0.5) * MAP.CHUNK, (c.y + 0.5) * MAP.CHUNK).get("id", "")
-	var entrances: Array = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].filter(func(e):
-		return world.map.zone_at((c.x + 0.5 + e.x) * MAP.CHUNK, (c.y + 0.5 + e.y) * MAP.CHUNK).get("id", "") != here)
-	var things := Exterior.Shape.new()
-	var street: Dictionary = Street.build(things, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)), props,
-		beyond, entrances)
-	props.append_array(street["solids"])
-	_build_props(chunk, props, solid)
-	for p in props:
+	Mountain.build(chunk, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)), solid, made["outdoors"])
+	chunk.add_child(made["trees"].node("Trees", Exterior.tree_material()))
+	chunk.add_child(made["outdoors"].node("Outdoors"))
+
+
+func _build_street(chunk: Node3D, c: Vector2i, solid: Array, cids: Array, made: Dictionary) -> void:
+	for p in made["props"]:
 		if p.get("wreck", false):  # its trunk can be searched
 			chunk.add_child(WreckTrunk.make(p))
-	chunk.add_child(outdoors.node("Outdoors"))
+	var things: Exterior.Shape = made["things"]
 	if not things.verts.is_empty():
 		chunk.add_child(things.node("Street", Grit.street_material()))
-	for label: Label3D in street["labels"]:
-		chunk.add_child(label)
+	var street: Dictionary = made["street"]
 	var glow: MeshInstance3D = Street.glow(street["lamps"])
 	if glow != null:
 		chunk.add_child(glow)
@@ -165,21 +256,12 @@ func _build_props(chunk: Node3D, props: Array, solid: Array) -> void:
 	chunk.add_child(body)
 
 
-func _build_ground(chunk: Node3D, c: Vector2i) -> void:
-	var layers := {"roads": [], "soil": [], "water": [], "trails": [], "tracks": [], "paddy": [], "forest": []}
-	for x in range(-1, 2):
-		for z in range(-1, 2):
-			var cell := c + Vector2i(x, z)
-			var near: Dictionary = world.map.ground_rects(cell)
-			for key in ["roads", "soil", "water", "trails", "tracks", "paddy"]:
-				layers[key].append_array(near[key])
-			if near["forest"] > 0:
-				layers["forest"].append([Rect2i(cell * MAP.CHUNK, Vector2i(MAP.CHUNK, MAP.CHUNK)), near["forest"]])
+func _build_ground(chunk: Node3D, c: Vector2i, masks: Array[Image]) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(MAP.CHUNK, MAP.CHUNK)
 	var m := MeshInstance3D.new()
 	m.mesh = plane
-	m.material_override = Ground.material(c * MAP.CHUNK, MAP.CHUNK, layers)
+	m.material_override = Ground.painted(c * MAP.CHUNK, MAP.CHUNK, masks)
 	m.position = Vector3((c.x + 0.5) * MAP.CHUNK, 0.0, (c.y + 0.5) * MAP.CHUNK)
 	chunk.add_child(m)
 

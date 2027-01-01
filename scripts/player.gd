@@ -210,6 +210,11 @@ var _body_how := ""
 var _body_t := 0.0
 
 var _near: Node3D
+const THINGS_REACH := 6.0  # m: over VEHICLE_RANGE by the metre one may walk before they are looked up again, and then some
+var _things: Array = []  # see _things_near
+var _things_at := Vector3.INF
+var _things_count := -1
+var _things_until := 0
 var _window := {}  # the window in reach, when nothing else is (world.window_near)
 var _window_press := {}  # the window USE is being held at: a tap looks, a hold forces the way
 var _window_hold := 0.0
@@ -1700,12 +1705,25 @@ func _reach_of(n: Node3D) -> float:
 	return INTERACT_RANGE
 
 
+## The things to use within a few metres. All of them, in every loaded chunk, are too many to go through every tick.
+func _things_near() -> Array:
+	var count := get_tree().get_node_count_in_group("interactables")
+	if count != _things_count or global_position.distance_squared_to(_things_at) > 1.0 or Time.get_ticks_msec() > _things_until \
+			or not _things.all(is_instance_valid):  # one was swapped for another
+		_things_count = count
+		_things_at = global_position
+		_things_until = Time.get_ticks_msec() + 250  # vehicles and bodies move
+		_things = get_tree().get_nodes_in_group("interactables").filter(func(n):
+			return n.global_position.distance_squared_to(_things_at) < THINGS_REACH * THINGS_REACH)
+	return _things
+
+
 func _update_near() -> void:
 	_near = null
 	_window = {}
 	var best := INF
 	var facing := Vector2(sin(rotation.y), cos(rotation.y))
-	for n in get_tree().get_nodes_in_group("interactables"):
+	for n in _things_near():
 		if n.has_method("wants") and not n.wants(self):
 			continue
 		var d: float = n.global_position.distance_to(global_position)
