@@ -3,7 +3,8 @@ extends Node
 ## Item types: food, drink, medical, melee, firearm, ammo, tool, material, kit, clothing, seed, fuel.
 ## Optional keys: "spoil" (game hours until rotten), "raw" (eating it hurts), "treat" ("wound"/"fracture"),
 ## clothing: "slot" (head/torso/legs/feet/belt/back), "warmth", "protect", "rain" (waterproof), "style" (how it
-## is drawn, see character_data), "carry" (kg more carried while worn), "tear" (cloth it tears into).
+## is drawn, see character_data), "carry" (kg more carried while worn), "tear" (cloth it tears into),
+## "layer" (a top worn over another: "mid" or "outer", see wear_slot).
 
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 
@@ -132,9 +133,9 @@ const ITEMS := {
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
 	# --- clothing
 	"tshirt": {"name": "T-shirt", "type": "clothing", "slot": "torso", "weight": 0.2, "stack": 1, "warmth": 0.12, "protect": 0.03, "durability": 30, "color": "#d6d6d6", "style": "tshirt", "tear": 2},
-	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "durability": 60, "color": "#3d5a80", "style": "jacket", "tear": 4},
-	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "durability": 100, "color": "#3b2a20", "style": "jacket"},
-	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "durability": 50, "color": "#e0b020", "style": "hoodie"},
+	"jacket": {"name": "Jacket", "type": "clothing", "slot": "torso", "layer": "outer", "weight": 0.9, "stack": 1, "warmth": 0.45, "protect": 0.2, "durability": 60, "color": "#3d5a80", "style": "jacket", "tear": 4},
+	"leather_jacket": {"name": "Leather jacket", "type": "clothing", "slot": "torso", "layer": "outer", "weight": 1.5, "stack": 1, "warmth": 0.4, "protect": 0.5, "durability": 100, "color": "#3b2a20", "style": "jacket"},
+	"raincoat": {"name": "Raincoat", "type": "clothing", "slot": "torso", "layer": "outer", "weight": 0.6, "stack": 1, "warmth": 0.25, "protect": 0.1, "rain": true, "durability": 50, "color": "#e0b020", "style": "hoodie"},
 	"jeans": {"name": "Jeans", "type": "clothing", "slot": "legs", "weight": 0.6, "stack": 1, "warmth": 0.2, "protect": 0.2, "durability": 60, "color": "#2f4a7a", "style": "jeans", "tear": 3},
 	"cargo_pants": {"name": "Cargo pants", "type": "clothing", "slot": "legs", "weight": 0.7, "stack": 1, "warmth": 0.25, "protect": 0.25, "durability": 70, "color": "#5a5a3a", "style": "cargo", "tear": 3},
 	"sneakers": {"name": "Sneakers", "type": "clothing", "slot": "feet", "weight": 0.5, "stack": 1, "warmth": 0.1, "protect": 0.05, "durability": 50, "color": "#eeeeee", "style": "sneakers"},
@@ -149,9 +150,9 @@ const ITEMS := {
 	"jersey_shorts": {"name": "Jersey shorts", "type": "clothing", "slot": "legs", "weight": 0.2, "stack": 1, "warmth": 0.05, "protect": 0.02, "durability": 30, "color": "#c59b34", "style": "jersey_shorts", "tear": 1},
 	"school_skirt": {"name": "School skirt", "type": "clothing", "slot": "legs", "weight": 0.3, "stack": 1, "warmth": 0.08, "protect": 0.03, "durability": 40, "color": "#26345c", "style": "school_skirt", "tear": 2},
 	"school_trousers": {"name": "School trousers", "type": "clothing", "slot": "legs", "weight": 0.5, "stack": 1, "warmth": 0.15, "protect": 0.1, "durability": 50, "color": "#a89674", "style": "school_trousers", "tear": 3},
-	"hoodie": {"name": "Hoodie", "type": "clothing", "slot": "torso", "weight": 0.7, "stack": 1, "warmth": 0.35, "protect": 0.12, "tear": 4, "durability": 50, "color": "#55606b", "style": "hoodie"},
+	"hoodie": {"name": "Hoodie", "type": "clothing", "slot": "torso", "layer": "mid", "weight": 0.7, "stack": 1, "warmth": 0.35, "protect": 0.12, "tear": 4, "durability": 50, "color": "#55606b", "style": "hoodie"},
 	"long_sleeve": {"name": "Long-sleeved shirt", "type": "clothing", "slot": "torso", "weight": 0.3, "stack": 1, "warmth": 0.2, "protect": 0.06, "tear": 3, "durability": 35, "color": "#7a8a6a", "style": "long_sleeve"},
-	"work_vest": {"name": "Work vest", "type": "clothing", "slot": "torso", "weight": 0.4, "stack": 1, "warmth": 0.1, "protect": 0.1, "tear": 2, "durability": 50, "color": "#d97a34", "style": "vest"},
+	"work_vest": {"name": "Work vest", "type": "clothing", "slot": "torso", "layer": "mid", "weight": 0.4, "stack": 1, "warmth": 0.1, "protect": 0.1, "tear": 2, "durability": 50, "color": "#d97a34", "style": "vest"},
 	"work_pants": {"name": "Work pants", "type": "clothing", "slot": "legs", "weight": 0.8, "stack": 1, "warmth": 0.22, "protect": 0.3, "tear": 3, "durability": 80, "color": "#4a4a52", "style": "work"},
 	"shorts": {"name": "Shorts", "type": "clothing", "slot": "legs", "weight": 0.25, "stack": 1, "warmth": 0.05, "protect": 0.03, "tear": 1, "durability": 30, "color": "#7a6a4a", "style": "shorts"},
 	"rubber_boots": {"name": "Rubber boots", "type": "clothing", "slot": "feet", "weight": 0.9, "stack": 1, "warmth": 0.15, "protect": 0.25, "durability": 70, "color": "#2f4a3a", "style": "rubber_boots"},
@@ -238,6 +239,16 @@ func info(id: String) -> Dictionary:
 			_key_info[id] = VehicleDB.key_info(id)
 		return _key_info[id]
 	return {}
+
+
+## The tops, innermost first: one of each may be worn at once.
+const TOP_LAYERS := ["torso", "mid", "outer"]
+
+
+## The place in Inventory.worn this piece of clothing goes, "" for what is not worn.
+func wear_slot(id: String) -> String:
+	var inf := info(id)
+	return str(inf.get("layer", inf.get("slot", "")))
 
 
 func item_name(id: String) -> String:

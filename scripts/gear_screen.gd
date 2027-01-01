@@ -7,9 +7,10 @@ const ItemText := preload("res://scripts/item_text.gd")
 const BodyView := preload("res://scripts/body_view.gd")
 const DragScroll := preload("res://scripts/drag_scroll.gd")
 
-const SLOT_NAMES := {"head": "Head", "torso": "Torso", "weapon": "Weapon", "legs": "Legs", "feet": "Feet",
-	"belt": "Belt", "back": "Back"}
-const LEFT := ["head", "torso", "legs", "feet"]
+const SLOT_NAMES := {"head": "Head", "torso": "Shirt", "mid": "Middle", "outer": "Outer", "weapon": "Weapon", "legs": "Legs",
+	"feet": "Feet", "belt": "Belt", "back": "Back"}
+const LAYERS := ["torso", "mid", "outer"]  # the tops, worn one over another
+const LEFT := ["head", "legs", "feet"]
 const RIGHT := ["weapon", "back", "belt"]
 const SIDE := 124.0
 
@@ -32,8 +33,8 @@ func setup(h) -> void:
 	add_child(stage)
 	var across := UI.hbox(8)
 	stage.add_child(across)
-	var left := _slot_column(LEFT)
-	across.add_child(left)
+	across.add_child(_slot_column(LAYERS))
+	across.add_child(_slot_column(LEFT))
 	var middle := UI.vbox(4)
 	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	across.add_child(middle)
@@ -88,7 +89,7 @@ func _fitting() -> Array:
 		var info: Dictionary = ItemDB.info(str(s["id"]))
 		if picked == "weapon":
 			return info.get("type", "") in ["melee", "firearm"]
-		return info.get("type", "") == "clothing" and info.get("slot", "") == picked)
+		return info.get("type", "") == "clothing" and ItemDB.wear_slot(str(s["id"])) == picked)
 
 
 func _clear(box: Node) -> void:
@@ -155,6 +156,14 @@ func refresh() -> void:
 		off.focus_mode = Control.FOCUS_NONE
 		off.pressed.connect(_take_off)
 		_side.add_child(off)
+	if picked in LAYERS:
+		var weight := 0.0
+		for slot in LAYERS:
+			weight += float(ItemDB.info(str(player.inv.worn.get(slot, {}).get("id", ""))).get("weight", 0.0))
+		_side.add_child(UI.wrapped("All tops: stop %d%% of bites, warmth %d%%, %s." % [roundi(player._protection("torso") * 100.0),
+			roundi(player.layer_warmth() * 100.0), UI.weight_text(weight)], 24, UI.DIM))
+		if player.layer_warmth() > player.WARM_ENOUGH:
+			_side.add_child(UI.wrapped("In the heat this much makes you thirstier.", 24, UI.DIM))
 	_side.add_child(UI.label("In your bag", 30, UI.TEXT, true))
 	var fitting := _fitting()
 	if fitting.is_empty():

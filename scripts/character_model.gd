@@ -1038,7 +1038,7 @@ func _refresh() -> void:
 	var z := variant if _zombie else -1
 	var g: String = _look["gender"]
 	var skin: String = _look["skin"]
-	var top: Array = [g, _look["top"], _look["top_style"], skin, z]
+	var top: Array = [g, _look["top"], _look["top_style"], skin, z, _look.get("under", ""), _look.get("under_style", "")]
 	var worn := [_look["legs_style"]]
 	for key in ["belt", "back", "slung"]:
 		worn.append(_look.get(key, "none"))
@@ -1267,6 +1267,12 @@ func _strap(st: SurfaceTool, rings: Array, x: float, front_low: float, back_low:
 
 # ---------------------------------------------------------------- body
 
+## What shows of the layer beneath an open jacket or a vest.
+func _under_color() -> Color:
+	var c := str(_look.get("under", ""))
+	return Color(c) if c != "" else SHIRT
+
+
 func _build_torso(st: SurfaceTool) -> void:
 	var female: bool = _look["gender"] == "female"
 	var style: String = _look["top_style"]
@@ -1360,7 +1366,7 @@ func _build_torso(st: SurfaceTool) -> void:
 				[0.022, 0.014], t.lightened(0.3))
 	elif style == "jacket":  # open, with a shirt under it
 		_band(st, [front.call(5), front.call(6), front.call(7), front.call(8), front.call(9), front.call(11), front.call(12)],
-			[0.012, 0.016, 0.022, 0.03, 0.038, 0.048, 0.04], SHIRT)
+			[0.012, 0.016, 0.022, 0.03, 0.038, 0.048, 0.04], _under_color())
 		for side in [-1.0, 1.0]:  # lapels
 			var x := Vector3(side, 0, 0)
 			_band(st, [front.call(8) + x * 0.037 + Vector3(0, 0, 0.003), front.call(9) + x * 0.052 + Vector3(0, 0, 0.003),
@@ -1398,7 +1404,13 @@ func _build_arm(st: SurfaceTool, side: float) -> void:
 	var sleeve: float = SLEEVES[style]
 	if _zombie and side > 0.0 and variant % 2 == 1:
 		sleeve *= 0.6
-	var t := SHIRT if style == "vest" else _color("top")
+	var t := _color("top")
+	if style == "vest":  # the sleeves are those of what is under it
+		t = _under_color()
+		var under := str(_look.get("under_style", ""))
+		if under != "":
+			sleeve = SLEEVES[under]
+			bulk = 1.12 if under == "jacket" or under == "hoodie" else 1.0
 	var s := _color("skin")
 	var wrist := -ARM_LENGTH + 0.135  # the hand is 0.135 m
 	var hz := 0.042

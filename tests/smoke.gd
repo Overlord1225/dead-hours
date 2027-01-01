@@ -150,7 +150,7 @@ func _process(_delta: float) -> bool:
 			for s in player.inv.stacks:
 				if s["id"] == "jacket":
 					player.wear_stack(s)
-			check("jacket worn", player.inv.worn.has("torso"))
+			check("jacket worn", player.inv.worn.has("outer"))
 			check("look color updated", player.look_top == "#3d5a80", player.look_top)
 			player.invulnerable = false
 			for i in 12:
