@@ -7,9 +7,9 @@ const Looks := preload("res://scripts/character_model.gd")
 const BODY_SHARE := 0.35  # of bodies have anything on them
 const SECOND_SHARE := 0.15  # of those, a second thing
 const STUCK_SHARE := 0.4  # of wreck trunks need prying
-const STONE_SHARE := 0.2  # of chunks with a road have a few stones on its shoulder
-const STONES_MIN := 2
-const STONES_MAX := 5
+const STONE_SHARE := 0.5  # of chunks with a road have a few stones on its shoulder
+const STONES_MIN := 3
+const STONES_MAX := 8
 
 
 ## The loot table of the body of the zombie of this name: what it wore says who it was.

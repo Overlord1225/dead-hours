@@ -4,7 +4,7 @@ extends Node3D
 const WeaponModels := preload("res://scripts/weapon_models.gd")
 const ItemModels := preload("res://scripts/item_models.gd")
 const GROUND_SIZE := 1.25  # a little over life size, to be made out from the camera
-const STONE_SIZE := 1.8  # stones are small and the colour of the road: larger still
+const STONE_SIZE := 2.4  # stones are small and the colour of the road: larger still
 
 var gid := 0
 var item_id := ""

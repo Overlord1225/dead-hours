@@ -101,8 +101,8 @@ func _process(_delta: float) -> bool:
 			continue
 		chunks += 1
 		var at: Vector2 = s["at"]
-		off = off and (at.y < 10.0 or at.y > 16.0) and absf(at.y - 13.0) < 5.0 and s["count"] >= 2 and s["count"] <= 5
-	check("stones lie beside roads in some chunks", chunks > 40 and chunks < 150 and off, "%d %s" % [chunks, off])
+		off = off and (at.y < 10.0 or at.y > 16.0) and absf(at.y - 13.0) < 5.0 and s["count"] >= 3 and s["count"] <= 8
+	check("stones lie beside roads in some chunks", chunks > 200 and chunks < 300 and off, "%d %s" % [chunks, off])
 	check("not where nothing may lie, nor without a road", extras.stones(5, Vector2i.ZERO, 32, roads, func(_p): return false).is_empty()
 		and extras.stones(5, Vector2i.ZERO, 32, [], func(_p): return true).is_empty())
 	_more_items(db, weapons)
