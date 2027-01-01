@@ -241,7 +241,7 @@ func _build_clothes(page: VBoxContainer) -> void:
 			_color_button(row, r[4], str(r[0]) + " colour")
 		else:
 			var gap := Control.new()  # so that the arrows line up with the rows above
-			gap.custom_minimum_size.x = 120
+			gap.custom_minimum_size.x = 68
 			row.add_child(gap)
 	_shape_row(page, "Towel", "towel", ["No face towel", "Face towel"], CharData.TOWELS)
 
@@ -270,7 +270,7 @@ func _shape_row(page: VBoxContainer, title: String, key: String, names: Array, v
 ## < name >: styles, one at a time.
 func _flipper(row: HBoxContainer, key: String, values: Array, labels: Dictionary) -> void:
 	var l := UI.label("", 26)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.custom_minimum_size.x = 260  # the arrows sit by the name, not across the whole page
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -291,6 +291,10 @@ func _swatch(c: String, side: float) -> Button:
 
 
 func _paint(b: Button, c: Color) -> void:
+	if b.has_meta("ring"):  # a colour button: a ring in the colour worn, nothing inside
+		b.set_meta("ring", c)
+		b.queue_redraw()
+		return
 	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 		var chosen: bool = state.contains("pressed")
 		var s := UI.box(c, int(b.custom_minimum_size.y / 2), 0, 5 if chosen else 3, UI.YELLOW if chosen else UI.BONE)
@@ -304,8 +308,16 @@ func _paint(b: Button, c: Color) -> void:
 
 
 func _color_button(row: HBoxContainer, key: String, title: String) -> void:
-	var b := _swatch("#000000", 68)
-	b.custom_minimum_size.x = 120
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(68, 68)
+	b.set_meta("ring", Color.BLACK)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		var mid := b.size * 0.5
+		var shade := 0.35 if b.disabled else 1.0
+		b.draw_arc(mid, 24.0, 0.0, TAU, 64, Color(UI.BONE, shade), 18.0, true)
+		b.draw_arc(mid, 24.0, 0.0, TAU, 64, Color(b.get_meta("ring"), shade), 12.0, true))
 	b.name = key
 	b.tooltip_text = title
 	# opened by the press itself: it says where the finger is, to tell a slide from a tap

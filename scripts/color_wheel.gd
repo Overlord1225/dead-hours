@@ -10,7 +10,7 @@ const UI := preload("res://scripts/ui.gd")
 const SLID := 30.0  # pixels from where it was pressed before letting go counts as a pick
 const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
-const MAX_RADIUS := 130.0  # pixels: the owner found a ring as big as the panel too large
+const MAX_RADIUS := 115.0  # pixels: the owner found a ring as big as the panel too large
 
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
 var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
@@ -44,7 +44,7 @@ func close() -> void:
 
 
 func _middle() -> Vector2:
-	return size * 0.5
+	return Vector2(size.x - MAX_RADIUS - 40.0, size.y * 0.5)  # in the empty right side, off the choices
 
 
 func _radius() -> float:
@@ -129,8 +129,8 @@ func _draw() -> void:
 		draw_colored_polygon(_segment(i), Color(colors[i]))
 		var edge := Vector2.from_angle(-PI * 0.5 + TAU * (i + 0.5) / colors.size())
 		draw_line(mid + edge * hole, mid + edge * r, UI.INK, 2.0, true)
-	draw_arc(mid, r, 0.0, TAU, 128, UI.INK, 7.0, true)
-	draw_arc(mid, hole, 0.0, TAU, 128, UI.INK, 7.0, true)
+	draw_arc(mid, r, 0.0, TAU, 128, UI.INK, 3.0, true)
+	draw_arc(mid, hole, 0.0, TAU, 128, UI.INK, 3.0, true)
 	draw_arc(mid, r + 5.0, 0.0, TAU, 128, UI.YELLOW, 4.0, true)
 	var worn := colors.find(current)
 	if worn >= 0:
