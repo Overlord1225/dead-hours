@@ -68,6 +68,12 @@ func _run() -> void:
 	net.player_name = "Client" + role
 	net.password_needed.connect(func(wrong): rejections.append("password " + ("wrong" if wrong else "missing")))
 	await process_frame
+	if args.size() > 2 and args[2] != "white":  # the third server, with permadeath
+		net.join_password = PASSWORD
+		await _permadeath(args[2])
+		print("---- client ", role, " done: ", fails, " failure(s) ----")
+		quit(1 if fails > 0 else 0)
+		return
 	if args.size() > 2:  # the second server, with a whitelist
 		net.join_password = PASSWORD
 		if role == "A":
@@ -89,6 +95,26 @@ func _run() -> void:
 		check("joined", false)
 	print("---- client ", role, " done: ", fails, " failure(s) ----")
 	quit(1 if fails > 0 else 0)
+
+
+## "perma": dies, and is refused afterwards. "gone": the same player after a server restart.
+func _permadeath(step: String) -> void:
+	if step == "perma":
+		if not await _join():
+			check("joins the permadeath world", false, str(rejections))
+			return
+		me.invulnerable = false
+		me._die()
+		var line := "This world has permadeath. Your character is gone for good."
+		check("the death screen says only that", await wait(func(): return me.hud._death_label.text == line and not me.hud._respawn_btn.visible), me.hud._death_label.text)
+		await sleep(1.5)
+		me.respawn()
+		await sleep(1.5)
+		check("Respawn does nothing", me.dead)
+		world.leave_game()
+		check("out to the menu", await wait(func(): return current_scene != null and current_scene.name != "World"))
+		await sleep(2.0)
+	check("a dead player is refused", not await _join() and str(rejections).contains("gone for good"), str(rejections))
 
 
 func _whitelist_admin() -> void:
@@ -193,24 +219,15 @@ func _admin() -> void:
 	check("no new loot bag with keep inventory on", _lootbags() == bags, "%d then %d" % [bags, _lootbags()])
 	check("B is back with its things", await wait(func(): return heard_text("kept things"), 40.0), str(heard))
 
-	chat.send("/respawn off")
-	check("respawn is off", await wait(func(): return not net.rules["respawn"]))
-	cue("die_out")
-	check("B dies and is gone", await wait(func(): return other() == null, 30.0))
-	await sleep(8.0)  # B is refused meanwhile
-	check("B stays out, A stays in", other() == null and world.name == "World")
-	chat.send("/revive ClientB")
-	check("B is revived", await wait(func(): return noticed("Revived ClientB.")), str(notices))
-	check("B comes back with its skills", await wait(func(): return heard_text("revived"), 60.0), str(heard))
-	cue("die_stay")
-	check("B dies and stays connected", await wait(func(): return other() != null and other().dead, 20.0))
-	await sleep(1.0)
-	chat.send("/revive ClientB")
-	check("B is brought back without rejoining", await wait(func(): return other() != null and not other().dead, 20.0))
-	await sleep(1.0)
+	for line in ["/respawn off", "/revive ClientB"]:
+		notices.clear()
+		chat.send(line)
+		check("there is no " + line, await wait(func(): return notices.any(func(n): return str(n).contains("Unknown"))), str(notices))
+	notices.clear()
+	chat.send("/difficulty hardcore")
+	check("hardcore is refused without permadeath", await wait(func(): return noticed("Hardcore is always permadeath, and permadeath cannot be changed in this world.")), str(notices))
+	check("and nothing changed", net.rules["respawn"] and net.rules["difficulty"] == "normal", str(net.rules))
 
-	chat.send("/respawn on")
-	await wait(func(): return net.rules["respawn"])
 	chat.send("/keepinventory off")
 	await wait(func(): return not net.rules["keep_inventory"])
 	await _pvp()
@@ -407,25 +424,6 @@ func _on_cue(name: String) -> void:
 			await sleep(1.0)
 			if now == left:
 				chat.send("kept things")
-		"die_out":
-			me.invulnerable = false
-			me._die()
-			check("no respawn button", await wait(func(): return not me.hud._respawn_btn.visible and me.hud._death_label.text.contains("/revive")))
-			me.respawn()
-			await sleep(1.5)
-			check("Respawn does nothing", me.dead)
-			world.leave_game()
-			check("out to the menu", await wait(func(): return current_scene != null and current_scene.name != "World"))
-			check("a rejoin is refused", not await _join() and not rejections.is_empty() and str(rejections.back()).contains("/revive"), str(rejections))
-			var back := false
-			for i in 20:
-				await sleep(2.0)
-				if await _join():
-					back = true
-					break
-			check("rejoins once revived, with the same skills", back and not me.dead and me.skills.lvl("combat") >= 3)
-			await sleep(1.0)
-			chat.send("revived")
 		"pvp_place":
 			me.position = Vector3(floorf(me.position.x / 32.0) * 32.0 + 16.0, 0.0, floorf(me.position.z / 32.0) * 32.0 + 3.0)  # on a road
 			me.health = 100.0
@@ -448,7 +446,3 @@ func _on_cue(name: String) -> void:
 			await sleep(2.0)
 			me.respawn()
 			await wait(func(): return not me.dead)
-		"die_stay":
-			me.invulnerable = false
-			me._die()
-			check("revived where it stands", await wait(func(): return not me.dead and me.health == me.max_health, 20.0))

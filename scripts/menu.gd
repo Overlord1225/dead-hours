@@ -24,7 +24,7 @@ const SWITCHES := [["respawn", "Permadeath"], ["keep_inventory", "Keep items aft
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
 const BACK := {"host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers"}  # else main
-const SWITCH_HINTS := {"respawn": "Dead players stay out until an admin revives them.",
+const SWITCH_HINTS := {"respawn": "Gone for good on death. Cannot be changed later.",
 	"whitelist": "Only the players on your list can join."}
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
@@ -70,6 +70,7 @@ var _solo_go: Button
 var _solo_continue: Button
 var _solo_difficulty: Control
 var _host_filled := ""  # "map/slot" whose settings the Host a game screen shows
+var _host_saved := {}  # the rules stored in that slot's world; {} for an empty slot
 var _host_where: Label  # which map and slot the settings are for
 var _asking: Control  # the "are you sure" box, over everything
 var _creation: Control  # the character screen, made when a new survivor is needed
@@ -576,7 +577,7 @@ func _build_host() -> Control:
 		if permadeath.button_pressed:
 			return
 		permadeath.button_pressed = true
-		_ask("Turn permadeath off?", "Players who die will come back. This world stops being permadeath.", "Turn it off",
+		_ask("Turn permadeath off?", "Players who die will come back. This cannot be changed after the world is created.", "Turn it off",
 			func(): permadeath.button_pressed = false))
 	for e in SENSES:
 		var l := UI.label(e[1], 28)
@@ -989,18 +990,28 @@ func _open_host() -> void:
 	_show("host_map")
 
 
-## Hardcore is always permadeath, so its box cannot be unticked.
+## Hardcore is always permadeath, so its box cannot be unticked. A saved world's box shows what the world was
+## created with and is locked; one without permadeath cannot be turned hardcore.
 func _lock_permadeath() -> void:
 	var box: Button = _host_rules["respawn"]
-	box.disabled = DIFFICULTIES[_host_rules["difficulty"].selected] == "hardcore"
-	if box.disabled:
+	var stored: Variant = Rules.on_off(_host_saved.get("respawn"))
+	if stored == true and DIFFICULTIES[_host_rules["difficulty"].selected] == "hardcore":
+		_host_rules["difficulty"].selected = DIFFICULTIES.find("normal")
+		_status.text = "This world has no permadeath, so it cannot be hardcore."
+	var hardcore: bool = DIFFICULTIES[_host_rules["difficulty"].selected] == "hardcore"
+	box.disabled = stored != null or hardcore
+	if stored != null:
+		box.button_pressed = not stored
+	elif hardcore:
 		box.button_pressed = true
+	box.hint = "Fixed when this world was created." if stored != null else SWITCH_HINTS["respawn"]
 	box.queue_redraw()
 
 
 ## The settings of the world in the chosen slot, or the defaults for a new one.
 func _fill_host(data: Dictionary) -> void:
-	var saved: Dictionary = Rules.sanitize(data.get("rules", {}))
+	_host_saved = data.get("rules", {})
+	var saved: Dictionary = Rules.sanitize(_host_saved)
 	for key in _host_rules:
 		if Rules.CHOICES.has(key):
 			_host_rules[key].selected = Rules.CHOICES[key].find(saved[key])
@@ -1037,7 +1048,8 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 	elif data.is_empty():
 		_start_local(kind, slot, {})
 	else:
-		_ask("Start over in slot %d?" % (slot + 1), "%s. This world is lost for good." % slot_words(data)[0],
+		var note := " The new world keeps this permadeath setting. Delete the slot to choose again." if kind == "host" else ""
+		_ask("Start over in slot %d?" % (slot + 1), "%s. This world is lost for good.%s" % [slot_words(data)[0], note],
 			"New game", _start_local.bind(kind, slot, {}))
 
 
@@ -1083,6 +1095,10 @@ func _start_local(kind: String, slot: int, data: Dictionary, survivor: Dictionar
 		for key in _host_rules:
 			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) \
 				else _host_rules[key].button_pressed != (key == "respawn")
+		var kept := Rules.keep_permadeath(rules, data.get("rules", {}))
+		if kept["respawn"] != rules["respawn"]:
+			push_warning("This world was created with permadeath %s, and that cannot change." % ("off" if kept["respawn"] else "on"))
+		rules = kept
 		password = _host_password.text.strip_edges() if _password_check.button_pressed else ""
 	else:
 		if data.is_empty():
@@ -1090,6 +1106,7 @@ func _start_local(kind: String, slot: int, data: Dictionary, survivor: Dictionar
 		else:
 			rules = (data.get("rules", {}) as Dictionary).duplicate()
 		rules["respawn"] = Rules.sanitize(rules)["difficulty"] != "hardcore"  # solo: permadeath on hardcore only
+		rules = Rules.keep_permadeath(rules, data.get("rules", {}))
 	SaveSystem.dir = Saves.dir(save_root, _maps[kind], slot, kind)
 	SaveSystem.lists = save_root.path_join("saves_solo" if solo else "saves")  # bans outlive a world
 	Net.pending_load = data

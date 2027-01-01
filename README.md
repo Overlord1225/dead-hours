@@ -49,7 +49,7 @@ Each profession starts with its own items and nothing else:
 
 Press Chat (or Enter) to talk to everyone on the server; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
 
-Hosts and server owners choose permadeath, difficulty, keep inventory, PvP, a password and a whitelist. Local and server games start with permadeath on. Where death is not permanent it costs items and durability but not your character or skills. A solo game lets you respawn, except on Hardcore, where the world ends with its character.
+Hosts and server owners choose permadeath, difficulty, keep inventory, PvP, a password and a whitelist. Local and server games start with permadeath on, and the choice is fixed once the world is created. Where death is not permanent it costs items and durability but not your character or skills. A solo game lets you respawn, except on Hardcore, where the world ends with its character.
 
 ## Running
 

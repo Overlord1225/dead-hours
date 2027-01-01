@@ -716,6 +716,8 @@ func show_death(had_items: bool = true) -> void:
 func _death_text(had_items: bool) -> String:
 	if get_tree().current_scene.world_over:
 		return "You lasted until day %d. The save is deleted." % GameState.day
+	if not Net.rules["respawn"]:
+		return "This world has permadeath. Your character is gone for good."
 	var kept: bool = _death_kept if not _death_result.is_empty() else bool(Net.rules["keep_inventory"])
 	var things := "Your backpack is where you fell. It's yours for %d days." % int(ItemDB.LOOT_BAG_OWNER_HOURS / 24.0)
 	if not had_items:
@@ -726,10 +728,6 @@ func _death_text(had_items: bool) -> String:
 		things = "Nothing of yours is left."
 	var cost := _death_cost()
 	var after := "" if get_tree().current_scene.has_bed_claim else "You will wake where you first started. Sleep in a bed to set a respawn point."
-	if not Net.rules["respawn"]:
-		after = "This world has permadeath. You are out until an admin runs /revive <name>."
-		if multiplayer.is_server():
-			after += "\nThe game goes on for the others while you stay here. You are the admin: open Chat to revive yourself."
 	return "\n".join([things, cost, after].filter(func(t): return t != ""))
 
 

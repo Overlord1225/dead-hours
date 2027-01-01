@@ -16,8 +16,6 @@ const COMMANDS := {
 	"time": {"usage": "/time <hour>", "info": "Set the time of day.", "admin": true},
 	"weather": {"usage": "/weather <clear|overcast|rain|storm>", "info": "Set the weather.", "admin": true},
 	"tp": {"usage": "/tp <player> [player]", "info": "Teleport.", "admin": true},
-	"revive": {"usage": "/revive <player>", "info": "Bring back a dead player.", "admin": true},
-	"respawn": {"usage": "/respawn <on|off>", "info": "Turn permadeath off (dead players come back) or on.", "admin": true},
 	"difficulty": {"usage": "/difficulty <easy|normal|hardcore>", "info": "Set how hard the zombies are.", "admin": true},
 	"sight": {"usage": "/sight <low|normal|high>", "info": "Set how far zombies see.", "admin": true},
 	"hearing": {"usage": "/hearing <low|normal|high>", "info": "Set how well zombies hear.", "admin": true},

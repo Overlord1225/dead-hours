@@ -3,7 +3,7 @@ extends RefCounted
 ## sharp the zombies' senses are. Pure logic.
 
 ## Permadeath is "respawn" off. It is where a server and a hosted game start; a solo game sets "respawn" from its
-## difficulty.
+## difficulty. It is chosen when a world is created and never changes for that world.
 const DEFAULTS := {"respawn": false, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false,
 	"sight": "normal", "hearing": "normal", "memory": "normal"}
 ## How much each difficulty multiplies the number of zombies and the damage of a bite. Hardcore is also always
@@ -61,7 +61,8 @@ static func sanitize(raw: Dictionary) -> Dictionary:
 
 
 ## The rules a dedicated server starts with. A setting changed in game (`saved`) stays until the owner edits that
-## setting in the file: `saved_file` is what the file said when the world was saved.
+## setting in the file: `saved_file` is what the file said when the world was saved. Permadeath is the exception:
+## the world keeps its own, whatever the file says.
 static func merge(file: Dictionary, saved: Dictionary, saved_file: Dictionary) -> Dictionary:
 	var out := file.duplicate()
 	for key in DEFAULTS:
@@ -72,6 +73,20 @@ static func merge(file: Dictionary, saved: Dictionary, saved_file: Dictionary) -
 			was = word(key, was)
 		if typeof(was) == typeof(file.get(key)) and was == file[key]:
 			out[key] = saved[key]
+	return keep_permadeath(out, saved)
+
+
+## `chosen` with the permadeath setting of the saved world in it. A world without permadeath cannot be hardcore,
+## so it keeps the saved difficulty then.
+static func keep_permadeath(chosen: Dictionary, saved: Dictionary) -> Dictionary:
+	var out := chosen.duplicate()
+	var stored: Variant = on_off(saved.get("respawn"))
+	if stored == null:
+		return sanitize(out)
+	out["respawn"] = stored
+	if stored and word("difficulty", str(out.get("difficulty", ""))) == "hardcore":
+		var was := word("difficulty", str(saved.get("difficulty", "")))
+		out["difficulty"] = was if was != "hardcore" and CHOICES["difficulty"].has(was) else "normal"
 	return sanitize(out)
 
 

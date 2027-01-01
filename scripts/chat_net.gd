@@ -137,8 +137,8 @@ func run_command(line: String, peer: int, from_console: bool) -> String:
 	return Admin.run(line, {"admin": from_console or is_admin_peer(peer), "handlers": {
 		"players": _cmd_players, "save": _cmd_save, "say": _cmd_say, "time": _cmd_time,
 		"weather": _cmd_weather, "stop": _cmd_stop, "unban": _cmd_unban, "whitelist": _cmd_whitelist,
-		"revive": _cmd_revive, "kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
-		"respawn": _cmd_rule.bind("respawn", peer), "difficulty": _cmd_rule.bind("difficulty", peer),
+		"kick": _cmd_kick.bind(peer), "ban": _cmd_ban.bind(peer), "tp": _cmd_tp.bind(peer),
+		"difficulty": _cmd_rule.bind("difficulty", peer),
 		"sight": _cmd_rule.bind("sight", peer), "hearing": _cmd_rule.bind("hearing", peer),
 		"memory": _cmd_rule.bind("memory", peer),
 		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer)}})
@@ -204,20 +204,7 @@ func _cmd_stop(_args: Array) -> String:
 	return "Stopping."
 
 
-func _cmd_revive(args: Array) -> String:
-	if Net.solo:
-		return "This setting is for local and server games."
-	if args.is_empty():
-		return _usage("revive")
-	var found := Chat.find_player(args, world.fallen)
-	if found.has("error"):
-		var name := " ".join(PackedStringArray(args))
-		return "No dead player called %s." % name if str(found["error"]).begins_with("No player") else str(found["error"])
-	world.revive(found["uid"])
-	return "Revived %s." % found["name"]
-
-
-## /respawn, /difficulty, /sight, /hearing, /memory, /keepinventory and /pvp. Everyone else is told about a change.
+## /difficulty, /sight, /hearing, /memory, /keepinventory and /pvp. Everyone else is told about a change.
 func _cmd_rule(args: Array, key: String, sender: int) -> String:
 	var cmd := key.replace("_", "")
 	if Net.solo and key != "difficulty":
@@ -234,14 +221,10 @@ func _cmd_rule(args: Array, key: String, sender: int) -> String:
 		return _usage(cmd)
 	if Net.solo and Net.rules["difficulty"] == "hardcore":
 		return "A hardcore world stays hardcore."
+	if key == "difficulty" and value == "hardcore" and Net.rules["respawn"]:
+		return "Hardcore is always permadeath, and permadeath cannot be changed in this world."
 	world.set_rule(key, value)
-	if Net.solo:  # a solo game has permadeath on hardcore only
-		world.set_rule("respawn", Net.rules["difficulty"] != "hardcore")
 	var said := Rules.text(key, Net.rules)
-	if key == "respawn" and value:
-		if not Net.rules["respawn"]:
-			return "Difficulty is hardcore, which is always permadeath."
-		said = "Warning: permadeath is now OFF. Dead players come back."
 	for id in _listeners():
 		if id != sender:
 			_system.rpc_id(id, said)
