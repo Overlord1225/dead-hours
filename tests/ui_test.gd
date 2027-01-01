@@ -115,8 +115,80 @@ func _process(_delta: float) -> bool:
 	check("unknown peer is not verified", not net.is_verified(12345))
 
 	chat_started = true
-	_chat_ui()
+	_layouts_then_chat()
 	return false
+
+
+## Menu layout first, then the game.
+func _layouts_then_chat() -> void:
+	await _menu_layouts()
+	_chat_ui()
+
+
+func _settle() -> void:
+	for i in 4:
+		await process_frame
+
+
+## The things a finger works on a screen.
+func _controls(under: Node) -> Array:
+	return under.find_children("*", "Control", true, false).filter(func(c):
+		return (c is BaseButton or c is LineEdit) and c.is_visible_in_tree() and not c.is_queued_for_deletion())
+
+
+## Those that hang off the screen, and the pairs that lie on each other.
+func _misplaced(under: Node) -> Array:
+	var out: Array = []
+	var screen: Rect2 = menu.get_viewport_rect()
+	var all := _controls(under)
+	for i in all.size():
+		var r: Rect2 = all[i].get_global_rect()
+		if not screen.encloses(r):
+			out.append("off screen: %s %s %s" % [all[i].get_class(), all[i].get("text"), r])
+		for j in range(i + 1, all.size()):
+			if r.grow(-1).intersects(all[j].get_global_rect().grow(-1)):
+				out.append("overlap: %s %s and %s %s" % [all[i].get("text"), r, all[j].get("text"), all[j].get_global_rect()])
+	return out
+
+
+func _menu_layouts() -> void:
+	menu.save_root = "user://ui_test_saves/menu"
+	_wipe(menu.save_root)
+	var was: Vector2i = root.size
+	# 2400 x 1080 and 1200 x 540 phones both lay out as 1600 x 720; 1280 x 720 is the narrowest screen.
+	for size: Vector2i in [Vector2i(2400, 1080), Vector2i(1200, 540), Vector2i(1280, 720)]:
+		root.size = size
+		menu._show("main")
+		await _settle()
+		var at := "%dx%d" % [size.x, size.y]
+		var mid: float = menu.get_viewport_rect().size.x / 2.0
+		var items := _controls(menu._screens["main"])
+		check("main menu buttons are centred and stacked, " + at, items.size() >= 4
+			and items.all(func(b): return absf(b.get_global_rect().get_center().x - mid) < 1.0)
+			and range(1, items.size()).all(func(i): return items[i].get_global_rect().position.y >= items[i - 1].get_global_rect().end.y)
+			and _misplaced(menu._screens["main"]).is_empty(), str(items.map(func(b): return b.get_global_rect())))
+		for map in ["suburb", "playtest"]:
+			menu._maps["host"] = map
+			menu._open_host()
+			await _settle()
+			var host: Control = menu._screens["host"]
+			check("Host a game has no scrollbar, " + at, host.find_children("*", "ScrollContainer", true, false).is_empty())
+			check("Host a game shows every option on one screen, " + at, _misplaced(host).is_empty()
+				and menu._host_rules.values().all(func(c): return c.is_visible_in_tree()), str(_misplaced(host)))
+		menu._show("maps")
+		await _settle()
+		check("Solo fits the screen, " + at, _misplaced(menu._screens["maps"]).is_empty(), str(_misplaced(menu._screens["maps"])))
+		menu._ask("Delete slot 1?", "Day 1, Somebody. This world is lost for good.", "Delete", func(): pass)
+		await _settle()
+		var card: Control = menu._asking.find_children("*", "PanelContainer", true, false)[0]
+		var inside: Rect2 = card.get_global_rect().grow(-16)  # clear of the painted frame
+		var out := _controls(menu._asking).filter(func(b): return not inside.encloses(b.get_global_rect()))
+		check("the question's buttons sit inside its box, " + at, out.is_empty(),
+			"%s %s" % [inside, out.map(func(b): return b.get_global_rect())])
+		menu._close_ask()
+	root.size = was
+	menu._maps["host"] = "suburb"
+	menu._show("main")
 
 
 ## The chat panel in a solo game.
@@ -245,10 +317,8 @@ func _host_settings() -> void:
 	var slots = load("res://scripts/save_slots.gd")
 	_wipe(menu_root)
 	# saves from before there were slots move into one and cannot be continued
-	DirAccess.make_dir_recursive_absolute(menu_root.path_join("saves"))
-	var f := FileAccess.open(menu_root.path_join("saves/world_111.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"seed": 111, "map": "suburb", "day": 5}))
-	f.close()
+	_write(menu_root.path_join("saves_solo/world_111.json"), {"seed": 111, "map": "suburb", "day": 5})
+	_write(menu_root.path_join("saves/world_222.json"), {"seed": 222, "map": "suburb", "day": 6})
 	menu._maps["solo"] = "suburb"
 	menu._show("maps")
 	menu._slot_pick["solo"] = 0
@@ -256,6 +326,9 @@ func _host_settings() -> void:
 	check("an older save shows as Old version and cannot be continued", slots.old(slots.read(menu_root, "suburb", 0))
 		and menu._continue["solo"].disabled and menu._go["solo"].text == "New", menu._go["solo"].text)
 	check("its slot says so", menu.slot_words(slots.read(menu_root, "suburb", 0))[0] == "Old version")
+	check("an older solo save lands in Solo, an older hosted one in Host", slots.read(menu_root, "suburb", 0).get("seed") == 111
+		and slots.read(menu_root, "suburb", 1).is_empty() and slots.read(menu_root, "suburb", 0, "host").get("seed") == 222)
+	_split_saves(menu_root, slots)
 
 	menu._maps["host"] = "town"
 	menu._show("servers")
@@ -270,7 +343,7 @@ func _host_settings() -> void:
 	c["pvp"].button_pressed = true
 	menu._host_password.text = "  open sesame  "
 	menu._start_host()
-	var first: String = slots.dir(menu_root, "town", 0)
+	var first: String = slots.dir(menu_root, "town", 0, "host")
 	check("the chosen settings are in force, in slot 1", not net.rules["respawn"] and net.rules["difficulty"] == "easy" and net.rules["pvp"]
 		and net.password == "open sesame" and saves.dir == first and saves.lists_dir() == menu_root.path_join("saves"),
 		"%s %s" % [net.rules, saves.dir])
@@ -283,7 +356,8 @@ func _host_settings() -> void:
 	check("the used slot shows the values of its save", not c["respawn"].button_pressed
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
 		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
-	var data: Dictionary = slots.read(menu_root, "town", 0)
+	var data: Dictionary = slots.read(menu_root, "town", 0, "host")
+	check("a hosted world takes no solo slot", slots.read(menu_root, "town", 0).is_empty())
 	check("the save records version, name and time played", data.get("game") == net.GAME_VERSION
 		and data.get("name") == net.player_name and data.has("played"), str(data.keys()))
 	menu._host_password.text = "   "
@@ -325,7 +399,12 @@ func _host_settings() -> void:
 	check("a used slot offers Continue (day N) or New", not menu._solo_continue.disabled
 		and menu._solo_continue.text == "Continue (day 1)" and menu._solo_go.text == "New", menu._solo_continue.text)
 	menu._pick_map("solo", "town")
-	check("hosted worlds use the same slots", not menu._solo_continue.disabled and menu._solo_go.text == "New")
+	check("Solo does not show hosted worlds", menu._solo_continue.disabled and menu._solo_go.text == "Start")
+	menu._open_host()
+	menu._pick_map("host", "city")
+	check("Host does not show solo worlds", menu._continue["host"].disabled and menu._go["host"].text == "Start"
+		and slots.read(menu_root, "city", 0, "host").is_empty())
+	menu._show("maps")
 	menu._pick_map("solo", "city")
 
 	menu._start_solo(false)
@@ -349,6 +428,34 @@ func _host_settings() -> void:
 	check("delete asks first", yes.size() == 1 and not slots.read(menu_root, "city", 0).is_empty())
 	yes[0].pressed.emit()
 	check("and then empties the slot", slots.read(menu_root, "city", 0).is_empty() and menu._solo_go.text == "Start")
+
+
+func _write(path: String, data: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+## 0.26.0 kept solo and hosted worlds in the same slots. What shows it was hosted goes to Host, the rest stays.
+func _split_saves(menu_root: String, slots) -> void:
+	var at := menu_root.path_join("split")
+	var solo := {"seed": 1, "rules": {"difficulty": "hard"}, "players": {"a": {}}}
+	var locked := {"seed": 2, "password": "x"}
+	var ruled := {"seed": 3, "rules": {"pvp": true}}
+	var shared := {"seed": 4, "players": {"a": {}, "b": {}}}
+	_write(slots.dir(at, "city", 0).path_join("world_1.json"), solo)
+	_write(slots.dir(at, "city", 1).path_join("world_2.json"), locked)
+	_write(slots.dir(at, "city", 2).path_join("world_3.json"), ruled)
+	_write(slots.dir(at, "ulap", 0).path_join("world_4.json"), shared)
+	slots.split(at, ["city", "ulap"])
+	var seed_at := func(map: String, slot: int, kind: String) -> int: return int(slots.read(at, map, slot, kind).get("seed", 0))
+	check("a solo save stays in Solo", seed_at.call("city", 0, "solo") == 1 and seed_at.call("city", 0, "host") == 0)
+	check("a hosted save moves to the same slot of Host", seed_at.call("city", 1, "host") == 2 and seed_at.call("city", 1, "solo") == 0
+		and seed_at.call("city", 2, "host") == 3 and seed_at.call("ulap", 0, "host") == 4 and seed_at.call("ulap", 0, "solo") == 0)
+	_write(slots.dir(at, "ulap", 1).path_join("world_5.json"), {"seed": 5, "password": "x"})
+	slots.split(at, ["city", "ulap"])
+	check("the sorting happens once", seed_at.call("ulap", 1, "solo") == 5)
 
 
 func _wipe(dir: String) -> void:

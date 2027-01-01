@@ -181,56 +181,46 @@ func _go_button(parent: Control, text: String, place := 0) -> Button:
 
 
 func _menu_item(text: String, icon_name: String, w: float, kind: String, action: Callable) -> Button:
-	var b := UI.button(text, w, 76 if OS.has_feature("pc") else 84, kind, icon_name, 36)  # PC has a row more: Quit
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var b := UI.button(text, w, 72 if OS.has_feature("pc") else 84, kind, icon_name, 36)  # PC has a row more: Quit
 	b.pressed.connect(action)
 	return b
 
 
-## The logo and the four ways on, down the right side; Quit on a PC.
+## The logo and the four ways on, stacked down the middle; Quit on a PC.
 func _fill_main() -> void:
 	var root: Control = _screens["main"]
 	for c in root.get_children():
 		c.queue_free()
-	# Everything hangs in one column, 684 wide, that keeps to the right edge on any screen.
+	# Everything hangs from the middle of the top edge, so that it stays centred on any screen.
 	var side := Control.new()
-	side.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	side.offset_left = -748
-	side.offset_right = -64
+	side.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(side)
 	var logo := TextureRect.new()
 	logo.texture = load("res://assets/ui/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.position = Vector2(331, 38)
-	logo.size = Vector2(316, 290)
+	logo.position = Vector2(-117, 20)
+	logo.size = Vector2(234, 214)
 	# the logo on its own black sign, on two poles that run off the screen
-	side.add_child(UI.post(Rect2(598, 20, 34, 2000)))
-	side.add_child(UI.post(Rect2(110, 330, 34, 2000)))
+	side.add_child(UI.post(Rect2(-132, 20, 34, 2000)))
+	side.add_child(UI.post(Rect2(98, 20, 34, 2000)))
 	var sign_panel := Panel.new()
 	sign_panel.add_theme_stylebox_override("panel", UI.plate("black", UI.BONE, 0))
-	sign_panel.position = Vector2(294, 24)
-	sign_panel.size = Vector2(390, 318)
+	sign_panel.position = Vector2(-145, 12)
+	sign_panel.size = Vector2(290, 232)
 	side.add_child(sign_panel)
 	side.add_child(logo)
 
-	var col := UI.vbox(12)
-	col.position = Vector2(0, 356)
+	var col := UI.vbox(10)
+	col.position = Vector2(-220, 256)
 	side.add_child(col)
-	var first := _menu_item("Solo", "", 684, "Primary", _show.bind("maps"))
-	first.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	col.add_child(first)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	col.add_child(grid)
-	grid.add_child(_menu_item("Multiplayer", "", 336, "", _show.bind("servers")))
-	grid.add_child(_menu_item("Settings", "", 336, "", _show.bind("settings")))
-	grid.add_child(_menu_item("Credits", "", 336, "", _show.bind("credits")))
+	col.add_child(_menu_item("Solo", "", 440, "Primary", _show.bind("maps")))
+	col.add_child(_menu_item("Multiplayer", "", 440, "", _show.bind("servers")))
+	col.add_child(_menu_item("Settings", "", 440, "", _show.bind("settings")))
+	col.add_child(_menu_item("Credits", "", 440, "", _show.bind("credits")))
 	if OS.has_feature("pc"):
-		grid.add_child(_menu_item("Quit", "", 336, "", func(): get_tree().quit()))
+		col.add_child(_menu_item("Quit", "", 440, "", func(): get_tree().quit()))
 
 	var version := UI.label(Net.GAME_VERSION, 24, UI.TEXT)
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
@@ -239,10 +229,11 @@ func _fill_main() -> void:
 	root.add_child(version)
 
 
-func _map_card(map: String, h: float) -> Button:
-	var b := UI.button("", 500, h, "Glass")
+## `small` is the narrower card of the Host a game screen, which shares its width with two more columns.
+func _map_card(map: String, h: float, small := false) -> Button:
+	var b := UI.button("", 340 if small else 500, h, "Glass")
 	b.toggle_mode = true
-	var row := UI.hbox(22)
+	var row := UI.hbox(12 if small else 22)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
@@ -257,8 +248,8 @@ func _map_card(map: String, h: float) -> Button:
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(words)
-	var title := UI.label(UI.MAPS[map][0], 34, UI.TEXT, true)
-	var sub := UI.label(UI.MAPS[map][1], 26, UI.DIM)
+	var title := UI.label(UI.MAPS[map][0], 28 if small else 34, UI.TEXT, true)
+	var sub := UI.label(UI.MAPS[map][1], 22 if small else 26, UI.DIM)
 	words.add_child(title)
 	words.add_child(sub)
 	# a chosen card turns light, so its words turn dark
@@ -272,7 +263,7 @@ func _map_column(kind: String, h: float) -> VBoxContainer:
 	var col := UI.vbox(8)
 	_map_cards[kind] = {}
 	for map in MAP_IDS:
-		var card := _map_card(map, h)
+		var card := _map_card(map, h, kind == "host")
 		card.pressed.connect(_pick_map.bind(kind, map))
 		col.add_child(card)
 		_map_cards[kind][map] = card
@@ -293,10 +284,10 @@ func _pick_map(kind: String, map: String, show := true) -> void:
 		_background.set_map(map)
 
 
-func _difficulty_pick() -> Control:
+func _difficulty_pick(w := 500.0, h := 76.0) -> Control:
 	var pick := UI.Segmented.new()
-	pick.setup(DIFFICULTIES.map(func(d): return d.capitalize()), DIFFICULTIES.find(Rules.DEFAULTS["difficulty"]), 76)
-	pick.custom_minimum_size = Vector2(500, 0)
+	pick.setup(DIFFICULTIES.map(func(d): return d.capitalize()), DIFFICULTIES.find(Rules.DEFAULTS["difficulty"]), h)
+	pick.custom_minimum_size = Vector2(w, 0)
 	return pick
 
 
@@ -333,12 +324,13 @@ func _show_slots(kind: String) -> void:
 	if not _slot_boxes.has(kind):
 		return
 	Saves.adopt(save_root, MAP_IDS)
+	Saves.split(save_root, MAP_IDS)
 	var map: String = _maps[kind]
 	var worlds: Array = []
 	for i in Saves.COUNT:
-		worlds.append(Saves.read(save_root, map, i))
+		worlds.append(Saves.read(save_root, map, i, kind))
 	if _slot_pick[kind] < 0:
-		_slot_pick[kind] = _first_choice(map, worlds)
+		_slot_pick[kind] = _first_choice(kind, map, worlds)
 	var pick: int = _slot_pick[kind]
 	var box: VBoxContainer = _slot_boxes[kind]
 	for c in box.get_children():
@@ -357,12 +349,12 @@ func _show_slots(kind: String) -> void:
 
 
 ## The newest world that can be continued, else the first empty slot, else slot 1.
-func _first_choice(map: String, worlds: Array) -> int:
+func _first_choice(kind: String, map: String, worlds: Array) -> int:
 	var best := -1
 	var newest := 0
 	for i in worlds.size():
-		if not worlds[i].is_empty() and not Saves.old(worlds[i]) and Saves.time(save_root, map, i) > newest:
-			newest = Saves.time(save_root, map, i)
+		if not worlds[i].is_empty() and not Saves.old(worlds[i]) and Saves.time(save_root, map, i, kind) > newest:
+			newest = Saves.time(save_root, map, i, kind)
 			best = i
 	if best >= 0:
 		return best
@@ -370,8 +362,9 @@ func _first_choice(map: String, worlds: Array) -> int:
 
 
 func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
-	var row := UI.hbox(12)
-	var h := 118.0 if kind == "solo" else 100.0
+	var small := kind == "host"  # a third of the screen
+	var row := UI.hbox(8 if small else 12)
+	var h := 100.0 if small else 118.0
 	var card := UI.button("", 0, h, "Glass")
 	card.toggle_mode = true
 	card.button_pressed = on
@@ -380,16 +373,16 @@ func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 		_slot_pick[kind] = slot
 		_show_slots(kind))
 	row.add_child(card)
-	var line := UI.hbox(24)
+	var line := UI.hbox(12 if small else 24)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	line.offset_left = 24
-	line.offset_right = -24
+	line.offset_left = 16 if small else 24
+	line.offset_right = -line.offset_left
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(line)
 	var words: Array = slot_words(data)
 	var ink: Color = UI.INK if on else (UI.DIM if data.is_empty() else UI.TEXT)
-	var number := UI.label(str(slot + 1), 56, ink, true)
-	number.custom_minimum_size.x = 50
+	var number := UI.label(str(slot + 1), 44 if small else 56, ink, true)
+	number.custom_minimum_size.x = 32 if small else 50
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(number)
@@ -399,13 +392,17 @@ func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(text)
 	var stale := not data.is_empty() and Saves.old(data)
-	for part in [[words[0], 36, UI.HOT if stale and not on else ink, true], [words[1], 27, ink, false]]:
+	for part in [[words[0], 30 if small else 36, UI.HOT if stale and not on else ink, true], [words[1], 21 if small else 27, ink, false]]:
 		var l := UI.label(part[0], part[1], part[2], part[3])
 		l.clip_text = true
+		if small and not part[3]:  # the details may take two lines
+			l.clip_text = false
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.max_lines_visible = 2
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		text.add_child(l)
 	if not data.is_empty():
-		var del := UI.button("", 116, h, "Glass", "x")
+		var del := UI.button("", 84 if small else 116, h, "Glass", "x")
 		del.pressed.connect(_ask_delete.bind(kind, slot, data))
 		row.add_child(del)
 	return row
@@ -431,7 +428,7 @@ static func slot_words(data: Dictionary) -> Array:
 func _ask_delete(kind: String, slot: int, data: Dictionary) -> void:
 	var words: Array = slot_words(data)
 	_ask("Delete slot %d?" % (slot + 1), "%s. This world is lost for good." % words[0], "Delete", func():
-		Saves.clear(save_root, _maps[kind], slot)
+		Saves.clear(save_root, _maps[kind], slot, kind)
 		_host_filled = ""
 		_show_slots(kind))
 
@@ -446,6 +443,10 @@ func _ask(title: String, body: String, yes: String, action: Callable) -> void:
 	_asking.add_child(middle)
 	var card := UI.card(UI.PAN, 40)
 	card.custom_minimum_size = Vector2(760, 0)
+	# A plate keeps little room above and below, which put the buttons over its painted frame.
+	var face: StyleBox = card.get_theme_stylebox("panel")
+	face.content_margin_top = 28
+	face.content_margin_bottom = 32
 	middle.add_child(card)
 	var col := UI.vbox(18)
 	card.add_child(col)
@@ -470,62 +471,64 @@ func _close_ask() -> void:
 		_asking = null
 
 
-## What a host picks before the world loads.
+## What a host picks before the world loads. All of it fits one screen, in three columns: where, which slot, and
+## the rules.
 func _build_host() -> Control:
 	var s := _screen_titled("Host a game", _show.bind("servers"))
+	var across := UI.hbox(16)
+	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_area(across, s, 32, 132, 32, 0)
+
 	var col := UI.vbox(8)
-	col.position = Vector2(48, 150)
-	s.add_child(col)
-	var maps := _map_column("host", 88)
+	across.add_child(col)
+	var maps := _map_column("host", 84)
 	col.add_child(maps)
-	_host_rules["difficulty"] = _difficulty_pick()
+	_host_rules["difficulty"] = _difficulty_pick(340, 64)
 	col.add_child(_host_rules["difficulty"])
 	_host_password = LineEdit.new()
 	_host_password.placeholder_text = "Password, optional"
 	_host_password.max_length = 32
-	_host_password.custom_minimum_size = Vector2(500, 72)
+	_host_password.custom_minimum_size = Vector2(340, 64)
 	col.add_child(_host_password)
 
-	var right := UI.vbox(4)
-	_area(right, s, 620, 142, 48, 160)
-	var scroll := DragScroll.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(scroll)
+	var slots := UI.vbox(8)
+	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	across.add_child(slots)
+	_slot_boxes["host"] = slots
+
 	var list := UI.vbox(4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var slots := UI.vbox(8)
-	list.add_child(slots)
-	_slot_boxes["host"] = slots
+	list.size_flags_stretch_ratio = 1.15
+	across.add_child(list)
 	for e in SWITCHES:
-		var row := UI.hbox(20)
-		row.custom_minimum_size = Vector2(0, 72)
-		var l := UI.label(e[1], 32)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(l)
-		var sw := UI.Switch.new()
-		row.add_child(sw)
-		list.add_child(row)
-		_host_rules[e[0]] = sw
+		var words := UI.vbox(0)
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_child(UI.label(e[1], 28))
 		if SWITCH_HINTS.has(e[0]):
-			list.add_child(UI.label(SWITCH_HINTS[e[0]], 22, UI.DIM))
+			words.add_child(UI.label(SWITCH_HINTS[e[0]], 19, UI.DIM))
+		var sw := UI.Switch.new()
+		_host_row(list, words, sw)
+		_host_rules[e[0]] = sw
 	for e in SENSES:
-		var row := UI.hbox(20)
-		row.custom_minimum_size = Vector2(0, 72)
-		var l := UI.label(e[1], 32)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := UI.label(e[1], 28)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(l)
 		var pick := UI.Segmented.new()
 		var words: Array = Rules.CHOICES[e[0]]
-		pick.setup(words.map(func(w): return w.capitalize()), words.find(Rules.DEFAULTS[e[0]]), 72)
-		pick.custom_minimum_size = Vector2(360, 0)
-		row.add_child(pick)
-		list.add_child(row)
+		pick.setup(words.map(func(w): return w.capitalize()), words.find(Rules.DEFAULTS[e[0]]), 60)
+		pick.custom_minimum_size = Vector2(270, 0)
+		_host_row(list, l, pick)
 		_host_rules[e[0]] = pick
 	_start_buttons(s, "host", _start_host)
 	return s
+
+
+func _host_row(list: Control, words: Control, control: Control) -> void:
+	var row := UI.hbox(12)
+	row.custom_minimum_size = Vector2(0, 60)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	row.add_child(control)
+	list.add_child(row)
 
 
 func _build_servers() -> Control:
@@ -908,7 +911,7 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 	if _slot_pick[kind] < 0:
 		_show_slots(kind)
 	var slot: int = _slot_pick[kind]
-	var data := Saves.read(save_root, _maps[kind], slot)
+	var data := Saves.read(save_root, _maps[kind], slot, kind)
 	if continue_game:
 		if data.is_empty() or Saves.old(data):
 			_status.text = "No saved game found."
@@ -935,7 +938,7 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 		rules["difficulty"] = DIFFICULTIES[_solo_difficulty.selected]
 	else:
 		rules = data.get("rules", {})
-	SaveSystem.dir = Saves.dir(save_root, _maps[kind], slot)
+	SaveSystem.dir = Saves.dir(save_root, _maps[kind], slot, kind)
 	SaveSystem.lists = save_root.path_join("saves_solo" if solo else "saves")  # bans outlive a world
 	Net.pending_load = data
 	Net.rules = Rules.sanitize(rules)
@@ -946,5 +949,5 @@ func _start_local(kind: String, slot: int, data: Dictionary) -> void:
 		_status.text = "Could not start the game. Is another game already using port %d?" % Net.GAME_PORT
 		return
 	if data.is_empty():
-		Saves.clear(save_root, _maps[kind], slot)
+		Saves.clear(save_root, _maps[kind], slot, kind)
 	_enter_world()
