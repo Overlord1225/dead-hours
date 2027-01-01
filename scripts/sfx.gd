@@ -128,7 +128,8 @@ func _fade(p: AudioStreamPlayer, db: float) -> void:
 	p.volume_db = lerpf(p.volume_db, db, 0.3)
 
 
-## Out of a world: the ambience must not go on in the menu.
+## Out of a world, or dead: the music and the ambience go quiet at once.
 func stop_ambience() -> void:
+	menu_music(false)
 	for p in [_wind, _rain, _day, _night]:
 		p.volume_db = QUIET

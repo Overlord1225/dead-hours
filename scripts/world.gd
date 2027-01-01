@@ -3523,7 +3523,10 @@ func _process(delta: float) -> void:
 	if _fx_timer <= 0.0:
 		_fx_timer = 1.0
 		_update_building_lights()
-		Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight(), _indoors)
+		if starts_dead or lp != null and lp.dead:  # the dead hear no music and no birds
+			Sfx.stop_ambience()
+		else:
+			Sfx.set_ambience(GameState.is_wet_weather(), GameState.daylight(), _indoors)
 	if not multiplayer.is_server():
 		return
 	if not loading:

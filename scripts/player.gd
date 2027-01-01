@@ -1709,6 +1709,7 @@ func _die() -> void:
 	if driving or riding:
 		exit_vehicle()
 	dead = true
+	Sfx.stop_ambience()
 	_fall_t = 0.0
 	_fall_immune = 0.0
 	_stop_break()
