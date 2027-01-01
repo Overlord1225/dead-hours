@@ -454,7 +454,7 @@ func _process(_delta: float) -> void:
 	# A death is seen out before the body goes, and so is getting into a car.
 	var show_body := (not dead or _dead_t < Anim.seconds("death")) and (not in_car or seated_open or _car_t > 0.0)
 	_model.visible = show_body
-	_model.scale.y = 0.78 if (in_car and seated_open) else 1.0
+	_model.scale.y = 0.78 if (in_car and seated_open and Anim.STATES[pose_state] != "ride") else 1.0
 	_label.visible = not dead and not is_multiplayer_authority()  # their own name and health are on the HUD
 	_tick_bubble(_delta)
 	# Someone more than half a storey above the local player is not drawn, name and light included.
@@ -479,6 +479,9 @@ func _process(_delta: float) -> void:
 func _state_now() -> String:
 	if dead:
 		return ""
+	var mount: Node3D = driving if driving else riding
+	if mount != null and mount.type in ["motorcycle", "quad"]:
+		return "ride"
 	if asleep or _resting > 0.0:
 		return "sleep"
 	if not _window_task.is_empty():
@@ -2560,12 +2563,15 @@ func _facing_spot() -> Vector3:
 	return Vector3(floorf(spot.x) + 0.5, 0.0, floorf(spot.z) + 0.5)
 
 
-## Building and planting are ground floor only; says so when the player is higher up.
+## Building and planting are ground floor only, and not in a wet paddy; says so when the player is there.
 func _refuse_upstairs() -> bool:
-	if position.y <= 0.1:
-		return false
-	toast("Only on the ground floor")
-	return true
+	if position.y > 0.1:
+		toast("Only on the ground floor")
+		return true
+	if _world().ground_at(_facing_spot()) == "paddy":
+		toast("Not in a wet paddy")
+		return true
+	return false
 
 
 func _plant(s: Dictionary) -> void:

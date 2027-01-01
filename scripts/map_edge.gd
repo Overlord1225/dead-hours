@@ -76,7 +76,8 @@ static func _land(chunk: Node3D, shape: Exterior.Shape, out: Vector2i, roads: Ar
 	plane.size = Vector2(MAP.CHUNK, MAP.CHUNK)
 	var ground := MeshInstance3D.new()
 	ground.mesh = plane
-	ground.material_override = Ground.material(origin, MAP.CHUNK, roads, [], water)
+	ground.material_override = Ground.material(origin, MAP.CHUNK,
+		{"roads": roads, "soil": [], "water": water, "trails": [], "tracks": [], "paddy": [], "forest": []})
 	ground.position = Vector3(origin.x + MAP.CHUNK * 0.5, 0.0, origin.y + MAP.CHUNK * 0.5)
 	chunk.add_child(ground)
 	var rng := RandomNumberGenerator.new()

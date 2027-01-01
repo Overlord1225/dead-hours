@@ -72,6 +72,8 @@ static func check(map, section: int = 32, room_share: float = 0.5) -> Array[Stri
 	var water: Array = data["water"]
 	var walls: Array = data["walls"]
 	var soil: Array = data["soil"]
+	var cliffs: Array = data["cliffs"]
+	var paddies: Array = data["paddy"]
 	var rule := _Report.new()
 
 	# Rules that need no grid.
@@ -87,6 +89,12 @@ static func check(map, section: int = 32, room_share: float = 0.5) -> Array[Stri
 
 	var rects: Array = buildings.map(func(b): return b["rect"])
 	var near_buildings := _buckets(rects)
+	for i in paddies.size():
+		var r: Rect2i = paddies[i][0]
+		if not world.encloses(r):
+			rule.add(Vector4i(R_SOIL, i, 2, 0), "paddy %s sticks out of the map" % str(r))
+		elif _touching(near_buildings, r).any(func(j): return r.intersects(rects[j])):
+			rule.add(Vector4i(R_SOIL, i, 3, 0), "paddy %s lies under a building" % str(r))
 	var near_roads := _buckets(roads)
 	var lines := _wall_lines(walls)
 	for i in buildings.size():
@@ -174,6 +182,8 @@ static func check(map, section: int = 32, room_share: float = 0.5) -> Array[Stri
 	for i in walls.size():
 		var w: Array = walls[i]
 		_deal(jobs, count, world, side, Rect2i(w[0], w[1] - w[0] + Vector2i.ONE), "walls", i)
+	for i in cliffs.size():
+		_deal(jobs, count, world, side, Rect2i(cliffs[i], Vector2i.ONE), "cliffs", i)
 	for i in buildings.size():
 		_deal(jobs, count, world, side, rects[i].grow(1), "buildings", i)  # walls lie on its east and south edges
 	for i in containers.size():
@@ -420,8 +430,10 @@ static func _gather(map) -> Dictionary:
 			plans[i] = map.plan(chunks[i])
 			map.drop_plan(chunks[i]), groups.size())
 	var out := {"buildings": [], "roads": [], "containers": [], "vehicles": [], "trees": [], "water": [], "walls": [],
-		"soil": []}
+		"soil": [], "cliffs": [], "paddy": []}
 	for p in plans:
+		out["cliffs"].append_array(load("res://scripts/map_data.gd").terrace_cells(p["terraces"], p["steps"]))
+		out["paddy"].append_array(p["paddy"])
 		out["buildings"].append_array(p["buildings"].filter(func(b): return not b.has("large")))  # pieces: added whole below
 		for key in ["roads", "containers", "vehicles", "trees", "water", "walls", "soil"]:
 			out[key].append_array(p[key])
@@ -598,6 +610,8 @@ class _Section:
 
 	## Water, roads, soil and free standing walls.
 	func _mark_ground() -> void:
+		for i in _of("cliffs"):
+			_mark(data["cliffs"][i], SOLID)
 		for i in _of("water"):
 			var r: Rect2i = data["water"][i]
 			if world.encloses(r):

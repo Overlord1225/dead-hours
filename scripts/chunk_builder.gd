@@ -12,6 +12,7 @@ const Ground := preload("res://scripts/ground.gd")
 const MapEdge := preload("res://scripts/map_edge.gd")
 const Grit := preload("res://scripts/grit.gd")
 const HouseState := preload("res://scripts/house_state.gd")
+const Mountain := preload("res://scripts/mountain.gd")
 const OpenDecor := preload("res://scripts/open_decor.gd")
 const STONE := Color("#9a917f")  # the ground floor of an ancestral house
 const SLAB_T := 0.4  # an upper floor, its top at floor * GEOM.STOREY
@@ -46,7 +47,7 @@ var _fed := {}  # ids of the homes that have their supper on a table already
 func _init(w_: Node) -> void:
 	world = w_
 	Windows.barred.clear()
-	Ground.concrete = GameState.map_name in ["city", "suburb"]
+	Ground.concrete = GameState.map_name in ["city", "suburb"] or world.map.theme == "mountain"
 	Ground._plain = null  # made again with this map's roads
 
 
@@ -98,9 +99,11 @@ func _build_rest(chunk: Node3D, c: Vector2i, plan: Dictionary, solid: Array, upp
 	var trees := Exterior.Shape.new()
 	var outdoors := Exterior.Shape.new()
 	var props := Exterior.yards(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)))
+	var mountain: bool = plan["theme"] == "mountain"
+	_build_trees(chunk, plan["trees"], solid)
 	for t in plan["trees"]:
-		_build_tree(chunk, t, solid)
-		Exterior.tree(trees, t)
+		Exterior.tree(trees, t, plan["forest"] if mountain else -1)
+	Mountain.build(chunk, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK)), solid, outdoors)
 	chunk.add_child(trees.node("Trees", Exterior.tree_material()))
 	props.append_array(Exterior.ruin(outdoors, plan, Rect2(Vector2(c * MAP.CHUNK), Vector2(MAP.CHUNK, MAP.CHUNK))))
 	var beyond: Array = []
@@ -159,20 +162,20 @@ func _build_props(chunk: Node3D, props: Array, solid: Array) -> void:
 
 
 func _build_ground(chunk: Node3D, c: Vector2i) -> void:
-	var roads: Array = []
-	var soil: Array = []
-	var water: Array = []
+	var layers := {"roads": [], "soil": [], "water": [], "trails": [], "tracks": [], "paddy": [], "forest": []}
 	for x in range(-1, 2):
 		for z in range(-1, 2):
-			var near: Dictionary = world.map.ground_rects(c + Vector2i(x, z))
-			roads.append_array(near["roads"])
-			soil.append_array(near["soil"])
-			water.append_array(near["water"])
+			var cell := c + Vector2i(x, z)
+			var near: Dictionary = world.map.ground_rects(cell)
+			for key in ["roads", "soil", "water", "trails", "tracks", "paddy"]:
+				layers[key].append_array(near[key])
+			if near["forest"] > 0:
+				layers["forest"].append([Rect2i(cell * MAP.CHUNK, Vector2i(MAP.CHUNK, MAP.CHUNK)), near["forest"]])
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(MAP.CHUNK, MAP.CHUNK)
 	var m := MeshInstance3D.new()
 	m.mesh = plane
-	m.material_override = Ground.material(c * MAP.CHUNK, MAP.CHUNK, roads, soil, water)
+	m.material_override = Ground.material(c * MAP.CHUNK, MAP.CHUNK, layers)
 	m.position = Vector3((c.x + 0.5) * MAP.CHUNK, 0.0, (c.y + 0.5) * MAP.CHUNK)
 	chunk.add_child(m)
 
@@ -691,15 +694,19 @@ func _build_cart(chunk: Node3D, cart: Dictionary, solid: Array, cids: Array) -> 
 	solid.append(Vector2i(floori(p.x), floori(p.y)))
 
 
-func _build_tree(chunk: Node3D, p: Vector2, solid: Array) -> void:
+## All the trunks of a chunk are one body: a forest chunk holds some forty.
+func _build_trees(chunk: Node3D, trees: Array, solid: Array) -> void:
+	if trees.is_empty():
+		return
 	var body := StaticBody3D.new()
-	body.position = Vector3(p.x, 0.0, p.y)
-	var col := CollisionShape3D.new()
+	body.name = "TreeBody"
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.3
 	shape.height = 2.0
-	col.shape = shape
-	col.position.y = 1.0
-	body.add_child(col)
+	for p: Vector2 in trees:
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = Vector3(p.x, 1.0, p.y)
+		body.add_child(col)
+		solid.append(Vector2i(floori(p.x), floori(p.y)))
 	chunk.add_child(body)
-	solid.append(Vector2i(floori(p.x), floori(p.y)))

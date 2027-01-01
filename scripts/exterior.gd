@@ -198,6 +198,8 @@ shader_type spatial;
 uniform vec4 lit = vec4(0.0);  // min x, min z, max x, max z of the building; nothing outdoors
 uniform float lift = 0.0;
 uniform vec2 toward = vec2(1.0);
+uniform vec4 peek = vec4(0.0);  // the local player and the radius kept in sight around them, 0 for none
+uniform vec3 eye = vec3(0.0, 1.0, 0.0);  // from the ground towards the camera
 
 varying vec3 at;
 
@@ -206,6 +208,18 @@ void vertex() {
 }
 
 void fragment() {
+	// What hangs between the camera and the player thins to a screen of dots.
+	if (peek.w > 0.0 && at.y > 0.7) {
+		vec3 rel = at - peek.xyz;
+		float near = dot(rel, eye);
+		float off = length(rel - eye * near);
+		if (near > 0.4 && off < peek.w) {
+			float dots = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+			if (dots < 0.86 * (1.0 - smoothstep(0.6 * peek.w, peek.w, off))) {
+				discard;
+			}
+		}
+	}
 	if (lit.z > lit.x && at.y > 0.3) {
 		vec2 step_to = mix(toward, vec2(0.0001), lessThan(abs(toward), vec2(0.0001)));
 		vec2 ground = at.xz - step_to * at.y;
@@ -788,11 +802,18 @@ static func _cone(s: Shape, at: Vector3, radius: float, height: float, color: Co
 			color if i % 2 == 0 else color.darkened(0.08), Vector3(out.x, 0.5, out.y))
 
 
-static func tree(s: Shape, p: Vector2) -> void:
+## `forest` -1 is the lowland mix. On a mountain map it is the chunk's floor (0 open, 1 woodlot, 2 deep pine forest):
+## pines and broadleaf trees, no coconuts.
+static func tree(s: Shape, p: Vector2, forest: int = -1) -> void:
 	var key := "%.1f,%.1f" % [p.x, p.y]
 	var base := Vector3(p.x, 0.0, p.y)
 	var size := 0.85 + pick(key, 1, 50) / 100.0
 	var kind: int = [0, 1, 1, 2, 2, 3, 4, 4][pick(key, 2, 8)]
+	if forest >= 0:
+		var mix: Array = [[0, 1, 1, 1, 3, 4], [0, 0, 0, 1, 1, 1, 1, 4], [0, 0, 0, 0, 0, 0, 0, 1]][forest]
+		kind = mix[pick(key, 2, mix.size())]
+		if forest == 2:
+			size *= 1.12
 	var trunk := func(top: Vector3, thick: float) -> void:
 		for i in 5:
 			var a := Vector2.from_angle(TAU * i / 5.0)
@@ -862,6 +883,13 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 		built.append(Rect2(r))
 	for b in plan["buildings"]:
 		built.append(Rect2(b["full"]).grow(0.3))
+	for r in plan.get("paddy", []):
+		built.append(Rect2(r[0]))
+	for key in ["trails", "tracks"]:
+		for r in plan.get(key, []):
+			built.append(Rect2(r))
+	# Far from any road or house in the mountains, nothing was left behind.
+	var wild: bool = plan.get("theme", "") == "mountain" and plan["buildings"].is_empty() and plan["roads"].is_empty()
 	var keep: Array = built.duplicate()  # also what a wreck must leave free
 	for b in plan["buildings"]:
 		for d in b["doors"]:
@@ -926,7 +954,7 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 	for w in wrecks:
 		_mark(cells, area, [Rect2(w["at"] - Vector2(2, 2), Vector2(4, 4))], 2)
 
-	for i in 260:  # overgrown: clumps of dry grass, thick against walls
+	for i in (0 if wild and plan.get("forest", 0) > 0 else 260):  # overgrown: clumps of dry grass, thick against walls
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 110 and not plan["buildings"].is_empty():
 			var full := Rect2(plan["buildings"][rng.randi() % plan["buildings"].size()]["full"]).grow(0.55)
@@ -944,14 +972,14 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2) -> Array:
 				and not roads.any(func(r): return r.intersects(room)) \
 				and not wrecks.any(func(w): return room.grow(2.3).has_point(w["at"]))
 	var solids: Array = []
-	for i in 16:  # rubbish: papers, bags, planks, rubble, tyres
+	for i in (0 if wild else 16):  # rubbish: papers, bags, planks, rubble, tyres
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 8 and not roads.is_empty():
 			var r: Rect2 = roads[rng.randi() % roads.size()]
 			p = r.position + Vector2(rng.randf(), rng.randf()) * r.size + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))
 		if free.call(p):
 			solids.append_array(_junk(s, p, rng, on_road.call(p), fits))
-	for i in 4:  # blood on the ground
+	for i in (0 if wild else 4):  # blood on the ground
 		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if i < 2 and not roads.is_empty():
 			var r: Rect2 = roads[rng.randi() % roads.size()]

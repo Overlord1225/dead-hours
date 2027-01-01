@@ -13,7 +13,7 @@ const ACTS := ["swing", "shot", "stomp", "shove"]
 ## Things seen once, sent by a player as a number (player.emote). The order is part of the protocol.
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
-const STATES := ["", "sleep", "climb", "pry", "reload", "work"]
+const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride"]
 ## The hands-only actions: a ring fills over the head.
 const RING := ["eat", "drink", "craft", "bandage"]
 ## Those down on one knee.
@@ -305,6 +305,9 @@ static func pose(name: String, t: float, clock: float = 0.0) -> Dictionary:
 			var through := rest.duplicate()
 			through.merge({"lean": -0.35, "ar": -0.3, "er": -1.2, "al": -0.4, "wpn": 0.9, "z": -0.1, "twist": 0.4}, true)
 			return keys(t, [[0.0, rest], [0.2, heave], [0.34, rest], [0.56, heave], [0.66, through], [0.8, through], [1.0, rest]])
+		"ride":  # astride a motorcycle or quad, hands on the bars
+			return {"lean": 0.28, "head": -0.2, "hl": -1.35, "hr": -1.35, "kl": 1.4, "kr": 1.4, "ol": 0.28, "or": 0.28,
+				"al": -0.85, "ar": -0.85, "el": -0.55, "er": -0.55, "plant": false, "y": -0.38}
 		"sleep":  # on the back, breathing
 			var b := sin(clock * TAU / 4.0)
 			return {"pitch": -1.55, "y": 0.14, "plant": false, "al": -0.05 + b * 0.03, "ar": -0.1, "ol": 0.2, "or": 0.22,

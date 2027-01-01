@@ -35,6 +35,24 @@ extends RefCounted
 ##                       posts: [[x, z]] (optional gate posts, whole meters, in chunk (floor(x / 32), floor(z / 32)); only drawn),
 ##                       soil: [[x, z, w, d]] (tilled ground, whole meters; only drawn)}  world meters. A missing file is
 ##                       empty terrain.
+##   Mountain maps (Hagdang Ulap) add these chunk keys, all optional, world meters:
+##                       paddy: [[x, z, w, d, tone]] whole meters; tone 0 flooded, 1 green rice, 2 ripe, 3 old and dry.
+##                         Painted; 0 to 2 are wet paddies (slow to drive, cannot be built on). Never under a building.
+##                       trails: [[x, z, w, d]] and tracks: [[x, z, w, d]] whole meters; foot trails (3 m) and jeep
+##                         tracks (4 m). Painted; they set the speed of vehicles.
+##                       terraces: [[x0, z0, x1, z1]] a piece (at most 8 m) of a low stone wall at any angle, listed in the
+##                         chunk of its middle. Walking from (x0, z0) to (x1, z1) on the map (north up) the high ground
+##                         is on the left. It blocks people, the dead and vehicles. Leave a 1.5 m gap for steps.
+##                       steps: [[x, z, nx, nz]] the middle of such a gap and the unit vector towards the high side;
+##                         in the same chunk as the walls beside it. Keeps the gap open for path finding.
+##                       contours: [[x0, z0, x1, z1, steep]] shading of a forest slope, high side as for terraces;
+##                         steep 1 adds rocks and ferns. Only drawn.
+##                       bridges: [{a: [x, z], b: [x, z], w, kind}] kind concrete, steel, hanging or log; a and b are on
+##                         land at both ends; listed in the chunk of its middle. The water under it must be left out and
+##                         a road, track or trail rect laid over the gap. Drawn; hanging and log get two posts at each
+##                         end 1.5 m apart, which stop cars and jeeps.
+##                       forest: 0 none, 1 family woodlot, 2 deep pine forest (the floor of the whole chunk).
+## map.json may have theme: "mountain" (pine and broadleaf trees, concrete slab roads, no rubbish in the wild).
 ## Region storage, for big maps: map.json has "region": 16 and, instead of chunks/ and "large", the map has
 ## regions/<rx>_<rz>.json with rx = floor(cx / 16), rz = floor(cz / 16):
 ##   {chunks: {"<cx>_<cz>": <chunk dict as above>}, large: [{id, template, x, z}]}
@@ -54,11 +72,14 @@ const GEOM := preload("res://scripts/building_geometry.gd")
 const DEFAULT_BASE := "res://maps"
 const MAX_UPPER := 2  # storeys above the ground floor
 const STAIR_SIZE := Vector2i(3, 5)  # across, along
+const BRIDGE_KINDS := ["concrete", "steel", "hanging", "log"]
+const TERRACE_MAX := 12.0  # meters, the longest piece of terrace wall
 const STAIR_MARGIN := 2  # meters from a flight to the outer walls
 const REGION := 16  # chunks along each side of a region file
 const REGION_CACHE := 32  # parsed region files kept in memory
 
 var map_name := ""
+var theme := ""  # map.json "theme"
 var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of the old one are not loaded
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
@@ -184,7 +205,7 @@ func plan(c: Vector2i) -> Dictionary:
 	return out
 
 
-## {roads, soil, water: [Rect2i]} of a chunk without building its plan: the ground of a chunk is painted with its
+## {roads, soil, water, trails, tracks: [Rect2i], paddy: [[Rect2i, tone]], forest: int} of a chunk without building its plan: the ground of a chunk is painted with its
 ## neighbours' edges.
 func ground_rects(c: Vector2i) -> Dictionary:
 	_mutex.lock()
@@ -192,14 +213,38 @@ func ground_rects(c: Vector2i) -> Dictionary:
 	_mutex.unlock()
 	if cached != null:
 		return cached
-	var out := {"roads": [], "soil": [], "water": []}
+	var out := {"roads": [], "soil": [], "water": [], "trails": [], "tracks": [], "paddy": [], "forest": 0}
 	if in_bounds(c):
 		var raw := _read_chunk(c)
-		for key in out:
+		for key in ["roads", "soil", "water", "trails", "tracks"]:
 			for r in _list(raw.get(key, [])):
 				if _is_numbers(r, 4):
 					out[key].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+		_add_mountain(out, raw)
 	return out
+
+
+static func _add_mountain(out: Dictionary, raw: Dictionary) -> void:
+	for r in _list(raw.get("paddy", [])):
+		if _is_numbers(r, 5):
+			out["paddy"].append([Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), clampi(int(r[4]), 0, 3)])
+	if _is_number(raw.get("forest", 0)):
+		out["forest"] = clampi(int(raw.get("forest", 0)), 0, 2)
+
+
+## The ground cells that the terrace walls block, without those at the steps.
+static func terrace_cells(terraces: Array, steps: Array) -> Array:
+	var cells := {}
+	for t in terraces:
+		var a: Vector2 = t[0]
+		var b: Vector2 = t[1]
+		var n := maxi(1, ceili(a.distance_to(b) / 0.2))
+		for i in n + 1:
+			cells[Vector2i(a.lerp(b, float(i) / n).floor())] = true
+	for s in steps:
+		for off: float in [-0.8, 0.0, 0.8]:
+			cells.erase(Vector2i((s[0] + s[1] * off).floor()))
+	return cells.keys()
 
 
 ## Starts building a chunk's plan on a worker thread, so reading and parsing it does not stall a frame.
@@ -246,7 +291,8 @@ func validate_all() -> Array[String]:
 
 func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
-		"walls": [], "posts": [], "soil": []}
+		"walls": [], "posts": [], "soil": [], "trails": [], "tracks": [], "paddy": [], "terraces": [], "steps": [],
+		"contours": [], "bridges": [], "forest": 0, "theme": theme}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
 		out["roads"].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
@@ -263,6 +309,24 @@ func _build_plan(c: Vector2i) -> Dictionary:
 			out["soil"].append(Rect2i(int(s[0]), int(s[1]), int(s[2]), int(s[3])))
 	for t in raw.get("trees", []):
 		out["trees"].append(Vector2(float(t[0]), float(t[1])))
+	for key in ["trails", "tracks"]:
+		for r in _list(raw.get(key, [])):
+			if _is_numbers(r, 4):
+				out[key].append(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])))
+	_add_mountain(out, raw)
+	for t in _list(raw.get("terraces", [])):
+		if _is_terrace(t, c):  # else reported by _check_chunk
+			out["terraces"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3])])
+	for st in _list(raw.get("steps", [])):
+		if _is_numbers(st, 4):
+			out["steps"].append([Vector2(st[0], st[1]), Vector2(st[2], st[3]).normalized()])
+	for t in _list(raw.get("contours", [])):
+		if _is_numbers(t, 5):
+			out["contours"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3]), int(t[4])])
+	for br in _list(raw.get("bridges", [])):
+		if _is_bridge(br, c):
+			out["bridges"].append({"a": Vector2(br["a"][0], br["a"][1]), "b": Vector2(br["b"][0], br["b"][1]),
+				"w": float(br["w"]), "kind": str(br["kind"])})
 	var idx := 0
 	var n := 0
 	for b in raw.get("buildings", []):
@@ -410,6 +474,24 @@ static func _is_chunk_wall(w: Variant, c: Vector2i) -> bool:
 
 static func _is_chunk_post(p: Variant, c: Vector2i) -> bool:
 	return _is_whole(p, 2) and Vector2i(floori(float(p[0]) / CHUNK), floori(float(p[1]) / CHUNK)) == c
+
+
+static func _is_terrace(t: Variant, c: Vector2i) -> bool:
+	if not _is_numbers(t, 4):
+		return false
+	var a := Vector2(t[0], t[1])
+	var b := Vector2(t[2], t[3])
+	var length := a.distance_to(b)
+	return length > 0.0 and length <= TERRACE_MAX and Vector2i(((a + b) * 0.5 / CHUNK).floor()) == c
+
+
+static func _is_bridge(br: Variant, c: Vector2i) -> bool:
+	if not (br is Dictionary and _is_numbers(br.get("a"), 2) and _is_numbers(br.get("b"), 2) and _is_number(br.get("w"))
+			and br.get("kind") in BRIDGE_KINDS):
+		return false
+	var a := Vector2(br["a"][0], br["a"][1])
+	var b := Vector2(br["b"][0], br["b"][1])
+	return br["w"] > 0 and a != b and Vector2i(((a + b) * 0.5 / CHUNK).floor()) == c
 
 
 static func _is_soil(s: Variant) -> bool:
@@ -757,6 +839,7 @@ func _load(name: String, base: String) -> void:
 		_fail("map format %s is not supported (need %d)" % [str(meta.get("format")), FORMAT])
 		return
 	rev = int(meta.get("rev", 0))
+	theme = str(meta.get("theme", ""))
 	var lo = meta.get("chunk_min")
 	var hi = meta.get("chunk_max")
 	if not (lo is Array and hi is Array and lo.size() == 2 and hi.size() == 2):
@@ -1257,6 +1340,20 @@ func _check_chunk(c: Vector2i, raw: Dictionary) -> void:
 	for s in _list(raw.get("soil", [])):
 		if not _is_soil(s):
 			_fail("chunk %d_%d: soil %s must be [x, z, w, d] in whole meters" % [c.x, c.y, str(s)])
+	for key in ["trails", "tracks"]:
+		for r in _list(raw.get(key, [])):
+			if not _is_soil(r):
+				_fail("chunk %d_%d: %s %s must be [x, z, w, d] in whole meters" % [c.x, c.y, key, str(r)])
+	for r in _list(raw.get("paddy", [])):
+		if not (_is_whole(r, 5) and r[2] > 0 and r[3] > 0 and r[4] >= 0 and r[4] <= 3):
+			_fail("chunk %d_%d: paddy %s must be [x, z, w, d, tone 0 to 3] in whole meters" % [c.x, c.y, str(r)])
+	for t in _list(raw.get("terraces", [])):
+		if not _is_terrace(t, c):
+			_fail("chunk %d_%d: terrace %s must be [x0, z0, x1, z1], at most %d m, its middle in the chunk"
+				% [c.x, c.y, str(t), int(TERRACE_MAX)])
+	for br in _list(raw.get("bridges", [])):
+		if not _is_bridge(br, c):
+			_fail("chunk %d_%d: bridge %s needs a, b, w and a known kind, its middle in the chunk" % [c.x, c.y, str(br)])
 	for b in raw.get("buildings", []):
 		if not templates.has(b.get("template", "")):
 			_fail("chunk %d_%d: unknown template '%s'" % [c.x, c.y, str(b.get("template"))])

@@ -180,6 +180,9 @@ static func render_all(map, out_dir: String) -> Array[String]:
 const MINI_SIDE := 3000  # pixels: no side of a minimap picture is longer, so that any phone can hold it
 const MINI_GROUND := Color("#3a3d33")
 const MINI_SOIL := Color("#4e422f")
+const MINI_PADDY := Color("#5a6b34")
+const MINI_WAY := Color("#8a7350")  # jeep tracks and trails
+const MINI_WALL := Color("#6e6a5e")
 const MINI_WATER := Color("#2f5468")
 const MINI_ROAD := Color("#a9a291")
 const MINI_BUILDING := Color("#c59b34")
@@ -210,8 +213,14 @@ static func render_mini(map) -> Image:
 		var p: Dictionary = map.plan(c)
 		for r in p["soil"]:
 			_mini_rect(img, world, scale, r, MINI_SOIL)
+		for paddy in p["paddy"]:
+			_mini_rect(img, world, scale, paddy[0], MINI_PADDY)
+		for t in p["terraces"]:
+			_mini_rect(img, world, scale, Rect2i(Vector2i(((t[0] + t[1]) * 0.5).floor()), Vector2i(2, 2)), MINI_WALL)
 		for r in p["water"]:
 			_mini_rect(img, world, scale, r, MINI_WATER)
+		for r in p["tracks"] + p["trails"]:
+			_mini_rect(img, world, scale, r, MINI_WAY)
 		roads.append_array(p["roads"])
 		for b in p["buildings"]:
 			buildings[b.get("full", b["rect"])] = true

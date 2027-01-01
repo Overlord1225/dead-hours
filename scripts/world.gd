@@ -41,6 +41,9 @@ const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
 const VehicleSpawn := preload("res://scripts/vehicle_spawn.gd")
 
+const Exterior := preload("res://scripts/exterior.gd")
+const Mountain := preload("res://scripts/mountain.gd")
+const PEEK_RADIUS := 3.2  # m of the view around the player that trees do not cover
 const WALL_T := 0.3
 const WALL_H := 2.4
 const DOOR_HP := 6
@@ -191,6 +194,8 @@ func _ready() -> void:
 		_to_menu()
 		return
 	_builder = CHUNK_BUILDER.new(self)
+	if map.theme == "mountain":
+		Mountain.wall_material()  # makes the shader global that _show_through sets
 	add_child(MapEdge.walls(map.world_rect()))
 	if not Net.dedicated:
 		_indoor_view = INDOOR_VIEW.new()
@@ -391,17 +396,19 @@ func building_powered(pos: Vector3) -> bool:
 	return false
 
 
-## What a wheel at `pos` is on: "road" (bridges too), "dirt" (tilled ground) or "grass" (everything else).
+## What a wheel at `pos` is on, a key of VehicleSim.GROUND: "road", "track", "trail" (concrete and steel bridges have a
+## road under them, footbridges a trail), "paddy" (wet), "woodlot", "forest" or "grass" (everything else).
 func ground_at(pos: Vector3) -> String:
 	var plan: Dictionary = map.plan(MAP.chunk_of(pos))
 	var cell := Vector2i(floori(pos.x), floori(pos.z))
-	for r: Rect2i in plan["roads"]:
-		if r.has_point(cell):
-			return "road"
-	for r: Rect2i in plan["soil"]:
-		if r.has_point(cell):
-			return "dirt"
-	return "grass"
+	for way in [["roads", "road"], ["tracks", "track"], ["trails", "trail"]]:
+		for r: Rect2i in plan[way[0]]:
+			if r.has_point(cell):
+				return way[1]
+	for p in plan["paddy"]:
+		if p[0].has_point(cell):
+			return "paddy" if p[1] < 3 else "grass"
+	return ["grass", "woodlot", "forest"][plan["forest"]]
 
 
 ## The height of the ground under `pos`: the slope on a flight, else the floor `pos` is on. Where a loaded
@@ -571,6 +578,7 @@ func _update_roofs(delta: float) -> void:
 	var here := local_floor()
 	var floor_y := here * GEOM.STOREY
 	_toward = GEOM.toward(lp.cam_yaw) if lp else Vector2.ONE
+	_show_through(lp)
 	for decor in get_tree().get_nodes_in_group("wall_decor"):  # nothing may hang over a wall that is cut down
 		decor.visible = _toward.dot(decor.get_meta("out")) <= SIDE_ON
 	_building = building_at(lp.position) if lp else Rect2()
@@ -595,6 +603,16 @@ func _update_roofs(delta: float) -> void:
 		node.visible = lp == null or node.position.y - lp.position.y <= GEOM.STOREY * 0.5 \
 			and (_building.has_point(Vector2(node.position.x, node.position.z)) or can_see(node.position))
 	_cut_walls(Vector2(lp.position.x, lp.position.z) if lp else Vector2.ZERO, here, gone)
+
+
+## Trees in front of the local player thin out, and terrace walls show the face that the camera can see.
+func _show_through(lp: Node3D) -> void:
+	if map.theme == "mountain":
+		RenderingServer.global_shader_parameter_set(&"camera_toward", _toward)
+	var trees := Exterior.tree_material()
+	trees.set_shader_parameter("peek", Vector4(lp.position.x, lp.position.y + 1.0, lp.position.z, PEEK_RADIUS) if lp else Vector4.ZERO)
+	if lp and lp.cam:
+		trees.set_shader_parameter("eye", lp.cam.global_basis.z)
 
 
 ## The whole footprint a roof or storey belongs to.
