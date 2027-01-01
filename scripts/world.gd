@@ -50,6 +50,9 @@ const VehicleSpawn := preload("res://scripts/vehicle_spawn.gd")
 
 const Exterior := preload("res://scripts/exterior.gd")
 const Mountain := preload("res://scripts/mountain.gd")
+const LIT_BUILDINGS := 4  # lit at once: the one the player is in and the three nearest
+const LIT_LIGHTS := 5  # with STREET_LIGHTS this makes the 8 that one mesh can take
+const LIGHT_KEEP := 3.0  # m
 const PEEK_RADIUS := 3.2  # m of the view around the player that trees do not cover
 const WALL_T := 0.3
 const WALL_H := 2.4
@@ -931,10 +934,36 @@ func _behind_building(pos: Vector3) -> bool:
 	return false
 
 
+## The phone renderer gives one mesh 8 real lights at most, and which ones changes as the view moves: pools of light
+## would blink and be cut off. So only the building the local player is in and the nearest others are lit.
 func _update_building_lights() -> void:
 	var dark := GameState.daylight() < 0.55 or GameState.is_wet_weather()
+	var lp := local_player()
+	var ranked: Array = []  # [distance, height apart, light]
 	for l in get_tree().get_nodes_in_group("bldg_lights"):
-		l.visible = dark and building_powered(l.global_position)
+		if not (dark and building_powered(l.global_position)):
+			l.visible = false
+			continue
+		if lp == null:
+			l.visible = true
+			continue
+		var full: Rect2 = l.get_meta("full")
+		var at := Vector2(lp.position.x, lp.position.z)
+		var far := at.distance_to(at.clamp(full.position, full.end))
+		if l.visible:
+			far -= LIGHT_KEEP  # a lit one stays until another is clearly nearer
+		ranked.append([far, absf(l.global_position.y - 2.0 - lp.position.y), l])
+	ranked.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var buildings := {}  # those lit
+	var on := 0
+	for e in ranked:
+		var l: OmniLight3D = e[2]
+		var full: Rect2 = l.get_meta("full")
+		var lit: bool = on < LIT_LIGHTS and (buildings.has(full) or buildings.size() < LIT_BUILDINGS)
+		l.visible = lit
+		if lit:
+			buildings[full] = true
+			on += 1
 	_update_street_lights()
 
 

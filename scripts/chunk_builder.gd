@@ -659,7 +659,7 @@ func _build_storey(chunk: Node3D, b: Dictionary, u: Dictionary, upper: Dictionar
 		for room in u["rooms"]:
 			for part in GEOM.slab_rects(room["rect"], holes):
 				_add_floor(node, part, room["type"], b["kind"], true, y, b["full"], HouseState.scheme(b))
-		_add_light(node, r, y)
+		_add_light(node, r, y, b["full"])
 	return node
 
 
@@ -714,12 +714,14 @@ func _build_roof(chunk: Node3D, b: Dictionary, top: float, rects: Array) -> void
 	roof.set_meta("rect", Rect2(b["full"]).grow(0.3))  # inside any piece hides the roofs of all of them
 	roof.add_to_group("roofs")
 	chunk.add_child(roof)
-	_add_light(chunk, r, 0.0)
+	_add_light(chunk, r, 0.0, b["full"])
 
 
-## An interior light over `r` on the floor at height y (world.gd turns it on when powered and dark).
-func _add_light(parent: Node3D, r: Rect2i, y: float) -> void:
+## An interior light over `r` on the floor at height y (world.gd turns it on when powered and dark). `full` is the
+## whole building, which tells the lights of one building from another's.
+func _add_light(parent: Node3D, r: Rect2i, y: float, full: Rect2i) -> void:
 	var light := OmniLight3D.new()
+	light.set_meta("full", Rect2(full))
 	light.position = Vector3(r.position.x + r.size.x * 0.5, y + 2.0, r.position.y + r.size.y * 0.5)
 	light.omni_range = maxf(r.size.x, r.size.y) * 0.9
 	light.light_energy = 1.3
