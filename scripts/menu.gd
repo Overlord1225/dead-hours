@@ -1,7 +1,7 @@
 extends Control
-## Main menu built in code over a moving street. Screens: main, maps (new game), servers (multiplayer), host,
-## password, character, settings. One shows at a time. The server list queries each server for its name, map,
-## players, version and ping, and refreshes itself.
+## Main menu built in code over a moving street. Screens: main, maps (solo), the three steps of hosting (host_map,
+## host_slot, host), servers (joining), password, settings, credits. One shows at a time. The server list queries
+## each server for its name, map, players, version and ping, and refreshes itself.
 
 const DragScroll := preload("res://scripts/drag_scroll.gd")
 const UI := preload("res://scripts/ui.gd")
@@ -21,6 +21,7 @@ const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
 const SWITCHES := [["respawn", "Respawn after death"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
+const BACK := {"host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers"}  # else main
 const SWITCH_HINTS := {"whitelist": "Only the players on your list can join."}
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
@@ -65,6 +66,7 @@ var _solo_go: Button
 var _solo_continue: Button
 var _solo_difficulty: Control
 var _host_filled := ""  # "map/slot" whose settings the Host a game screen shows
+var _host_where: Label  # which map and slot the settings are for
 var _asking: Control  # the "are you sure" box, over everything
 
 
@@ -83,8 +85,10 @@ func _ready() -> void:
 	_servers = ServerStore.load_all()
 	_screens["main"] = _screen()
 	_screens["maps"] = _build_maps()
-	_screens["servers"] = _build_servers()
+	_screens["host_map"] = _build_host_map()
+	_screens["host_slot"] = _build_host_slot()
 	_screens["host"] = _build_host()
+	_screens["servers"] = _build_servers()
 	_screens["password"] = _build_password()
 	_screens["settings"] = _build_settings()
 	_screens["credits"] = _build_credits()
@@ -219,7 +223,7 @@ func _fill_main() -> void:
 	col.position = Vector2(-220, 256)
 	side.add_child(col)
 	col.add_child(_menu_item("Solo", "", 440, "Primary", _show.bind("maps")))
-	col.add_child(_menu_item("Multiplayer", "", 440, "", _show.bind("servers")))
+	col.add_child(_menu_item("Multiplayer", "", 440, "", _open_host))
 	col.add_child(_menu_item("Settings", "", 440, "", _show.bind("settings")))
 	col.add_child(_menu_item("Credits", "", 440, "", _show.bind("credits")))
 	if OS.has_feature("pc"):
@@ -232,11 +236,10 @@ func _fill_main() -> void:
 	root.add_child(version)
 
 
-## `small` is the narrower card of the Host a game screen, which shares its width with two more columns.
-func _map_card(map: String, h: float, small := false) -> Button:
-	var b := UI.button("", 340 if small else 500, h, "Glass")
+func _map_card(map: String, h: float) -> Button:
+	var b := UI.button("", 500, h, "Glass")
 	b.toggle_mode = true
-	var row := UI.hbox(12 if small else 22)
+	var row := UI.hbox(22)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
@@ -251,8 +254,8 @@ func _map_card(map: String, h: float, small := false) -> Button:
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(words)
-	var title := UI.label(UI.MAPS[map][0], 28 if small else 34, UI.TEXT, true)
-	var sub := UI.label(UI.MAPS[map][1], 22 if small else 26, UI.DIM)
+	var title := UI.label(UI.MAPS[map][0], 34, UI.TEXT, true)
+	var sub := UI.label(UI.MAPS[map][1], 26, UI.DIM)
 	words.add_child(title)
 	words.add_child(sub)
 	# a chosen card turns light, so its words turn dark
@@ -266,7 +269,7 @@ func _map_column(kind: String, h: float) -> VBoxContainer:
 	var col := UI.vbox(8)
 	_map_cards[kind] = {}
 	for map in MAP_IDS:
-		var card := _map_card(map, h, kind == "host")
+		var card := _map_card(map, h)
 		card.pressed.connect(_pick_map.bind(kind, map))
 		col.add_child(card)
 		_map_cards[kind][map] = card
@@ -346,6 +349,8 @@ func _show_slots(kind: String) -> void:
 	_continue[kind].disabled = not usable
 	_continue[kind].text = "Continue (day %d)" % int(data.get("day", 1)) if usable else "Continue"
 	_go[kind].text = "Start" if data.is_empty() else "New"
+	if kind == "host":
+		_host_where.text = "%s, slot %d" % [UI.MAPS.get(map, [map])[0], pick + 1]  # the tests' map has no name
 	if kind == "host" and _host_filled != "%s/%d" % [map, pick]:
 		_host_filled = "%s/%d" % [map, pick]
 		_fill_host(data if usable else {})
@@ -365,9 +370,8 @@ func _first_choice(kind: String, map: String, worlds: Array) -> int:
 
 
 func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
-	var small := kind == "host"  # a third of the screen
-	var row := UI.hbox(8 if small else 12)
-	var h := 100.0 if small else 118.0
+	var row := UI.hbox(12)
+	var h := 118.0
 	var card := UI.button("", 0, h, "Glass")
 	card.toggle_mode = true
 	card.button_pressed = on
@@ -376,16 +380,16 @@ func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 		_slot_pick[kind] = slot
 		_show_slots(kind))
 	row.add_child(card)
-	var line := UI.hbox(12 if small else 24)
+	var line := UI.hbox(24)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	line.offset_left = 16 if small else 24
+	line.offset_left = 24
 	line.offset_right = -line.offset_left
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(line)
 	var words: Array = slot_words(data)
 	var ink: Color = UI.INK if on else (UI.DIM if data.is_empty() else UI.TEXT)
-	var number := UI.label(str(slot + 1), 44 if small else 56, ink, true)
-	number.custom_minimum_size.x = 32 if small else 50
+	var number := UI.label(str(slot + 1), 56, ink, true)
+	number.custom_minimum_size.x = 50
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(number)
@@ -395,17 +399,13 @@ func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(text)
 	var stale := not data.is_empty() and Saves.old(data)
-	for part in [[words[0], 30 if small else 36, UI.HOT if stale and not on else ink, true], [words[1], 21 if small else 27, ink, false]]:
+	for part in [[words[0], 36, UI.HOT if stale and not on else ink, true], [words[1], 27, ink, false]]:
 		var l := UI.label(part[0], part[1], part[2], part[3])
 		l.clip_text = true
-		if small and not part[3]:  # the details may take two lines
-			l.clip_text = false
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.max_lines_visible = 2
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		text.add_child(l)
 	if not data.is_empty():
-		var del := UI.button("", 84 if small else 116, h, "Glass", "x")
+		var del := UI.button("", 116, h, "Glass", "x")
 		del.pressed.connect(_ask_delete.bind(kind, slot, data))
 		row.add_child(del)
 	return row
@@ -474,34 +474,82 @@ func _close_ask() -> void:
 		_asking = null
 
 
-## What a host picks before the world loads. All of it fits one screen, in three columns: where, which slot, and
-## the rules.
-func _build_host() -> Control:
-	var s := _screen_titled("Host a game", _show.bind("servers"))
-	var across := UI.hbox(16)
-	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_area(across, s, 32, 132, 32, 0)
+## A button in the top right corner, level with the title.
+func _corner_button(parent: Control, text: String, action: Callable) -> void:
+	var b := UI.button(text, 280, 92, "Primary")
+	b.pressed.connect(action)
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -328
+	b.offset_right = -48
+	b.offset_top = 32
+	b.offset_bottom = 124
+	parent.add_child(b)
 
-	var col := UI.vbox(8)
+
+## Hosting, step 1: which map. Tapping one goes on. Joining someone else's game is the corner button.
+func _build_host_map() -> Control:
+	var s := _screen_titled("Multiplayer", _show.bind("main"))
+	_corner_button(s, "Join a game", _show.bind("servers"))
+	var middle := CenterContainer.new()
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_area(middle, s, 48, 150, 48, 40)
+	var col := UI.vbox(20)
+	middle.add_child(col)
+	var words := UI.label("Host a game: choose a map", 36, UI.TEXT, true)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(words)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 16)
+	col.add_child(grid)
+	_map_cards["host"] = {}
+	for map in MAP_IDS:
+		var card := _map_card(map, 140)
+		card.pressed.connect(func():
+			_pick_map("host", map, false)
+			_background.set_map(map)
+			_show("host_slot"))
+		grid.add_child(card)
+		_map_cards["host"][map] = card
+	_pick_map("host", _maps["host"], false)
+	return s
+
+
+## Hosting, step 2: which save slot of that map.
+func _build_host_slot() -> Control:
+	var s := _screen_titled("Save slot", _show.bind("host_map"))
+	var slots := UI.vbox(12)
+	_area(slots, s, 260, 160, 260, 160)
+	_slot_boxes["host"] = slots
+	_go_button(s, "Next").pressed.connect(_show.bind("host"))
+	return s
+
+
+## Hosting, step 3: what a host picks before the world loads. All of it fits one screen.
+func _build_host() -> Control:
+	var s := _screen_titled("Set up", _show.bind("host_slot"))
+	var across := UI.hbox(48)
+	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_area(across, s, 48, 144, 48, 0)
+
+	var col := UI.vbox(12)
+	col.custom_minimum_size = Vector2(480, 0)
 	across.add_child(col)
-	var maps := _map_column("host", 84)
-	col.add_child(maps)
-	_host_rules["difficulty"] = _difficulty_pick(340, 64)
+	_host_where = UI.label("", 30, UI.BONE)
+	_host_where.clip_text = true
+	col.add_child(_host_where)
+	col.add_child(UI.label("Difficulty", 28))
+	_host_rules["difficulty"] = _difficulty_pick(480, 64)
 	col.add_child(_host_rules["difficulty"])
 	_host_password = LineEdit.new()
 	_host_password.placeholder_text = "Password, optional"
 	_host_password.max_length = 32
-	_host_password.custom_minimum_size = Vector2(340, 64)
+	_host_password.custom_minimum_size = Vector2(480, 64)
 	col.add_child(_host_password)
 
-	var slots := UI.vbox(8)
-	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	across.add_child(slots)
-	_slot_boxes["host"] = slots
-
-	var list := UI.vbox(4)
+	var list := UI.vbox(2)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.size_flags_stretch_ratio = 1.15
 	across.add_child(list)
 	for e in SWITCHES:
 		var words := UI.vbox(0)
@@ -535,15 +583,7 @@ func _host_row(list: Control, words: Control, control: Control) -> void:
 
 
 func _build_servers() -> Control:
-	var s := _screen_titled("Multiplayer", _show.bind("main"))
-	var host := UI.button("Host a game", 280, 92, "Primary")
-	host.pressed.connect(_open_host)
-	host.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	host.offset_left = -328
-	host.offset_right = -48
-	host.offset_top = 32
-	host.offset_bottom = 124
-	s.add_child(host)
+	var s := _screen_titled("Join a game", _show.bind("host_map"))
 
 	var col := UI.vbox(10)
 	_area(col, s, 48, 150, 48, 40)
@@ -680,7 +720,9 @@ func _show(screen: String) -> void:
 	elif screen == "maps":
 		_background.set_map(_maps["solo"])
 		_show_slots("solo")
-	elif screen == "host":
+	elif screen == "host_map":
+		_background.set_map(_maps["host"])
+	elif screen in ["host_slot", "host"]:
 		_background.set_map(_maps["host"])
 		_show_slots("host")
 	for k in _screens:
@@ -703,10 +745,8 @@ func _notification(what: int) -> void:
 			_end_connecting()
 		elif _current == "password":
 			_leave_password()
-		elif _current == "host":
-			_show("servers")
 		elif _current != "main":
-			_show("main")
+			_show(BACK.get(_current, "main"))
 		else:
 			get_tree().quit()
 
@@ -919,10 +959,11 @@ func _on_rejected(reason: String) -> void:
 
 # ---------------------------------------------------------------- saves and starting
 
+## Starts the steps of hosting from the first.
 func _open_host() -> void:
 	_slot_pick["host"] = -1
 	_host_filled = ""
-	_show("host")
+	_show("host_map")
 
 
 ## The settings of the world in the chosen slot, or the defaults for a new one.

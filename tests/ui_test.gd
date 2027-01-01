@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("the seven screens exist", screens.keys() == ["main", "maps", "servers", "host", "password", "settings", "credits"], str(screens.keys()))
+	check("the nine screens exist", screens.keys() == ["main", "maps", "host_map", "host_slot", "host", "servers", "password", "settings", "credits"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
 	check("the main menu offers solo, multiplayer, settings and credits, and no Continue",
 		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Credits") and offered.has("Settings") and not offered.has("Character")
@@ -170,6 +170,12 @@ func _menu_layouts() -> void:
 		for map in ["suburb", "playtest"]:
 			menu._maps["host"] = map
 			menu._open_host()
+			await _settle()
+			check("the map step fits, " + at, _misplaced(menu._screens["host_map"]).is_empty(), str(_misplaced(menu._screens["host_map"])))
+			menu._show("host_slot")
+			await _settle()
+			check("the slot step fits, " + at, _misplaced(menu._screens["host_slot"]).is_empty(), str(_misplaced(menu._screens["host_slot"])))
+			menu._show("host")
 			await _settle()
 			var host: Control = menu._screens["host"]
 			check("Host a game has no scrollbar, " + at, host.find_children("*", "ScrollContainer", true, false).is_empty())
@@ -339,8 +345,26 @@ func _host_settings() -> void:
 	_split_saves(menu_root, slots)
 
 	menu._maps["host"] = "town"
-	menu._show("servers")
+	# Multiplayer goes map, save slot, setup, each with Back; joining is on the first of them.
+	var press := func(screen: String, starts: String):
+		menu._screens[screen].find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with(starts))[0].pressed.emit()
+	menu._show("main")
+	press.call("main", "Multiplayer")
+	check("Multiplayer asks for the map first", menu._current == "host_map" and menu._map_cards["host"].size() == menu.MAP_IDS.size())
+	press.call("host_map", "Join a game")
+	check("joining is one tap from there", menu._current == "servers")
+	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check("and Back returns", menu._current == "host_map")
+	menu._map_cards["host"]["city"].pressed.emit()
+	check("a map leads to its save slots", menu._current == "host_slot" and menu._maps["host"] == "city")
+	press.call("host_slot", "Next")
+	check("a slot leads to the setup", menu._current == "host")
+	for back in ["host_slot", "host_map", "main"]:
+		menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		check("Back steps to " + back, menu._current == back, menu._current)
+	menu._maps["host"] = "town"
 	menu._open_host()
+	menu._show("host")
 	var c: Dictionary = menu._host_rules
 	check("Host a game opens with the defaults and starts nothing", menu._current == "host" and c["respawn"].button_pressed
 		and c["difficulty"].selected == 1 and not c["keep_inventory"].button_pressed and not c["pvp"].button_pressed
@@ -361,6 +385,7 @@ func _host_settings() -> void:
 	await _back_to_menu()
 	menu._maps["host"] = "town"
 	menu._open_host()
+	menu._show("host")
 	c = menu._host_rules
 	check("the used slot shows the values of its save", not c["respawn"].button_pressed
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
