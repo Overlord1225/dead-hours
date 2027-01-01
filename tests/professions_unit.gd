@@ -577,6 +577,8 @@ func _check_wearing() -> void:
 	put.call("belt_bag")
 	var pack: Dictionary = put.call("hiking_pack")
 	check("one belt and one bag at a time", is_equal_approx(p.inv.max_weight, base + 21.0), str(p.inv.max_weight))
+	p.inv.equipped = {}  # a new character starts with the axe in hand
+	p._update_look()
 	var look: Dictionary = data.sanitize(p.look_data())
 	check("they show on the body, with what the creator chose", look["belt"] == "belt_bag" and look["back"] == "hiking"
 		and look["build"] == "heavy" and look["towel"] == "towel" and look["hat"] == "salakot", str(look))
