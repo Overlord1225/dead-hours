@@ -3,6 +3,9 @@ extends RefCounted
 ## so every player sees the same house and nothing is saved.
 
 const BreakIn := preload("res://scripts/break_in.gd")
+const Windows := preload("res://scripts/windows.gd")
+const GEOM := preload("res://scripts/building_geometry.gd")
+const OpenDecor := preload("res://scripts/open_decor.gd")
 
 enum {LIVED_IN, BARRICADED, LOOTED, MID_MEAL}
 
@@ -47,6 +50,58 @@ static func of(world_seed: int, b: Dictionary) -> int:
 	if r < LOOTED_SHARE:
 		return LOOTED
 	return MID_MEAL if r < LOOTED_SHARE + MEAL_SHARE else LIVED_IN
+
+
+## Whether an outer wall of `b`, with a box of `size`, has windows painted on it.
+static func has_windows(b: Dictionary, size: Vector3) -> bool:
+	if b.get("look", "") in OpenDecor.LOOKS:
+		return false  # plank walls: the native house and the workshops have none
+	return not b["kind"] in ["warehouse", "shack", "gas", "shed"] or (b["kind"] == "shack" and size.length() > 5.0)
+
+
+## The id of the one door or front window of a locked or barricaded home that is neither, "" for any other building.
+## The front, because that wall faces the way in: a side window may give onto the neighbour's wall. Pure, so the
+## host and every client pick the same one and nothing is saved.
+static func way_in(world_seed: int, b: Dictionary, chunk: int, wall_t: float, wall_h: float) -> String:
+	var whole: Dictionary = b.get("whole", b)
+	if not is_home(whole) or BreakIn.forced >= 0 or whole.get("doors", []).is_empty() \
+			or BreakIn.initial(world_seed, str(whole["door_id"])) == BreakIn.OPEN:
+		return ""
+	var ways: Array = whole["doors"].map(func(d): return d["id"])
+	ways.append_array(_front_windows(whole, b.has("whole"), chunk, wall_t, wall_h))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(world_seed ^ ("way_in:" + str(whole["id"])).hash()) + 13
+	return ways[rng.randi() % ways.size()]
+
+
+## The ids of the ground floor windows on the front wall. A large building is built a chunk at a time, and its
+## windows are spaced along each chunk's share of the wall.
+static func _front_windows(b: Dictionary, large: bool, chunk: int, wall_t: float, wall_h: float) -> Array:
+	var full: Rect2i = b["full"]
+	var front: String = b.get("front", "")
+	var segments: Array = GEOM.wall_segments(b)
+	if large:
+		var clipped: Array = []
+		for cx in range(floori(float(full.position.x) / chunk), floori(float(full.end.x) / chunk) + 1):
+			for cz in range(floori(float(full.position.y) / chunk), floori(float(full.end.y) / chunk) + 1):
+				clipped.append_array(GEOM.clip_segments(segments, Vector2i(cx, cz), chunk))
+		segments = clipped
+	var out: Array = []
+	for seg in segments:
+		var a: Vector2i = seg[0]
+		var end: Vector2i = seg[1]
+		var on_front: bool = a.y == end.y and (front == "n" and a.y == full.position.y or front == "s" and a.y == full.end.y) \
+			or a.x == end.x and (front == "w" and a.x == full.position.x or front == "e" and a.x == full.end.x)
+		var length := maxi(absi(end.x - a.x), absi(end.y - a.y))
+		if not on_front or length <= 0:
+			continue
+		var size := Vector3(length + wall_t, wall_h, wall_t) if a.y == end.y else Vector3(wall_t, wall_h, length + wall_t)
+		if not has_windows(b, size):
+			continue
+		var mid := Vector2(a + end) * 0.5
+		for spot in Windows.spots(Vector3(mid.x, 0.0, mid.y), size):
+			out.append(Windows.id_of(spot, 0))
+	return out
 
 
 ## The colours of a home, {} for any other building.

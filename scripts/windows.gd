@@ -57,6 +57,8 @@ static func pos_of(id: String) -> Vector3:
 static func initial(world_seed: int, id: String) -> int:
 	if forced >= 0:
 		return forced
+	if BreakIn.spared.has(id):
+		return WHOLE
 	if barred.has(id):
 		return BOARDED
 	var rng := RandomNumberGenerator.new()

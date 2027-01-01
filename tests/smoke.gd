@@ -356,6 +356,19 @@ func _process(_delta: float) -> bool:
 			check("rolled car is flipped, parked and empty", car.flipped and world.vehicle_state[car.id]["flipped"] and car.driver == 0 and car.free_seats() == car.seats.size())
 			check("rolling costs a quarter of the hp", absf(car.hp - (float(get_meta("hp_before")) - float(car.stats["hp"]) * 0.25)) < 0.5, "hp=%.1f before=%.1f" % [car.hp, float(get_meta("hp_before"))])
 			check("a flipped car shows its state", car.condition() == "flipped" and car.verb(player) in ["RIGHT", "FLIPPED"])
+			var was: Dictionary = car.stats
+			var pipes: int = player.inv.count_of("pipe")
+			player.inv.remove("pipe", pipes)
+			car.stats = car.VehicleDB.TYPES["sedan"]
+			check("a car needs a pipe to be righted", car.verb(player) == "FLIPPED")
+			car.stats = car.VehicleDB.TYPES["motorcycle"]
+			check("a motorcycle is righted by hand", car.verb(player) == "RIGHT")
+			car.interact(player)
+			check("and righting it starts with no tool", player._task_car == car and player._task_kind == "right")
+			player._task_car = null
+			car.stats = was
+			if pipes > 0:
+				player.inv.add("pipe", pipes)
 			check("an engine cannot run on its side", not car.engine_ok())
 			world.request_right(car.id)
 			check("righting turns it back over", not car.flipped and not world.vehicle_state[car.id]["flipped"])
@@ -686,6 +699,20 @@ func _check_take_all() -> void:
 func _tap_limit() -> void:
 	var saved := [player.tap_day, player.tap_uses, player.sick, player.thirst]
 	player.tap_day = 0
+	player.inv.add("water_bottle_empty", 1)
+	player.thirst = 40.0
+	var cont: String = player.hud._cont_id  # starting a drink shuts the panel, and the next check needs the id
+	player.use_tap()
+	check("thirsty at the tap: they drink first and keep the bottle empty",
+		player._use.get("tap", false) and player.inv.count_of("water_bottle_empty") >= 1)
+	player.finish_use()
+	player.hud._cont_id = cont
+	check("the drink counts against the day", player.tap_uses == 1 and player.thirst > 40.0)
+	player.inv.remove("water_bottle_empty", 1)
+	player.thirst = 100.0
+	player.use_tap()
+	check("full with no bottle: nothing happens", player._use.is_empty() and player.tap_uses == 1)
+	player.tap_uses = 0
 	player.inv.add("water_bottle_empty", player.TAP_SAFE + 1)
 	var before := [player.inv.count_of("water_bottle"), player.inv.count_of("dirty_water")]
 	for i in player.TAP_SAFE + 1:

@@ -83,6 +83,17 @@ func _run() -> void:
 	check("not without water", is_equal_approx(after(80, 0, 80), 49.4), str(p.health))
 	check("not without rest", is_equal_approx(after(80, 80, 0), 49.9), str(p.health))
 
+	# ---- a rest on a bed
+	p.fatigue = 0.0
+	p.set_physics_process(true)
+	p.rest()
+	var top := 0.0
+	for i in 900:
+		await frames(1)
+		top = maxf(top, p.fatigue)
+	check("one rest goes from empty to full, then ends", top == 100.0 and p._resting <= 0.0, "%f %f" % [top, p._resting])
+	p.set_physics_process(false)
+
 	# ---- sleep
 	gs.day = 3
 	gs.time = 23.0

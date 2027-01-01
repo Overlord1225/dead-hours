@@ -591,7 +591,7 @@ func _gait_name() -> String:
 func _advance(delta: float, moving: bool) -> void:
 	if dead or downed or lurking or _rising:
 		_clip_t += delta
-		if _rising and _clip_t >= Anim.seconds("getup"):
+		if _rising and _clip_t >= _getup_seconds():
 			_rising = false
 			_clip_t = 0.0
 		return
@@ -611,6 +611,11 @@ func _advance(delta: float, moving: bool) -> void:
 	if cancel or _clip_t >= Anim.seconds(_clip):
 		_clip = ""
 		_act = -1
+
+
+## How long getting up off the ground takes this body.
+func _getup_seconds() -> float:
+	return Anim.ZOMBIE_GETUP_SECONDS if _zombie else Anim.seconds("getup")
 
 
 ## Seconds into a move: of the held state by that name (a player's fall), else of the clip.
@@ -663,7 +668,8 @@ func _target(moving: bool, gait: Dictionary) -> Array:
 		"idle", "walk", "run", "sneak", "limp":
 			p = Anim.moving(name, cycle, amount, _clock)
 		"fall", "getup", "death":
-			p = Anim.pose(name, Anim.time_of(name, _played(name) / Anim.seconds(name)), _clock)
+			var long := _getup_seconds() if name == "getup" else Anim.seconds(name)
+			p = Anim.pose(name, Anim.time_of(name, _played(name) / long), _clock)
 		"climb":
 			p = Anim.pose("window", clampf(_held_t / held_seconds, 0.0, 1.0))
 		"pry":

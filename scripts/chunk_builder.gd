@@ -51,6 +51,7 @@ var _mutex := Mutex.new()
 func _init(w_: Node) -> void:
 	world = w_
 	Windows.barred.clear()
+	BreakIn.spared.clear()
 	Ground.concrete = GameState.map_name in ["city", "suburb"] or world.map.theme == "mountain"
 	Ground._plain = null  # made again with this map's roads
 
@@ -493,9 +494,7 @@ func _seg(parent: Node3D, a: Vector2i, b: Vector2i, solid: Array, b_: Dictionary
 		else:
 			w.outward = Vector2(0, -1 if a.y == full.position.y else 1)
 		w.color = Exterior.wall_color(b_)
-		w.windows = not b_["kind"] in ["warehouse", "shack", "gas", "shed"] or (b_["kind"] == "shack" and size.length() > 5.0)
-		if b_.get("look", "") in OpenDecor.LOOKS:
-			w.windows = false  # plank walls: the native house and the workshops have none
+		w.windows = HouseState.has_windows(b_, size)
 	var scheme := HouseState.scheme(b_)
 	if not scheme.is_empty():
 		w.inside = scheme["wall"]
@@ -541,6 +540,9 @@ func _wall_size(a: Vector2i, b: Vector2i) -> Vector3:
 func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, weighted: Array,
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
+	var way := HouseState.way_in(GameState.world_seed, b, MAP.CHUNK, world.WALL_T, world.WALL_H)
+	if way != "":  # before its walls and doors, which ask what state they are in
+		BreakIn.spared[way] = true
 	for room in b["rooms"]:
 		if b.get("look", "") != "bahay_kubo":  # a silong has the ground for a floor
 			_add_floor(chunk, room["rect"], room["type"], b["kind"], false, 0.0, b["full"], HouseState.scheme(b))

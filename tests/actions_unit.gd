@@ -97,13 +97,13 @@ func _check_use() -> void:
 	check("being hit stops eating and keeps the food", p.hunger < 21.0 and p.inv.count_of("crackers") == 1)
 
 	p.inv.add("raw_chicken", 1)
-	check("cooking takes 20 s", p.COOK_SECONDS == 20.0)
+	check("cooking takes 14 s", p.COOK_SECONDS == 14.0)
 	p.cook(idb.COOK[0])
-	await seconds(19.0)
+	await seconds(13.0)
 	check("nothing is cooked early", p.inv.count_of("raw_chicken") == 1 and p.inv.count_of("cooked_chicken") == 0
 		and p.Anim.STATES[p.pose_state] == "cook")
 	await seconds(1.3)
-	check("cooked after 20 s", p.inv.count_of("raw_chicken") == 0 and p.inv.count_of("cooked_chicken") == 1)
+	check("cooked after 14 s", p.inv.count_of("raw_chicken") == 0 and p.inv.count_of("cooked_chicken") == 1)
 
 	p.inv.add("raw_chicken", 1)
 	p.cook(idb.COOK[0])
@@ -111,16 +111,16 @@ func _check_use() -> void:
 	p.controls.move_vector = Vector2(0, 1)
 	await frames(5)
 	p.controls.move_vector = Vector2.ZERO
-	await seconds(21.0)
+	await seconds(15.0)
 	check("moving stops cooking, nothing lost", p.inv.count_of("raw_chicken") == 1)
 
 	p.inv.add("raw_chicken", 1)
 	p.cook(idb.COOK[0])
 	p.cook(idb.COOK[0])
-	await seconds(20.5)
+	await seconds(14.5)
 	check("two asked for: one done, the next under way", p.inv.count_of("raw_chicken") == 1
 		and p.Anim.STATES[p.pose_state] == "cook")
-	await seconds(20.0)
+	await seconds(14.0)
 	check("then the other", p.inv.count_of("raw_chicken") == 0)
 
 

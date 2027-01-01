@@ -415,7 +415,7 @@ func get_up() -> void:
 	downed = false
 	_down_t = 0.0
 	_bite_cd = 0.5
-	_rise_t = Anim.seconds("getup")
+	_rise_t = Anim.ZOMBIE_GETUP_SECONDS
 
 
 ## Host only. A lurking zombie gets up.
@@ -424,7 +424,7 @@ func rise() -> void:
 		return
 	lurking = false
 	_bite_cd = 0.5
-	_rise_t = Anim.seconds("getup")
+	_rise_t = Anim.ZOMBIE_GETUP_SECONDS
 
 
 ## Shows a move on every peer.

@@ -54,7 +54,7 @@ const WHEEL_STEP := 1.1  # zoom per notch of the mouse wheel
 const HUNGER_RATE := 100.0 / (45.0 * 60.0)  # full to empty in 45 real minutes
 const THIRST_RATE := 100.0 / (30.0 * 60.0)  # in 30
 const FATIGUE_RATE := 100.0 / (60.0 * 60.0)  # in 60
-const REST_SECONDS := 8.0
+const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
 # Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
 # (their damage still counts). It does not come back while food, water or rest is at 0, so each of those kills.
@@ -72,8 +72,9 @@ const CROWD_FALL := 0.3  # chance of it, also for the blow of a heavily built zo
 const CLIMB_FALL := 0.15  # chance of coming down badly from a window; certain when tired, loaded or lame
 const RUN_OVER_SPEED := 3.0  # m/s of a vehicle that knocks down one on foot
 const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
-const COOK_SECONDS := 20.0
+const COOK_SECONDS := 14.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
+const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
 const SICK_ROTTEN := 30.0  # seconds sick after rotten food
 const SICK_RISKY := 22.5  # after raw food or dirty water (when it makes you sick)
 const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
@@ -708,7 +709,7 @@ func _physics_process(delta: float) -> void:
 	if _resting > 0.0:
 		_resting -= delta
 		fatigue = minf(100.0, fatigue + REST_RATE * delta)
-		if input.length() > 0.3:
+		if fatigue >= 100.0 or input.length() > 0.3:
 			_resting = 0.0
 		velocity = Vector3.ZERO
 		_stand_down()
@@ -1355,7 +1356,7 @@ func eject_from_vehicle() -> void:
 		_add_wound("legs", "fracture")
 
 
-## Starts a timed job on a vehicle: "repair" (uses a repair kit) or "right" (needs a lead pipe as a lever).
+## Starts a timed job on a vehicle: "repair" (uses a repair kit) or "right" (see vehicle.can_right).
 func start_task(car: Node3D, kind: String) -> void:
 	if _task_car != null:
 		return
@@ -2692,8 +2693,8 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		inv.add("water_bottle_empty", 1)
 
 
-## The tap runs: an empty bottle is filled, else they drink from their hands. After TAP_SAFE uses in a game day it
-## gives nothing until the next.
+## The tap runs: they drink from their hands first, and only when not thirsty fill an empty bottle, if they carry
+## one. After TAP_SAFE uses in a game day it gives nothing until the next.
 func use_tap() -> void:
 	if tap_day != GameState.day:
 		tap_day = GameState.day
@@ -2701,8 +2702,11 @@ func use_tap() -> void:
 	if tap_uses >= TAP_SAFE:
 		toast("The tap is dry. Try again tomorrow.")
 		return
-	if inv.count_of("water_bottle_empty") <= 0:
+	if thirst < TAP_FULL:
 		_start_use("drink", Anim.seconds("drink"), {"tap": true})
+		return
+	if inv.count_of("water_bottle_empty") <= 0:
+		toast("You are not thirsty")
 		return
 	tap_uses += 1
 	inv.remove("water_bottle_empty", 1)
