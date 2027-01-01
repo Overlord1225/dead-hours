@@ -295,7 +295,7 @@ func validate_all() -> Array[String]:
 func _build_plan(c: Vector2i) -> Dictionary:
 	var out := {"cell": c, "roads": [], "water": [], "trees": [], "containers": [], "vehicles": [], "buildings": [],
 		"walls": [], "posts": [], "soil": [], "trails": [], "tracks": [], "paddy": [], "terraces": [], "steps": [],
-		"contours": [], "bridges": [], "forest": 0, "theme": theme,
+		"contours": [], "contours_near": [], "bridges": [], "forest": 0, "theme": theme,
 		"clean": not playground.is_empty()}
 	var raw: Dictionary = _read_chunk(c)
 	for r in raw.get("roads", []):
@@ -327,6 +327,16 @@ func _build_plan(c: Vector2i) -> Dictionary:
 	for t in _list(raw.get("contours", [])):
 		if _is_numbers(t, 5):
 			out["contours"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3]), int(t[4])])
+	if not out["contours"].is_empty():  # the lines go on into the chunks round this one: only their ends matter
+		for x in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				if x == 0 and z == 0:
+					continue
+				var next: Variant = _raw_chunk(c + Vector2i(x, z))
+				if next is Dictionary:
+					for t in _list(next.get("contours", [])):
+						if _is_numbers(t, 5):
+							out["contours_near"].append([Vector2(t[0], t[1]), Vector2(t[2], t[3])])
 	for br in _list(raw.get("bridges", [])):
 		if _is_bridge(br, c):
 			out["bridges"].append({"a": Vector2(br["a"][0], br["a"][1]), "b": Vector2(br["b"][0], br["b"][1]),
@@ -622,23 +632,24 @@ func scan_world() -> Dictionary:
 
 func _read_chunk(c: Vector2i) -> Dictionary:
 	var key := "%d_%d" % [c.x, c.y]
-	var parsed: Variant
-	if _lazy:
-		var chunks: Dictionary = _region(_region_of(c))["chunks"]
-		if not chunks.has(key):
-			return {}
-		parsed = chunks[key]
-	elif not _chunk_paths.has(c):
-		return {}
-	elif _by_region:
-		parsed = _region(_region_of(c))["chunks"].get(key)
-	else:
-		parsed = JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
+	var parsed: Variant = _raw_chunk(c)
 	if not parsed is Dictionary:
 		_fail("chunk %s: not a valid JSON object" % key)
 		return {}
 	_check_chunk(c, parsed)
 	return parsed
+
+
+## The data of chunk `c` as it is in its file, unchecked; {} where there is none.
+func _raw_chunk(c: Vector2i) -> Variant:
+	var key := "%d_%d" % [c.x, c.y]
+	if _lazy:
+		return _region(_region_of(c))["chunks"].get(key, {})
+	if not _chunk_paths.has(c):
+		return {}
+	if _by_region:
+		return _region(_region_of(c))["chunks"].get(key)
+	return JSON.parse_string(FileAccess.get_file_as_string(_chunk_paths[c]))
 
 
 static func _region_of(c: Vector2i) -> Vector2i:
