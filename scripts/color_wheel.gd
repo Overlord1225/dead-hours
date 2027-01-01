@@ -10,7 +10,7 @@ const UI := preload("res://scripts/ui.gd")
 const SLID := 30.0  # pixels from where it was pressed before letting go counts as a pick
 const BAND := 0.66  # share of the radius: where the band of colours starts
 const HUB := 0.45  # share of the radius: nearer the middle than this is no colour
-const MAX_RADIUS := 190.0  # pixels: the owner found a ring as big as the panel too large
+const MAX_RADIUS := 130.0  # pixels: the owner found a ring as big as the panel too large
 
 var colors: Array = []  # around the ring from the top, as "#rrggbb"
 var current := ""  # the colour worn now, outlined; it may be one the wheel does not have
@@ -125,7 +125,6 @@ func _draw() -> void:
 	var mid := _middle()
 	var r := _radius()
 	var hole := r * BAND
-	draw_circle(mid, hole, Color(UI.INK, 0.94))
 	for i in colors.size():
 		draw_colored_polygon(_segment(i), Color(colors[i]))
 		var edge := Vector2.from_angle(-PI * 0.5 + TAU * (i + 0.5) / colors.size())
@@ -143,10 +142,3 @@ func _draw() -> void:
 		draw_colored_polygon(big, Color(_over))
 		_outline(big, UI.INK, 9.0)
 		_outline(big, UI.YELLOW, 5.0)
-	var shown := _over if _over != "" else current
-	if shown != "":
-		draw_circle(mid + Vector2(0, 22), hole * 0.34, Color(shown))
-		draw_arc(mid + Vector2(0, 22), hole * 0.34, 0.0, TAU, 48, UI.BONE, 4.0, true)
-	var f := UI.font(true)
-	var w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	draw_string(f, Vector2(mid.x - w * 0.5, mid.y - hole * 0.42), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UI.TEXT)
