@@ -129,10 +129,21 @@ static func _parts(kind: String, variant := 0) -> Array:
 			var blue := Color("#2f6fa8")
 			return [[0, 0, 0.3, 0.3, 0.0, 0.32, blue], [0, 0, 0.24, 0.24, 0.32, 0.325, Color("#6fb6d6")],
 				[0.06, 0.04, 0.13, 0.13, 0.33, 0.4, Color("#c0392b")], [0.17, 0.04, 0.1, 0.04, 0.37, 0.4, Color("#c0392b")]]
-		"fan":  # not a container: an electric fan
-			return [[0, 0, 0.34, 0.34, 0.0, 0.05, PALE], [0, 0, 0.05, 0.05, 0.05, 0.85, STEEL],
-				[0, 0, 0.4, 0.1, 0.8, 1.2, STEEL.darkened(0.3)], [0, 0.055, 0.3, 0.02, 0.85, 1.15, PALE],
-				[0, 0.07, 0.08, 0.02, 0.96, 1.04, Color("#2f6fa8")]]
+		"fan":  # not a container: an electric stand fan, its face to +z
+			var dark := STEEL.darkened(0.45)
+			var blade := Color("#3f8fd0")
+			var out := [[0, 0, 0.42, 0.22, 0.0, 0.05, PALE], [0, 0, 0.22, 0.42, 0.0, 0.05, PALE],
+				[0, 0, 0.05, 0.05, 0.05, 0.9, STEEL], [0, -0.05, 0.16, 0.14, 0.9, 1.14, PALE],  # stem and motor
+				[0, 0.04, 0.07, 0.03, 1.115, 1.185, PALE]]  # hub
+			for i in 20:  # the round guard
+				var at := Vector2.from_angle(TAU * i / 20.0) * 0.27
+				out.append([at.x, 0.06, 0.065, 0.02, 1.15 + at.y - 0.032, 1.15 + at.y + 0.032, dark])
+			for i in 3:  # three blades, wider towards the tip
+				for k in 3:
+					var at := Vector2.from_angle(TAU * i / 3.0 + PI * 0.5 + k * 0.17) * (0.065 + k * 0.055)
+					var half := 0.032 + k * 0.012
+					out.append([at.x, 0.03 + k * 0.001, half * 2.0, 0.015, 1.15 + at.y - half, 1.15 + at.y + half, blade])
+			return out
 		"house_altar":  # not a container: a shelf on the wall above a sofa
 			var red := Color("#a3332a")
 			var out := [[0, -0.31, 0.8, 0.18, 1.3, 1.35, DARK], [0, -0.385, 0.5, 0.02, 1.35, 1.9, Color("#7c2424")],
@@ -362,7 +373,7 @@ func _decorate(size: Vector3, variant: int) -> void:
 			_extra("pail", Vector3(out * 0.42, 0.0, 0.2))
 		"bed":
 			if variant != 0:
-				_extra("fan", Vector3(out * 0.4, 0.0, size.z * 0.5 + 0.2))
+				_extra("fan", Vector3(out * (size.x * 0.5 + 0.3), 0.0, 0.2 - size.z * 0.5))  # beside the pillow, by the wall
 			elif on_outer_wall and home:
 				_hung(_extra("photos", Vector3(0.0, 0.0, 0.02 - size.z * 0.5)))
 		"cupboard":
