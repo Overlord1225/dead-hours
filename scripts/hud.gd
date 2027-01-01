@@ -884,7 +884,7 @@ func _refresh_bag() -> void:
 	weight.step = 0.0
 	weight.value = player.inv.weight()
 	head.add_child(weight)
-	head.add_child(UI.label("%.1f / %.0f kg" % [player.inv.weight(), player.inv.max_weight], 28))
+	head.add_child(UI.label("%d%% of %d kg" % [roundi(player.inv.weight() / player.inv.max_weight * 100.0), roundi(player.inv.max_weight)], 28))
 	_inv_box.add_child(head)
 	var cells: Array = []
 	var held: Dictionary = {}
@@ -926,7 +926,7 @@ func _build_container_header() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	if _cont_cap > 0.0:
-		top.add_child(UI.label("Stored %.1f / %.0f kg" % [ItemDB.stacks_weight(_cont_items), _cont_cap], 24, UI.DIM))
+		top.add_child(UI.label("Stored %d%% of %d kg" % [roundi(ItemDB.stacks_weight(_cont_items) / _cont_cap * 100.0), roundi(_cont_cap)], 24, UI.DIM))
 	var all := _button("Take all", 160, 72, "", "", 28)
 	all.disabled = _shown(_cont_items).is_empty()
 	all.pressed.connect(_take_all)
@@ -1022,11 +1022,12 @@ func _tear(s: Dictionary) -> void:
 	toast("Tore it into %d cloth" % n)
 
 
-## The figures a player acts on: the weight as a bare number, then condition, rounds, what is fitted and freshness.
+## The figures a player acts on: what it gives, its weight, then condition, rounds, what is fitted and freshness.
 func _facts(s: Dictionary) -> String:
 	var id := str(s["id"])
 	var info: Dictionary = ItemDB.info(id)
-	var parts: Array = [str(snappedf(float(info.get("weight", 0.1)), 0.01))]
+	var parts: Array = ItemText.figures(id)
+	parts.append(UI.weight_text(float(info.get("weight", 0.1))) + (" each" if int(s["count"]) > 1 else ""))
 	if info.has("durability"):
 		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
@@ -1180,7 +1181,7 @@ func _take(i: int) -> void:
 	var free := _free_weight()
 	var fit: int = count if unit <= 0.0 else mini(count, int(floor(free / unit + 0.0001)))
 	if fit <= 0:
-		toast("Too heavy: %s weighs %.1f kg, you have %.1f kg free" % [ItemDB.item_name(s["id"]), unit, free])
+		toast("Too heavy: %s weighs %s, you have %s free" % [ItemDB.item_name(s["id"]), UI.weight_text(unit), UI.weight_text(free)])
 		return
 	if fit < count:
 		toast("Too heavy: taking %d of %d" % [fit, count])

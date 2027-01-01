@@ -925,7 +925,7 @@ func _check_hud() -> void:
 		var said: Array = hud._action.find_children("*", "Label", true, false).filter(func(l): return not l.is_queued_for_deletion()) \
 			.map(func(l): return l.text)
 		var id: String = p.inv.stacks[i]["id"]
-		var want := "0.1" if id == "cloth" else "0.5, 100/100 left"
+		var want := "100 g each" if id == "cloth" else "%d damage, 500 g, 100/100 left" % root.get_node("/root/ItemDB").info(id)["damage"]
 		check("the %s card is its name, one sentence and its figures" % id,
 			said.size() == 3 and said[1] == ItemText.about(id) and said[2] == want, str(said))
 		hud.toggle_panel(false)
