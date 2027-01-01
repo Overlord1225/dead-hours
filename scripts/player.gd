@@ -1294,8 +1294,8 @@ func eject_from_vehicle() -> void:
 	var car: Node3D = driving if driving else riding
 	if car == null:
 		return
-	var side: Vector3 = car.global_transform.basis.x * ((car.stats["size"] as Vector3).x * 0.5 + 1.6)
-	position = car.position + Vector3(side.x, 0.0, side.z)
+	# out on their own side, as on getting out: never through a wall the vehicle rolled against
+	position = _exit_spot(car, -1.0 if (car.stats["seat_pos"][seat_idx] as Vector3).x <= 0.0 else 1.0)
 	driving = null
 	riding = null
 	seat_idx = -1
