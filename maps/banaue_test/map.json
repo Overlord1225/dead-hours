@@ -1,0 +1,19 @@
+{
+ "name": "banaue_test",
+ "format": 1,
+ "theme": "mountain",
+ "chunk_min": [
+  -3,
+  -3
+ ],
+ "chunk_max": [
+  2,
+  2
+ ],
+ "spawn_points": [
+  [
+   -31,
+   48
+  ]
+ ]
+}
