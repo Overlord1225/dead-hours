@@ -39,6 +39,9 @@ static func parse_address(text: String, default_port: int) -> Dictionary:
 		port = int(p)
 	if host.is_empty() or port < 1 or port > 65535:
 		return {}
+	# digits and dots only is meant as a number address, and "1.2.3" or "999.1.1.1" is not one
+	if host.replace(".", "").is_valid_int() and not (host.get_slice_count(".") == 4 and host.is_valid_ip_address()):
+		return {}
 	return {"host": host, "port": port}
 
 

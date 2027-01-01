@@ -23,16 +23,41 @@ func probe(host: String, port: int) -> String:
 	var udp := PacketPeerUDP.new()
 	var nonce := "%08x" % randi()
 	var now := Time.get_ticks_msec()
-	if udp.connect_to_host(host, ServerQuery.query_port(port)) != OK:
+	var p := {"udp": udp, "nonce": nonce, "sent": now, "resent": false, "port": ServerQuery.query_port(port)}
+	if not host.is_valid_ip_address():  # a name: a UDP socket takes only an address, so look it up first
+		p["dns"] = IP.resolve_hostname_queue_item(host, IP.TYPE_IPV4)
+		_pending[key] = p
+	elif _send_first(p, host):
+		_pending[key] = p
+	else:
 		result.emit.call_deferred(key, {})
-		return key
-	udp.put_packet(ServerQuery.make_request(nonce))
-	_pending[key] = {"udp": udp, "nonce": nonce, "sent": now, "resent": false}
 	return key
+
+
+func _send_first(p: Dictionary, ip: String) -> bool:
+	if p["udp"].connect_to_host(ip, p["port"]) != OK:
+		return false
+	p["sent"] = Time.get_ticks_msec()
+	p["udp"].put_packet(ServerQuery.make_request(p["nonce"]))
+	return true
+
+
+## Waits for the lookup of a host name. Keeps the probe pending, or ends it.
+func _resolve(key: String, p: Dictionary, now: int) -> void:
+	var status := IP.get_resolve_item_status(p["dns"])
+	if status == IP.RESOLVER_STATUS_WAITING and now - int(p["sent"]) <= TIMEOUT_MSEC:
+		return
+	var ip := IP.get_resolve_item_address(p["dns"]) if status == IP.RESOLVER_STATUS_DONE else ""
+	IP.erase_resolve_item(p["dns"])
+	p.erase("dns")
+	if ip.is_empty() or not _send_first(p, ip):
+		_finish(key, {})
 
 
 func cancel_all() -> void:
 	for key in _pending:
+		if _pending[key].has("dns"):
+			IP.erase_resolve_item(_pending[key]["dns"])
 		_pending[key]["udp"].close()
 	_pending.clear()
 
@@ -45,6 +70,9 @@ func _process(_delta: float) -> void:
 		var p: Dictionary = _pending[key]
 		var udp: PacketPeerUDP = p["udp"]
 		var done := false
+		if p.has("dns"):
+			_resolve(key, p, now)
+			continue
 		while udp.get_available_packet_count() > 0:
 			var info := ServerQuery.parse_reply(udp.get_packet(), p["nonce"])
 			if not info.is_empty():
