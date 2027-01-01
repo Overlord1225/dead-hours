@@ -46,7 +46,7 @@ const ABOUT := {
 	"sumpit": "A bamboo blowgun. Very quiet.",
 	"paltik": "A backyard-made gun. It jams.",
 	"stone": "Slingshot ammunition. Found by roads and in yards.",
-	"dart": "Bamboo darts for the sumpit.",
+	"dart": "Bamboo darts for the blowgun.",
 	"suppressor": "A bottle, rags and nails. It does not last.",
 	"scope": "Old glass, still true.",
 	"ext_mag": "A longer magazine.",

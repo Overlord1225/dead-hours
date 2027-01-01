@@ -126,13 +126,14 @@ static func _shape(st: SurfaceTool, id: String) -> void:
 				_bx(st, Vector3(0.015, 0.06, 0.018), Vector3(x, 0, 0), DARK)
 			_bx(st, Vector3(0.026, 0.10, 0.005), Vector3(0, 0.115, 0), STEEL)
 			_point(st, 0.026, 0.045, 0.005, Vector3(0, 0.1875, 0), STEEL)
-		"bolo":
-			_cy(st, 0.018, 0.015, 0.14, Vector3(0, 0, 0), WOOD)
-			_bx(st, Vector3(0.042, 0.17, 0.007), Vector3(0.004, 0.155, 0), STEEL)
-			_bx(st, Vector3(0.062, 0.16, 0.007), Vector3(0.012, 0.31, 0), STEEL)
-			_point(st, 0.062, 0.08, 0.007, Vector3(0.012, 0.43, 0), STEEL)
-			_cy(st, 0.02, 0.02, 0.02, Vector3(0, 0.07, 0), BRASS)
-			_bx(st, Vector3(0.02, 0.07, 0.009), Vector3(-0.004, 0.17, 0), RUST)
+		"bolo":  # a cleaver: a short broad slab with its spine in line with the wooden grip
+			_cy(st, 0.019, 0.017, 0.13, Vector3(0, 0, 0), WOOD)
+			_cy(st, 0.021, 0.021, 0.02, Vector3(0, 0.07, 0), BRASS)
+			_bx(st, Vector3(0.115, 0.19, 0.008), Vector3(0.038, 0.175, 0), STEEL)
+			_bx(st, Vector3(0.018, 0.19, 0.011), Vector3(-0.012, 0.175, 0), IRON)
+			_bx(st, Vector3(0.012, 0.19, 0.005), Vector3(0.101, 0.175, 0), STEEL.lightened(0.25))
+			_cy(st, 0.011, 0.011, 0.012, Vector3(0.066, 0.24, 0), DARK, along)
+			_bx(st, Vector3(0.04, 0.05, 0.01), Vector3(0.02, 0.11, 0), RUST)
 		"sibat":
 			_cy(st, 0.015, 0.015, 1.6, Vector3(0, 0, 0), BAMBOO)
 			for y in [-0.5, -0.2, 0.2, 0.5]:

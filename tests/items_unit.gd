@@ -22,7 +22,19 @@ func _process(_delta: float) -> bool:
 	var extras = load("res://scripts/loot_extras.gd")
 
 	check("the tirador is now the Slingshot, under the same id", db.item_name("tirador") == "Slingshot")
-	var silent: Array = db.ITEMS.keys().filter(func(id): return text.about(id) == "")
+	var names := {"arnis": "Fighting stick", "balisong": "Butterfly knife", "sibat": "Spear", "kampilan": "Greatsword",
+		"sumpit": "Blowgun", "paltik": "Homemade pistol", "bolo": "Cleaver", "dart": "Blowgun dart"}
+	for w in names:
+		check("%s is called %s" % [w, names[w]], db.item_name(w) == names[w], db.item_name(w))
+	var old: Array = db.ITEMS.keys().filter(func(id):
+		var shown: String =(db.item_name(id) + " " + text.about(id)).to_lower()
+		return ["arnis", "balisong", "sibat", "kampilan", "sumpit", "paltik", "bolo", "itak"].any(func(word): return RegEx.create_from_string("\\b%s\\b" % word).search(shown) != null))
+	check("no item text uses the old words", old.is_empty(), str(old))
+	var cleaver: AABB = weapons.mesh_of("bolo").get_aabb()
+	var machete: AABB = weapons.mesh_of("machete").get_aabb()
+	check("the cleaver is shorter and much broader than the machete", cleaver.end.y < machete.end.y - 0.15 and cleaver.size.x > machete.size.x * 2.0,
+		"%s %s" % [cleaver, machete])
+	var silent: Array =db.ITEMS.keys().filter(func(id): return text.about(id) == "")
 	check("every item has a description", silent.is_empty(), str(silent))
 	var bare: Array = db.ITEMS.keys().filter(func(id): return (id == "stone" or not weapons.has(id)) and models.item_mesh(id).get_surface_count() == 0)
 	check("every other item has a model on the ground", bare.is_empty(), str(bare))
