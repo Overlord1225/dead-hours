@@ -1,5 +1,5 @@
 extends RefCounted
-## Builds the five vehicle models from boxes and cylinders (original shapes, no imported assets).
+## Builds the eight vehicle models from boxes and cylinders (original shapes, no imported assets).
 ## build(type, paint) returns a Node3D facing +Z with Marker3D children "LampL" and "LampR" (headlight spots)
 ## and "Body" holding the meshes, so the whole body can be rolled over when the vehicle flips.
 
@@ -107,6 +107,12 @@ static func build(type: String, paint: Color) -> Node3D:
 			_tricycle(root, body, paint)
 		"van":
 			_van(root, body, paint)
+		"motorcycle":
+			_motorcycle(root, body, paint)
+		"quad":
+			_quad(root, body, paint)
+		"jeep":
+			_jeep(root, body, paint)
 		_:
 			_sedan(root, body, paint)
 	return root
@@ -192,6 +198,86 @@ static func _tricycle(root: Node3D, body: Node3D, paint: Color) -> void:
 		_box(body, Vector3(0.05, 0.7, 0.05), Vector3(-0.48, 1.2, z), CHROME)
 	_box(body, Vector3(0.1, 0.1, 1.5), Vector3(-0.45, 0.55, -0.2), DARK)  # strut to the bike
 	_lamps(root, body, 1.4, -1.0, 0.2, 0.95)
+
+
+## A trail bike: high mudguards, a tank, a long seat, a rack behind.
+static func _motorcycle(root: Node3D, body: Node3D, paint: Color) -> void:
+	_wheel(body, Vector3(0, 0.36, 0.7), 0.36, 0.13)
+	_wheel(body, Vector3(0, 0.36, -0.68), 0.36, 0.17)
+	_box(body, Vector3(0.22, 0.28, 0.7), Vector3(0, 0.5, 0.0), DARK)  # engine
+	_box(body, Vector3(0.28, 0.06, 0.3), Vector3(0, 0.4, 0.05), CHROME)
+	_box(body, Vector3(0.34, 0.26, 0.5), Vector3(0, 0.82, 0.18), paint)  # tank
+	_box(body, Vector3(0.28, 0.1, 0.78), Vector3(0, 0.85, -0.42), DARK)  # seat
+	_box(body, Vector3(0.24, 0.06, 0.4), Vector3(0, 0.8, -0.86), paint.darkened(0.1))  # rear guard
+	_box(body, Vector3(0.22, 0.06, 0.45), Vector3(0, 0.8, 0.74), paint)  # front guard
+	for sx in [-1.0, 1.0]:
+		var fork := _box(body, Vector3(0.06, 0.8, 0.06), Vector3(sx * 0.1, 0.75, 0.6), CHROME)
+		fork.rotation.x = -0.32
+	_box(body, Vector3(0.74, 0.05, 0.05), Vector3(0, 1.16, 0.46), DARK)  # handlebar
+	for sx in [-1.0, 1.0]:
+		_box(body, Vector3(0.14, 0.08, 0.08), Vector3(sx * 0.34, 1.16, 0.46), TYRE)  # grips
+	_box(body, Vector3(0.1, 0.1, 0.6), Vector3(-0.18, 0.46, -0.6), CHROME)  # exhaust
+	_box(body, Vector3(0.4, 0.04, 0.3), Vector3(0, 0.94, -0.92), CHROME)  # rack
+	_lamps(root, body, 0.72, -1.04, 0.07, 1.0)
+
+
+## Four fat tyres, racks front and back, handlebars.
+static func _quad(root: Node3D, body: Node3D, paint: Color) -> void:
+	for sx in [-1.0, 1.0]:
+		for z in [0.65, -0.65]:
+			_wheel(body, Vector3(sx * 0.46, 0.34, z), 0.34, 0.32)
+	_box(body, Vector3(0.6, 0.3, 1.5), Vector3(0, 0.6, 0), DARK)  # frame and engine
+	_box(body, Vector3(0.62, 0.26, 0.6), Vector3(0, 0.84, 0.3), paint)  # tank
+	_box(body, Vector3(0.44, 0.14, 0.8), Vector3(0, 0.88, -0.38), DARK)  # seat
+	for sx in [-1.0, 1.0]:
+		for z in [0.65, -0.65]:
+			_box(body, Vector3(0.4, 0.07, 0.62), Vector3(sx * 0.42, 0.74, z), paint.darkened(0.08))  # mudguards
+	for z in [0.88, -0.88]:  # racks
+		_box(body, Vector3(0.9, 0.05, 0.05), Vector3(0, 0.92, z), CHROME)
+		_box(body, Vector3(0.9, 0.05, 0.05), Vector3(0, 0.92, z - signf(z) * 0.3), CHROME)
+		for sx in [-0.42, 0.0, 0.42]:
+			_box(body, Vector3(0.05, 0.05, 0.34), Vector3(sx, 0.92, z - signf(z) * 0.15), CHROME)
+	_box(body, Vector3(0.1, 0.35, 0.1), Vector3(0, 1.05, 0.4), DARK)
+	_box(body, Vector3(0.95, 0.06, 0.06), Vector3(0, 1.22, 0.38), DARK)  # handlebar
+	_lamps(root, body, 0.96, -0.98, 0.18, 0.78)
+
+
+## Short open 4x4: flat bonnet, upright windscreen, roll bar, spare wheel on the back.
+static func _jeep(root: Node3D, body: Node3D, paint: Color) -> void:
+	_wheels4(body, 0.8, 1.25, -1.2, 0.44)
+	_box(body, Vector3(1.5, 0.14, 3.5), Vector3(0, 0.55, 0), DARK)  # chassis
+	_box(body, Vector3(1.4, 0.45, 1.1), Vector3(0, 0.9, 1.25), paint)  # bonnet
+	_box(body, Vector3(1.1, 0.34, 0.08), Vector3(0, 0.9, 1.83), DARK)  # grille
+	for i in 5:
+		_box(body, Vector3(0.06, 0.3, 0.06), Vector3(-0.4 + i * 0.2, 0.9, 1.87), CHROME)
+	for sx in [-1.0, 1.0]:
+		_box(body, Vector3(0.12, 0.6, 2.4), Vector3(sx * 0.79, 0.92, -0.65), paint.darkened(0.06))  # sides
+		for z in [1.25, -1.2]:
+			_box(body, Vector3(0.34, 0.1, 1.0), Vector3(sx * 0.78, 0.96, z), DARK)  # flared guards
+		_box(body, Vector3(0.08, 0.75, 0.08), Vector3(sx * 0.72, 1.5, 0.66), DARK)  # windscreen posts
+		_box(body, Vector3(0.1, 0.9, 0.1), Vector3(sx * 0.74, 1.6, -0.6), DARK)  # roll bar
+	_box(body, Vector3(1.52, 0.6, 0.12), Vector3(0, 0.92, -1.84), paint.darkened(0.06))  # tailgate
+	_box(body, Vector3(1.5, 0.6, 0.1), Vector3(0, 0.95, 0.68), paint.darkened(0.1))  # firewall
+	_box(body, Vector3(1.52, 0.08, 0.08), Vector3(0, 1.86, 0.66), DARK)
+	_box(body, Vector3(1.4, 0.5, 0.05), Vector3(0, 1.55, 0.66), GLASS)
+	_box(body, Vector3(1.58, 0.1, 0.1), Vector3(0, 2.05, -0.6), DARK)
+	for z in [0.0, -1.0]:
+		_box(body, Vector3(1.3, 0.14, 0.5), Vector3(0, 0.82, z), DARK)  # seats
+		_box(body, Vector3(1.3, 0.55, 0.12), Vector3(0, 1.15, z - 0.28), DARK)
+	var spare := MeshInstance3D.new()
+	var tyre := CylinderMesh.new()
+	tyre.top_radius = 0.4
+	tyre.bottom_radius = 0.4
+	tyre.height = 0.24
+	tyre.radial_segments = 12
+	spare.mesh = tyre
+	spare.rotation.x = PI * 0.5
+	spare.position = Vector3(0.2, 1.05, -2.0)
+	spare.material_override = _mat(TYRE)
+	body.add_child(spare)
+	_box(body, Vector3(1.75, 0.18, 0.18), Vector3(0, 0.6, 1.9), CHROME)
+	_box(body, Vector3(1.75, 0.18, 0.18), Vector3(0, 0.6, -1.9), CHROME)
+	_lamps(root, body, 1.9, -1.9, 0.52, 1.0)
 
 
 static func _van(root: Node3D, body: Node3D, paint: Color) -> void:

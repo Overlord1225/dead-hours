@@ -10,7 +10,7 @@ const VehicleSpawn := preload("res://scripts/vehicle_spawn.gd")
 
 const REQUIRED := ["name", "seats", "max_fuel", "burn_100m", "idle_burn", "max_speed", "reverse_speed", "accel", "turn", "drag",
 	"open", "hp", "trunk_kg", "mass", "roll_limit", "noise_idle", "noise_full", "size", "seat_pos"]
-const DISTRICTS := ["housing", "cbd", "market", "civic", "informal", "port", "outskirts", "highway"]
+const DISTRICTS := ["housing", "cbd", "market", "civic", "informal", "port", "outskirts", "highway", "mountain_home", "mountain_town", "mountain_station", "mountain_road"]
 
 var fails := 0
 var world: Node
@@ -59,8 +59,11 @@ func _process(_delta: float) -> bool:
 
 
 func _check_types_and_maths() -> void:
-	check("the five types exist", VehicleDB.TYPES.size() == 5 and VehicleDB.has_type("sedan") and VehicleDB.has_type("pickup")
-		and VehicleDB.has_type("jeepney") and VehicleDB.has_type("tricycle") and VehicleDB.has_type("van"))
+	check("the eight types exist", VehicleDB.TYPES.size() == 8 and ["sedan", "pickup", "jeepney", "tricycle", "van",
+		"motorcycle", "quad", "jeep"].all(VehicleDB.has_type))
+	for t in VehicleDB.TYPES:
+		check(t + ": has a speed for every ground", VehicleSim.GROUND[VehicleDB.TYPES[t].get("class", "car")].keys()
+			== VehicleSim.GROUND["car"].keys())
 	for t in VehicleDB.TYPES:
 		var s: Dictionary = VehicleDB.TYPES[t]
 		var missing := ""
@@ -142,15 +145,19 @@ func _check_types_and_maths() -> void:
 		check(t + ": a full tank drives at least 5 km", float(s["max_fuel"]) / (float(s["burn_100m"]) / 100.0) >= 5000.0)
 	# Off the road the ground sets the top speed.
 	var sedan: Dictionary = VehicleDB.TYPES["sedan"]
-	for g in VehicleSim.GROUND_MULT:
+	for g in VehicleSim.GROUND["car"]:
 		var fast: float = sedan["max_speed"]
 		for i in 600:
-			fast = VehicleSim.step_speed(fast, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.GROUND_MULT[g])
-		check("top speed on " + g, absf(fast - float(sedan["max_speed"]) * VehicleSim.GROUND_MULT[g]) < 0.01, str(fast))
-	var first := VehicleSim.step_speed(15.0, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.GROUND_MULT["grass"])
+			fast = VehicleSim.step_speed(fast, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.ground_mult(sedan, g))
+		check("top speed on " + g, absf(fast - float(sedan["max_speed"]) * VehicleSim.ground_mult(sedan, g)) < 0.01, str(fast))
+	var first := VehicleSim.step_speed(15.0, 1.0, sedan, 1.0 / 60.0, true, 1.0, VehicleSim.ground_mult(sedan, "grass"))
 	check("leaving the road slows a car down, not all at once", first < 15.0 and first > 14.5, str(first))
-	check("grass and dirt are clearly slower than road", VehicleSim.GROUND_MULT["grass"] <= 0.6 and VehicleSim.GROUND_MULT["dirt"] <= 0.7
-		and VehicleSim.GROUND_MULT["road"] == 1.0)
+	var on := func(type: String, g: String) -> float: return VehicleSim.ground_mult(VehicleDB.TYPES[type], g)
+	check("off the road the quad beats the jeep beats the pickup beats a car", on.call("quad", "grass") > on.call("motorcycle", "grass")
+		and on.call("jeep", "grass") > on.call("pickup", "grass") and on.call("pickup", "grass") > on.call("sedan", "grass")
+		and on.call("van", "road") == 1.0)
+	check("rough ground burns more fuel per second at the same speed",
+		VehicleSim.fuel_burn(5.0, sedan, 1.0, 0.35) > VehicleSim.fuel_burn(5.0, sedan, 1.0))
 	check("the tricycle turns tighter than the jeepney", absf(cross["tricycle"]) > absf(cross["jeepney"]))
 	# Damage, flipping and repair (Phase 7.4).
 	for t in VehicleDB.TYPES:

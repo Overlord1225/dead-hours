@@ -6,13 +6,22 @@ const BRAKE_FACTOR := 2.0  # braking while moving forward is this much stronger 
 const REVERSE_FACTOR := 1.0
 
 
-## The share of its top speeds a vehicle reaches on each ground, and how hard rough ground brakes one that comes onto
-## it faster (m/s per second).
-const GROUND_MULT := {"road": 1.0, "dirt": 0.65, "grass": 0.55}
-const ROUGH_BRAKE := 8.0
+## The share of its top speeds a vehicle reaches on each ground (world.ground_at), by the "class" of its type.
+const GROUND := {
+	"car": {"road": 1.0, "track": 0.6, "trail": 0.35, "grass": 0.35, "woodlot": 0.25, "forest": 0.2, "paddy": 0.1},
+	"pickup": {"road": 1.0, "track": 0.8, "trail": 0.45, "grass": 0.5, "woodlot": 0.35, "forest": 0.25, "paddy": 0.15},
+	"motorcycle": {"road": 1.0, "track": 0.9, "trail": 0.75, "grass": 0.6, "woodlot": 0.45, "forest": 0.3, "paddy": 0.2},
+	"jeep": {"road": 1.0, "track": 1.0, "trail": 0.65, "grass": 0.85, "woodlot": 0.6, "forest": 0.4, "paddy": 0.35},
+	"quad": {"road": 1.0, "track": 1.0, "trail": 0.9, "grass": 0.9, "woodlot": 0.75, "forest": 0.6, "paddy": 0.45},
+}
+const ROUGH_BRAKE := 8.0  # m/s per second: how hard rough ground brakes a vehicle that comes onto it faster
 
 
-## New signed speed (m/s, negative is reverse) after one step. `ground` is a GROUND_MULT share.
+static func ground_mult(s: Dictionary, kind: String) -> float:
+	return float(GROUND[s.get("class", "car")].get(kind, 1.0))
+
+
+## New signed speed (m/s, negative is reverse) after one step. `ground` is a ground_mult share.
 static func step_speed(speed: float, throttle: float, s: Dictionary, delta: float, engine_ok: bool, top_mult: float = 1.0,
 		ground: float = 1.0) -> float:
 	var was := absf(speed)
@@ -49,9 +58,10 @@ static func yaw_delta(steer: float, speed: float, s: Dictionary, delta: float) -
 	return -steer * float(s["turn"]) * heavy * grip * delta
 
 
-## Litres burnt in one step with the engine running. The burn grows with the distance covered.
-static func fuel_burn(speed: float, s: Dictionary, delta: float) -> float:
-	return (float(s["idle_burn"]) + absf(speed) * float(s["burn_100m"]) / 100.0) * delta
+## Litres burnt in one step with the engine running. The burn grows with the distance covered, and rough ground burns
+## more per metre in the same proportion as the speed it takes away (`ground` as in step_speed).
+static func fuel_burn(speed: float, s: Dictionary, delta: float, ground: float = 1.0) -> float:
+	return (float(s["idle_burn"]) + absf(speed) * float(s["burn_100m"]) / 100.0 * (2.0 - ground)) * delta
 
 
 # ---------------------------------------------------------------- damage, flipping, repair (Phase 7.4)
@@ -76,9 +86,9 @@ static func top_mult(hp: float, s: Dictionary) -> float:
 	return DAMAGED_TOP_MULT if hp_state(hp, s) == "damaged" else 1.0
 
 
-## Hit points lost hitting something solid at `impact` m/s. A heavy vehicle loses less.
+## Hit points lost hitting something solid at `impact` m/s. A heavy vehicle loses less; "crash" scales it.
 static func crash_hp(impact: float, s: Dictionary) -> float:
-	return maxf(0.0, impact - 4.0) * 7.0 / sqrt(float(s["mass"]))
+	return maxf(0.0, impact - 4.0) * 7.0 / sqrt(float(s["mass"])) * float(s.get("crash", 1.0))
 
 
 ## Damage a zombie takes when run over at `speed`. Below 3 m/s the vehicle only pushes.

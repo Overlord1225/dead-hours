@@ -3,6 +3,8 @@ extends RefCounted
 ## Units: metres, seconds, litres, kg. A vehicle faces +Z. The driver sits on the left (+X).
 ## `size` is the collision box (width, height, length). `seat_pos` are local positions, seat 0 is the driver.
 ## `open`: the seats are open, so riders can be seen (jeepney, tricycle).
+## `class`: the row of VehicleSim.GROUND that says how fast it goes off the road ("car" if absent).
+## `crash`: scales the damage of a crash (1.0 if absent).
 ## `roll_limit`: how hard a turn or side hit must be to flip it (1.0 = the sedan, lower flips more easily).
 
 const TYPES := {
@@ -14,7 +16,7 @@ const TYPES := {
 		"seat_pos": [Vector3(0.45, 0.9, 0.5), Vector3(-0.45, 0.9, 0.5), Vector3(0.45, 0.9, -0.7), Vector3(-0.45, 0.9, -0.7)],
 	},
 	"pickup": {
-		"name": "Pickup", "seats": 3, "max_fuel": 70.0, "burn_100m": 0.6, "idle_burn": 0.005,
+		"class": "pickup", "name": "Pickup", "seats": 3, "max_fuel": 70.0, "burn_100m": 0.6, "idle_burn": 0.005,
 		"max_speed": 13.5, "reverse_speed": 4.0, "accel": 6.5, "turn": 1.6, "drag": 2.5,
 		"open": false, "hp": 140.0, "trunk_kg": 120.0, "mass": 1.4, "roll_limit": 0.7,
 		"noise_idle": 16.0, "noise_full": 58.0, "size": Vector3(1.9, 1.5, 5.0),
@@ -44,6 +46,27 @@ const TYPES := {
 		"seat_pos": [Vector3(0.5, 1.1, 1.3), Vector3(-0.5, 1.1, 1.3), Vector3(0.5, 1.1, 0.0), Vector3(-0.5, 1.1, 0.0),
 			Vector3(0.0, 1.1, -1.3)],
 	},
+	"motorcycle": {
+		"class": "motorcycle", "name": "Motorcycle", "seats": 2, "max_fuel": 15.0, "burn_100m": 0.2, "idle_burn": 0.0015,
+		"max_speed": 15.0, "reverse_speed": 1.5, "accel": 7.0, "turn": 2.5, "drag": 2.5,
+		"open": true, "hp": 70.0, "trunk_kg": 5.0, "mass": 0.4, "crash": 0.5, "roll_limit": 0.8,
+		"noise_idle": 12.0, "noise_full": 50.0, "size": Vector3(0.8, 1.2, 2.0),
+		"seat_pos": [Vector3(0.0, 0.95, -0.15), Vector3(0.0, 1.0, -0.6)],
+	},
+	"quad": {
+		"class": "quad", "name": "Quad", "seats": 2, "max_fuel": 18.0, "burn_100m": 0.35, "idle_burn": 0.003,
+		"max_speed": 11.0, "reverse_speed": 3.5, "accel": 6.0, "turn": 2.2, "drag": 3.0,
+		"open": true, "hp": 100.0, "trunk_kg": 20.0, "mass": 0.6, "roll_limit": 0.85,
+		"noise_idle": 18.0, "noise_full": 66.0, "size": Vector3(1.2, 1.2, 2.0),
+		"seat_pos": [Vector3(0.0, 1.0, -0.15), Vector3(0.0, 1.05, -0.65)],
+	},
+	"jeep": {
+		"class": "jeep", "name": "4x4 jeep", "seats": 4, "max_fuel": 60.0, "burn_100m": 0.85, "idle_burn": 0.007,
+		"max_speed": 13.0, "reverse_speed": 4.0, "accel": 6.0, "turn": 1.75, "drag": 2.6,
+		"open": true, "hp": 190.0, "trunk_kg": 80.0, "mass": 1.6, "roll_limit": 0.75,
+		"noise_idle": 18.0, "noise_full": 64.0, "size": Vector3(1.7, 1.7, 3.8),
+		"seat_pos": [Vector3(0.4, 1.05, 0.0), Vector3(-0.4, 1.05, 0.0), Vector3(0.4, 1.05, -1.0), Vector3(-0.4, 1.05, -1.0)],
+	},
 }
 
 const DEFAULT_TYPE := "sedan"
@@ -58,6 +81,11 @@ const SPAWN_WEIGHTS := {
 	"port": {"pickup": 4.0, "van": 3.0, "sedan": 1.0},
 	"outskirts": {"pickup": 3.0, "sedan": 3.0, "tricycle": 2.0},
 	"highway": {"sedan": 3.0, "pickup": 2.0, "van": 2.0, "jeepney": 1.0},
+	# Hagdang Ulap
+	"mountain_home": {"motorcycle": 8.0, "pickup": 1.0, "tricycle": 1.0},
+	"mountain_town": {"motorcycle": 3.0, "tricycle": 3.0, "jeepney": 2.0, "sedan": 1.0, "van": 1.0},
+	"mountain_station": {"jeep": 4.0, "quad": 3.0, "pickup": 2.0, "motorcycle": 1.0},
+	"mountain_road": {"motorcycle": 4.0, "pickup": 2.0, "jeepney": 1.0, "van": 1.0, "sedan": 1.0},
 }
 
 ## Fuel in the whole City, in litres, and how it is split. Nothing replenishes. Tuned after playtests.

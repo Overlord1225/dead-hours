@@ -190,7 +190,7 @@ func drive(input: Vector2, delta: float) -> float:
 	var running := engine_ok()
 	var throttle := -input.y
 	var world := get_tree().current_scene
-	var ground: float = VehicleSim.GROUND_MULT[world.ground_at(position)] if world != null and world.has_method("ground_at") else 1.0
+	var ground := VehicleSim.ground_mult(stats, world.ground_at(position)) if world != null and world.has_method("ground_at") else 1.0
 	speed = VehicleSim.step_speed(speed, throttle, stats, delta, running, VehicleSim.top_mult(hp, stats), ground)
 	rotation.y += VehicleSim.yaw_delta(input.x, speed, stats, delta)
 	velocity = Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed
@@ -198,7 +198,7 @@ func drive(input: Vector2, delta: float) -> float:
 	move_and_slide()
 	position.y = 0.0  # the City is flat, bridges included
 	if running:
-		fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta))
+		fuel = maxf(0.0, fuel - VehicleSim.fuel_burn(speed, stats, delta, ground))
 	if _lights_override == -1:
 		lights = GameState.daylight() < 0.5  # dark: lamps on by themselves
 	_roll = VehicleSim.roll_step(_roll, input.x, speed, stats, delta)
