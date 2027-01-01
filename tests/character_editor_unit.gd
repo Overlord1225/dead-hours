@@ -51,11 +51,31 @@ func tap(at: Vector2) -> void:
 ## A finger pressed on the strip's frame and slid `boxes` boxes (positive brings the later colours in).
 func slide(boxes: float) -> void:
 	var from: Vector2 = strip.get_global_transform_with_canvas() * strip.frame_middle()
-	var to := from - Vector2(boxes * strip.STEP, 0)
+	var to := from - Vector2(boxes * strip.step(), 0)
 	mouse(from, true)
 	move(from.lerp(to, 0.5))
 	move(to)
 	mouse(to, false)
+
+
+## What is wrong with the way a strip's boxes sit, "" for nothing.
+func _uneven(s) -> String:
+	var boxes: Array = s.boxes()
+	if boxes.size() < 5 or boxes.size() % 2 == 0:
+		return "%d boxes" % boxes.size()
+	var gap: float = boxes[0].position.x
+	for i in boxes.size():
+		var b: Rect2 = boxes[i]
+		if not is_equal_approx(b.size.x, b.size.y) or not b.size.is_equal_approx(boxes[0].size) \
+				or not Rect2(Vector2.ZERO, s.size).encloses(b):
+			return "box %d is %s in %s" % [i, b, s.size]
+		if i > 0 and absf(b.position.x - boxes[i - 1].end.x - gap) > 0.01:
+			return "gap %d" % i
+	if absf(s.size.x - boxes[-1].end.x - gap) > 0.01 or gap < 7.9 or gap > 12.0:
+		return "gap or margins %s %s" % [gap, s.size.x - boxes[-1].end.x]
+	if not boxes[boxes.size() / 2].get_center().is_equal_approx(s.frame_middle()):
+		return "off centre"
+	return ""
 
 
 func rects() -> Array:
@@ -97,7 +117,7 @@ func _run() -> void:
 			for key in wanted[tab]:
 				var s = editor._strips[key]
 				var r: Rect2 = s.get_global_rect()
-				if not s.is_visible_in_tree() or not editor.get_global_rect().encloses(r) or r.size.x < s.STEP * 3 						or r.end.y > editor._next.get_global_rect().position.y:
+				if not s.is_visible_in_tree() or not editor.get_global_rect().encloses(r) or r.size.x < s.step() * 3 						or r.end.y > editor._next.get_global_rect().position.y:
 					bad += "%s %s " % [key, r]
 			check("%s at %d: its strips are all in sight" % [editor.TABS[tab], width], bad == "", bad)
 		check("nothing is pushed off the screen at %d" % width, editor.get_global_rect().size == Vector2(width, 684)
@@ -124,13 +144,15 @@ func _run() -> void:
 		"%d %s" % [strip.index, editor.data["hair_color"]])
 	slide(1.4)
 	check("it settles on the nearest box", strip.index == 4 and is_equal_approx(strip.scroll, 4.0), str(strip.scroll))
-	slide(-50.0)
-	check("it stops at the first box", strip.index == 0 and editor.data["hair_color"] == CharData.HAIR_WHEEL[0])
-	slide(99.0)
-	check("it stops at the last box", strip.index == CharData.HAIR_WHEEL.size() - 1 and editor.data["hair_color"] == CharData.HAIR_WHEEL[-1])
-	tap(strip.get_global_transform_with_canvas() * (strip.frame_middle() - Vector2(strip.STEP * 2, 0)))
-	check("a tapped box slides into the frame", strip.index == CharData.HAIR_WHEEL.size() - 3
-		and editor.data["hair_color"] == CharData.HAIR_WHEEL[-3], str(strip.index))
+	var count := CharData.HAIR_WHEEL.size()
+	slide(-6.0)
+	check("the row goes round past the first box", strip.index == count - 2 and editor.data["hair_color"] == CharData.HAIR_WHEEL[-2], str(strip.index))
+	slide(3.0)
+	check("and past the last", strip.index == 1 and editor.data["hair_color"] == CharData.HAIR_WHEEL[1], str(strip.index))
+	slide(-4.0)
+	tap(strip.get_global_transform_with_canvas() * (strip.frame_middle() - Vector2(strip.step() * 2, 0)))
+	check("a tapped box slides into the frame", strip.index == CharData.HAIR_WHEEL.size() - 5
+		and editor.data["hair_color"] == CharData.HAIR_WHEEL[-5], str(strip.index))
 	check("the beard has the hair colours", editor._strips["beard_color"].colors == CharData.HAIR_WHEEL)
 	editor.data["hair_color"] = "#a8321c"
 	editor._refresh()
@@ -151,6 +173,27 @@ func _run() -> void:
 	editor._choose("hat", "none")
 	slide(2.0)
 	check("no hat, no hat colour", strip.disabled and editor.data["hat_color"] == "")
+	# Only whole boxes, evenly set out, whatever the width: 1280x720 up to 2400x1080 (1600x720 in the game's units).
+	var uneven := ""
+	for width in range(1216, 1537, 7):
+		editor.size = Vector2(width, 684)
+		for tab in wanted:
+			editor.show_tab(tab)
+			await frames(2)
+			for key in wanted[tab]:
+				var why := _uneven(editor._strips[key])
+				if why != "":
+					uneven += "%s at %d: %s; " % [key, width, why]
+	check("whole boxes, equal gaps and margins, the chosen one in the middle", uneven == "", uneven.left(600))
+	editor.show_tab(2)
+	await frames(2)
+	strip = editor._strips["hair_color"]
+	var rest: Array = strip.boxes()
+	var from: Vector2 = strip.get_global_transform_with_canvas() * strip.frame_middle()
+	mouse(from, true)
+	move(from - Vector2(strip.step() * 1.4, 0))
+	check("a finger held between two boxes still shows them whole", strip.boxes() == rest and _uneven(strip) == "")
+	mouse(from - Vector2(strip.step() * 1.4, 0), false)
 	editor.free()
 	print("FAILS: ", fails)
 	quit(1 if fails > 0 else 0)
