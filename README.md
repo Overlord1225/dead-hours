@@ -1,38 +1,39 @@
 # Dead Hours
 
-An original isometric zombie-survival game for Android, with community-hosted multiplayer servers, built in Godot 4.8.
+An original isometric zombie-survival game for Android and Windows, inspired by the Philippines, with community-hosted multiplayer. Built in Godot 4.8.
 
-**Status:** early development, latest version 0.25.0. Download the APK from [Releases](https://github.com/Overlord1225/dead-hours/releases/latest). This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Bayanihan Bay and Sampaguita City, which are built from real geography.
+**Website, with gameplay and downloads: https://dead-hours-nine.vercel.app**
+
+**Latest version: 1.0.0, Day One.**
+
+- Android: [DeadHours.apk](https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours.apk)
+- Windows: [DeadHours-windows.zip](https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours-windows.zip)
+
+This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner.
 
 - Plan and milestones: [ROADMAP.md](ROADMAP.md)
 - Run your own server: [SERVER.md](SERVER.md)
 - Community server list: [community/README.md](community/README.md)
-- Original design notes: [DESIGN.md](DESIGN.md)
-- Next round of work: [plan for 2027-01-02](docs/superpowers/plans/2027-01-02-feedback-plan.md)
 
 ## Maps
 
 | Map | What it is |
 |---|---|
-| Town | Small, for a quick start |
-| Bayanihan Bay | City, 8 km |
 | Sampaguita City | Suburb, 6 km |
+| Bayanihan Bay | City, 8 km |
+| Hagdang Ulap | Mountains, 8 km |
 
-A third large map, the Banaue countryside, is designed and not built yet.
-
-## Map data
-
-Bayanihan Bay (`maps/city/`, [license](maps/city/LICENSE.txt)) and Sampaguita City (`maps/suburb/`, [license](maps/suburb/LICENSE.txt)) are made from OpenStreetMap data with `tools/`. Map data © OpenStreetMap contributors, under the Open Database License.
+The maps are built from real geography under fictional names, with 99 high-value zones: better loot, far more zombies.
 
 ## Surviving
 
-A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). Rain and storms last 20 minutes. Containers never refill, and the water supply fails after 6 days.
+A day lasts 60 real minutes: 45 of daylight and 15 of night (22:00 to 04:00). The water supply fails after 6 days. Looted containers stay empty unless the host turns loot refill on.
 
-Walls between the camera and you are cut down, a building in the way loses its roof, and indoors what you cannot see is dark.
+Zombies are everywhere from day 1. At night they run faster than you walk, and some cannot be outrun.
 
-Some buildings are locked (about 1 in 3) or boarded up (about 1 in 10). Pry a lock with a crowbar, pull planks off with a hammer or a crowbar, or bash the door down with any melee weapon, which is very loud. A locked door opens by hand from inside. Windows can be broken, climbed and boarded.
+Walls between the camera and you are cut down, and indoors what you cannot see is dark. Zombies outside bang and scratch on the walls.
 
-Killed zombies leave bodies that rot and are gone after 3 game days. Staying by them makes you sick. Burn them with matches, which draws zombies, or bury them with a shovel, outdoors and quietly.
+Some buildings are locked or boarded up. Pry a lock, pull planks off, or kick the door in, which is very loud. Windows can be seen through, broken, climbed and boarded.
 
 Each profession starts with its own items and nothing else:
 
@@ -47,12 +48,14 @@ Each profession starts with its own items and nothing else:
 
 ## Playing together
 
-Press Chat (or Enter) to talk to everyone on the server; the text box has an emoji picker. Admins type commands into the same box, see [SERVER.md](SERVER.md#6-admin-commands).
+Host from your phone or PC, or run a server. On Windows, `start-server.bat` starts one by double-click and asks the router to open its ports. Everyone needs the same version.
 
-Hosts and server owners choose permadeath, difficulty, keep inventory, PvP, a password and a whitelist. Local and server games start with permadeath on, and the choice is fixed once the world is created. Where death is not permanent it costs items and durability but not your character or skills. A solo game lets you respawn, except on Hardcore, where the world ends with its character.
+Hosts choose permadeath, difficulty, keep inventory, PvP, hordes, loot refill, a password and a whitelist. Admin commands are in [SERVER.md](SERVER.md#6-admin-commands).
 
-## Running
+## Running from source
 
-Open the folder in Godot 4.8 and press Play. Headless tests live in `tests/` (`tests/run_all.ps1`).
+Open the folder in Godot 4.8 and press Play. Headless tests are in `tests/`.
 
-Dedicated server: `godot --headless --path . -- --server --config server.cfg`. See [SERVER.md](SERVER.md).
+## Map data and licence
+
+Map data © OpenStreetMap contributors, under the Open Database License. Code and assets: all rights reserved, see [LICENSE](LICENSE). Third-party material keeps its own licence.
