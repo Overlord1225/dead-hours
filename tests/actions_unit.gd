@@ -97,7 +97,7 @@ func _check_use() -> void:
 	check("being hit stops eating and keeps the food", p.hunger < 21.0 and p.inv.count_of("crackers") == 1)
 
 	p.inv.add("raw_chicken", 1)
-	check("cooking takes 14 s", p.COOK_SECONDS == 14.0)
+	check("cooking takes 14 s, 35% faster", is_equal_approx(p.COOK_SECONDS, 14.0 / 1.35))
 	p.cook(idb.COOK[0])
 	await seconds(13.0)
 	check("nothing is cooked early", p.inv.count_of("raw_chicken") == 1 and p.inv.count_of("cooked_chicken") == 0

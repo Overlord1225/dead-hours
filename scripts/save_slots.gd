@@ -18,13 +18,18 @@ static func read(root: String, map: String, slot: int, kind := "solo") -> Dictio
 	return {} if files.is_empty() else _parse(files[0])
 
 
-## The oldest version whose saves still load. Raise it only when a change makes older worlds unreadable.
+## The oldest version whose saves still load. Builds before 1.0 give no promise; from 1.0 on every save keeps
+## loading, so this never goes above 1.0.0.
 const SAVES_FROM := "0.26.0"
 
 
-## A save from before SAVES_FROM, or one that does not say, cannot be continued.
+## The oldest save format that still loads: before it, ids were list positions (save_system.gd SAVE_VERSION).
+const FORMAT_FROM := 7
+
+
+## A save from before SAVES_FROM or FORMAT_FROM, or one that does not say, cannot be continued.
 static func old(data: Dictionary) -> bool:
-	return older_than(str(data.get("game", "")), SAVES_FROM)
+	return older_than(str(data.get("game", "")), SAVES_FROM) or int(data.get("version", 0)) < FORMAT_FROM
 
 
 static func older_than(a: String, b: String) -> bool:
@@ -47,6 +52,8 @@ static func time(root: String, map: String, slot: int, kind := "solo") -> int:
 static func clear(root: String, map: String, slot: int, kind := "solo") -> void:
 	for p in _files(dir(root, map, slot, kind)):
 		DirAccess.remove_absolute(p)
+		if FileAccess.file_exists(p + ".bak"):
+			DirAccess.remove_absolute(p + ".bak")
 
 
 ## Once: saves from before there were slots move into free ones, newest first, so that they show as "Old version".

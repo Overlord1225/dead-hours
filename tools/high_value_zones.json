@@ -1,0 +1,42 @@
+{
+  "require": ["police", "clinic", "store"],
+  "suburb": [
+    {"id": "poblacion", "rect": [-1024, -1632, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "palengke", "rect": [1728, -384, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "timog", "rect": [-928, 1120, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hilaga", "rect": [2016, -2720, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv05", "rect": [1920, 2080, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv06", "rect": [-1856, 2240, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv07", "rect": [640, -1792, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[701, -1734, "police"]]},
+    {"id": "hv08", "rect": [2272, 832, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv09", "rect": [544, -608, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv10", "rect": [-2048, 736, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv11", "rect": [160, 2176, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[253, 2183, "police"]]},
+    {"id": "hv12", "rect": [-2368, -1376, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-2360, -1330, "police"]]}
+  ],
+  "city": [
+    {"id": "kanluran", "rect": [-2496, -416, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "bagumbayan", "rect": [-448, 2720, 128, 160], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "timog", "rect": [1280, 2752, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "silangan", "rect": [2720, 2144, 160, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv05", "rect": [-576, 224, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-515, 282, "police"]]},
+    {"id": "hv06", "rect": [32, -2912, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[27, -2829, "clinic"]]},
+    {"id": "hv07", "rect": [1984, -224, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[2075, -144, "police"]]},
+    {"id": "hv08", "rect": [-2272, -2848, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-2220, -2824, "police"]]},
+    {"id": "hv09", "rect": [-2880, 2816, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-2831, 2843, "police"]]},
+    {"id": "hv10", "rect": [2400, -3072, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[2461, -3021, "police"]]},
+    {"id": "hv11", "rect": [-1888, 1376, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-1840, 1459, "police"]]},
+    {"id": "hv12", "rect": [-608, -1376, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-487, -1374, "clinic"]]}
+  ],
+  "ulap": [
+    {"id": "kabayanan", "rect": [672, 224, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "kanluran", "rect": [-3264, 2304, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hilaga", "rect": [2656, -3264, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}},
+    {"id": "hv04", "rect": [-1824, 800, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-1760, 898, "police"]]},
+    {"id": "hv05", "rect": [2944, 2464, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[3041, 2497, "police"]]},
+    {"id": "hv06", "rect": [2496, -896, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[2499, -819, "police"], [2499, -800, "clinic"]]},
+    {"id": "hv07", "rect": [512, -2720, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[587, -2640, "police"], [581, -2622, "clinic"]]},
+    {"id": "hv08", "rect": [832, 2400, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[886, 2477, "police"], [910, 2452, "clinic"]]},
+    {"id": "hv09", "rect": [-1312, 3008, 128, 128], "density": 3.5, "indoor": 3, "zombies": 30, "things": {"ambulance": 2, "police": 1, "tent": 3, "water_tank": 1}, "convert": [[-1241, 3088, "police"], [-1260, 3105, "clinic"]]}
+  ]
+}

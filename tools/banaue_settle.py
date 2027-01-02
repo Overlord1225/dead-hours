@@ -647,6 +647,8 @@ def build(osm, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     templates = {name: t.catalog.template(name) for name, _, _ in spots}
     osm.write_map(out_dir, chunks, large, meta, templates, districts)
+    import high_value  # noqa: E402  (it imports osm_convert)
+    high_value.patch(out_dir)
     with open(os.path.join(out_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(osm.LICENSE + "\nHeights: Terrain Tiles (AWS Open Data: SRTM and others).\n"
                               "https://registry.opendata.aws/terrain-tiles/\n")

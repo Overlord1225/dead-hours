@@ -30,6 +30,8 @@ const PIN_BITE_EVERY := 1.0  # s between tries
 const PIN_BITE_CHANCE := 0.2  # of a try landing
 const PIN_BITE := 5.0  # damage: half a bite
 const ROAM_SPEED := 0.45  # of walking speed, while it has no one to go after
+const MARCH_SPEED := 0.6  # of walking speed, one of a horde on its way
+const MARCH_STEP := 16.0  # m of its way it works out at a time
 const ROAM_MIN := 6.0  # m off that it picks a spot to amble to
 const ROAM_MAX := 18.0
 const ROAM_REST_MIN := 2.0  # s it stands there before the next
@@ -83,6 +85,9 @@ var _wander := Vector3.ZERO
 var _wander_t := 0.0
 var _roam_to := Vector3.ZERO
 var _roam_t := 0.0  # s left to reach _roam_to, 0 while it stands about
+var march := Vector3.INF  # host: where a horde is headed (horde.gd), INF for any other
+var march_t := 0.0  # s it keeps at it
+var _march_to := Vector3.ZERO  # the step of the way it is on
 var _path_t := 0.0
 var _path: Array = []
 var _investigate := Vector3.ZERO
@@ -130,7 +135,7 @@ func _build_body() -> void:
 	_model = ModelScript.new()
 	add_child(_model)
 	_model.setup_dead(name)
-	_model.step.connect(func(): Sfx.play("step", global_position, -10.0))
+	_model.step.connect(func(): Sfx.play("step", global_position, -5.0))
 
 
 func _process(delta: float) -> void:
@@ -162,7 +167,7 @@ func _process(delta: float) -> void:
 	if _groan_t <= 0.0 and not lurking:
 		_groan_t = randf_range(6.0, 14.0)
 		if d < 22.0:
-			Sfx.play("groan", position, -4.0)
+			Sfx.play("groan", position, 1.0)
 
 
 ## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
@@ -235,7 +240,7 @@ func _look() -> Node3D:
 	var daylight := GameState.daylight()
 	var mult := float(Rules.SENSE["sight"][Net.rules["sight"]])
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.dead or not GEOM.same_level(p.position.y, position.y):
+		if p.dead or not GEOM.same_level(p.position.y, position.y) or _guarded(p):
 			continue  # no sight (so no bite) through a floor
 		var to: Vector3 = p.position - position
 		to.y = 0.0
@@ -271,7 +276,7 @@ func _physics_process(delta: float) -> void:
 		if _sense_t <= 0.0:
 			_sense_t = Senses.SENSE_EVERY
 			for p in get_tree().get_nodes_in_group("players"):
-				if not p.dead and GEOM.same_level(p.position.y, position.y) \
+				if not p.dead and not _guarded(p) and GEOM.same_level(p.position.y, position.y) \
 						and Vector2(p.position.x - position.x, p.position.z - position.z).length() < WAKE_DIST and _sees_past(p):
 					rise()
 					break
@@ -303,8 +308,10 @@ func _physics_process(delta: float) -> void:
 		_target = _look()
 		if _target:
 			_last_seen = _target.position  # only as of a look, not wherever they are since
-	if not is_instance_valid(_target) or _target.dead or not GEOM.same_level(_target.position.y, position.y):
+	if not is_instance_valid(_target) or _target.dead or not GEOM.same_level(_target.position.y, position.y) or _guarded(_target):
 		_target = null
+	if is_instance_valid(_chased) and _guarded(_chased):
+		_chased = null
 	var target: Node3D = _target
 	var best := INF
 	if target:
@@ -394,6 +401,8 @@ func _physics_process(delta: float) -> void:
 			var a := randf() * TAU
 			_wander = back.normalized() if back.length() > 2.0 else Vector3(cos(a), 0.0, sin(a))
 		dir = _wander * 0.5
+	elif march != Vector3.INF:
+		dir = _march(delta, world)
 	else:
 		dir = _roam(delta, world)
 
@@ -423,6 +432,30 @@ func _physics_process(delta: float) -> void:
 				_bash_cd = 1.0
 				world.bash(c.get_meta("bash_id"), 1, position)
 				break
+
+
+## One of a horde walks on towards `march`, a stretch at a time.
+func _march(delta: float, world: Node) -> Vector3:
+	march_t -= delta
+	var flat := march - position
+	flat.y = 0.0
+	if flat.length() < 3.0:
+		march = Vector3.INF
+		return Vector3.ZERO
+	_path_t -= delta
+	if _path_t <= 0.0:
+		_path_t = 1.5 + randf() * 0.5
+		_march_to = position + flat.limit_length(MARCH_STEP)
+		if world.is_solid_cell(Vector2i(floori(_march_to.x), floori(_march_to.z))):  # a house in the way: pass beside it
+			_march_to += flat.normalized().cross(Vector3.UP) * 5.0
+		_path = world.find_path(position, _march_to)
+	return _follow_path(_march_to) * MARCH_SPEED
+
+
+## A player who is away or only just arrived is left alone (guard.gd).
+func _guarded(p: Node) -> bool:
+	var guard: Variant = get_tree().current_scene.get("guard")
+	return guard != null and guard.guarded(p.name.to_int())
 
 
 ## The window to take to `goal`, if one is shorter than the way by the doors.

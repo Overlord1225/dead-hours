@@ -114,13 +114,14 @@ func _rev() -> void:
 	check("rev is read from map.json", _map("rev", [16, 0], _two_regions(), {"rev": 2}).rev == 2)
 
 
-## Saves of the Town (which has no rev, so is revision 0) and whether hosting with each one loads it.
+## Saves of the Town and whether hosting with each one loads it. A map revision does not matter, the format does.
 func _saves() -> Array:
-	var save := {"seed": 4242, "map": "town", "doors": {"d_0_0_0": true}, "containers": {"c_0_0_0": {"items": []}}}
+	var save := {"seed": 4242, "map": "town", "game": "0.28.0", "version": 7, "doors": {"d_0_0": true},
+		"containers": {"probe": {"items": []}}}
 	return [
-		{"name": "another revision", "save": save.merged({"map_rev": 2}), "loads": false},
-		{"name": "the same revision", "save": save.merged({"map_rev": 0}), "loads": true},
-		{"name": "no revision (before 0.10)", "save": save, "loads": true},
+		{"name": "an old format", "save": save.merged({"version": 6}, true), "loads": false},
+		{"name": "another revision", "save": save.merged({"map_rev": 2}), "loads": true},
+		{"name": "no revision", "save": save, "loads": true},
 	]
 
 
@@ -133,8 +134,8 @@ func _host_next() -> void:
 
 func _check_hosted(world: Node) -> void:
 	var c: Dictionary = _saves()[_boot]
-	var doors: bool = world.door_state.has("d_0_0_0")
-	var containers: bool = world.container_state.has("c_0_0_0")
+	var doors: bool = world.door_state.has("d_0_0")
+	var containers: bool = world.container_state.has("probe")
 	var seed_kept: bool = root.get_node("/root/GameState").world_seed == 4242
 	var got := str([doors, containers, seed_kept])
 	if c["loads"]:
@@ -235,11 +236,11 @@ func _lazy_borders() -> void:
 		var got: Dictionary = m.plan(c)
 		var want: Dictionary = eager.plan(c)
 		check("chunk %s holds a piece of the large building" % str(c),
-			got["buildings"].any(func(b): return b["id"] == "b_L3" and b["door_id"] == "d_L3"), str(got["buildings"]))
+			got["buildings"].any(func(b): return b["id"] == "b_508_508" and b["door_id"] == "d_508_508"), str(got["buildings"]))
 		check("chunk %s is as in the eager load" % str(c), str(got) == str(want), "%s\n%s" % [got, want])
 	var m = _lazy("lazy4", [31, 31], _four_regions())
 	var large: Array = m.large_buildings()
-	check("a large building in four regions is listed once", large.size() == 1 and large[0]["id"] == "b_L3",
+	check("a large building in four regions is listed once", large.size() == 1 and large[0]["id"] == "b_508_508",
 		str(large.map(func(b): return b["id"])))
 	check("data_chunks as in the eager load", m.data_chunks() == listed, str(m.data_chunks()))
 	check("lazy containers as in the eager load", str(m.scan_world()) == str(eager.scan_world()) and m.ok(),
@@ -284,14 +285,14 @@ func _two_region_files() -> void:
 	check("two region files load", m.ok(), str(m.errors))
 	var first: Array = m.plan(Vector2i(0, 0))["buildings"]
 	var second: Array = m.plan(Vector2i(16, 0))["buildings"].filter(func(b): return not b.has("large"))
-	check("hut from region 0_0", first.size() == 1 and first[0]["id"] == "b_0_0_0", str(first))
-	check("hut from region 1_0", second.size() == 1 and second[0]["id"] == "b_16_0_0", str(second))
+	check("hut from region 0_0", first.size() == 1 and first[0]["id"] == "b_10_10", str(first))
+	check("hut from region 1_0", second.size() == 1 and second[0]["id"] == "b_524_10", str(second))
 
 	var large: Array = m.large_buildings()
-	check("large building listed twice is one", large.size() == 1 and large[0]["id"] == "b_L7"
-		and large[0]["door_id"] == "d_L7", str(large.map(func(b): return b["id"])))
+	check("large building listed twice is one", large.size() == 1 and large[0]["id"] == "b_508_18"
+		and large[0]["door_id"] == "d_508_18", str(large.map(func(b): return b["id"])))
 	for c in [Vector2i(15, 0), Vector2i(16, 0)]:
-		check("piece of it in chunk " + str(c), m.plan(c)["buildings"].any(func(b): return b["id"] == "b_L7"))
+		check("piece of it in chunk " + str(c), m.plan(c)["buildings"].any(func(b): return b["id"] == "b_508_18"))
 
 	var chunks: Array = m.data_chunks()
 	chunks.sort()
@@ -300,7 +301,7 @@ func _two_region_files() -> void:
 	for c in chunks:
 		ids.append_array(m.plan(c)["containers"].map(func(ct): return ct["id"]))
 	ids.sort()
-	check("each container id once", ids == ["c_0_0_0", "c_16_0_0", "c_L7_0", "c_L7_1"], str(ids))
+	check("each container id once", ids == ["c_165_125_0", "c_5095_195_0", "c_5165_195_0", "c_5305_125_0"], str(ids))
 	var p := MapChecker.check(m)
 	check("region map passes the checker", p.is_empty(), str(p))
 

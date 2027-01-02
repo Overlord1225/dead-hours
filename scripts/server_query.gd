@@ -24,7 +24,7 @@ static func parse_request(packet: PackedByteArray) -> String:
 	return t.substr(MAGIC.length())
 
 
-## info: {name, description, map, players, max_players, version, protocol, locked}
+## info: {name, description, map, players, max_players, version, protocol, locked, world, day}
 static func make_reply(info: Dictionary, nonce: String) -> PackedByteArray:
 	var d := info.duplicate()
 	d["magic"] = MAGIC
@@ -49,4 +49,6 @@ static func parse_reply(packet: PackedByteArray, nonce: String) -> Dictionary:
 		"version": str(parsed.get("version", "")).substr(0, 24),
 		"protocol": int(parsed.get("protocol", 0)),
 		"locked": parsed.get("locked") == true,
+		"world": str(parsed.get("world", "")).substr(0, 32),
+		"day": int(parsed.get("day", 0)),
 	}

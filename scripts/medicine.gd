@@ -1,5 +1,5 @@
 extends RefCounted
-## Where antibiotics are sure to be. Every pharmacy and ward room has at least one, and one home in five has one
+## Where antibiotics are sure to be. Every pharmacy and ward room has at least one, and one home in three has one
 ## somewhere; homes get none by chance. From the world seed and the map alone, so nothing has to be saved. Containers
 ## never refill, so this counts once.
 
@@ -7,7 +7,7 @@ const CONTAINER := preload("res://scripts/container.gd")
 
 const ITEM := "antibiotics"
 const HOMES := ["house", "rowhouse", "apartment", "shack"]
-const HOME_ONE_IN := 5
+const HOME_ONE_IN := 3
 const TABLES := ["pharmacy", "ward"]  # their rooms always hold one
 const NOT_SEARCHED := ["bed", "stove", "sink", "pump"]
 

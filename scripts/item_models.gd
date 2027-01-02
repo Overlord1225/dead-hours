@@ -173,16 +173,25 @@ static func _item(st: SurfaceTool, id: String) -> void:
 			_bx(st, Vector3(0.2, 0.035, 0.17), Vector3(0.02, 0.056, 0.01), tint.darkened(0.18), Vector3(0, 0.3, 0))
 		"plank":
 			_planks(st, 2, 0.75)
-		"nails":
-			_carton(st, Vector3(0.16, 0.06, 0.11), Color("#6a5a42"), Color("#4a3f30"))
+		"nails":  # loose ones, heads and points to be seen
 			for i in 5:
-				_rod(st, Vector3(-0.07 + 0.035 * i, 0.066, -0.06), Vector3(-0.05 + 0.03 * i, 0.066, 0.07), 0.006, IRON)
-		"lockpick":
-			_bx(st, Vector3(0.16, 0.008, 0.09), Vector3(0, 0.004, 0), Color("#4a3f30"))
-			for z in [-0.025, 0.02]:
-				_rod(st, Vector3(-0.09, 0.014, z), Vector3(0.08, 0.014, z), 0.005, IRON.lightened(0.3))
-			_rod(st, Vector3(0.08, 0.014, -0.025), Vector3(0.095, 0.014, -0.045), 0.005, IRON.lightened(0.3))
-			_rod(st, Vector3(-0.09, 0.014, 0.02), Vector3(-0.09, 0.014, 0.05), 0.005, IRON.lightened(0.3))
+				var z := -0.075 + 0.037 * i
+				var lean := 0.014 * (i % 3 - 1)
+				var head := -0.1 if i % 2 == 0 else 0.1
+				var tip := Vector3(-head, 0.01, z + lean)
+				_rod(st, Vector3(head, 0.01, z - lean), tip, 0.007, STEEL)
+				_rod(st, Vector3(head, 0.01, z - lean), Vector3(head * 1.1, 0.01, z - lean * 1.2), 0.018, IRON)
+		"lockpick":  # a hooked pick, a raked one and the bent tension wrench
+			var steel := IRON.lightened(0.35)
+			for z in [-0.06, 0.005]:
+				_bx(st, Vector3(0.09, 0.014, 0.022), Vector3(-0.08, 0.01, z), Color("#4a3f30"))
+				_rod(st, Vector3(-0.035, 0.01, z), Vector3(0.1, 0.01, z), 0.006, steel)
+			_rod(st, Vector3(0.1, 0.01, -0.06), Vector3(0.12, 0.01, -0.09), 0.006, steel)
+			for i in 3:
+				_rod(st, Vector3(0.1 + 0.016 * i, 0.01, 0.005), Vector3(0.108 + 0.016 * i, 0.01, -0.018), 0.005, steel)
+				_rod(st, Vector3(0.108 + 0.016 * i, 0.01, -0.018), Vector3(0.116 + 0.016 * i, 0.01, 0.005), 0.005, steel)
+			_rod(st, Vector3(-0.11, 0.01, 0.07), Vector3(0.09, 0.01, 0.07), 0.008, IRON)
+			_rod(st, Vector3(0.09, 0.01, 0.07), Vector3(0.09, 0.01, 0.03), 0.008, IRON)
 		"hammer":
 			_rod(st, Vector3(-0.18, 0.025, 0), Vector3(0.14, 0.025, 0), 0.022, WOOD)
 			_bx(st, Vector3(0.055, 0.055, 0.17), Vector3(0.16, 0.03, 0), IRON)
@@ -216,10 +225,11 @@ static func _item(st: SurfaceTool, id: String) -> void:
 				_rod(st, Vector3(-0.13, 0.008, x), Vector3(0.11, 0.008, x), 0.006, WOOD)
 				_bx(st, Vector3(0.035, 0.008, 0.016), Vector3(0.125, 0.008, x), Color("#949b9e"))
 				_bx(st, Vector3(0.04, 0.018, 0.004), Vector3(-0.11, 0.012, x), RAG)
-		"flare":
-			for x in [-0.03, 0.03]:
-				_cy(st, 0.022, 0.022, 0.09, Vector3(0, 0.022, x), Color("#a8382c"), Vector3(0, 0, PI * 0.5))
-				_cy(st, 0.024, 0.024, 0.022, Vector3(-0.05, 0.022, x), BRASS, Vector3(0, 0, PI * 0.5))
+		"flare":  # two road flares: long red sticks with a black cap and a white tip
+			for x in [-0.028, 0.028]:
+				_cy(st, 0.018, 0.018, 0.24, Vector3(0, 0.02, x), Color("#a8382c"), Vector3(0, 0, PI * 0.5))
+				_cy(st, 0.022, 0.022, 0.05, Vector3(0.14, 0.02, x), BLACK, Vector3(0, 0, PI * 0.5))
+				_cy(st, 0.012, 0.012, 0.025, Vector3(-0.132, 0.02, x), Color("#d3ccbb"), Vector3(0, 0, PI * 0.5))
 		"barricade_kit", "wall_kit":
 			_planks(st, 6 if id == "wall_kit" else 3, 0.55)
 			for x in [-0.18, 0.18]:

@@ -199,7 +199,7 @@ func _house() -> void:
 	check("upper outer walls have no door gap", Vector2i(11, 20) in up and Vector2i(12, 20) in up
 		and Vector2i(6, 10) in up and Vector2i(18, 19) in up)
 	var cts: Array = plan["containers"].map(func(ct): return [ct["id"], ct["floor"]])
-	check("container ids and floors", cts == [["c_0_0_0", 0], ["c_0_0_1", 1], ["c_0_0_2", 1]], str(cts))
+	check("container ids and floors", cts == [["c_160_180_0", 0], ["c_160_120_1", 1], ["c_160_180_1", 1]], str(cts))
 	check("no room doors", b.get("room_doors") == [])
 
 	var slabs: Array = GEOM.slab_rects(b["rect"], [stairs[0]["rect"]])
@@ -239,8 +239,8 @@ func _three_storeys() -> void:
 		and Vector2i(11, 14) in two and Vector2i(14, 14) in two and not Vector2i(8, 14) in two)
 	check("no floor 1 flight walls on the ground", not Vector2i(14, 14) in GEOM.wall_cells(b))
 	var cts: Array = plan["containers"].map(func(ct): return [ct["id"], ct["floor"]])
-	check("floor 2 containers", cts == [["c_0_0_0", 0], ["c_0_0_1", 1], ["c_0_0_2", 1], ["c_0_0_3", 2],
-		["c_0_0_4", 2]], str(cts))
+	check("floor 2 containers", cts == [["c_160_180_0", 0], ["c_160_120_1", 1], ["c_160_180_1", 1], ["c_160_120_2", 2],
+		["c_160_180_2", 2]], str(cts))
 
 
 func _across_chunks() -> void:
@@ -273,11 +273,11 @@ func _across_chunks() -> void:
 	check("upper rooms cover the floor", rooms == 120, str(rooms))
 	# The flight is x -4..-1: only the west chunk touches it.
 	check("only the chunk with the flight has it", flights == {Vector2i(-1, 0): whole["stairs"], Vector2i(0, 0): []}, str(flights))
-	check("each room door in its own chunk", _sorted(doors) == [["d_L0_r1_0", true], ["d_L0_r1_1", true]], str(doors))
+	check("each room door in its own chunk", _sorted(doors) == [["d_-6_10_r1_1_12", true], ["d_-6_10_r1_1_17", true]], str(doors))
 	var ids: Array = []
 	for c in m.data_chunks():
 		ids.append_array(m.plan(c)["containers"].map(func(ct): return "%s/%d" % [ct["id"], ct["floor"]]))
-	check("large container ids and floors", _sorted(ids) == ["c_L0_0/0", "c_L0_1/1", "c_L0_2/1"], str(ids))
+	check("large container ids and floors", _sorted(ids) == ["c_40_120_1/1", "c_40_180_0/0", "c_40_180_1/1"], str(ids))
 
 	# A flight across the border is in both pieces.
 	m = _large_map("across", {"stairs": [{"at": [5, 2], "dir": "n", "floor": 0}]})
@@ -292,8 +292,8 @@ func _room_doors() -> void:
 	check("room doors load", m.ok(), str(m.errors))
 	var b: Dictionary = m.plan(Vector2i.ZERO)["buildings"][0]
 	var doors: Array = b.get("room_doors", [])
-	check("two room doors", doors == [{"id": "d_0_0_0_r1_0", "pos": Vector2i(13, 12), "axis": "v", "floor": 1, "swing": "", "hinge": ""},
-		{"id": "d_0_0_0_r1_1", "pos": Vector2i(13, 17), "axis": "v", "floor": 1, "swing": "", "hinge": ""}], str(doors))
+	check("two room doors", doors == [{"id": "d_6_10_r1_13_12", "pos": Vector2i(13, 12), "axis": "v", "floor": 1, "swing": "", "hinge": ""},
+		{"id": "d_6_10_r1_13_17", "pos": Vector2i(13, 17), "axis": "v", "floor": 1, "swing": "", "hinge": ""}], str(doors))
 	check("outer doors only in doors", b["doors"].size() == 1)
 	var up: Array = _cells(b["upper"][0]["segments"])
 	for c in [Vector2i(13, 11), Vector2i(13, 12), Vector2i(13, 16), Vector2i(13, 17)]:
@@ -303,7 +303,7 @@ func _room_doors() -> void:
 		"floors": [], "stairs": []})
 	check("ground room door loads", m.ok(), str(m.errors))
 	doors = m.plan(Vector2i.ZERO)["buildings"][0]["room_doors"]
-	check("ground room door", doors == [{"id": "d_0_0_0_r0_0", "pos": Vector2i(10, 18), "axis": "h", "floor": 0, "swing": "", "hinge": ""}], str(doors))
+	check("ground room door", doors == [{"id": "d_6_10_r0_10_18", "pos": Vector2i(10, 18), "axis": "h", "floor": 0, "swing": "", "hinge": ""}], str(doors))
 
 	# A doorway at the end of a wall: the wall across it is its other side.
 	m = _map("corner_door", {"walls": [[0, 8, 5, 8], [7, 5, 7, 10]], "room_doors": [{"at": [6, 8], "axis": "h",
@@ -314,7 +314,7 @@ func _room_doors() -> void:
 
 	# The leaf of a door hung on the right, swinging to its +z.
 	_leaf = load("res://scripts/door.gd").new()
-	_leaf.id = "d_0_0_0_r0_0"
+	_leaf.id = "d_6_10_r0_10_18"
 	_leaf.inner = true
 	_leaf.hinge = 1.0
 	_leaf.outward = 1.0
@@ -485,7 +485,7 @@ func _checked() -> void:
 		"walls": [[7, 0, 7, 1], [7, 3, 7, 6], [7, 8, 7, 10], [7, 5, 12, 5]],
 		"room_doors": [{"at": [7, 2], "axis": "v"}, {"at": [7, 7], "axis": "v"}],
 		"containers": [box.call([8, 1]), box.call([8, 2])]})]}))
-	check("checker: room door blocked on one side", _has(blocked, "room door d_0_0_0_r1_0 on floor 1"), str(blocked))
+	check("checker: room door blocked on one side", _has(blocked, "room door d_6_10_r1_13_12 on floor 1"), str(blocked))
 
 
 ## house2: the two-storey house with its upper floor split into a hall, a bedroom and a bathroom.
@@ -549,12 +549,12 @@ func _built_house() -> void:
 		and ground_walls.all(func(w): return is_equal_approx(w.position.y, 1.2)))
 	var cts := _scripted(upper, "container")
 	check("upper containers are under the storey", cts.map(func(n): return [n.id, n.position]) == [
-		["c_0_0_1", Vector3(16, 2.8, 12)], ["c_0_0_2", Vector3(16, 2.8, 18)]], str(cts.map(func(n): return [n.id, n.position])))
-	check("the ground container is not", _scripted(chunk.get_children(), "container").map(func(n): return n.id) == ["c_0_0_0"])
-	check("chunk lists every container", chunk.get_meta("container_ids") == ["c_0_0_0", "c_0_0_1", "c_0_0_2"])
+		["c_160_120_1", Vector3(16, 2.8, 12)], ["c_160_180_1", Vector3(16, 2.8, 18)]], str(cts.map(func(n): return [n.id, n.position])))
+	check("the ground container is not", _scripted(chunk.get_children(), "container").map(func(n): return n.id) == ["c_160_180_0"])
+	check("chunk lists every container", chunk.get_meta("container_ids") == ["c_160_180_0", "c_160_120_1", "c_160_180_1"])
 	var doors := _scripted(upper, "door")
 	check("room doors are under the storey, turned", doors.map(func(d): return [d.id, d.position, snappedf(d.rotation.y, 0.01)]) == [
-		["d_0_0_0_r1_0", Vector3(13, 2.8, 12), 1.57], ["d_0_0_0_r1_1", Vector3(13, 2.8, 17), 1.57]],
+		["d_6_10_r1_13_12", Vector3(13, 2.8, 12), 1.57], ["d_6_10_r1_13_17", Vector3(13, 2.8, 17), 1.57]],
 		str(doors.map(func(d): return [d.id, d.position, d.rotation.y])))
 
 	var flight := Rect2(8, 12, 3, 5)
@@ -605,12 +605,12 @@ func _built_house() -> void:
 	var m = _map("built_ground_door", {"walls": [[0, 8, 3, 8], [5, 8, 7, 8]], "room_doors": [{"at": [4, 8], "axis": "h"}],
 		"floors": [], "stairs": []})
 	var world = LARGE.StubWorld.new()
-	world.door_state = {"d_0_0_0_r0_0": true}
-	world.door_barricade = {"d_0_0_0_r0_0": 7}
+	world.door_state = {"d_6_10_r0_10_18": true}
+	world.door_barricade = {"d_6_10_r0_10_18": 7}
 	var weighted: Array = []
 	var node: Node3D = load("res://scripts/chunk_builder.gd").new(world).build(Vector2i.ZERO, m.plan(Vector2i.ZERO), [],
 		weighted, [], [], {})
-	var inner := _scripted(node.get_children(), "door").filter(func(d): return d.id == "d_0_0_0_r0_0")
+	var inner := _scripted(node.get_children(), "door").filter(func(d): return d.id == "d_6_10_r0_10_18")
 	check("ground room door with its saved state", inner.size() == 1 and inner[0].position == Vector3(10, 0, 18)
 		and is_zero_approx(inner[0].rotation.y) and inner[0].open and inner[0].barricade == 7)
 	check("ground room door cells are weighted", weighted.size() == 4 and Vector2i(9, 18) in weighted

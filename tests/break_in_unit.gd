@@ -50,14 +50,14 @@ func reset(state: int, items: Array = []) -> void:
 
 
 func _check_pure() -> void:
-	check("the building of a door", BreakIn.building_of("d_L5_1") == "d_L5" and BreakIn.building_of("d_L5") == "d_L5"
-		and BreakIn.building_of("d_3_4_0_1") == "d_3_4_0" and BreakIn.building_of("d_-3_-4_0") == "d_-3_-4_0")
+	check("the building of a door", BreakIn.building_of("d_5_6_w1") == "d_5_6" and BreakIn.building_of("d_5_6") == "d_5_6"
+		and BreakIn.building_of("d_3_4_r0_5_6") == "d_3_4" and BreakIn.building_of("d_-3_-4_n2") == "d_-3_-4")
 	var same := true
 	var shared := true
 	var locked := 0
 	var boarded := 0
 	for i in 3000:
-		var id := "d_%d_%d_0" % [i % 60 - 30, i / 60]
+		var id := "d_%d_%d" % [i % 60 - 30, i / 60]
 		var s := BreakIn.initial(1234, id)
 		same = same and s == BreakIn.initial(1234, id)
 		shared = shared and s == BreakIn.initial(1234, id + "_1")
@@ -68,7 +68,7 @@ func _check_pure() -> void:
 	check("about 1 in 3 buildings are locked", locked > 840 and locked < 1140, str(locked))
 	check("about 1 in 10 are boarded", boarded > 210 and boarded < 390, str(boarded))
 	BreakIn.forced = BreakIn.LOCKED
-	check("a room door is never locked", BreakIn.initial(1234, "d_1_2_0_r0_0") == BreakIn.OPEN)
+	check("a room door is never locked", BreakIn.initial(1234, "d_1_2_r0_3_4") == BreakIn.OPEN)
 	BreakIn.forced = -1
 
 
@@ -326,7 +326,7 @@ func _check_stopping() -> void:
 
 func _check_save() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
-	var other := "d_9_9_0"
+	var other := "d_9_9"
 	door.interact(p)
 	await frames(192)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))

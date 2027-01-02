@@ -1461,7 +1461,7 @@ def _vehicle_table():
     weights = {m.group(1): [(k, float(v)) for k, v in re.findall(r'"(\w+)": ([0-9.]+)', m.group(2))]
                for m in re.finditer(r'"(\w+)": \{([^}]*)\}', block)}
     hp = {m.group(1): float(m.group(2))
-          for m in re.finditer(r'"(\w+)": \{\s*"name": "[^"]+",.*?"hp": ([0-9.]+)', src, re.S)}
+          for m in re.finditer(r'"(\w+)": \{\s*(?:"class": "\w+", )?"name": "[^"]+",.*?"hp": ([0-9.]+)', src, re.S)}
     return weights, hp
 
 
@@ -1690,6 +1690,10 @@ def build(elements, size, out_dir, fuel=FUEL_STATIONS):
     with open(os.path.join(out_dir, "LICENSE.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(LICENSE)
     done("wrote " + out_dir)
+    import more_vehicles  # noqa: E402  (it imports this module)
+    more_vehicles.patch(out_dir)
+    import high_value  # noqa: E402  (it imports this module)
+    high_value.patch(out_dir)
     stats["large"] = len(large)
     stats["fuel"] = sum(catalog.template(name)["kind"] == "gas" for name, _, _ in spots)
     stats["places"] = [p["name"] for p in meta["places"]]

@@ -48,6 +48,7 @@ hearing="normal"
 memory="normal"
 keep_inventory="off"
 pvp="off"
+hordes="on"
 password=""
 whitelist="off"
 ```
@@ -56,7 +57,7 @@ whitelist="off"
 |---|---|
 | `name` | Shown in the server list. 40 characters at most. |
 | `description` | Short text. 120 characters at most. |
-| `map` | `suburb` (Villa Sampaguita, 6 km, from OpenStreetMap data, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `ulap` (Hagdang Ulap, mountains, 8 km, from OpenStreetMap data). The Town map was removed: `town` starts the suburb, and an old Town save is left on disk. |
+| `map` | `suburb` (Sampaguita City, 6 km, from OpenStreetMap data, default), `city` (Bayanihan Bay, 8 km, from OpenStreetMap data) or `ulap` (Hagdang Ulap, mountains, 8 km, from OpenStreetMap data). The Town map was removed: `town` starts the suburb, and an old Town save is left on disk. |
 | `port` | UDP port players connect to. 1024 to 65534. Default 8910. |
 | `max_players` | 1 to 32. Default 8. Each player adds network traffic and zombies, so start small. |
 | `admins` | Device ids of admins, separated by commas. See below. |
@@ -66,12 +67,13 @@ whitelist="off"
 | `sight`, `hearing`, `memory` | `low`, `normal` (default) or `high`: how far zombies see and hear, and how long they search for a lost player. |
 | `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
 | `pvp` | `off` (default) or `on`: whether players can hurt each other. |
+| `hordes` | `on` (default) or `off`: every two to three game days a horde of 15 to 30 zombies crosses near the players. |
 | `password` | Players must type this to join. Empty (default) means no password. 32 characters at most. |
 | `whitelist` | `off` (default) or `on`: only listed players and admins can join. |
 
 A wrong value does not stop the server: it prints a warning and uses the default for that key. A wrong `whitelist` value turns the whitelist on, so a typo cannot open the server. The one exception: if the file cannot be read and it sets a password or whitelist, or one of them is outside the `[server]` section, the server does not start.
 
-**Changes made in game.** `difficulty`, `sight`, `hearing`, `memory`, `keep_inventory` and `pvp` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
+**Changes made in game.** `difficulty`, `sight`, `hearing`, `memory`, `keep_inventory`, `pvp` and `hordes` can be changed by an admin while the server runs. The change is saved with the world and stays until you edit that setting in the file. The password and the whitelist switch can only be changed in the file (restart the server).
 
 **Whitelist.** The list is `whitelist.json` in `save_dir`, so it belongs to the server, not to one world. To let someone in, ask them to try to join once, then run `/whitelist add <name>`. A device id works too.
 
@@ -136,6 +138,7 @@ Type them in the server console, one per line. When the server runs as a service
 | `/sight`, `/hearing`, `/memory <low\|normal\|high>` | Set how sharp the zombies' senses are. |
 | `/keepinventory <on\|off>` | Keep things on death, or drop them. |
 | `/pvp <on\|off>` | Let players hurt each other, or not. |
+| `/hordes <on\|off>` | Let zombie hordes cross the map, or not. |
 | `/say <text>` | Message every player, at any distance. |
 | `/time <hour>` | Set the time of day, 0 to under 24. |
 | `/weather <clear\|overcast\|rain\|storm>` | Set the weather. Rain and storm last 20 minutes. |

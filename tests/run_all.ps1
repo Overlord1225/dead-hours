@@ -134,6 +134,20 @@ if (-not $p5.WaitForExit(60000)) { Stop-Process -Id $p5.Id -Force; Write-Output 
 Get-Content $mu | Where-Object { $_ -match "FAIL|done" }
 if ((Get-Content $mu | Select-String "map unit done: 0 failure").Count -eq 0) { $failed++ }
 
+foreach ($t in @(@("saves_unit", "saves done"), @("map_update_unit", "map update done"))) {
+	Write-Output "== $($t[0]) =="
+	$log = Join-Path $env:TEMP "dh_$($t[0]).txt"
+	$was = $env:APPDATA
+	$env:APPDATA = Join-Path $env:TEMP "dh_appdata_$($t[0])"  # a user folder of its own
+	New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+	$ps = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
+		-ArgumentList "--headless", "--fixed-fps", "60", "--path", "`"$project`"", "--script", "res://tests/$($t[0]).gd"
+	$env:APPDATA = $was
+	if (-not $ps.WaitForExit(180000)) { Stop-Process -Id $ps.Id -Force; Write-Output "TIMEOUT"; $failed++ }
+	Get-Content $log | Where-Object { $_ -match "FAIL|done" }
+	if ((Get-Content $log | Select-String "$($t[1]): 0 failure").Count -eq 0) { $failed++ }
+}
+
 Write-Output "== region file test =="
 $rg = Join-Path $env:TEMP "dh_region.txt"
 $pr = Start-Process -FilePath $Godot -PassThru -NoNewWindow -RedirectStandardOutput $rg -RedirectStandardError "$rg.err" `

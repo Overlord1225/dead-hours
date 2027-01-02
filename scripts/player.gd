@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const CORPSE := preload("res://scripts/corpse.gd")
 const Kettle := preload("res://scripts/kettle.gd")
+const Settle := preload("res://scripts/settle.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
 const InventoryScript := preload("res://scripts/inventory.gd")
@@ -57,10 +58,10 @@ const THIRST_RATE := 100.0 / (35.0 * 60.0)  # in 35
 const FATIGUE_RATE := 100.0 / (75.0 * 60.0)  # in 75
 const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
-# Health comes back slowly by itself all the time, faster when well fed, also while bleeding, infected or sick
-# (their damage still counts). It does not come back while food, water or rest is at 0, so each of those kills.
-const REGEN_RATE := 0.03  # health per second
-const REGEN_FED_RATE := 0.12  # with food at REGEN_FED or more
+# Health comes back slowly by itself, faster when well fed, also while bleeding. Not while infected or sick, so
+# illness kills if ignored. It does not come back while food, water or rest is at 0, so each of those kills.
+const REGEN_RATE := 0.09  # health per second
+const REGEN_FED_RATE := 0.36  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
 const IDLE_AFTER := 5.0  # s of standing still, neither hit nor hitting, before health comes back faster
 const IDLE_REGEN_MULT := 2.5
@@ -75,14 +76,16 @@ const CROWD_FALL := 0.3  # chance of it, also for the blow of a heavily built zo
 const CLIMB_FALL := 0.15  # chance of coming down badly from a window; certain when tired, loaded or lame
 const RUN_OVER_SPEED := 3.0  # m/s of a vehicle that knocks down one on foot
 const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
-const COOK_SECONDS := 14.0
+const COOK_SECONDS := 14.0 / 1.35
+const BARRICADE_SECONDS := 4.0
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
 const SICK_ROTTEN := 60.0  # seconds sick after rotten food
 const SICK_RISKY := 40.0  # after raw food, tap or dirty water (when it makes you sick)
-const TAP_SICK := 0.15  # chance that tap water, from the tap or from a bottle filled there, makes one sick
-const DIRTY_SICK := 0.25  # and dirty water
-const SICK_CORPSE := 120.0  # after staying by dead bodies: long enough to be felt, 6 health
+const TAP_SICK := 0.08  # chance that tap water, from the tap or from a bottle filled there, makes one sick
+const DIRTY_SICK := 0.15  # and dirty water
+const RAW_SICK := 0.35  # and raw food
+const SICK_CORPSE := 90.0  # after staying by dead bodies: long enough to be felt, 4.5 health
 const SICK_DRAIN := 0.05  # health per second while sick
 const SICK_THIRST := 1.5  # thirst multiplier while sick
 const STARVE_DRAIN := 0.2  # health per second with no food left
@@ -92,13 +95,16 @@ const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn
 const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
-const INFECT_CHANCE := 0.1  # that a bite wound infects
+const INFECT_CHANCE := 0.07  # that a bite wound infects
 const RECOVER_EVERY := 30.0  # s between the body's chances to get over things by itself
-const BLEED_STOP_CHANCE := 0.15  # each time, that an unbandaged scratch or laceration stops bleeding
-const SCRATCH_HEAL_CHANCE := 0.1  # each time, that a scratch is healed
-const INFECTION_CLEAR_CHANCE := 0.02  # each time, that an early infection goes by itself
+const BLEED_STOP_CHANCE := 0.25  # each time, that an unbandaged scratch or laceration stops bleeding
+const SCRATCH_HEAL_CHANCE := 0.2  # each time, that a scratch is healed
+const INFECTION_CLEAR_CHANCE := 0.05  # each time, that an early infection goes by itself
+const SICK_CLEAR_CHANCE := 0.2  # each time, that sickness passes early
+const SPLINT_MEND_CHANCE := 0.05  # each time, that a splinted bone has knit early
+const BONE_MEND_CHANCE := 0.02  # and one without a splint
 const SCRATCH_FESTERS_AT := 60.0  # s an unbandaged scratch is left before it may turn bad
-const SCRATCH_INFECT_CHANCE := 0.08  # and the chance that it does then
+const SCRATCH_INFECT_CHANCE := 0.04  # and the chance that it does then
 const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
 const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
@@ -114,7 +120,7 @@ const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
 const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.06, "bite": 0.1, "fracture": 0.0}
-const WOUND_CLOTS := {"scratch": 60.0, "laceration": 180.0}  # s until an untreated wound stops bleeding by itself
+const WOUND_CLOTS := {"scratch": 30.0, "laceration": 90.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso", "mid", "outer"], "arms": ["torso", "mid", "outer"], "legs": ["legs", "feet"]}
 const LAYER_PROTECT_CAP := 0.65  # the most that tops worn over one another stop
@@ -257,7 +263,7 @@ var _things_at := Vector3.INF
 var _things_count := -1
 var _things_until := 0
 var _window := {}  # the window in reach, when nothing else is (world.window_near)
-## Eating, drinking or cooking under way: {kind (an Anim state), t, total, from, and stack, recipe or tap}. Nothing is
+## Eating, drinking, cooking or barricading under way: {kind (an Anim state), t, total, from, and stack, recipe or tap}. Nothing is
 ## taken until the ring is full, so stopping loses nothing.
 var _use := {}
 var _fall_t := 0.0  # s left on the ground and getting up
@@ -678,6 +684,8 @@ func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority() or dead or not created or _world().loading:
 		return
 
+	if _footing_due:
+		_check_footing()
 	_tick_body(delta)
 	if not driving and not riding:
 		_tick_corpses(delta)
@@ -716,6 +724,7 @@ func _physics_process(delta: float) -> void:
 			stop_sleeping("You get up")
 		else:
 			_sleep_t -= delta
+			hud.set_vehicle_text("Sleeping... zombies can still break in")
 			fatigue = minf(100.0, fatigue + REST_RATE * delta)
 			if _sleep_t <= 0.0 and fatigue >= 100.0:
 				stop_sleeping("You slept well")
@@ -1156,6 +1165,8 @@ func start_reload(by_hand: bool) -> void:
 
 
 func _cancel_reload() -> void:
+	if reloading and hud:
+		hud.set_vehicle_text("")
 	reloading = false
 	reload_part = 0.0
 	_reload_gun = {}
@@ -1182,6 +1193,7 @@ func _tick_reload(delta: float, asked: bool) -> void:
 	if controls:
 		controls.reload_part = reload_part
 	if _reload_t < total:
+		hud.set_vehicle_text("Reloading %d%%" % _done_percent(_reload_t, total))
 		return
 	var gun := _reload_gun
 	_cancel_reload()
@@ -1525,7 +1537,7 @@ func status_effects() -> Array:
 			"cause": "A zombie %s on your %s." % [infected_from, infected_part], "cure": cure})
 	if sick > 0.0:
 		out.append({"id": "sick", "name": "Sick", "icon": "S", "color": UI.GOOD,
-			"cause": "Rotten or raw food, tap or dirty water, or staying by dead bodies.", "cure": "Rehydration salts, or wait %d s." % int(ceil(sick))})
+			"cause": "Rotten or raw food, tap or dirty water, or staying by dead bodies.", "cure": "Rehydration salts, stomach pills, antibiotics or penicillin, or wait %d s." % int(ceil(sick))})
 	if heavy:
 		out.append({"id": "heavy", "name": "Heavy load", "icon": "H", "color": UI.LINE,
 			"cause": "The bag is more than three quarters full.", "cure": "Drop or store some items."})
@@ -1690,7 +1702,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	var still := position.distance_squared_to(_idle_at) < 0.0001 and _attack_cd <= 0.0 and not in_car
 	_idle_t = _idle_t + delta if still else 0.0
 	_idle_at = position
-	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0:
+	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0 and not infected and sick <= 0.0:
 		var rate := REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE
 		health = minf(max_health, health + rate * (IDLE_REGEN_MULT if idle else 1.0) * delta)
 
@@ -1704,6 +1716,12 @@ func _recover() -> void:
 		elif wd["type"] in ["scratch", "laceration"] and wound_bleed(wd) > 0.0 and randf() < BLEED_STOP_CHANCE:
 			wd["stopped"] = true
 			toast("The bleeding on your %s stopped" % wd["part"])
+		elif wd["type"] == "fracture" and randf() < (SPLINT_MEND_CHANCE if wd["treated"] else BONE_MEND_CHANCE):
+			wounds.erase(wd)
+			toast("The broken bone in your %s has mended" % wd["part"])
+	if sick > 0.0 and randf() < SICK_CLEAR_CHANCE:
+		sick = 0.0
+		toast("You feel better")
 	if infected and not infection_serious() and infection_doses == 0 and randf() < INFECTION_CLEAR_CHANCE:
 		clear_infection()
 		toast("Your body fought off the infection")
@@ -1783,7 +1801,7 @@ func hurt_cry() -> void:
 func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
 		return
-	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading:
+	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading or _world().guard.safe > 0.0:
 		return
 	var r0 := randf()
 	var part := "head" if r0 < 0.1 else ("torso" if r0 < 0.45 else ("arms" if r0 < 0.7 else "legs"))
@@ -1796,13 +1814,12 @@ func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	stop_sleeping("Something woke you!")
 	stop_window_task("You stopped")
 	stop_use("You stopped")
-	hud.hide_sleep()
 	hurt_cry.rpc()
 	if bite:
 		show_emote("grab")
 		if randf() >= prot:
 			var r := randf()
-			var t := "scratch" if r < 0.5 else ("laceration" if r < 0.8 else "bite")
+			var t := "scratch" if r < 0.65 else ("laceration" if r < 0.8 else "bite")
 			if where != "":  # from the ground: a scratch or a bite
 				t = "scratch" if r < 0.7 else "bite"
 			_add_wound(part, t)
@@ -1850,7 +1867,6 @@ func _die() -> void:
 	stop_sleeping()
 	stop_window_task()
 	stop_use()
-	hud.hide_sleep()
 	_stop_dispose()
 	_stand_down()
 	health = 0.0
@@ -1876,6 +1892,7 @@ func apply_death(result: Dictionary, kept: bool) -> void:
 		inv.load_save(result["bag"])  # worn clothes and the weapon in hand stay in place
 		_update_look()
 	hud.show_death_result(result, kept)
+	_world().remember_world()
 
 
 ## The respawn button: ask the host where this character wakes up (their bed or a random start).
@@ -1886,9 +1903,15 @@ func respawn() -> void:
 	_world().request_respawn.rpc_id(1)
 
 
-func finish_respawn(pos: Vector3, at_bed: bool) -> void:
+var _footing_due := false  # look again that the spot stood on is not in a wall
+var _footing_start := Vector3.INF  # where to go if there is no open cell by it
+
+
+func finish_respawn(pos: Vector3, at_bed: bool, start: Vector3 = Vector3.INF) -> void:
 	respawning = false
 	position = pos
+	_footing_due = true
+	_footing_start = start
 	wake_up()
 	report_state()
 	hud.hide_death()
@@ -2188,7 +2211,7 @@ func cut_on_glass() -> void:
 
 # ---------------------------------------------------------------- sleep
 
-## Confirmed in bed: lie down and sleep. It gives back rest only: no food or water paid, and no time skipped.
+## In bed: lie down and sleep. It gives back rest only: no food or water paid, and no time skipped.
 func sleep() -> void:
 	stop_use()
 	asleep = true
@@ -2200,6 +2223,8 @@ func stop_sleeping(said: String = "") -> void:
 	if not asleep:
 		return
 	asleep = false
+	if hud:
+		hud.set_vehicle_text("")
 	if said != "":
 		toast(said)
 
@@ -2816,7 +2841,7 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 		sick = maxf(sick, SICK_ROTTEN)
 		h *= 0.2
 	elif info.get("raw", false):
-		if randf() < 0.5:
+		if randf() < RAW_SICK:
 			toast("Raw food... you feel sick.")
 			sick = maxf(sick, SICK_RISKY)
 		else:
@@ -3029,8 +3054,8 @@ func _tick_use(delta: float, input: Vector2) -> void:
 		stop_use("You stopped")
 		return
 	_use["t"] += delta
-	if _use["kind"] == "cook":
-		hud.set_vehicle_text("Cooking %d%%" % _done_percent(_use["t"], _use["total"]))
+	var doing: String = "Repairing" if _use.has("mend") else "Barricading" if _use.has("board") else {"eat": "Eating", "drink": "Drinking", "craft": "Crafting", "cook": "Cooking"}[_use["kind"]]
+	hud.set_vehicle_text("%s %d%%" % [doing, _done_percent(_use["t"], _use["total"])])
 	if _use["t"] >= _use["total"]:
 		finish_use()
 
@@ -3049,6 +3074,8 @@ func finish_use() -> void:
 		craft(done["make"])
 		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
 			_start_use("craft", done["total"], {"make": done["make"], "more": int(done["more"]) - 1})
+	elif done.has("board"):
+		_barricade(done["stack"])
 	elif done.has("mend"):
 		if inv.stacks.any(func(s): return is_same(s, done["mend"])):
 			repair_stack(done["mend"])
@@ -3087,11 +3114,17 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 		inv.remove_ref(s, 1)
 		return
 	if info.get("cure_infection", false):
-		if not infected:
+		var settles: bool = info.get("cure_sick_too", false) and sick > 0.0
+		if not infected and not settles:
 			toast("You are not infected")
 			return
 		show_emote("eat")
 		inv.remove_ref(s, 1)
+		if settles:
+			sick = 0.0
+			if not infected:
+				toast("Your stomach settles")
+				return
 		if infection_serious():
 			infection_doses += 1
 			if infection_doses < INFECTION_SERIOUS_DOSES:
@@ -3179,26 +3212,12 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 	var carp: int = skills.lvl("crafting")
 	match action:
 		"barricade":
-			var door: Node3D = null
-			var best := 3.0
-			for d in get_tree().get_nodes_in_group("doors"):
-				var dist: float = d.global_position.distance_to(global_position)
-				if dist < best and d.barricade == 0 and not w.door_gone.has(d.id) and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y) \
-						and _line_clear(d.global_position, d):  # no reaching through a wall
-					best = dist
-					door = d
-			var window: Dictionary = w.window_near(self, 2.0)
-			if not window.is_empty() and w.window_info(window["id"])["barricade"] == 0 and not w.window_gone.has(window["id"]) \
-					and (door == null or position.distance_to(window["at"]) < best):
-				w.request_board_window.rpc_id(1, window["id"], BARRICADE_HP + 8 * carp)
-				toast("Window boarded up")
-			elif door != null:
-				w.request_barricade.rpc_id(1, door.id, BARRICADE_HP + 8 * carp)
-				toast("Door barricaded")
-			else:
+			var at := _barricade_target()
+			if at.is_empty():
 				toast("Stand next to a door or a window")
-				return
-			skills.add_xp("crafting", 12.0)
+			else:
+				_start_use("craft", BARRICADE_SECONDS, {"board": at, "stack": s})
+			return
 		"wall":
 			var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 			var rot := PI * 0.5 if absf(forward.x) > absf(forward.z) else 0.0
@@ -3219,6 +3238,43 @@ func _use_kit(s: Dictionary, info: Dictionary) -> void:
 			toast("Placed")
 	inv.remove_ref(s, 1)
 	hud.toggle_panel(false)
+
+
+## What a barricade kit would board from here: {"window": id} or {"door": id}, the nearer one; empty when neither is in reach.
+func _barricade_target() -> Dictionary:
+	var w := _world()
+	var door: Node3D = null
+	var best := 3.0
+	for d in get_tree().get_nodes_in_group("doors"):
+		var dist: float = d.global_position.distance_to(global_position)
+		if dist < best and d.barricade == 0 and not w.door_gone.has(d.id) and (not d.locked or w.is_indoors(position)) and GEOM.same_level(d.global_position.y, global_position.y) \
+				and _line_clear(d.global_position, d):  # no reaching through a wall
+			best = dist
+			door = d
+	var window: Dictionary = w.window_near(self, 2.0)
+	if not window.is_empty() and w.window_info(window["id"])["barricade"] == 0 and not w.window_gone.has(window["id"]) \
+			and (door == null or position.distance_to(window["at"]) < best):
+		return {"window": window["id"]}
+	return {"door": door.id} if door != null else {}
+
+
+## The ring is full: the boards go up, if the hammer, the kit and something to board are all still there.
+func _barricade(s: Dictionary) -> void:
+	if inv.count_of("hammer") <= 0 or not inv.stacks.any(func(o): return is_same(o, s)):
+		return
+	var at := _barricade_target()  # someone else may have got there first
+	var hp: int = BARRICADE_HP + 8 * skills.lvl("crafting")
+	if at.has("window"):
+		_world().request_board_window.rpc_id(1, at["window"], hp)
+		toast("Window boarded up")
+	elif at.has("door"):
+		_world().request_barricade.rpc_id(1, at["door"], hp)
+		toast("Door barricaded")
+	else:
+		toast("Stand next to a door or a window")
+		return
+	skills.add_xp("crafting", 12.0)
+	inv.remove_ref(s, 1)
 
 
 func equip_stack(s: Dictionary) -> void:
@@ -3396,6 +3452,9 @@ func load_save(d: Dictionary) -> void:
 	if not was_dead:
 		var p: Array = d.get("pos", [0, 0, 0])
 		position = Vector3(float(p[0]), clampf(float(p[1]), 0.0, 2.0 * GEOM.STOREY), float(p[2]))
+	var start: Array = d.get("start", [])  # where the host says this survivor first started
+	_footing_start = Vector3(float(start[0]), float(start[1]), float(start[2])) if start.size() == 3 else Vector3.INF
+	_footing_due = true  # the map may have changed since: never in a wall (_check_footing)
 	health = float(d.get("health", 100.0))
 	hunger = float(d.get("hunger", 100.0))
 	thirst = float(d.get("thirst", 100.0))
@@ -3430,6 +3489,19 @@ func load_save(d: Dictionary) -> void:
 		report_state()
 
 
+## Once the chunk round a loaded or woken survivor stands: moved out of a wall or off a floor that is gone.
+func _check_footing() -> void:
+	if driving or riding or not _world().chunk_ready(_world().MAP.chunk_of(position)):
+		return
+	var at: Vector3 = Settle.footing(_world(), position, _footing_start)
+	_footing_due = at != position and at == _footing_start  # moved to the start point: look again there
+	if _footing_due:
+		_footing_start = Vector3.INF
+	if at != position:
+		position = at
+		report_state()
+
+
 ## The infected part of a save. One made before parts were remembered: the part of a bite still there, else torso.
 func _bitten_part(saved: String) -> String:
 	if PART_SLOTS.has(saved):
@@ -3444,6 +3516,7 @@ func _bitten_part(saved: String) -> String:
 func report_state() -> void:
 	if is_multiplayer_authority() and not dead:
 		_world().report_state.rpc_id(1, to_save())
+		_world().remember_world()
 
 
 ## The bag changed: tell the host soon, so that a connection that just drops loses next to nothing.

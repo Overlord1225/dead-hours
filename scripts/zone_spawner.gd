@@ -60,7 +60,7 @@ static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng
 ## on a cell of one of its ground floor rooms. The same seed and building always roll the same.
 ## is_free(cell: Vector2i) -> bool, if given, says the cell may be stood on. A building without such a cell gets none.
 static func indoor_spots(world_seed: int, buildings: Array, chunk: Vector2i, chance: float,
-		is_free: Callable = Callable()) -> Array:
+		is_free: Callable = Callable(), each: int = 1) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	for b in buildings:
@@ -77,7 +77,7 @@ static func indoor_spots(world_seed: int, buildings: Array, chunk: Vector2i, cha
 				for y in range(r.position.y, r.end.y):
 					if not is_free.is_valid() or is_free.call(Vector2i(x, y)):
 						cells.append(Vector2i(x, y))
-		if not cells.is_empty():
+		for i in mini(each, cells.size()):
 			var cell: Vector2i = cells[rng.randi() % cells.size()]
 			out.append(Vector3(cell.x + 0.5, 0.0, cell.y + 0.5))
 	return out

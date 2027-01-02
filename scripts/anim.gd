@@ -25,8 +25,8 @@ const UPPER := ["blunt", "blade", "thrust", "sling", "recoil", "shove", "aim", "
 ## name -> [seconds of the whole move in the mock-up, where in it the game starts, where it ends]
 const CLIPS := {
 	"blunt": [1.1, 0.2, 1.0], "blade": [0.9, 0.2, 1.0], "thrust": [1.2, 0.25, 1.0], "sling": [1.8, 0.66, 1.0],
-	"recoil": [0.9, 0.3, 0.75], "shove": [0.9, 0.15, 1.0], "stomp": [0.7, 0.0, 1.0], "kick": [0.8, 0.0, 1.0], "ram": [0.8, 0.0, 1.0],
-	"eat": [1.6, 0.0, 1.0], "drink": [2.2, 0.0, 1.0], "craft": [1.6, 0.0, 1.0], "bandage": [1.6, 0.0, 1.0],
+	"recoil": [0.9, 0.3, 0.75], "shove": [0.9, 0.15, 1.0], "stomp": [0.7, 0.0, 1.0], "kick": [0.6, 0.0, 1.0], "ram": [0.6, 0.0, 1.0],
+	"eat": [1.6, 0.0, 1.0], "drink": [1.63, 0.0, 1.0], "craft": [1.19, 0.0, 1.0], "bandage": [1.6, 0.0, 1.0],
 	"search": [1.6, 0.0, 1.0], "door": [0.6, 0.0, 1.0], "car": [0.8, 0.0, 1.0], "grab": [1.2, 0.0, 1.0],
 	"reach": [1.1, 0.0, 1.0], "reach_up": [1.2, 0.0, 1.0], "crouch": [1.3, 0.0, 1.0],
 	"lunge": [1.4, 0.3, 1.0], "stagger": [1.0, 0.0, 1.0], "flinch": [1.4, 0.29, 0.75],
@@ -37,7 +37,7 @@ const CLIPS := {
 const RATE := {"walk": 2.4, "run": 1.6, "sneak": 1.8, "limp": 2.4, "zombie": 1.7, "crawl": 4.4}
 const CRAWL_SECONDS := 1.8
 const ZOMBIE_CLIMB_SECONDS := 2.4  # through a torn out window
-const ZOMBIE_GETUP_SECONDS := 2.6  # the dead are slower off the ground than the "getup" clip of the living
+const ZOMBIE_GETUP_SECONDS := 2.6 * 1.5  # the dead are slower off the ground than the "getup" clip of the living
 
 
 ## The seconds a clip takes in the game.

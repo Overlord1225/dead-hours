@@ -417,7 +417,11 @@ static func _shape(st: SurfaceTool, id: String) -> void:
 		"scope":
 			_scope(st, Vector3.ZERO)
 		"ext_mag":
-			_bx(st, Vector3(0.024, 0.14, 0.036), Vector3.ZERO, BLACK, Vector3(0.2, 0, 0))
+			# a curved magazine on its floor plate, a round showing at the top
+			_bx(st, Vector3(0.026, 0.08, 0.038), Vector3(0, 0.035, 0), IRON, Vector3(0.1, 0, 0))
+			_bx(st, Vector3(0.026, 0.08, 0.038), Vector3(0, -0.038, -0.012), IRON, Vector3(0.35, 0, 0))
+			_bx(st, Vector3(0.034, 0.018, 0.052), Vector3(0, -0.082, -0.028), BLACK, Vector3(0.35, 0, 0))
+			_rod(st, Vector3(0, 0.083, -0.012), Vector3(0, 0.086, 0.022), 0.009, BRASS)
 		"flashlight":
 			_torch(st, Vector3.ZERO)
 		"gun_sling":

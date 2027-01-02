@@ -237,6 +237,8 @@ func _on_big_input(e: InputEvent) -> void:
 func marks() -> Array:
 	var out: Array = []
 	var me = hud.player
+	for at in world.map.fuel:
+		out.append(["fuel", at, ""])
 	for p in get_tree().get_nodes_in_group("players"):
 		if p != me and not p.dead:
 			out.append(["mate", Vector2(p.position.x, p.position.z), p.display_name, world.color_of(p.name.to_int())])
@@ -315,6 +317,8 @@ class View extends Control:
 						draw_string(font, at + Vector2(-100, -r - 6), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
 				"bag":
 					_bag(at)
+				"fuel":
+					_pump(at)
 				"car":
 					if full:
 						_car(at)
@@ -354,6 +358,15 @@ class View extends Control:
 		draw_rect(Rect2(at - Vector2(6, 7), Vector2(12, 6)), UI.WATER)
 		for x in [-6.0, 6.0]:
 			draw_circle(at + Vector2(x, 6), 3.0, UI.BONE)
+
+	## A fuel station: a white pump on a red plate.
+	func _pump(at: Vector2) -> void:
+		var k := 1.0 if full else 0.75
+		draw_rect(Rect2(at - Vector2(13, 13) * k, Vector2(26, 26) * k), UI.INK)
+		draw_rect(Rect2(at - Vector2(11, 11) * k, Vector2(22, 22) * k), UI.RED)
+		draw_rect(Rect2(at + Vector2(-6, -7) * k, Vector2(9, 15) * k), UI.BONE)
+		draw_rect(Rect2(at + Vector2(-4, -5) * k, Vector2(5, 4) * k), UI.RED)
+		draw_polyline(PackedVector2Array([at + Vector2(3, -2) * k, at + Vector2(7, -2) * k, at + Vector2(7, 6) * k]), UI.BONE, 2.0 * k)
 
 	## The bag sign; off the minimap it waits at the edge with a point towards where the bag is.
 	func _bag(at: Vector2) -> void:

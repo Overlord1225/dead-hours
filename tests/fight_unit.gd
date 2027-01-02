@@ -286,8 +286,8 @@ func body_at(at: Vector3, items: Array) -> Node3D:
 ## Bodies can be burned with matches, which is heard, or buried with a shovel, which is not.
 func _check_disposal() -> void:
 	var at := SPOT + EAST * 2.0
-	world.open_container("c_0_0_0", "kitchen")  # a map container's id: never taken for a body's pockets
-	check("a map container still fills when opened", world.container_state.has("c_0_0_0"))
+	world.open_container("c_55_35_0", "kitchen")  # a map container's id: never taken for a body's pockets
+	check("a map container still fills when opened", world.container_state.has("c_55_35_0"))
 	p.hud.toggle_panel(false)
 	var body: Node3D = await body_at(at, ["matches"])
 	body.searched = false

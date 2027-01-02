@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("the nine screens exist", screens.keys() == ["main", "maps", "host_map", "host_slot", "host", "servers", "password", "settings", "credits"], str(screens.keys()))
+	check("the ten screens exist", screens.keys() == ["main", "maps", "solo_slot", "host_map", "host_slot", "host", "servers", "password", "settings", "credits"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
 	check("the main menu offers solo, multiplayer, settings and credits, and no Continue",
 		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Credits") and offered.has("Settings") and not offered.has("Character")
@@ -184,6 +184,9 @@ func _menu_layouts() -> void:
 		menu._show("maps")
 		await _settle()
 		check("Solo fits the screen, " + at, _misplaced(menu._screens["maps"]).is_empty(), str(_misplaced(menu._screens["maps"])))
+		menu._show("solo_slot")
+		await _settle()
+		check("the solo slot step fits, " + at, _misplaced(menu._screens["solo_slot"]).is_empty(), str(_misplaced(menu._screens["solo_slot"])))
 		menu._ask("Delete slot 1?", "Day 1, Somebody. This world is lost for good.", "Delete", func(): pass)
 		await _settle()
 		var card: Control = menu._asking.find_children("*", "PanelContainer", true, false)[0]
@@ -343,7 +346,7 @@ func _host_settings() -> void:
 	_write(menu_root.path_join("saves_solo/world_111.json"), {"seed": 111, "map": "suburb", "day": 5})
 	_write(menu_root.path_join("saves/world_222.json"), {"seed": 222, "map": "suburb", "day": 6})
 	menu._maps["solo"] = "suburb"
-	menu._show("maps")
+	menu._show("solo_slot")
 	menu._slot_pick["solo"] = 0
 	menu._show_slots("solo")
 	check("an older save shows as Old version and cannot be continued", slots.old(slots.read(menu_root, "suburb", 0))
@@ -360,7 +363,7 @@ func _host_settings() -> void:
 	menu._show("main")
 	press.call("main", "Multiplayer")
 	check("Multiplayer asks for the map first", menu._current == "host_map" and menu._map_cards["host"].size() == menu.MAP_IDS.size() - menu.HIDDEN_MAPS.size())
-	press.call("host_map", "Join a game")
+	press.call("host_map", "JOIN A GAME")
 	check("joining is one tap from there", menu._current == "servers")
 	menu._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check("and Back returns", menu._current == "host_map")
@@ -422,7 +425,9 @@ func _host_settings() -> void:
 	c = menu._host_rules
 	check("the used slot shows the values of its save, permadeath locked", not c["respawn"].button_pressed and c["respawn"].disabled
 		and c["difficulty"].selected == 0 and c["pvp"].button_pressed and menu._host_password.text == "open sesame"
-		and not menu._continue["host"].disabled and menu._go["host"].text == "New")
+		and not menu._continue["host"].disabled and menu._go["host"].text == "New" and menu._go["host"].disabled)
+	check("an existing world's set up is locked, but for the password and the whitelist", c["pvp"].disabled and c["keep_inventory"].disabled
+		and c["sight"].get_child(0).mouse_filter == Control.MOUSE_FILTER_IGNORE and not c["whitelist"].disabled and not menu._password_check.disabled)
 	var data: Dictionary = slots.read(menu_root, "town", 0, "host")
 	check("a hosted world takes no solo slot", slots.read(menu_root, "town", 0).is_empty())
 	check("the save records version, name and time played", data.get("game") == net.GAME_VERSION
@@ -433,7 +438,7 @@ func _host_settings() -> void:
 	check("a ticked box with no password starts nothing", not menu._entering and menu._status.text != "")
 	menu._password_check.button_pressed = false
 	menu._start_host(true)
-	check("what is chosen wins over the save; an unticked box is no password", not net.rules["pvp"] and net.password == ""
+	check("the save's set up holds; an unticked box is no password", net.rules["pvp"] and net.password == ""
 		and net.pending_load.get("seed") == data.get("seed"))
 	await _enter_world()
 	await _back_to_menu()
@@ -451,7 +456,7 @@ func _host_settings() -> void:
 	menu._servers = kept
 
 	menu._maps["solo"] = "city"
-	menu._show("maps")
+	menu._show("solo_slot")
 	check("a map without a save offers Start only", menu._continue["solo"].disabled and menu._solo_go.text == "Start")
 	check("New game has a difficulty picker on Normal", menu._solo_difficulty.selected == 1)
 	menu._solo_difficulty.selected = 2
@@ -467,7 +472,7 @@ func _host_settings() -> void:
 	current_scene.save_now()
 	await _back_to_menu()
 	menu._maps["solo"] = "city"
-	menu._show("maps")
+	menu._show("solo_slot")
 	check("a used slot offers Continue (day N) or New", not menu._solo_continue.disabled
 		and menu._solo_continue.text == "Continue (day 1)" and menu._solo_go.text == "New", menu._solo_continue.text)
 	menu._pick_map("solo", "town")
@@ -476,12 +481,12 @@ func _host_settings() -> void:
 	menu._pick_map("host", "city")
 	check("Host does not show solo worlds", menu._continue["host"].disabled and menu._go["host"].text == "Start"
 		and slots.read(menu_root, "city", 0, "host").is_empty())
-	menu._show("maps")
+	menu._show("solo_slot")
 	menu._pick_map("solo", "city")
 
 	menu._start_solo(false)
-	check("New on a used slot asks first", menu._asking != null and not menu._entering and not slots.read(menu_root, "city", 0).is_empty())
-	menu._close_ask()
+	check("New is greyed out on a used slot and starts nothing", menu._solo_go.disabled and menu._asking == null and not menu._entering
+		and not slots.read(menu_root, "city", 0).is_empty())
 	menu._slot_pick["solo"] = 1
 	menu._show_slots("solo")
 	check("the next slot is empty", menu._solo_go.text == "Start" and menu._solo_continue.disabled)
@@ -494,7 +499,7 @@ func _host_settings() -> void:
 	await _back_to_menu()
 
 	menu._maps["solo"] = "city"
-	menu._show("maps")
+	menu._show("solo_slot")
 	menu._ask_delete("solo", 0, slots.read(menu_root, "city", 0))
 	var yes: Array = menu._asking.find_children("*", "Button", true, false).filter(func(b): return b.text == "Delete")
 	check("delete asks first", yes.size() == 1 and not slots.read(menu_root, "city", 0).is_empty())

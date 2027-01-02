@@ -654,9 +654,11 @@ func _check_reach() -> void:
 	var kit: Dictionary = player.inv.stacks.filter(func(s): return s["id"] == "barricade_kit")[0]
 	player.position = Vector3(12, 0, 17.3)
 	player.use_stack(kit)
+	player.finish_use()
 	check("barricading ignores the door upstairs", above.barricade == 0 and player.inv.count_of("barricade_kit") == 1)
 	player.position = Vector3(12, 1.5, 17.3)
 	player.use_stack(kit)
+	player.finish_use()
 	check("barricading works on the door within half a flight", above.barricade > 0)
 	world._apply_door(outer.id, false, 0)
 	above.queue_free()

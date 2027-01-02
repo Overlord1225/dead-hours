@@ -238,11 +238,6 @@ func _check_sleep() -> void:
 	state.day = 3
 	state.time = 21.7
 	state.weather = "clear"
-	p.hud.show_sleep()
-	check("the bed asks first", p.hud.is_panel_open() and p.hud._sleep_when.text.contains("goes on while you sleep"),
-		p.hud._sleep_when.text)
-	p.hud.escape()
-	check("Not now changes nothing", not p.hud.is_panel_open() and not p.asleep and p.health == 20.0)
 	p.sleep()
 	await frames(3)
 	check("sleep skips nothing", p.asleep and state.day == 3 and state.time < 22.0, "day %d %f" % [state.day, state.time])

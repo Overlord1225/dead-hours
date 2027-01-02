@@ -108,16 +108,6 @@ func _run() -> void:
 	check("sleep gives back rest and the sleeper gets up", not p.asleep and p.fatigue > 99.0, "%s %f" % [p.asleep, p.fatigue])
 	check("sleep costs no food or water", p.hunger > 7.0 and p.thirst > 5.0, "%f %f" % [p.hunger, p.thirst])
 	check("sleep does not skip time", gs.day == 3 and gs.time >= 23.0 and gs.time < 23.9, "day %d %f" % [gs.day, gs.time])
-	p.hud.show_sleep()
-	await process_frame
-	await process_frame
-	var buttons: Array = p.hud._sleep_ask.find_children("*", "Button", true, false)
-	var card: Control = p.hud._sleep_ask.find_children("*", "PanelContainer", true, false)[0]
-	var inner: Rect2 = card.get_global_rect().grow(-16.0)
-	check("the sleep card's buttons fit inside it", buttons.size() == 2 and buttons.all(func(b): return inner.encloses(b.get_global_rect())),
-		"%s in %s" % [buttons.map(func(b): return b.get_global_rect()), card.get_global_rect()])
-	check("the card is on the screen", p.hud._root.get_global_rect().encloses(card.get_global_rect()), str(card.get_global_rect()))
-	p.hud.hide_sleep()
 
 	# ---- one spawn point for everyone
 	var at: Vector3 = w.start_of(uid)

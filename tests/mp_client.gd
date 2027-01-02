@@ -30,7 +30,7 @@ func _check_locks() -> void:
 	var seen := ""
 	var want := ""
 	for i in 20:
-		var id := "d_%d_0_0" % i
+		var id := "d_%d_0" % i
 		var info: Dictionary = world.door_info(id)
 		seen += str(BreakIn.BOARDED if info["barricade"] > 0 else (BreakIn.LOCKED if info["locked"] else BreakIn.OPEN))
 		want += str(BreakIn.initial(gs.world_seed, id))

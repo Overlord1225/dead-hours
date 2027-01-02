@@ -8,6 +8,10 @@
 - Website
 - Run over zombies with cars
 
+## Graphics Update (small, after 1.0)
+
+- Better and smoother models: guns, held weapons, items, props, furniture and more
+
 ## 1.1 Crafting and Buildings Update
 
 - Better crafting recipes

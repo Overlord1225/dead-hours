@@ -19,7 +19,7 @@ const BOARDED_SHARE := 0.35  # of all windows
 const BROKEN_SHARE := 0.15
 const REACH := 1.3  # m from the middle of a window to use it
 const HOLD := 0.6  # s of holding USE at a shut door that turns its lock
-const CLIMB_SECONDS := 2.0
+const CLIMB_SECONDS := 2.0 / 1.35
 const CUT_CHANCE := 0.1
 const SEED_PLANKS := 1  # pulled off a window that was found boarded; one the players boarded gives back BreakIn.PLANKS
 

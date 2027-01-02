@@ -11,6 +11,8 @@ const BUTTON_LAYOUT := 2  # raise when the default button places change: moved o
 ## The keys the game answers to. A phone's own keys (back, volume) are not among them.
 const GAME_KEYS := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_E, KEY_R, KEY_C, KEY_Q, KEY_I,
 	KEY_M, KEY_H, KEY_L, KEY_SPACE, KEY_SHIFT, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]
+## dB added to a bus on top of its slider, so that full volume is louder than the recordings alone.
+const BUS_BOOST := {"Master": 2.0, "SFX": 2.0}
 const AFTER_TOUCH := 800  # ms: a mouse event this soon after a finger may be the phone's own echo of it
 
 var master := 1.0
@@ -25,13 +27,14 @@ var lock_stick := false  # the move stick stays in its place
 var drive_swapped := false  # driving: gas and brake on the right, steering on the left
 var chat_enabled := true
 var button_size := 1.0
-var always_needs := false  # food, water and rest on screen all the time, not only when low
+var always_needs := true  # food, water and rest on screen all the time, not only when low
 var less_motion := false  # the pictures behind the menus hold still
 var blood := 1  # in fighting: 0 off, 1 reduced, 2 full (fx.gd)
 var view_yaw := PI / 4.0  # rad, where the camera was last turned to (player.gd)
 var view_size := 11.0  # m, how far the camera was last zoomed (player.gd)
 var button_pos := {}  # button name -> [from the right edge, from the bottom], where moved (touch_controls.gd)
 var last_map := "suburb"  # shown behind the main menu
+var played_map := ""  # the map last played, "" before the first game: its card is tagged
 var stick_shown := false  # the moving hand has taught the stick
 var attack_shown := false
 var touch := true  # the device last used, not saved: true for the touch screen, false for keyboard and mouse
@@ -82,6 +85,8 @@ func _setup_buses() -> void:
 			var idx := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
+	# The boost must not make loud moments crackle.
+	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 
 
 func load_radius() -> int:
@@ -105,7 +110,9 @@ func load_settings() -> void:
 	chat_enabled = bool(cfg.get_value("game", "chat_enabled", chat_enabled))
 	blood = clampi(int(cfg.get_value("game", "blood", blood)), 0, 2)
 	button_size = clampf(float(cfg.get_value("controls", "button_size", button_size)), 0.8, 1.3)
-	always_needs = bool(cfg.get_value("controls", "always_needs", always_needs))
+	# A file from before it was on by default holds the old "off" whether or not it was ever chosen.
+	if cfg.has_section_key("controls", "needs_default"):
+		always_needs = bool(cfg.get_value("controls", "always_needs", always_needs))
 	less_motion = bool(cfg.get_value("graphics", "less_motion", less_motion))
 	button_pos = cfg.get_value("controls", "button_pos", {})
 	if int(cfg.get_value("controls", "layout", 1)) < BUTTON_LAYOUT:
@@ -115,6 +122,7 @@ func load_settings() -> void:
 	last_map = str(cfg.get_value("game", "last_map", last_map))
 	if last_map == "town":  # a map that has been removed
 		last_map = "suburb"
+	played_map = str(cfg.get_value("game", "played_map", played_map))
 	stick_shown = bool(cfg.get_value("controls", "stick_shown", stick_shown))
 	attack_shown = bool(cfg.get_value("controls", "attack_shown", attack_shown))
 	view_yaw = wrapf(float(cfg.get_value("controls", "view_yaw", view_yaw)), -PI, PI)
@@ -135,12 +143,14 @@ func save_settings() -> void:
 	cfg.set_value("game", "blood", blood)
 	cfg.set_value("controls", "button_size", button_size)
 	cfg.set_value("controls", "always_needs", always_needs)
+	cfg.set_value("controls", "needs_default", true)
 	cfg.set_value("graphics", "less_motion", less_motion)
 	cfg.set_value("controls", "button_pos", button_pos)
 	cfg.set_value("controls", "layout", BUTTON_LAYOUT)
 	cfg.set_value("controls", "lock_stick", lock_stick)
 	cfg.set_value("controls", "drive_swapped", drive_swapped)
 	cfg.set_value("game", "last_map", last_map)
+	cfg.set_value("game", "played_map", played_map)
 	cfg.set_value("controls", "stick_shown", stick_shown)
 	cfg.set_value("controls", "attack_shown", attack_shown)
 	cfg.set_value("controls", "view_yaw", view_yaw)
@@ -172,4 +182,4 @@ func _set_bus(bus_name: String, linear: float) -> void:
 	if idx == -1:
 		return
 	AudioServer.set_bus_mute(idx, linear <= 0.001)
-	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(linear, 0.001)))
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(linear, 0.001)) + BUS_BOOST.get(bus_name, 0.0))

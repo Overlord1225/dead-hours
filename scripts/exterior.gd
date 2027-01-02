@@ -926,6 +926,10 @@ static func ruin(s: Shape, plan: Dictionary, area: Rect2, yard: Array = []) -> A
 		keep.append(Rect2(c["pos"] - Vector2(1.5, 1.5), Vector2(3, 3)))
 	for v in plan["vehicles"]:
 		keep.append(Rect2(Vector2(v["pos"].x, v["pos"].z) - Vector2(4, 4), Vector2(8, 8)))
+	for y in yard:  # no wreck in a tent or through a barrier
+		if y.get("zone", false):
+			var reach := Vector2.ONE * maxf(y["size"].x, y["size"].z)
+			keep.append(Rect2(y["at"] - reach * 0.5, reach))
 	# A road can be hundreds of small rects: look points up in a grid of 1 m cells instead (1 road, 2 built on).
 	var side := int(area.size.x)
 	var cells := PackedByteArray()

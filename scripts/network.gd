@@ -17,7 +17,7 @@ const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game p
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
 const GAME_VERSION := "0.28.0"
-const PROTOCOL := 25  # raise when the network messages change in a way old clients cannot understand
+const PROTOCOL := 28  # raise when the network messages change in a way old clients cannot understand
 const AUTH_TIMEOUT := 10.0  # a peer that has not given the password by then loses its slot
 
 var games := {}  # ip -> {name, port, seen (msec)}
@@ -33,6 +33,8 @@ var player_name := ""
 var player_uid := ""  # stable per device; keys this player's saved character on the host
 var character: Dictionary = {}  # look and profession chosen in the Character screen (see character_data.gd)
 var last_ip := ""  # last joined host, for "Rejoin"
+var last_port := GAME_PORT
+var recovery_code := ""  # client: sent once with the next join, "" = none
 var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
 var client_version := GAME_VERSION  # what this client announces; tests override it
@@ -115,7 +117,15 @@ func host(port: int = GAME_PORT, max_players: int = MAX_PLAYERS, solo_game: bool
 
 func _query_info() -> Dictionary:
 	return {"name": host_name, "description": "", "map": GameState.map_name, "players": player_count(),
-		"max_players": _max_players, "version": GAME_VERSION, "protocol": PROTOCOL, "locked": not password.is_empty()}
+		"max_players": _max_players, "version": GAME_VERSION, "protocol": PROTOCOL, "locked": not password.is_empty(),
+		"world": world_id(), "day": GameState.day}
+
+
+## Host: the id of the world being played, "" while it loads.
+func world_id() -> String:
+	var world := get_tree().current_scene
+	var id: Variant = world.get("world_id") if world else null
+	return "" if id == null else str(id)
 
 
 func join(ip: String, port: int = GAME_PORT) -> Error:
@@ -125,6 +135,7 @@ func join(ip: String, port: int = GAME_PORT) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	last_ip = ip
+	last_port = port
 	stop_listening()
 	return OK
 

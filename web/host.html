@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Host a server | Dead Hours</title>
+<meta name="description" content="How to host a Dead Hours multiplayer server today: from a phone, or a dedicated server on Windows or Linux.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="tape" aria-hidden="true"></div>
+<header><div class="wrap"><a class="brand" href="index.html"><img src="img/icon.png" alt="" width="36" height="36">Dead Hours</a><nav aria-label="Main"><a href="index.html">Home</a><a href="host.html" aria-current="page">Host a server</a><a href="support.html">Support</a></nav></div></header>
+<main id="main">
+<section><div class="wrap narrow">
+<h1>Host a server</h1>
+<p class="lead">Anyone can host. You pay for nothing except your own machine and bandwidth. The server and every player must run the <b>same version</b>.</p>
+
+<h2>The easy way: host from your phone</h2>
+<p>Host a game from the multiplayer menu. You are the admin. Players on the same Wi-Fi tap <b>Found on this Wi-Fi</b> in the server list. A phone hotspot works too.</p>
+
+<h2>Dedicated server (Windows or Linux)</h2>
+<p class="note">This is for people comfortable with a command line. Releases currently contain only the Android APK, so you run the server from the source with Godot 4.8, or export your own Windows or Linux build. There is no double-click server and no automatic port opening yet.</p>
+<h3>1. Get the source and Godot</h3>
+<p>Install <a href="https://godotengine.org/download">Godot 4.8</a>. Download the source that matches the players' version: pick the tag on the <a href="https://github.com/Overlord1225/dead-hours/releases">releases page</a>, or for example:</p>
+<pre><code>git clone --branch v0.28.0 https://github.com/Overlord1225/dead-hours.git
+cd dead-hours
+godot --headless --path . --import</code></pre>
+<h3>2. Start it</h3>
+<pre><code>godot --headless --path . -- --server --config server.cfg</code></pre>
+<p>Everything after the lone <code>--</code> is for the server. Use the full path to your Godot program if <code>godot</code> is not found. The first start writes a default <code>server.cfg</code> and a <code>server_data</code> folder.</p>
+<h3>3. Configure</h3>
+<p>Type <code>/stop</code>, edit <code>server.cfg</code>, and start again. Common keys:</p>
+<pre><code>[server]
+name="A Dead Hours server"
+map="suburb"        ; suburb, city or ulap
+port=8910
+max_players=8       ; 1 to 32
+difficulty="normal" ; easy, normal or hardcore
+pvp="off"
+password=""
+whitelist="off"
+admins=""           ; device ids, separated by commas</code></pre>
+<p>A handful of players needs about 1 CPU core and 500 MB of RAM.</p>
+
+<h2>Let players reach it</h2>
+<p>The server uses <b>two UDP ports</b>: 8910 for the game and 8911 for the server list.</p>
+<ul>
+<li><b>Same Wi-Fi:</b> nothing to open. Players use <b>Found on this Wi-Fi</b>, or add <code>your-pc-ip:8910</code>.</li>
+<li><b>Internet, with your own router:</b> give the machine a fixed local address, forward UDP 8910 and 8911 to it, and allow both in its firewall. Players use your public IP.</li>
+<li><b>Cannot forward ports</b> (mobile data, shared flat, CGNAT): use a VPS, or a VPN mesh such as Tailscale or ZeroTier. Plain HTTP tunnels do not work.</li>
+</ul>
+<p>Windows firewall, in an administrator PowerShell:</p>
+<pre><code>New-NetFirewallRule -DisplayName "Dead Hours" -Direction Inbound -Protocol UDP -LocalPort 8910,8911 -Action Allow</code></pre>
+<p>Linux with ufw:</p>
+<pre><code>sudo ufw allow 8910:8911/udp</code></pre>
+
+<h2>Stay safe</h2>
+<p>Keep admin ids private: someone who learns one can act as that admin. Game traffic is not encrypted and chat is written to <code>server.log</code>, so tell your players and share the password outside the game.</p>
+
+<h2>Full guide</h2>
+<p><a href="https://github.com/Overlord1225/dead-hours/blob/main/SERVER.md">SERVER.md</a> covers every setting, admin commands, running all the time, backups, updates and troubleshooting. To be listed in the game's community servers, see the <a href="https://github.com/Overlord1225/dead-hours/tree/main/community">community list</a>.</p>
+</div></section>
+</main>
+<div class="tape" aria-hidden="true"></div>
+<footer><div class="wrap">
+<p>Dead Hours is made by Christian Angelo Pila. <a href="mailto:deadhoursofficial@gmail.com">deadhoursofficial@gmail.com</a></p>
+<p>Made with AI assistance: the code is written by Claude (Anthropic) together with the project owner.</p>
+<p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Mountain heights: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (SRTM and others). Fonts under the <a href="fonts/OFL.txt">SIL Open Font License</a>.</p>
+<p><a href="https://github.com/Overlord1225/dead-hours">Source on GitHub</a></p>
+</div></footer>
+</body>
+</html>

@@ -141,7 +141,8 @@ func run_command(line: String, peer: int, from_console: bool) -> String:
 		"difficulty": _cmd_rule.bind("difficulty", peer),
 		"sight": _cmd_rule.bind("sight", peer), "hearing": _cmd_rule.bind("hearing", peer),
 		"memory": _cmd_rule.bind("memory", peer),
-		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer)}})
+		"keepinventory": _cmd_rule.bind("keep_inventory", peer), "pvp": _cmd_rule.bind("pvp", peer),
+		"hordes": _cmd_rule.bind("hordes", peer)}})
 
 
 func _usage(cmd: String) -> String:
@@ -204,10 +205,13 @@ func _cmd_stop(_args: Array) -> String:
 	return "Stopping."
 
 
-## /difficulty, /sight, /hearing, /memory, /keepinventory and /pvp. Everyone else is told about a change.
+const RULES_WARNING := "Changing world rules may turn off achievements for this world in future updates."
+
+
+## /difficulty, /sight, /hearing, /memory, /keepinventory, /pvp and /hordes. Everyone else is told about a change.
 func _cmd_rule(args: Array, key: String, sender: int) -> String:
 	var cmd := key.replace("_", "")
-	if Net.solo and key != "difficulty":
+	if Net.solo and key not in ["difficulty", "hordes"]:
 		return "This setting is for local and server games."
 	if args.is_empty():
 		return "%s %s" % [Rules.text(key, Net.rules), _usage(cmd)]
@@ -223,12 +227,14 @@ func _cmd_rule(args: Array, key: String, sender: int) -> String:
 		return "A hardcore world stays hardcore."
 	if key == "difficulty" and value == "hardcore" and Net.rules["respawn"]:
 		return "Hardcore is always permadeath, and permadeath cannot be changed in this world."
+	if Net.rules[key] != value:
+		world.rules_by_admin = true  # before set_rule, which saves
 	world.set_rule(key, value)
 	var said := Rules.text(key, Net.rules)
 	for id in _listeners():
 		if id != sender:
 			_system.rpc_id(id, said)
-	return said
+	return said + " " + RULES_WARNING
 
 
 # ---------------------------------------------------------------- player commands (server)

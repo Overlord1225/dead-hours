@@ -3,7 +3,7 @@ extends RefCounted
 ## its corners and showing only its far side. The corners are averaged first, or a box would come apart at its edges.
 
 const ITEM := Color(0.93, 0.89, 0.7)  # items lying about
-const ITEM_GROW := 0.014
+const ITEM_GROW := 0.032
 
 static var _shells := {}  # mesh -> its swollen copy
 static var _mats := {}

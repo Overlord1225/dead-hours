@@ -22,6 +22,7 @@ const COMMANDS := {
 	"memory": {"usage": "/memory <low|normal|high>", "info": "Set how long zombies search.", "admin": true},
 	"keepinventory": {"usage": "/keepinventory <on|off>", "info": "Keep things on death.", "admin": true},
 	"pvp": {"usage": "/pvp <on|off>", "info": "Let players hurt each other.", "admin": true},
+	"hordes": {"usage": "/hordes <on|off>", "info": "Let zombie hordes cross the map.", "admin": true},
 }
 
 

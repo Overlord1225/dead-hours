@@ -5,6 +5,7 @@ extends RefCounted
 ## Permadeath is "respawn" off. It is where a server and a hosted game start; a solo game sets "respawn" from its
 ## difficulty. It is chosen when a world is created and never changes for that world.
 const DEFAULTS := {"respawn": false, "difficulty": "normal", "keep_inventory": false, "pvp": false, "whitelist": false,
+	"hordes": true,
 	"sight": "normal", "hearing": "normal", "memory": "normal"}
 ## How much each difficulty multiplies the number of zombies and the damage of a bite. Hardcore is also always
 ## permadeath.
@@ -98,4 +99,6 @@ static func text(key: String, rules: Dictionary) -> String:
 	var names := {"respawn": "Respawn", "keep_inventory": "Keep inventory", "pvp": "PvP", "whitelist": "The whitelist"}
 	if key == "respawn":
 		return "Respawn is on: permadeath is off." if rules[key] else "Respawn is off: permadeath is on."
+	if key == "hordes":
+		return "Zombie hordes are %s." % ("on" if rules[key] else "off")
 	return "%s is %s." % [names[key], "on" if rules[key] else "off"]

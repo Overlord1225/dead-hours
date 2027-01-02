@@ -145,7 +145,7 @@ func _locks() -> String:
 	BreakIn.forced = -1
 	var out := ""
 	for i in 20:
-		out += str(BreakIn.initial(gs.world_seed, "d_%d_0_0" % i))
+		out += str(BreakIn.initial(gs.world_seed, "d_%d_0" % i))
 	BreakIn.forced = was
 	return out
 

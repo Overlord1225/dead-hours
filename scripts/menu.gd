@@ -1,5 +1,5 @@
 extends Control
-## Main menu built in code over a moving street. Screens: main, maps (solo), the three steps of hosting (host_map,
+## Main menu built in code over a moving street. Screens: main, maps and solo_slot (solo), the three steps of hosting (host_map,
 ## host_slot, host), servers (joining), password, settings, credits. One shows at a time. The server list queries
 ## each server for its name, map, players, version and ping, and refreshes itself.
 
@@ -14,6 +14,8 @@ const CommunityList := preload("res://scripts/community_list.gd")
 const Saves := preload("res://scripts/save_slots.gd")
 const CreditsRoll := preload("res://scripts/credits_roll.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
+const MyWorlds := preload("res://scripts/my_worlds.gd")
+const Recovery := preload("res://scripts/recovery.gd")
 const CONNECT_TIMEOUT := 12.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
@@ -22,9 +24,10 @@ const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
 const HIDDEN_MAPS := ["playtest"]  # kept for tests and dedicated servers, not offered to players
 # The "respawn" box is worded the other way round: ticked is permadeath, which is "respawn" off.
 const SWITCHES := [["respawn", "Permadeath"], ["keep_inventory", "Keep items after death"],
-	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"]]
+	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"],
+	["hordes", "Zombie hordes"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
-const BACK := {"host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers"}  # else main
+const BACK := {"solo_slot": "maps", "host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers", "characters": "servers"}  # else main
 const SWITCH_HINTS := {"respawn": "Gone for good on death. Cannot be changed later.",
 	"whitelist": "Only the players on your list can join."}
 
@@ -43,6 +46,8 @@ var _background: Control
 var _main_box: Control
 var _maps := {"solo": "suburb", "host": "suburb"}  # map picked for a new game
 var _map_cards := {}  # "solo"/"host" -> {map: Button}
+const MAP_WORDS := {"suburb": "Streets and family homes", "city": "Tall buildings on the bay", "ulap": "Terraces and forest",
+	"playtest": "Every kind of thing, close together"}
 var _server_list: VBoxContainer
 var _community: Node
 var _probe: Node
@@ -52,6 +57,11 @@ var _address_row: Control
 var _address_edit: LineEdit
 var _port_edit: LineEdit
 var _address_fields: Control
+var _add_button: Button
+var _code_button: Button
+var _code_edit: LineEdit  # a recovery code for the next join
+var _character_list: VBoxContainer
+var _character_status := {}  # "host:port" -> [{label, id}] on the characters screen
 var _servers: Array = []
 var _connecting := false
 var _cancel_btn: Button
@@ -73,10 +83,11 @@ var _solo_continue: Button
 var _solo_difficulty: Control
 var _host_filled := ""  # "map/slot" whose settings the Host a game screen shows
 var _host_saved := {}  # the rules stored in that slot's world; {} for an empty slot
+var _host_made := false  # the slot holds a world: its set up is fixed, apart from the password and the whitelist
 var _host_where: Label  # which map and slot the settings are for
 var _asking: Control  # the "are you sure" box, over everything
 var _creation: Control  # the character screen, made when a new survivor is needed
-var _creation_from := "maps"  # the screen its Back returns to
+var _creation_from := "solo_slot"  # the screen its Back returns to
 
 
 func _ready() -> void:
@@ -95,11 +106,13 @@ func _ready() -> void:
 	_servers = ServerStore.load_all()
 	_screens["main"] = _screen()
 	_screens["maps"] = _build_maps()
+	_screens["solo_slot"] = _build_solo_slot()
 	_screens["host_map"] = _build_host_map()
 	_screens["host_slot"] = _build_host_slot()
 	_screens["host"] = _build_host()
 	_screens["servers"] = _build_servers()
 	_screens["password"] = _build_password()
+	_screens["characters"] = _build_characters()
 	_screens["settings"] = _build_settings()
 	_screens["credits"] = _build_credits()
 	for k in _screens:
@@ -246,45 +259,91 @@ func _fill_main() -> void:
 	root.add_child(version)
 
 
-func _map_card(map: String, h: float) -> Button:
-	var b := UI.button("", 500, h, "Glass")
+## A tall card: a large picture of the map, its name, what it is and a short line. The one last played wears a tag.
+func _map_card(map: String) -> Button:
+	var b := UI.button("", 0, 0, "Glass")
 	b.toggle_mode = true
-	var row := UI.hbox(22)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
+	for state in ["pressed", "hover_pressed"]:  # the chosen card is light
+		b.add_theme_stylebox_override(state, UI.plate("white", UI.INK, 0))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var col := UI.vbox(2)
+	_area(col, b, 8, 8, 8, 12)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pic := TextureRect.new()
 	pic.texture = load("res://assets/ui/map-%s.webp" % map)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.custom_minimum_size = Vector2(h, h)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(pic)
+	col.add_child(pic)
 	var words := UI.vbox(0)
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(words)
-	var title := UI.label(UI.MAPS[map][0], 34, UI.TEXT, true)
-	var sub := UI.label(UI.MAPS[map][1], 26, UI.DIM)
-	words.add_child(title)
-	words.add_child(sub)
+	var inset := MarginContainer.new()
+	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["margin_left", "margin_right"]:
+		inset.add_theme_constant_override(side, 20)
+	inset.add_theme_constant_override("margin_top", 10)
+	inset.add_child(words)
+	col.add_child(inset)
+	var title := UI.label(UI.MAPS[map][0], 38, UI.TEXT, true)
+	var sub := UI.label(UI.MAPS[map][1], 26, UI.TEXT)
+	var line := UI.label(MAP_WORDS[map], 22, UI.DIM)
+	title.uppercase = true
+	for l: Label in [title, sub, line]:
+		l.clip_text = true
+		words.add_child(l)
+	var tag := UI.card(UI.PAN, 12, "red")
+	tag.name = "LastPlayed"
+	tag.position = Vector2(8, 24)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tag_words := UI.label("Last played", 24, UI.TEXT, true)
+	tag_words.uppercase = true
+	tag.add_child(tag_words)
+	tag.visible = map == Settings.played_map
+	b.add_child(tag)
 	# a chosen card turns light, so its words turn dark
 	b.toggled.connect(func(on: bool):
 		title.add_theme_color_override("font_color", UI.INK if on else UI.TEXT)
-		sub.add_theme_color_override("font_color", UI.INK if on else UI.DIM))
+		sub.add_theme_color_override("font_color", UI.INK if on else UI.TEXT)
+		line.add_theme_color_override("font_color", UI.INK if on else UI.DIM))
 	return b
 
 
-func _map_column(kind: String, h: float) -> VBoxContainer:
-	var col := UI.vbox(8)
+## Solo and Multiplayer, step 1: which map, three tall cards side by side. Tapping one goes on to its save slots.
+func _map_screen(kind: String, title: String, subtitle: String) -> Control:
+	var s := _screen()
+	var veil := UI.shade(Color(0.05, 0.05, 0.04, 0.72))
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_child(veil)
+	var back := UI.button("", 104, 80, "Glass", "back")
+	back.position = Vector2(48, 28)
+	back.pressed.connect(_show.bind("main"))
+	s.add_child(back)
+	var head := UI.label(title, 64, UI.TEXT, true)
+	head.uppercase = true
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	head.offset_top = 28
+	head.offset_bottom = 108
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_child(head)
+	var words := UI.label(subtitle, 26, UI.DIM)
+	words.position = Vector2(48, 116)
+	s.add_child(words)
+	var row := UI.hbox(22)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_area(row, s, 46, 160, 46, 36)
 	_map_cards[kind] = {}
 	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
-		var card := _map_card(map, h)
-		card.pressed.connect(_pick_map.bind(kind, map))
-		col.add_child(card)
+		var card := _map_card(map)
+		card.pressed.connect(func():
+			_pick_map(kind, map, false)
+			_show(kind + "_slot"))
+		row.add_child(card)
 		_map_cards[kind][map] = card
 	_pick_map(kind, _maps[kind], false)
-	return col
+	return s
 
 
 ## The street behind changes at once with the choice.
@@ -307,17 +366,30 @@ func _difficulty_pick(w := 500.0, h := 76.0) -> Control:
 	return pick
 
 
-## Solo: map and difficulty on the left, the map's save slots on the right.
 func _build_maps() -> Control:
-	var s := _screen_titled("Solo", _show.bind("main"))
-	var col := _map_column("solo", 96)
-	col.position = Vector2(48, 148)
-	s.add_child(col)
-	_solo_difficulty = _difficulty_pick()
-	col.add_child(_solo_difficulty)
-	col.add_child(UI.label("Hardcore: death is permanent and ends the world.", 22, UI.DIM))
+	return _map_screen("solo", "Solo", "Choose a map")
+
+
+## Solo, step 2: which save slot of that map, and how hard a new game in it is.
+func _build_solo_slot() -> Control:
+	var s := _screen_titled("Save slot", _show.bind("maps"))
+	_solo_difficulty = _difficulty_pick(500, 70)
+	_solo_difficulty.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_solo_difficulty.offset_left = -548
+	_solo_difficulty.offset_right = -48
+	_solo_difficulty.offset_top = 36
+	_solo_difficulty.offset_bottom = 106
+	s.add_child(_solo_difficulty)
+	var hint := UI.label("Hardcore: death is permanent and ends the world.", 22, UI.DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hint.offset_left = -548
+	hint.offset_right = -48
+	hint.offset_top = 114
+	s.add_child(hint)
 	var slots := UI.vbox(12)
-	_area(slots, s, 620, 150, 48, 160)
+	_area(slots, s, 260, 160, 260, 160)
 	_slot_boxes["solo"] = slots
 	_start_buttons(s, "solo", _start_solo)
 	_solo_go = _go["solo"]
@@ -360,6 +432,7 @@ func _show_slots(kind: String) -> void:
 	_continue[kind].disabled = not usable
 	_continue[kind].text = "Continue (day %d)" % int(data.get("day", 1)) if usable else "Continue"
 	_go[kind].text = "Start" if data.is_empty() else "New"
+	_go[kind].disabled = not data.is_empty()  # the save is deleted first
 	if kind == "host":
 		_host_where.text = "%s, slot %d" % [UI.MAPS.get(map, [map])[0], pick + 1]  # the tests' map has no name
 	if kind == "host" and _host_filled != "%s/%d" % [map, pick]:
@@ -441,10 +514,26 @@ static func slot_words(data: Dictionary) -> Array:
 
 func _ask_delete(kind: String, slot: int, data: Dictionary) -> void:
 	var words: Array = slot_words(data)
-	_ask("Delete slot %d?" % (slot + 1), "%s. This world is lost for good." % words[0], "Delete", func():
+	_ask("Delete slot %d?" % (slot + 1), "%s. This world is lost for good.%s" % [words[0], others_warning(data)], "Delete", func():
 		Saves.clear(save_root, _maps[kind], slot, kind)
 		_host_filled = ""
 		_show_slots(kind))
+
+
+## The warning for a world in which other players have characters, "" for one without.
+static func others_warning(data: Dictionary) -> String:
+	var players: Variant = data.get("players", {})
+	if not players is Dictionary:
+		return ""
+	var names: Dictionary = data.get("names", {})
+	var others: Array = players.keys().filter(func(uid): return uid != Net.player_uid)
+	if others.is_empty():
+		return ""
+	var who := ", ".join(PackedStringArray(others.slice(0, 4).map(func(uid): return str(names.get(uid, "?")))))
+	if others.size() > 4:
+		who += " and more"
+	return "\nWarning: %d other player%s a character in it (%s). %s lost too." % [others.size(),
+		" has" if others.size() == 1 else "s have", who, "It is" if others.size() == 1 else "They are"]
 
 
 ## A box over the screen: "Keep" closes it, `yes` does `action`.
@@ -486,7 +575,7 @@ func _close_ask() -> void:
 
 
 ## A button in the top right corner, level with the title.
-func _corner_button(parent: Control, text: String, action: Callable) -> void:
+func _corner_button(parent: Control, text: String, action: Callable) -> Button:
 	var b := UI.button(text, 280, 92, "Primary")
 	b.pressed.connect(action)
 	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -495,35 +584,17 @@ func _corner_button(parent: Control, text: String, action: Callable) -> void:
 	b.offset_top = 32
 	b.offset_bottom = 124
 	parent.add_child(b)
+	return b
 
 
-## Hosting, step 1: which map. Tapping one goes on. Joining someone else's game is the corner button.
+## Hosting, step 1: which map. Joining someone else's game is the corner button.
 func _build_host_map() -> Control:
-	var s := _screen_titled("Multiplayer", _show.bind("main"))
-	_corner_button(s, "Join a game", _show.bind("servers"))
-	var middle := CenterContainer.new()
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_area(middle, s, 48, 150, 48, 40)
-	var col := UI.vbox(20)
-	middle.add_child(col)
-	var words := UI.label("Host a game: choose a map", 36, UI.TEXT, true)
-	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(words)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 16)
-	col.add_child(grid)
-	_map_cards["host"] = {}
-	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
-		var card := _map_card(map, 140)
-		card.pressed.connect(func():
-			_pick_map("host", map, false)
-			_background.set_map(map)
-			_show("host_slot"))
-		grid.add_child(card)
-		_map_cards["host"][map] = card
-	_pick_map("host", _maps["host"], false)
+	var s := _map_screen("host", "Multiplayer", "Host a game: choose a map")
+	var join := _corner_button(s, "JOIN A GAME", _show.bind("servers"))
+	for state in ["normal", "hover"]:
+		join.add_theme_stylebox_override(state, UI.plate("red", UI.BONE, 0))
+	for state in ["font_color", "font_hover_color", "font_focus_color"]:
+		join.add_theme_color_override(state, UI.TEXT)
 	return s
 
 
@@ -544,7 +615,7 @@ func _build_host() -> Control:
 	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_area(across, s, 48, 144, 48, 0)
 
-	var col := UI.vbox(12)
+	var col := UI.vbox(8)
 	col.custom_minimum_size = Vector2(480, 0)
 	across.add_child(col)
 	_host_where = UI.label("", 30, UI.BONE)
@@ -582,14 +653,14 @@ func _build_host() -> Control:
 		permadeath.button_pressed = true
 		_ask("Turn permadeath off?", "Players who die will come back. This cannot be changed after the world is created.", "Turn it off",
 			func(): permadeath.button_pressed = false))
-	for e in SENSES:
+	for e in SENSES:  # below the password
 		var l := UI.label(e[1], 28)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var pick := UI.Segmented.new()
 		var words: Array = Rules.CHOICES[e[0]]
-		pick.setup(words.map(func(w): return w.capitalize()), words.find(Rules.DEFAULTS[e[0]]), 60)
+		pick.setup(words.map(func(w): return w.capitalize()), words.find(Rules.DEFAULTS[e[0]]), 56)
 		pick.custom_minimum_size = Vector2(270, 0)
-		_host_row(list, l, pick)
+		_host_row(col, l, pick)
 		_host_rules[e[0]] = pick
 	_start_buttons(s, "host", _start_host)
 	return s
@@ -597,7 +668,7 @@ func _build_host() -> Control:
 
 func _host_row(list: Control, words: Control, control: Control) -> void:
 	var row := UI.hbox(12)
-	row.custom_minimum_size = Vector2(0, 60)
+	row.custom_minimum_size = Vector2(0, 56)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(words)
 	row.add_child(control)
@@ -620,6 +691,7 @@ func _build_servers() -> Control:
 	col.add_child(_address_row)
 	var add := UI.button("Add by address", 260, 80, "Glass")
 	_address_row.add_child(add)
+	_add_button = add
 	_address_fields = UI.hbox(10)
 	_address_fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_address_fields.visible = false
@@ -654,7 +726,99 @@ func _build_servers() -> Control:
 		_end_connecting()
 		_status.text = "Connection cancelled.")
 	_address_row.add_child(_cancel_btn)
+	_code_button = UI.button("Recovery code", 280, 80, "Glass")
+	_address_row.add_child(_code_button)
+	_code_edit = LineEdit.new()
+	_code_edit.placeholder_text = "XXXX-XXXX-XXXX, then tap the server"
+	_code_edit.max_length = 20
+	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_edit.visible = false
+	_code_edit.text_changed.connect(func(_t): _status.text = "")
+	_address_row.add_child(_code_edit)
+	_code_button.pressed.connect(func():
+		_code_edit.visible = not _code_edit.visible
+		_add_button.visible = not _code_edit.visible
+		_address_fields.visible = false
+		_code_edit.text = ""
+		_status.text = ""
+		if _code_edit.visible:
+			_code_edit.grab_focus())
+	_corner_button(s, "MY CHARACTERS", _show.bind("characters"))
 	return s
+
+
+func _build_characters() -> Control:
+	var s := _screen_titled("My characters", _show.bind("servers"))
+	var col := UI.vbox(10)
+	_area(col, s, 48, 150, 48, 40)
+	col.add_child(UI.label("Worlds with my characters. Note each recovery code: it brings that character back after a reinstall.", 24, UI.DIM))
+	var scroll := DragScroll.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
+	_character_list = UI.vbox(8)
+	_character_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_character_list)
+	return s
+
+
+## From what was recorded on this device; the servers are then asked which of these worlds are up now.
+func _show_characters() -> void:
+	for c in _character_list.get_children():
+		_character_list.remove_child(c)
+		c.queue_free()
+	_character_status.clear()
+	var worlds := MyWorlds.load_all()
+	if worlds.is_empty():
+		_character_list.add_child(UI.label("No characters yet. Join a game first.", 28, UI.DIM))
+	for e: Dictionary in worlds:
+		_character_list.add_child(_character_row(e))
+	_probe.cancel_all()
+	for key in _character_status:
+		var at: PackedStringArray = str(key).rsplit(":", true, 1)
+		_probe.probe(at[0], int(at[1]))
+
+
+func _character_row(e: Dictionary) -> Control:
+	var card := UI.button("", 0, 132, "Glass")
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.pressed.connect(func():
+		_show("servers")
+		_join(str(e["host"]), int(e["port"])))
+	var text := UI.vbox(0)
+	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text.offset_left = 24
+	text.offset_right = -24
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(text)
+	var when := Time.get_date_string_from_unix_time(int(e.get("played", 0)) + int(Time.get_time_zone_from_system()["bias"]) * 60)
+	var lines := [
+		["%s, %s, %s" % [e.get("name", "?"), e.get("profession", "?"), "alive" if e.get("alive", true) else "dead"], 32, UI.TEXT, true],
+		["%s (%s), day %d, last played %s" % [e.get("server", "?"), UI.MAPS.get(e.get("map", ""), [e.get("map", "?")])[0],
+			int(e.get("day", 1)), when], 26, UI.TEXT, false],
+		["Recovery code %s" % e.get("code", "?"), 26, UI.YELLOW, false],
+		["Checking the host...", 24, UI.DIM, false]]
+	var status: Label
+	for part in lines:
+		var l := UI.label(part[0], part[1], part[2], part[3])
+		l.clip_text = true
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.add_child(l)
+		status = l
+	card.custom_minimum_size.y = 164
+	var key: String = QueryProbe.key_of(str(e["host"]), int(e["port"]))
+	if not _character_status.has(key):
+		_character_status[key] = []
+	_character_status[key].append({"label": status, "id": str(e["id"])})
+	return card
+
+
+static func live_words(info: Dictionary, id: String) -> String:
+	if info.is_empty():
+		return "Host offline"
+	if str(info.get("world", "")) != id:
+		return "Host online, but it runs another world now"
+	return "Online now: day %d, %d / %d players" % [info["day"], info["players"], info["max_players"]]
 
 
 func _build_password() -> Control:
@@ -676,6 +840,7 @@ func _build_password() -> Control:
 	return s
 
 
+const CREDIT_EMAIL := "deadhoursofficial@gmail.com"  # the creator's public address; no line while empty
 const SOUND_CREDITS := [  # every file, source and licence: assets/audio/credits.txt
 	"Music: Cleyton Kauffman",
 	"Effects: Kenney (www.kenney.nl), rubberduck, qubodup, artisticdude",
@@ -707,6 +872,9 @@ func _build_credits() -> Control:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(c)
 	add.call("Dead Hours", 64, UI.BONE, true)
+	add.call("Christian Angelo Pila, Creator", 34, UI.TEXT)
+	if CREDIT_EMAIL != "":
+		add.call(CREDIT_EMAIL, 28, UI.DIM)
 	gap.call()
 	add.call("Map data", 40, UI.YELLOW, true)
 	add.call(UI.CREDIT, 34, UI.TEXT)
@@ -732,7 +900,7 @@ func _build_settings() -> Control:
 
 ## Bottom middle, except where Continue and Start are: there it keeps to the bottom left, clear of them.
 func _place_status() -> void:
-	var left := _current in ["host", "maps"]
+	var left := _current in ["host", "solo_slot"]
 	_status_card.anchor_left = 0.0 if left else 0.5
 	_status_card.anchor_right = _status_card.anchor_left
 	_status_card.grow_horizontal = Control.GROW_DIRECTION_END if left else Control.GROW_DIRECTION_BOTH
@@ -755,6 +923,8 @@ func _show(screen: String) -> void:
 		_background.set_map(Settings.last_map)
 	elif screen == "maps":
 		_background.set_map(_maps["solo"])
+	elif screen == "solo_slot":
+		_background.set_map(_maps["solo"])
 		_show_slots("solo")
 	elif screen == "host_map":
 		_background.set_map(_maps["host"])
@@ -763,6 +933,8 @@ func _show(screen: String) -> void:
 		_show_slots("host")
 	for k in _screens:
 		_screens[k].visible = k == screen
+	if screen == "characters":
+		_show_characters()
 	if screen == "servers":
 		Net.start_listening()
 		_refresh_all()
@@ -895,6 +1067,9 @@ func _server_row(e: Dictionary, deletable: int, wifi := false) -> Control:
 
 func _on_probe_result(key: String, info: Dictionary) -> void:
 	_info[key] = info
+	for row in _character_status.get(key, []):
+		if is_instance_valid(row["label"]):
+			row["label"].text = live_words(info, row["id"])
 	for parts in _rows.get(key, []):
 		if is_instance_valid(parts["row"]):
 			_show_info(parts, info)
@@ -946,6 +1121,11 @@ func _join(host: String, port: int, password := "") -> void:
 	if _connecting:
 		return
 	_join_target = [host, port]
+	var typed := _code_edit.text.strip_edges()
+	if not typed.is_empty() and Recovery.normalize(typed).is_empty():
+		_status.text = "A recovery code is 12 letters and numbers, like XXXX-XXXX-XXXX."
+		return
+	Net.recovery_code = Recovery.normalize(typed)
 	Net.join_password = password if not password.is_empty() else str(_passwords.get("%s:%d" % [host, port], ""))
 	_status.text = "Connecting to %s:%d ..." % [host, port]
 	if Net.join(host, port) != OK:
@@ -1014,7 +1194,7 @@ func _lock_permadeath() -> void:
 		_host_rules["difficulty"].selected = DIFFICULTIES.find("normal")
 		_status.text = "This world has no permadeath, so it cannot be hardcore."
 	var hardcore: bool = DIFFICULTIES[_host_rules["difficulty"].selected] == "hardcore"
-	box.disabled = stored != null or hardcore
+	box.disabled = _host_made or stored != null or hardcore
 	if stored != null:
 		box.button_pressed = not stored
 	elif hardcore:
@@ -1030,6 +1210,7 @@ func _lock_permadeath() -> void:
 
 ## The settings of the world in the chosen slot, or the defaults for a new one.
 func _fill_host(data: Dictionary) -> void:
+	_host_made = not data.is_empty()
 	_host_saved = data.get("rules", {})
 	_before_hardcore = null
 	var saved: Dictionary = Rules.sanitize(_host_saved)
@@ -1039,6 +1220,11 @@ func _fill_host(data: Dictionary) -> void:
 		else:
 			_host_rules[key].button_pressed = saved[key] != (key == "respawn")  # ticked "respawn" is permadeath
 			_host_rules[key].queue_redraw()
+	for key in _host_rules:
+		if Rules.CHOICES.has(key):
+			_host_rules[key].lock(_host_made)
+		elif key != "whitelist":
+			_host_rules[key].disabled = _host_made
 	_lock_permadeath()
 	_host_password.text = str(data.get("password", ""))
 	_password_check.button_pressed = _host_password.text != ""
@@ -1052,7 +1238,7 @@ func _start_solo(continue_game: bool) -> void:
 	_start_slot("solo", continue_game)
 
 
-## Continue loads the chosen slot; New on a used slot asks first.
+## Continue loads the chosen slot; a new game needs an empty one.
 func _start_slot(kind: String, continue_game: bool) -> void:
 	if _slot_pick[kind] < 0:
 		_show_slots(kind)
@@ -1068,10 +1254,6 @@ func _start_slot(kind: String, continue_game: bool) -> void:
 		_start_local(kind, slot, data)
 	elif data.is_empty():
 		_start_local(kind, slot, {})
-	else:
-		var note := " The new world keeps this permadeath setting. Delete the slot to choose again." if kind == "host" else ""
-		_ask("Start over in slot %d?" % (slot + 1), "%s. This world is lost for good.%s" % [slot_words(data)[0], note],
-			"New game", _start_local.bind(kind, slot, {}))
 
 
 ## The character screen, before anything of the world is loaded. `start` runs once the survivor is confirmed.
@@ -1116,6 +1298,8 @@ func _start_local(kind: String, slot: int, data: Dictionary, survivor: Dictionar
 		for key in _host_rules:
 			rules[key] = Rules.CHOICES[key][_host_rules[key].selected] if Rules.CHOICES.has(key) \
 				else _host_rules[key].button_pressed != (key == "respawn")
+		if not data.is_empty():  # an existing world keeps its set up, apart from the whitelist
+			rules = Rules.sanitize(data.get("rules", {})).merged({"whitelist": rules["whitelist"]}, true)
 		var kept := Rules.keep_permadeath(rules, data.get("rules", {}))
 		if kept["respawn"] != rules["respawn"]:
 			push_warning("This world was created with permadeath %s, and that cannot change." % ("off" if kept["respawn"] else "on"))

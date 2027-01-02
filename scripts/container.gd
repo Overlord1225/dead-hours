@@ -101,6 +101,19 @@ static func _parts(kind: String, variant := 0) -> Array:
 			return [[0, 0, 1.2, 2.0, 0.0, 0.3, DARK], [0, 0.05, 1.1, 1.85, 0.3, 0.45, PALE],
 				[0, 0.3, 1.14, 1.35, 0.45, 0.52, COVERS[variant]], [0, -0.65, 0.8, 0.4, 0.45, 0.6, Color.WHITE],
 				[0, -0.96, 1.2, 0.08, 0.3, 0.95, DARK]]
+		"cot":  # not a kind of its own: a bed in a tent
+			var out := [[0, 0, 0.9, 1.9, 0.34, 0.45, Color("#6b6a4c")], [0, 0.3, 0.94, 1.2, 0.45, 0.52, Color("#4c5a3a")],
+				[0, -0.68, 0.55, 0.34, 0.45, 0.56, Color("#b9b4a0")]]
+			for x: float in [-0.46, 0.46]:
+				out.append([x, 0, 0.05, 1.96, 0.36, 0.42, STEEL])
+				for z: float in [-0.85, 0.0, 0.85]:
+					out.append([x, z, 0.06, 0.06, 0.0, 0.36, STEEL])
+			return out
+		"med_chest":  # not a kind of its own: the medicine cabinet in a tent
+			var red := Color("#8f2a24")
+			return [[0, 0, 0.72, 0.42, 0.0, 0.46, PALE.darkened(0.08)], [0, 0, 0.76, 0.46, 0.46, 0.54, PALE],
+				[0, 0, 0.3, 0.09, 0.54, 0.55, red], [0, 0, 0.09, 0.3, 0.54, 0.551, red],
+				[0, 0.216, 0.1, 0.02, 0.36, 0.46, STEEL]]
 		"sofa":
 			var green: Color = SOFAS[variant]
 			return [[0, 0.05, 1.8, 0.7, 0.0, 0.42, green], [0, -0.3, 1.8, 0.2, 0.42, 0.9, green.darkened(0.2)],
@@ -390,6 +403,8 @@ func _decorate(size: Vector3, variant: int) -> void:
 		"toilet":
 			_extra("pail", Vector3(out * 0.42, 0.0, 0.2))
 		"bed":
+			if camp:
+				return
 			if variant != 0:
 				_extra("fan", Vector3(out * (size.x * 0.5 + 0.3), 0.0, 0.2 - size.z * 0.5))  # beside the pillow, by the wall
 			elif on_outer_wall and home:
@@ -414,6 +429,7 @@ var id := ""
 var kind := "cupboard"
 var table := "living"
 var rug := false
+var camp := false  # in a tent: a camp bed, or a low medicine chest that fits under the canvas
 var home := false  # in a home (house_state.gd)
 var left_meal := false  # supper was left on it
 var out := 1.0  # local x: the side away from the corner the piece stands in
@@ -437,7 +453,7 @@ func _ready() -> void:
 	var look := variant if kind in ["bed", "sofa", "pallet", "monobloc"] else 0
 	if kind == "cabinet":
 		look = int(table in MEDICAL)
-	_extra(kind, Vector3.ZERO, look)
+	_extra(("cot" if kind == "bed" else "med_chest") if camp else kind, Vector3.ZERO, look)
 
 	if rug:  # reaching out in front of the piece
 		var dining := kind == "dining"
@@ -494,10 +510,10 @@ func interact(player: Node) -> void:
 	var world := get_tree().current_scene
 	match kind:
 		"bed":
-			# By day in dry weather a bed is only for a rest; else it asks about going to sleep.
+			# By day in dry weather a bed is only for a rest; else they go to sleep.
 			var state := get_node("/root/GameState")  # by path: the map checker compiles this script without autoloads
 			if state.is_night() or state.is_wet_weather():
-				player.hud.show_sleep()
+				player.sleep()
 			else:
 				player.rest()
 			world.request_claim_bed.rpc_id(1, id)

@@ -189,7 +189,7 @@ func _check_regen() -> void:
 	check("and faster when idle", near(gained, 100.0 * p.REGEN_RATE * p.IDLE_REGEN_MULT), str(gained))
 	for hurt in [{"sick": 500.0}, {"infected": true}]:
 		gained = regen(hurt)
-		check("healing goes on under %s, its damage still counting" % str(hurt), gained < 100.0 * p.REGEN_RATE, str(gained))
+		check("no healing under %s, so it hurts" % str(hurt), gained < 0.0, str(gained))
 	for bad in [{"hunger": 0.0}, {"thirst": 0.0}, {"fatigue": 0.0}]:
 		gained = regen(bad)
 		check("no healing with %s" % str(bad), gained < 0.0, str(gained))
@@ -434,8 +434,9 @@ func health_lost(setup: Callable) -> float:
 	p.health = 90.0
 	p._idle_t = 0.0
 	setup.call()
+	var heals: bool = not p.infected and p.sick <= 0.0  # illness stops healing
 	p._tick_wounds_and_survival(10.0)
-	var lost: float = 90.0 - p.health + p.REGEN_FED_RATE * 10.0  # well fed, it heals meanwhile
+	var lost: float = 90.0 - p.health + (p.REGEN_FED_RATE * 10.0 if heals else 0.0)  # well fed, it heals meanwhile
 	p.wounds.clear()
 	p.sick = 0.0
 	p.clear_infection()
@@ -490,12 +491,12 @@ func _check_ailments() -> void:
 	check("a serious infection never does", p.infected)
 	p.clear_infection()
 	p.wounds.clear()
-	check("a scratch bleeds 0.02 a second for 60 s", near(wound_lost("scratch", 0.0), 0.2) and wound_lost("scratch", 60.0) <= 0.0)
-	check("a laceration bleeds 0.06 a second", near(wound_lost("laceration", 0.0), 0.6) and near(wound_lost("laceration", 169.0), 0.6))
-	check("a laceration stops bleeding by itself after 180 s", wound_lost("laceration", 180.0) <= 0.0)
+	check("a scratch bleeds 0.02 a second for 30 s", near(wound_lost("scratch", 0.0), 0.2) and near(wound_lost("scratch", 30.0), 0.0))
+	check("a laceration bleeds 0.06 a second", near(wound_lost("laceration", 0.0), 0.6) and near(wound_lost("laceration", 79.0), 0.6))
+	check("a laceration stops bleeding by itself after 90 s", near(wound_lost("laceration", 90.0), 0.0))
 	check("a bite wound bleeds 0.1 a second and does not stop", near(wound_lost("bite", 0.0), 1.0) and near(wound_lost("bite", 250.0), 1.0))
 	check("sickness drains 0.05 a second", near(health_lost(func(): p.sick = 100.0), 0.5))
-	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 40.0 and p.INFECT_CHANCE == 0.1)
+	check("sickness times and infection chance", p.SICK_ROTTEN == 60.0 and p.SICK_RISKY == 40.0 and p.INFECT_CHANCE == 0.07)
 	p.sick = 1.0
 	p.heat = 1.0
 	check("sickness raises thirst by half", near(p._thirst_mult(), 1.5))

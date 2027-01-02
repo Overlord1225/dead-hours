@@ -244,6 +244,7 @@ func _check_through_walls() -> void:
 	w.free()
 	await frames(3)
 	p.use_stack(kit)
+	p.finish_use()
 	check("it boards a door in plain reach", world.door_info("reach_kit_door")["barricade"] > 0)
 	door.free()
 	windows.forced = -1

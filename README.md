@@ -2,7 +2,7 @@
 
 An original isometric zombie-survival game for Android, with community-hosted multiplayer servers, built in Godot 4.8.
 
-**Status:** early development, latest version 0.25.0. Download the APK from [Releases](https://github.com/Overlord1225/dead-hours/releases/latest). This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Bayanihan Bay and Villa Sampaguita, which are built from real geography.
+**Status:** early development, latest version 0.25.0. Download the APK from [Releases](https://github.com/Overlord1225/dead-hours/releases/latest). This project is openly AI-assisted: the code is written by Claude (Anthropic) together with the project owner, and every commit credits Claude as a co-author. All names, art and sounds are original and generated for this project. The maps are too, except Bayanihan Bay and Sampaguita City, which are built from real geography.
 
 - Plan and milestones: [ROADMAP.md](ROADMAP.md)
 - Run your own server: [SERVER.md](SERVER.md)
@@ -16,13 +16,13 @@ An original isometric zombie-survival game for Android, with community-hosted mu
 |---|---|
 | Town | Small, for a quick start |
 | Bayanihan Bay | City, 8 km |
-| Villa Sampaguita | Suburb, 6 km |
+| Sampaguita City | Suburb, 6 km |
 
 A third large map, the Banaue countryside, is designed and not built yet.
 
 ## Map data
 
-Bayanihan Bay (`maps/city/`, [license](maps/city/LICENSE.txt)) and Villa Sampaguita (`maps/suburb/`, [license](maps/suburb/LICENSE.txt)) are made from OpenStreetMap data with `tools/`. Map data © OpenStreetMap contributors, under the Open Database License.
+Bayanihan Bay (`maps/city/`, [license](maps/city/LICENSE.txt)) and Sampaguita City (`maps/suburb/`, [license](maps/suburb/LICENSE.txt)) are made from OpenStreetMap data with `tools/`. Map data © OpenStreetMap contributors, under the Open Database License.
 
 ## Surviving
 

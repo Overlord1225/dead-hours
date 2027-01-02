@@ -68,7 +68,7 @@ func _antibiotics() -> void:
 		check("%s: every pharmacy and ward room has antibiotics" % map_name, missed.is_empty() and (rooms > 0 or map_name == "town"),
 			"%d rooms, missed %s" % [rooms, missed.slice(0, 3)])
 		var share := float(stocked) / maxi(1, homes)
-		check("%s: about one home in five has antibiotics" % map_name, homes < 30 or share > 0.15 and share < 0.25,
+		check("%s: about one home in three has antibiotics" % map_name, homes < 30 or share > 0.27 and share < 0.40,
 			"%d of %d homes" % [stocked, homes])
 		print("      %s: %d pharmacy and ward rooms, %d of %d homes (%.1f%%)" % [map_name, rooms, stocked, homes, share * 100.0])
 

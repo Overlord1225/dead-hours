@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3xfprq81kuoh"
-path="res://.godot/imported/city_70149a7b.png-e14c24e42ae5feda52bdb041f50f5a11.ctex"
+uid="uid://c4anqqss4xchb"
+path="res://.godot/imported/ulap_6caba4e5.png-17357264f124869f335dd3338bd55857.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/map/city_70149a7b.png"
-dest_files=["res://.godot/imported/city_70149a7b.png-e14c24e42ae5feda52bdb041f50f5a11.ctex"]
+source_file="res://assets/map/ulap_6caba4e5.png"
+dest_files=["res://.godot/imported/ulap_6caba4e5.png-17357264f124869f335dd3338bd55857.ctex"]
 
 [params]
 

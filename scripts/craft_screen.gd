@@ -247,7 +247,7 @@ func _row(e: Dictionary) -> Button:
 	var words := ("Can cook %d" if e["kind"] == "cook" else "Can make %d") % times
 	if e["kind"] == "repair":
 		var s: Dictionary = e["data"]
-		words = "%d of %d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))]
+		words = "%d/%d durability" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(str(s["id"]), int(s["dur"]))]
 	var note := UI.label(words if times > 0 else _lacks(e), 24, ink if chosen or times > 0 else UI.HOT)
 	note.position = Vector2(102, 56)
 	b.add_child(note)
@@ -304,7 +304,7 @@ func _draw_detail() -> void:
 			else "Cooks %d. You have %d." % [_amount, player.inv.count_of(id)]
 		"repair":
 			var s: Dictionary = _pick["data"]
-			made = "%d of %d left." % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
+			made = "%d/%d durability." % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
 	words.add_child(UI.wrapped(made, 26, UI.TEXT))
 	head.add_child(words)
 	_detail.add_child(head)

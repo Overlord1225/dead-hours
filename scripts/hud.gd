@@ -80,10 +80,9 @@ var _filter_row: HBoxContainer
 
 var _pause_menu: Control
 var _pause_map: Label  # which map this is
+var _pause_code: Label  # joiners: the recovery code of this character
 var _pause_settings: Control
 
-var _sleep_ask: Control  # built when first asked
-var _sleep_when: Label
 var _death: Control
 var _respawn_btn: Button
 var _death_label: Label
@@ -435,6 +434,9 @@ func _build_pause_menu() -> void:
 	heading.add_child(_pause_map)
 	box.add_child(sign_card)
 	box.add_child(UI.tape(22))
+	_pause_code = UI.wrapped("", 24, UI.TEXT)
+	_pause_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_pause_code)
 	var resume := _button("Resume", 0, 84, "Primary", "play", 36)
 	resume.pressed.connect(func(): toggle_pause(false))
 	box.add_child(resume)
@@ -549,9 +551,7 @@ func escape() -> void:
 	if _create.visible:
 		get_tree().current_scene.leave_game()
 		return
-	if _sleep_ask != null and _sleep_ask.visible:
-		hide_sleep()
-	elif minimap.is_open():
+	if minimap.is_open():
 		minimap.close()
 	elif chat_panel.visible:
 		toggle_chat(false)
@@ -561,9 +561,9 @@ func escape() -> void:
 		toggle_pause()
 
 
-## The bag key does nothing over the pause menu, the sleep question or the big map.
+## The bag key does nothing over the pause menu or the big map.
 func bag_key_allowed() -> bool:
-	return not _pause_menu.visible and not minimap.is_open() and not (_sleep_ask != null and _sleep_ask.visible)
+	return not _pause_menu.visible and not minimap.is_open()
 
 
 func is_pause_open() -> bool:
@@ -571,8 +571,7 @@ func is_pause_open() -> bool:
 
 
 func is_panel_open() -> bool:
-	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible or minimap.is_open() \
-		or _sleep_ask != null and _sleep_ask.visible
+	return _panel.visible or _create.visible or _pause_menu.visible or chat_panel.visible or minimap.is_open()
 
 
 ## The bag, craft and container screen.
@@ -654,60 +653,7 @@ func hide_creation() -> void:
 	controls.enabled = not _panel.visible
 
 
-## The question before going to sleep.
-func show_sleep() -> void:
-	toggle_chat(false)
-	toggle_panel(false)
-	if _sleep_ask == null:
-		_build_sleep()
-	_sleep_when.text = "%s. The night goes on while you sleep." % GameState.clock_text().replace("  ", ", ")
-	_sleep_ask.visible = true
-	controls.enabled = false
-
-
-func hide_sleep() -> void:
-	if _sleep_ask == null or not _sleep_ask.visible:
-		return
-	_sleep_ask.visible = false
-	controls.enabled = not is_panel_open()
-
-
-func _build_sleep() -> void:
-	var made := _overlay(UI.SHADE, 860)
-	_sleep_ask = made[0]
-	var card := UI.card(UI.PAN, 40)
-	made[1].add_child(card)
-	var col := UI.vbox(16)
-	card.add_child(col)
-	var top := UI.hbox(20)
-	col.add_child(top)
-	top.add_child(UI.icon_rect(UI.icon("bed", 72), UI.BONE))
-	top.add_child(UI.label("Sleep?", 50, UI.TEXT, true))
-	_sleep_when = UI.label("", 32)
-	col.add_child(_sleep_when)
-	var row := UI.hbox(16)
-	row.add_child(UI.icon_rect(UI.icon("bed", 40), UI.GOOD))
-	row.add_child(UI.label("Full rest", 32, UI.GOOD))
-	col.add_child(row)
-	col.add_child(UI.label("Barricade first. Zombies can still break in.", 28, UI.HOT))
-	var buttons := UI.hbox(20)
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(buttons)
-	var no := _button("Not now", 370, 92)
-	no.pressed.connect(hide_sleep)
-	buttons.add_child(no)
-	var yes := _button("Sleep", 370, 92, "Primary")
-	yes.pressed.connect(func():
-		hide_sleep()
-		player.sleep())
-	buttons.add_child(yes)
-	var gap := Control.new()  # the card's own bottom margin is thin, the buttons would sit on its frame
-	gap.custom_minimum_size = Vector2(0, 8)
-	col.add_child(gap)
-
-
 func show_death(had_items: bool = true) -> void:
-	hide_sleep()
 	toggle_pause(false)
 	toggle_panel(false)
 	var over: bool = get_tree().current_scene.world_over
@@ -779,9 +725,11 @@ func toggle_pause(force = null) -> void:
 	toggle_chat(false)
 	var want: bool = (not _pause_menu.visible) if force == null else bool(force)
 	if want:
-		hide_sleep()
 		toggle_panel(false)
 		_pause_map.text = str(UI.MAPS.get(GameState.map_name, [GameState.map_name])[0])
+		var code: String = get_tree().current_scene.my_code()
+		_pause_code.visible = code != ""
+		_pause_code.text = "Recovery code %s\nNote it: it brings this character back after a reinstall." % code
 	_pause_menu.visible = want
 	_pause_settings.visible = false
 	controls.enabled = not want and not _create.visible and not _panel.visible
@@ -1033,7 +981,7 @@ func _facts(s: Dictionary) -> String:
 	var parts: Array = ItemText.figures(id)
 	parts.append(UI.weight_text(float(info.get("weight", 0.1))) + (" each" if int(s["count"]) > 1 else ""))
 	if info.has("durability"):
-		parts.append("%d/%d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
+		parts.append("%d/%d durability" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
 		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(Combat.attached(Combat.stats(info), ItemDB.mods_of(int(s["dur"])))["mag"])])
 	if id == Kettle.ID:
@@ -1334,7 +1282,7 @@ func _process(delta: float) -> void:
 	_vehicle_card.visible = car == null and _vehicle.text != ""
 	# Only in the world and with others: not over the bag, a menu, the big map or the death screen.
 	var full_screen: bool = _panel.visible or _create.visible or _pause_menu.visible or minimap.is_open() \
-		or _sleep_ask != null and _sleep_ask.visible or player.dead or player._world().loading
+		or player.dead or player._world().loading
 	_chat_btn.visible = not Net.solo and Settings.chat_enabled and not full_screen
 	_place_action()
 	_tick_controls()

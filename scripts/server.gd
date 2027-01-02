@@ -92,7 +92,8 @@ func _start(args: PackedStringArray) -> void:
 func info() -> Dictionary:
 	return {"name": config.get("name", ""), "description": config.get("description", ""),
 		"map": config.get("map", ""), "players": Net.player_count(), "max_players": config.get("max_players", 0),
-		"version": Net.GAME_VERSION, "protocol": Net.PROTOCOL, "locked": not Net.password.is_empty()}
+		"version": Net.GAME_VERSION, "protocol": Net.PROTOCOL, "locked": not Net.password.is_empty(),
+		"world": Net.world_id(), "day": GameState.day}
 
 
 func log_line(msg: String) -> void:

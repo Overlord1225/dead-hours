@@ -898,7 +898,6 @@ func _check_hud() -> void:
 	for screen in [["the bag", func(): hud.toggle_panel(true), func(): hud.toggle_panel(false)],
 			["the pause menu", func(): hud.toggle_pause(true), func(): hud.toggle_pause(false)],
 			["the big map", func(): hud.minimap.open(), func(): hud.minimap.close()],
-			["the sleep question", func(): hud.show_sleep(), func(): hud.hide_sleep()],
 			["character creation", func(): hud.show_creation(), func(): hud.hide_creation()],
 			["the death screen", func(): p.dead = true, func(): p.dead = false]]:
 		screen[1].call()

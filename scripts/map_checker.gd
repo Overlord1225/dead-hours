@@ -298,7 +298,7 @@ static func _check_walk(rule: _Report, map, room_share: float) -> void:
 ## floor from the tops of the flights that were reached below.
 static func _closed_rooms(map, id: String, tpl: Dictionary, room_share: float) -> Array:
 	var b: Dictionary = map._make_building(tpl, 0, 0, "b", "d")
-	var containers: Array = map._make_containers(tpl, 0, 0, "", 0)
+	var containers: Array = map._make_containers(tpl, 0, 0)
 	var size: Vector2i = b["rect"].size
 	var n := (size + Vector2i(2, 2)) * FINE + Vector2i.ONE
 	var floors: Array = _floors(b)

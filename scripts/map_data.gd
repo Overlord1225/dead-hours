@@ -4,11 +4,16 @@ extends RefCounted
 ## Pure data, no nodes. Same files give the same world on every peer; `data_hash` proves it.
 ##
 ## map.json:    {name, format, chunk_min: [x, z], chunk_max: [x, z] (inclusive), spawn_points: [[x, z], ...]}
-##   optional rev: int (0); raise it when a rebuilt map no longer fits old saves (they start a new world)
+##   optional rev: int (0); a note of how often the map was rebuilt. Saves load on any revision: ids come from map
+##   positions and settle.gd moves what no longer fits (after 1.0 follow the rules in save_system.gd: never move,
+##   rescale or shrink a map, keep unchanged things at their exact x/z, patch region files instead of rebuilding)
 ##   optional places: [{name, x, z}] villages and districts named on the big map, the most important first
 ##   optional crates: [{x, z, items: [[item id, count]]}] filled storage crates that stand there in a new world
 ##   optional zones: [{id, rects: [[x, z, w, d]] world meters, density: zombies per chunk, day: x1.0, night: x1.0}]
 ##   (zones must not overlap; zombies spawn only inside a zone)
+##   optional high_value: [{id, rect: [x, z, w, d], indoor: zombies waiting in each building,
+##   zombies: the fewest the zombie cap allows near it,
+##   things: [{k, x, z, d}]}] dangerous blocks with better loot (tools/high_value.py writes them, high_value.gd draws)
 ##   optional large: [{template, x, z}] buildings that may cross chunk borders. plan() cuts each into per-chunk
 ##   pieces; ids come from the list index, so they do not depend on the cut. Only where each stands is kept in
 ##   memory; the building is made again from its template each time a plan needs it.
@@ -58,7 +63,7 @@ extends RefCounted
 ## regions/<rx>_<rz>.json with rx = floor(cx / 16), rz = floor(cz / 16):
 ##   {chunks: {"<cx>_<cz>": <chunk dict as above>}, large: [{id, template, x, z}]}
 ##   A large building is listed in every region that holds a chunk it reaches, with the same `id` (a whole number),
-##   which gives its ids: b_L<id>, d_L<id>, c_L<id>_<k>.
+##   which only tells apart the copies of one building that several regions list.
 ## Read on demand: a region map whose map.json has "hash" reads only map.json and buildings.json at load, and each
 ##   region file when something in it is first wanted. Its zones are [{id, density, day, night}] (no rects, at most
 ##   10) and each region file has "zones": 16 strings of 16 characters, row = chunk z, column = chunk x of the region,
@@ -81,15 +86,17 @@ const REGION_CACHE := 32  # parsed region files kept in memory
 
 var map_name := ""
 var theme := ""  # map.json "theme"
-var rev := 0  # map.json "rev": raised when a map is rebuilt, so that saves of the old one are not loaded
+var rev := 0  # map.json "rev": raised when a map is rebuilt
 var chunk_min := Vector2i.ZERO
 var chunk_max := Vector2i.ZERO
 var crates: Array = []  # {at: Vector2, items: [[id, count]]}
 var playground := {}  # map.json "playground": the playtest world (playground.gd), kept free of zombies and debris
 var spawn_points: Array[Vector3] = []
 var places: Array[Dictionary] = []  # {name, at: Vector2}, the most important first
+var fuel: Array[Vector2] = []  # map.json "fuel": where the fuel stations are, marked on the map
 var zones: Array[Dictionary] = []  # {id, rects: Array[Rect2i], density, day, night}
 var templates := {}  # id -> Dictionary
+var high_value: Array = []  # map.json "high_value", each with "area": Rect2
 var data_hash := ""
 var errors: Array[String] = []
 
@@ -176,7 +183,7 @@ func large_buildings() -> Array:
 
 ## A large building whole, from its entry in _large.
 func _make_large(e: Vector4i) -> Dictionary:
-	var b := _make_building(templates[_large_templates[e.x]], e.y, e.z, "b_L%d" % e.w, "d_L%d" % e.w)
+	var b := _make_building(templates[_large_templates[e.x]], e.y, e.z, "b_%d_%d" % [e.y, e.z], "d_%d_%d" % [e.y, e.z])
 	b["large"] = true
 	return b
 
@@ -341,23 +348,17 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		if _is_bridge(br, c):
 			out["bridges"].append({"a": Vector2(br["a"][0], br["a"][1]), "b": Vector2(br["b"][0], br["b"][1]),
 				"w": float(br["w"]), "kind": str(br["kind"])})
-	var idx := 0
-	var n := 0
 	for b in raw.get("buildings", []):
 		if not templates.has(b.get("template", "")):
 			continue  # reported by _check_chunk
 		var tpl: Dictionary = templates[b["template"]]
 		var ox := int(b["x"])
 		var oz := int(b["z"])
-		out["buildings"].append(_make_building(tpl, ox, oz, "b_%d_%d_%d" % [c.x, c.y, n], "d_%d_%d_%d" % [c.x, c.y, n]))
-		var made := _make_containers(tpl, ox, oz, "c_%d_%d_" % [c.x, c.y], idx)
-		out["containers"].append_array(made)
-		idx += made.size()
-		n += 1
-	var vi := 0
+		out["buildings"].append(_make_building(tpl, ox, oz, "b_%d_%d" % [ox, oz], "d_%d_%d" % [ox, oz]))
+		out["containers"].append_array(_make_containers(tpl, ox, oz))
 	for v in raw.get("vehicles", []):
 		var entry := {
-			"id": "v_%d_%d_%d" % [c.x, c.y, vi],
+			"id": "v_%d_%d" % [roundi(float(v["x"]) * 10.0), roundi(float(v["z"]) * 10.0)],
 			"pos": Vector3(float(v["x"]), 0.0, float(v["z"])),
 			"rot": float(v.get("rot", 0.0)), "fuel": float(v.get("fuel", 15.0)), "type": str(v.get("type", "sedan"))}
 		if v.has("hp"):
@@ -365,7 +366,6 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		if v.has("locked"):
 			entry["locked"] = bool(v["locked"])  # the author decides; without it a seeded share needs a key
 		out["vehicles"].append(entry)
-		vi += 1
 	var entries: Array = _large
 	var index: Dictionary = _large_index
 	if _lazy:
@@ -374,7 +374,41 @@ func _build_plan(c: Vector2i) -> Dictionary:
 		index = region["index"]
 	for i in index.get(c, []):
 		_add_piece(out, entries[i], c)
+	_add_tent_things(out, c)
+	_mark_high_value(out)
 	return out
+
+
+## In each tent of a high-value zone: a cot to sleep on and a medicine cabinet. Along x (d 0) or z (d 1), as the
+## tent lies (high_value.gd).
+func _add_tent_things(out: Dictionary, c: Vector2i) -> void:
+	for zone in high_value:
+		for thing in zone.get("things", []):
+			if str(thing["k"]) != "tent":
+				continue
+			var turned := int(thing["d"]) == 1
+			var at := Vector2(float(thing["x"]), float(thing["z"]))
+			# [along, across, kind, loot table, the side its back is turned to]
+			for one in [[-0.6, -0.95, "bed", "", ""], [-1.15, 1.05, "cabinet", "pharmacy", "e" if turned else "s"]]:
+				var pos := at + (Vector2(one[1], one[0]) if turned else Vector2(one[0], one[1]))
+				if chunk_of(Vector3(pos.x, 0.0, pos.y)) != c:
+					continue
+				out["containers"].append({"id": container_id(pos, 0), "pos": pos, "kind": one[2], "table": one[3],
+					"tags": ["medical"], "turn": int(turned), "back": "", "face": one[4], "rug": 0, "slide": 0.0,
+					"floor": 0, "camp": true})
+
+
+## Marks the buildings of a high-value zone, and gives what can be searched there its better loot.
+func _mark_high_value(out: Dictionary) -> void:
+	for zone in high_value:
+		var area: Rect2 = zone["area"]
+		for b in out["buildings"]:
+			if area.has_point(Rect2(b["full"]).get_center()):
+				b["high_value"] = true
+				b["indoor"] = int(zone["indoor"])
+		for ct in out["containers"]:
+			if area.has_point(ct["pos"]):
+				ct["tags"] = ct["tags"] + ["high_value"]  # a copy: the list is the template's
 
 
 ## A whole building from a template, at (ox, oz).
@@ -414,13 +448,11 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 	var room_doors: Array = []
 	for f in upper.size() + 1:
 		var source: Dictionary = tpl if f == 0 else floors[f - 1]
-		var made := 0
 		for door in _list(source.get("room_doors", [])):
 			if _is_room_door(door):
-				room_doors.append({"id": "%s_r%d_%d" % [door_id, f, made],
+				room_doors.append({"id": "%s_r%d_%d_%d" % [door_id, f, ox + int(door["at"][0]), oz + int(door["at"][1])],
 					"pos": Vector2i(ox + int(door["at"][0]), oz + int(door["at"][1])), "axis": door["axis"], "floor": f,
 					"swing": str(door.get("swing", "")), "hinge": str(door.get("hinge", ""))})
-				made += 1
 	var doors: Array = []  # the front door first: it takes the door_id
 	if int(tpl["door_x"]) >= 0:
 		doors.append({"id": door_id, "pos": Vector2i(ox + int(tpl["door_x"]), oz + int(size[1])), "side": "s"})
@@ -433,7 +465,7 @@ func _make_building(tpl: Dictionary, ox: int, oz: int, id: String, door_id: Stri
 		var pos := Vector2i(ox + at, oz if side == "n" else oz + int(size[1]))
 		if side == "w" or side == "e":
 			pos = Vector2i(ox if side == "w" else ox + int(size[0]), oz + at)
-		doors.append({"id": door_id if doors.is_empty() else "%s_%d" % [door_id, doors.size()], "pos": pos, "side": side})
+		doors.append({"id": "%s_%s%d" % [door_id, side, at], "pos": pos, "side": side})
 	var front := "" if doors.is_empty() else str(doors[0]["side"])
 	if str(tpl.get("look", "")) in GEOM.OPEN_GROUND:
 		doors = []  # door_x only tells which way the building faces
@@ -548,23 +580,28 @@ static func _is_door(door: Variant) -> bool:
 	return door is Dictionary and str(door.get("side", "")) in ["n", "s", "w", "e"] and door.get("at", 0) is float
 
 
-## The containers and pumps of a building at (ox, oz), with ids `prefix` + first, first + 1, ... in template order:
-## the ground containers, the pumps, then the containers of each upper floor.
-func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: int) -> Array:
+## The id of a container or pump: where its template puts it (not how it is drawn), and its floor.
+static func container_id(at: Vector2, floor_: int) -> String:
+	return "c_%d_%d_%d" % [roundi(at.x * 10.0), roundi(at.y * 10.0), floor_]
+
+
+## The containers and pumps of a building at (ox, oz): the ground containers, the pumps, then the containers of each
+## upper floor.
+func _make_containers(tpl: Dictionary, ox: int, oz: int) -> Array:
 	var out: Array = []
 	for ct in _list(tpl.get("containers", [])):
 		if not _is_container(ct):
 			continue  # reported by _check_containers
 		var cp: Array = ct["pos"]
 		out.append({
-			"id": prefix + str(first + out.size()),
+			"id": container_id(Vector2(ox + float(cp[0]), oz + float(cp[1])), 0),
 			"pos": Vector2(ox + float(cp[0]), oz + float(cp[1])),
 			"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "slide": float(ct.get("slide", 0.0)), "floor": 0})
 	for pp in _list(tpl.get("pumps", [])):
 		if not _is_numbers(pp, 2):
 			continue  # reported by _check_template
 		out.append({
-			"id": prefix + str(first + out.size()),
+			"id": container_id(Vector2(ox + float(pp[0]), oz + float(pp[1])), 0),
 			"pos": Vector2(ox + float(pp[0]), oz + float(pp[1])),
 			"kind": "pump", "table": "", "tags": [], "floor": 0})
 	var floors := _floors_of(tpl)
@@ -573,7 +610,7 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int, prefix: String, first: 
 			if not _is_container(ct):
 				continue  # reported by _check_containers
 			out.append({
-				"id": prefix + str(first + out.size()),
+				"id": container_id(Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])), f + 1),
 				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
 				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "slide": float(ct.get("slide", 0.0)), "floor": f + 1})
 	return out
@@ -585,7 +622,7 @@ static func _is_container(ct: Variant) -> bool:
 
 ## Adds to plan `out` what chunk `c` holds of a large building: its share of the walls, floor, doors and containers.
 func _add_piece(out: Dictionary, e: Vector4i, c: Vector2i) -> void:
-	for ct in _make_containers(templates[_large_templates[e.x]], e.y, e.z, "c_L%d_" % e.w, 0):
+	for ct in _make_containers(templates[_large_templates[e.x]], e.y, e.z):
 		if chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y)) == c:
 			out["containers"].append(ct)
 	var b := _make_large(e)
@@ -904,6 +941,16 @@ func _load(name: String, base: String) -> void:
 					_hash_ctx.update(FileAccess.get_file_as_bytes(path))
 					_chunk_paths[Vector2i(c, z)] = path
 		_load_large(meta.get("large", []))
+	for zone in _list(meta.get("high_value", [])):
+		if zone is Dictionary and _list(zone.get("rect")).size() == 4 and _is_number(zone.get("zombies")):
+			var r: Array = zone["rect"]
+			zone["area"] = Rect2(r[0], r[1], r[2], r[3])
+			high_value.append(zone)
+		else:
+			_fail("map.json: a high_value zone needs a rect as [x, z, w, d]")
+	for p in _list(meta.get("fuel", [])):
+		if p is Array and p.size() == 2:
+			fuel.append(Vector2(p[0], p[1]))
 	for p in _list(meta.get("places", [])):
 		if p is Dictionary and p.get("name") is String and _is_number(p.get("x")) and _is_number(p.get("z")):
 			places.append({"name": p["name"], "at": Vector2(p["x"], p["z"])})
@@ -1070,7 +1117,7 @@ func _large_entry(e: Variant, where: String, number: int, reach: Dictionary) -> 
 		_fail("%s: building rotation is not supported yet" % where)
 		return {}
 	if not reach.has(id):
-		reach[id] = _make_containers(tpl, 0, 0, "", 0).map(func(ct): return ct["pos"])
+		reach[id] = _make_containers(tpl, 0, 0).map(func(ct): return ct["pos"])
 	var origin := Vector2i(int(e["x"]), int(e["z"]))
 	var reached := {}
 	var lo := chunk_of(Vector3(origin.x, 0, origin.y))

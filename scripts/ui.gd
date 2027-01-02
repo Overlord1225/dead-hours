@@ -28,7 +28,7 @@ const GLASS := Color(0.098, 0.094, 0.09, 0.94)  # a black plate over the picture
 const SHADE := Color(0.07, 0.067, 0.058, 0.62)  # dims what is behind a screen
 const SCREEN := Color(0.23, 0.235, 0.23, 1.0)
 const DEATH := Color(0.2, 0.02, 0.025, 0.72)
-const MAPS := {"suburb": ["Villa Sampaguita", "Suburb, 6 km"], "city": ["Bayanihan Bay", "City, 8 km"],
+const MAPS := {"suburb": ["Sampaguita City", "Suburb, 6 km"], "city": ["Bayanihan Bay", "City, 8 km"],
 	"ulap": ["Hagdang Ulap", "Mountains, 8 km"], "playtest": ["Playtest", "Test ground, 128 m"]}
 const CREDIT := "© OpenStreetMap contributors"
 const CREDIT_MAPS := ["suburb", "city", "ulap"]  # the maps made from OpenStreetMap data
@@ -411,11 +411,9 @@ static func vbox(gap := 12) -> VBoxContainer:
 	return v
 
 
-## A weight in whole numbers, never a decimal: "2 kg", else in grams.
-@warning_ignore("integer_division")
+## A weight in kg, with only the decimals it needs: "2 kg", "0.5 kg", "0.05 kg".
 static func weight_text(kg: float) -> String:
-	var g := roundi(kg * 1000.0)
-	return "%d kg" % (g / 1000) if g > 0 and g % 1000 == 0 else "%d g" % g
+	return ("%.2f" % kg).rstrip("0").rstrip(".") + " kg"
 
 
 ## A square of the bag grid. id "" is an empty place; share (0..1) draws the wear bar.
@@ -494,6 +492,13 @@ class Segmented extends HBoxContainer:
 				picked.emit(i))
 			add_child(b)
 		selected = at
+
+	## Shows the choice but takes no taps.
+	func lock(on: bool) -> void:
+		modulate.a = 0.55 if on else 1.0
+		for b: Button in get_children():
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+			b.focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ALL
 
 
 ## An on/off switch: a small sign that slides.

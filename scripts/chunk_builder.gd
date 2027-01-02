@@ -4,6 +4,7 @@ extends RefCounted
 
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
+const HighValue := preload("res://scripts/high_value.gd")
 const Street := preload("res://scripts/street.gd")
 const MAP := preload("res://scripts/map_data.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
@@ -54,6 +55,7 @@ func _init(w_: Node) -> void:
 	world = w_
 	Windows.barred.clear()
 	BreakIn.spared.clear()
+	BreakIn.secured.clear()
 	Ground.concrete = GameState.map_name in ["city", "suburb"] or world.map.theme == "mountain"
 	Ground._plain = null  # made again with this map's roads
 
@@ -104,7 +106,7 @@ func forget_all_but(wanted: Array) -> void:
 
 static func _free_labels(made: Variant) -> void:
 	if made != null:
-		for label: Label3D in made["street"]["labels"]:
+		for label: Node3D in made["street"]["labels"]:  # the words and the tents
 			label.free()
 
 
@@ -125,6 +127,8 @@ static func draw_ahead(c: Vector2i, plan: Dictionary, map: RefCounted) -> Dictio
 	var trees := Exterior.Shape.new()
 	var outdoors := Exterior.Shape.new()
 	var props := Exterior.yards(outdoors, plan, area)
+	var zone_things: Dictionary = HighValue.build(outdoors, map.high_value, area)
+	props.append_array(zone_things["solids"])
 	for t in plan["trees"]:
 		Exterior.tree(trees, t, plan["forest"] if plan["theme"] == "mountain" else -1)
 	props.append_array(Exterior.ruin(outdoors, plan, area, props))
@@ -137,6 +141,7 @@ static func draw_ahead(c: Vector2i, plan: Dictionary, map: RefCounted) -> Dictio
 	var things := Exterior.Shape.new()
 	var street: Dictionary = Street.build(things, plan, area, props, beyond, entrances)
 	props.append_array(street["solids"])
+	street["labels"].append_array(zone_things["labels"])
 	return {"masks": Ground.masks(c * MAP.CHUNK, MAP.CHUNK, layers), "trees": trees, "outdoors": outdoors, "things": things,
 		"props": props, "street": street}
 
@@ -182,7 +187,7 @@ func begin(c: Vector2i, plan: Dictionary, solid: Array, weighted: Array, rects: 
 	jobs.append(_build_growth.bind(chunk, c, plan, solid, made))
 	jobs.append(_build_props.bind(chunk, made["props"], solid))
 	jobs.append(_build_street.bind(chunk, c, solid, cids, made))
-	for label: Label3D in made["street"]["labels"]:
+	for label: Node3D in made["street"]["labels"]:  # the words and the tents
 		chunk.add_child(label)
 	return {"chunk": chunk, "jobs": jobs}
 
@@ -552,6 +557,9 @@ func _wall_size(a: Vector2i, b: Vector2i) -> Vector3:
 func _build_building(chunk: Node3D, c: Vector2i, b: Dictionary, solid: Array, weighted: Array,
 		rects: Array, stairs: Array, upper: Dictionary, storeys: Array, view: Array) -> void:
 	var r: Rect2i = b["rect"]
+	if b.has("high_value"):  # before way_in and the doors, which ask what state they are in
+		for d in b["doors"]:
+			BreakIn.secured[BreakIn.building_of(d["id"])] = true
 	var way := HouseState.way_in(GameState.world_seed, b, MAP.CHUNK, world.WALL_T, world.WALL_H)
 	if way != "":  # before its walls and doors, which ask what state they are in
 		BreakIn.spared[way] = true
@@ -748,6 +756,7 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array, buildings: A
 	node.id = ct["id"]
 	node.kind = ct["kind"]
 	node.table = ct["table"]
+	node.camp = ct.get("camp", false)
 	node.rug = int(ct.get("rug", 0)) != 0
 	var pose: Dictionary = world.CONTAINER_SCRIPT.pose(ct)
 	var slide := float(ct.get("slide", 0.0))

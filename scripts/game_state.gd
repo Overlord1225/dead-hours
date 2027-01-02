@@ -27,6 +27,7 @@ const HEAT_FROM := 28.0  # degrees C above which the heat makes you thirstier
 
 var world_seed := 0
 var map_name := "town"  # folder under res://maps
+var map_base := "res://maps"  # a test points this at maps of its own
 var new_character: Dictionary = {}  # made in the menu before the world loaded; the host's player takes it
 var day := 1
 var time := START_TIME

@@ -27,12 +27,19 @@ const SETTLE_FRAMES := 10  # drawn behind the loading screen once all is built, 
 const LOADING_MAX := 15.0  # s
 const CharData := preload("res://scripts/character_data.gd")
 const CHAT_NET := preload("res://scripts/chat_net.gd")
+const GUARD := preload("res://scripts/guard.gd")
+const HORDE := preload("res://scripts/horde.gd")
 const Rules := preload("res://scripts/server_rules.gd")
 const Senses := preload("res://scripts/senses.gd")
 const Combat := preload("res://scripts/combat.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Settle := preload("res://scripts/settle.gd")
+const SaveSlots := preload("res://scripts/save_slots.gd")
+const SAVED_CAR_GAP := 3.0  # m: no car of the map appears this close to a saved one
 const PENALTY := preload("res://scripts/death_penalty.gd")
 const ChatRules := preload("res://scripts/chat.gd")
+const Recovery := preload("res://scripts/recovery.gd")
+const MyWorlds := preload("res://scripts/my_worlds.gd")
 const WALL_SCRIPT := preload("res://scripts/wall.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
@@ -86,6 +93,8 @@ var chunks_root: Node3D
 var dynamic_root: Node3D  # ground items, built objects, vehicles
 
 # Shared world state. Host is authoritative; clients hold copies of doors/ground/built/vehicles.
+var guard: Node  # who is away or newly arrived (guard.gd)
+var horde: Node  # host: the hordes (horde.gd)
 var door_state := {}  # door id -> bool open
 var player_colors := {}  # host: uid -> index into PlayerColors.COLORS (saved)
 var peer_colors := {}  # peer id -> that index, on every peer, of those in the game
@@ -120,7 +129,11 @@ var _pump_seen := {}  # client: pump id -> {litres, asked_ms}
 ## appears here when its area is first visited. Only touched ones are saved: the others come back the same from the map.
 var vehicle_state := {}
 var seen_cars := {}  # vehicle id -> true once the local player came near it: drawn on the big map (saved by a host)
-var vehicle_chunks := {}  # host: chunk -> true once the keys of the vehicles that start in it were placed (saved)
+var keys_hidden := {}  # host: vehicle id -> true once its key was hidden (saved)
+var _saved_cars := {}  # host: vehicle id -> pos, of the vehicles the save held
+var _built_at := {}  # chunk -> physics frame it was finished in
+var _to_settle: Array[Vector2i] = []  # host: finished chunks not yet settled
+var _settled_chunks := {}  # host: chunk -> true once settled in this run
 var _discovered := {}  # host: chunk -> true once its vehicles are in vehicle_state (not saved)
 var _spawn_data := {}  # host: chunk -> {vehicles, containers that can hold a key}, read from its plan
 var _discover_timer := 0.0
@@ -129,6 +142,11 @@ var fallen := {}  # host: uid -> name of players who died and have not come back
 var starts_dead := false  # the host player continues a world it died in, which has permadeath
 var saved_players := {}  # uid -> JSON-safe character data (host only)
 var seen_names := {}  # host: uid -> the name they last played under, for /whitelist add
+var world_id := ""  # host: names this world for the joiners' own lists, for its whole life (saved)
+var rules_by_admin := false  # host: an admin command has changed a rule here (saved; for later achievements)
+var recovery := {}  # host: uid -> recovery code of that character (saved; never logged)
+var _recovery_tries := Recovery.new()  # host: wrong codes, to slow down guessing
+var _joined := {}  # client: {id, host, port, server, map, code} of the world joined
 var world_over := false  # a solo character died: the save is gone and must stay gone
 var rules_file := {}  # dedicated server: the rules server.cfg set, saved so that a later edit of the file is noticed
 var pending_restore: Dictionary = {}
@@ -229,7 +247,7 @@ func _ready() -> void:
 	dynamic_root.name = "Dynamic"
 	add_child(dynamic_root)
 
-	map = MAP.load_map(GameState.map_name)
+	map = MAP.load_map(GameState.map_name, GameState.map_base)
 	if not map.ok():
 		push_error("Map '%s' failed to load: %s" % [GameState.map_name, "; ".join(map.errors)])
 		_to_menu()
@@ -244,6 +262,7 @@ func _ready() -> void:
 		loading = true
 		_loading_screen = LOADING_SCREEN.show_in(self, GameState.map_name)
 		Settings.last_map = GameState.map_name
+		Settings.played_map = GameState.map_name
 		Settings.save_settings()
 	_build_environment()
 	Settings.changed.connect(_apply_settings)
@@ -263,10 +282,16 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	if not map.playground.is_empty():
 		add_child(PLAYGROUND.new(self))
+	guard = GUARD.new()
+	guard.name = "Guard"  # fixed name: the RPC path must match on every peer
+	add_child(guard)
 	if multiplayer.is_server():
+		horde = HORDE.new()
+		add_child(horde)
 		_init_host()
 	else:
-		_client_ready.rpc_id(1, Net.player_uid, Net.player_name)
+		_client_ready.rpc_id(1, Net.player_uid, Net.player_name, Net.recovery_code)
+		Net.recovery_code = ""
 
 
 func _init_host() -> void:
@@ -275,8 +300,8 @@ func _init_host() -> void:
 	if not data.is_empty() and str(data.get("map", "")) != GameState.map_name:
 		push_warning("Save is for map '%s', this is '%s': starting a new world" % [data.get("map", "?"), GameState.map_name])
 		data = {}
-	if not data.is_empty() and int(data.get("map_rev", 0)) != map.rev:
-		push_warning("Save is for revision %d of map '%s', this is revision %d: starting a new world" % [int(data.get("map_rev", 0)), GameState.map_name, map.rev])
+	if not data.is_empty() and SaveSlots.old(data):
+		push_warning("Save is from an old version of the game: starting a new world")
 		data = {}
 	if data.is_empty():
 		GameState.start_new(randi() % 900000 + 100000)
@@ -285,6 +310,8 @@ func _init_host() -> void:
 			PLAYGROUND.shut_house(self)
 	else:
 		_load_save(data)
+	if world_id.is_empty():  # a new world, or one saved before worlds had ids
+		world_id = Crypto.new().generate_random_bytes(8).hex_encode()
 	if Net.dedicated:  # a local host does not merge: the host screen already decided
 		rules_file = Net.rules.duplicate()
 		if not data.is_empty():
@@ -302,7 +329,9 @@ func _init_host() -> void:
 		if mine.is_empty():
 			at = start_of(Net.player_uid)
 		else:
-			pending_restore = mine
+			pending_restore = mine.merged({"start": _vec_to_arr(start_of(Net.player_uid))})
+			if mine.has("pos"):
+				at = _arr_to_vec(mine["pos"])
 			if mine.get("dead", false):
 				at = respawn_point(Net.player_uid)["pos"]
 				starts_dead = not Net.rules["respawn"] and fallen.has(Net.player_uid)
@@ -412,6 +441,20 @@ func _mat(color: Color) -> StandardMaterial3D:
 		m.albedo_color = color
 		_mat_cache[key] = m
 	return _mat_cache[key]
+
+
+## True once the chunk stands and its bodies can be asked for (a physics frame has passed).
+func chunk_ready(c: Vector2i) -> bool:
+	return _chunks.has(c) and Engine.get_physics_frames() > int(_built_at.get(c, 0)) + 1
+
+
+## Host: what the save holds that no longer fits the map is moved, once for each chunk (settle.gd).
+func _settle_chunks() -> void:
+	for c: Vector2i in _to_settle.duplicate():
+		if chunk_ready(c):
+			_to_settle.erase(c)
+			_settled_chunks[c] = true
+			Settle.chunk(self, c)
 
 
 # ---------------------------------------------------------------- queries used by players and appliances
@@ -635,8 +678,11 @@ func _finish_chunk() -> void:
 	_set_weights(_work["weighted"], 4.0)
 	_set_upper(_work["upper"], true)
 	_chunks[c] = chunk
+	_built_at[c] = Engine.get_physics_frames()
 	chunk_stats["built"] += 1
 	if multiplayer.is_server():
+		if not _settled_chunks.has(c):
+			_to_settle.append(c)
 		_drop_stones(c)
 		_haunt(c)
 	_work = {}
@@ -693,11 +739,17 @@ func _haunt(c: Vector2i) -> void:
 			return p.distance_to(p.clamp(full.position, full.end)) < ZONES.VIEW_DIST))
 	var mult := float(Rules.DIFFICULTY[Net.rules["difficulty"]]["zombies"])
 	var blocked: Array = _chunks[c].get_meta("solid")
-	var spots: Array = ZONES.indoor_spots(GameState.world_seed, buildings, c, ZONES.INDOOR_CHANCE * mult,
-		func(cell: Vector2i) -> bool: return not blocked.has(cell))
+	var free := func(cell: Vector2i) -> bool: return not blocked.has(cell)
+	var spots: Array = []
+	for b in buildings:  # a high-value building is never empty, and holds several
+		spots.append_array(ZONES.indoor_spots(GameState.world_seed, [b], c,
+			(1.0 if b.has("high_value") else ZONES.INDOOR_CHANCE) * mult, free, int(b.get("indoor", 1))))
 	var cap := GameState.zombie_cap(mult)
 	var count := get_tree().get_nodes_in_group("zombies").size()
 	var players := get_tree().get_nodes_in_group("players")
+	var at: Array = buildings.filter(func(b): return b.has("high_value")) \
+		.map(func(b): return Vector3(b["full"].position.x, 0.0, b["full"].position.y))
+	cap = _zone_cap(at, cap, mult)
 	for pos in spots:
 		if count >= cap:
 			break
@@ -707,7 +759,7 @@ func _haunt(c: Vector2i) -> void:
 		count += 1
 
 
-func _add_zombie(pos: Vector3, lurking := false) -> void:
+func _add_zombie(pos: Vector3, lurking := false) -> Node:
 	var z := ZOMBIE_SCENE.instantiate()
 	_zombie_counter += 1
 	z.name = "Z%d" % _zombie_counter
@@ -716,6 +768,7 @@ func _add_zombie(pos: Vector3, lurking := false) -> void:
 	z.set_meta("kind", "zombie")
 	entities.add_child(z, true)
 	_announce_entity(z, "zombie")
+	return z
 
 
 func _unload_chunk(c: Vector2i) -> void:
@@ -727,6 +780,8 @@ func _unload_chunk(c: Vector2i) -> void:
 		container_meta.erase(cid)
 	chunk.queue_free()
 	_chunks.erase(c)
+	_built_at.erase(c)
+	_to_settle.erase(c)
 	map.drop_plan(c)
 
 
@@ -1305,7 +1360,7 @@ func _sender() -> int:
 
 
 @rpc("any_peer", "reliable")
-func _client_ready(uid: String, player_name: String) -> void:
+func _client_ready(uid: String, player_name: String, code: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var id := _sender()
@@ -1321,6 +1376,13 @@ func _client_ready(uid: String, player_name: String) -> void:
 	if _uid_taken(uid, id):
 		Net.reject_peer(id, "This character is already in the world. Wait a minute and join again.")
 		return
+	if not code.is_empty():
+		var problem := recover(uid, code, _address_of(id))
+		if not problem.is_empty():
+			Net.reject_peer(id, problem)
+			return
+		player_name = str(seen_names.get(uid, player_name))  # the survivor's name comes back with them
+		_take_name.rpc_id(id, player_name)  # before their body is made
 	if fallen.has(uid):
 		if not Net.rules["respawn"]:
 			Net.reject_peer(id, "You died in this world and it has permadeath. Your character is gone for good.")
@@ -1338,14 +1400,18 @@ func _client_ready(uid: String, player_name: String) -> void:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
 	var at := start_of(uid) if saved.is_empty() else spawn_pos()
+	if saved.has("pos"):  # back where they left, not at some start first and then across the map
+		at = _arr_to_vec(saved["pos"])
 	if saved.get("dead", false):  # left while dead: wake up as after the Respawn button
 		at = respawn_point(uid)["pos"]
 	at = _apart(at, id)
 	_bed_state.rpc_id(id, beds.has(uid))
 	_my_bag.rpc_id(id, int(last_bags.get(uid, 0)))
 	_sync_rules.rpc_id(id, Net.rules)
+	if not Net.solo:
+		_world_info.rpc_id(id, world_id, Net.host_name, _code_for(uid))
 	if not saved.is_empty():
-		_restore_player.rpc_id(id, saved)
+		_restore_player.rpc_id(id, saved.merged({"start": _vec_to_arr(start_of(uid))}))
 	for e in entities.get_children():
 		_spawn_entity.rpc_id(id, str(e.get_meta("kind", "zombie")), str(e.name), e.position)
 	_ready_peers[id] = true
@@ -1354,6 +1420,94 @@ func _client_ready(uid: String, player_name: String) -> void:
 		_share_ready_peers.rpc_id(peer, _ready_peers.keys())
 	_give_color(id, uid)  # before their body: it is never seen without its colour
 	_spawn_player(id, at)
+
+
+func _address_of(peer: int) -> String:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var link: ENetPacketPeer = enet.get_peer(peer) if enet and multiplayer.get_peers().has(peer) else null
+	return link.get_remote_address() if link else str(peer)
+
+
+## Host: the code of this player's character, made the first time it is asked for.
+func _code_for(uid: String) -> String:
+	if not recovery.has(uid):
+		recovery[uid] = Recovery.make()
+	return recovery[uid]
+
+
+## Host: the device `uid` typed a recovery code. The character moves to that device; the old device id, and any
+## admin or whitelist entry it has, stays as it was. A character the device already made here is not lost: it
+## changes places, and keeps its own code. Returns "" on success, else why not.
+func recover(uid: String, code: String, address: String) -> String:
+	var now := Time.get_ticks_msec()
+	if _recovery_tries.blocked(address, now):
+		return "Too many wrong recovery codes. Wait 10 minutes."
+	var typed := Recovery.normalize(code)
+	var owners: Array = recovery.keys().filter(func(k): return recovery[k] == typed)
+	if typed.is_empty() or owners.is_empty():
+		_recovery_tries.wrong(address, now)
+		return "That recovery code does not belong to a character in this world."
+	var old := str(owners[0])
+	if old == uid:
+		return ""
+	if _chat.is_banned(old):
+		return "That character is banned from this server."
+	if _uid_taken(old, 0):
+		return "That character is in the world now. Wait a minute and join again."
+	if fallen.has(old) and not Net.rules["respawn"]:
+		return "That character died and this world has permadeath. It is gone for good."
+	for table: Dictionary in [recovery, saved_players, seen_names, fallen, beds, starts, last_bags, player_colors]:
+		_swap(table, old, uid)
+	for bid in bag_owners:
+		if bag_owners[bid] == old:
+			bag_owners[bid] = uid
+		elif bag_owners[bid] == uid:
+			bag_owners[bid] = old
+	save_now()
+	return ""
+
+
+func _swap(table: Dictionary, a: String, b: String) -> void:
+	var at_a: Variant = table.get(a)
+	var at_b: Variant = table.get(b)
+	table.erase(a)
+	table.erase(b)
+	if at_b != null:
+		table[a] = at_b
+	if at_a != null:
+		table[b] = at_a
+
+
+## Client: the name of the character just recovered.
+@rpc("authority", "reliable")
+func _take_name(recovered: String) -> void:
+	Net.player_name = recovered
+	Net.save_identity()
+
+
+## Client: which world this is and the code that gets this character back.
+@rpc("authority", "reliable")
+func _world_info(id: String, server: String, code: String) -> void:
+	_joined = {"id": id, "host": Net.last_ip, "port": Net.last_port, "server": server, "map": GameState.map_name, "code": code}
+	remember_world()
+
+
+## Client: my recovery code here, "" for the host and solo.
+func my_code() -> String:
+	return str(_joined.get("code", ""))
+
+
+## Client: writes this world into "Worlds With My Characters", once there is a character to show.
+func remember_world() -> void:
+	if _joined.is_empty():
+		return
+	var me := local_player()
+	if me == null or not me.created:
+		return
+	var entry := _joined.duplicate()
+	entry.merge({"name": str(me.display_name), "profession": str(CharData.PROFESSIONS.get(me.profession, {}).get("name", "")),
+		"day": GameState.day, "alive": not me.dead, "played": Time.get_unix_time_from_system()})
+	MyWorlds.record(entry)
 
 
 ## Host: someone else is already playing the character saved under `uid`.
@@ -2258,6 +2412,8 @@ func open_container(cid: String, table: String) -> void:
 		container_state[cid] = {"items": items}
 		if cid.begins_with("wreck_"):
 			_wrecks_opened.rpc([cid])
+	if cid.ends_with("_trunk") and vehicle_state.has(cid.trim_suffix("_trunk")):
+		vehicle_state[cid.trim_suffix("_trunk")]["touched"] = true  # its trunk is kept: so is the car, where it is
 	var st: Dictionary = container_state[cid]
 	if not meta.is_empty() and not st.has("pos"):
 		var mp: Vector2 = meta["pos"]
@@ -2513,6 +2669,14 @@ func _grant(item_id: String, count: int, dur: int, t: float = 0.0) -> void:
 		request_drop.rpc_id(1, item_id, count - added, dur, p.position, t)
 	else:
 		p.toast("+%d %s" % [count, ItemDB.item_name(item_id)])
+
+
+## Host: the same line below the clock for everyone.
+func tell_all(text: String) -> void:
+	for peer in _ready_peers:
+		_toast.rpc_id(peer, text)
+	if local_player():
+		_toast(text)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2840,12 +3004,13 @@ func _discover_vehicles(chunk: Vector2i) -> bool:
 	var starters := {}
 	if not found.is_empty() and not _find_starters(chunk, starters):
 		return false
-	var keys_placed := vehicle_chunks.has(chunk)
 	var fresh := {}
 	for v in found:
 		var vid: String = v["id"]
 		if vehicle_state.has(vid):
 			continue  # from a save, which has its key already
+		if _saved_cars.values().any(func(at: Vector3) -> bool: return at.distance_to(v["pos"]) < SAVED_CAR_GAP):
+			continue  # a car of the save stands here
 		var type := str(v.get("type", "sedan"))
 		var full := float(VehicleDB.stats(type)["hp"])
 		var hp := float(v.get("hp", full))
@@ -2858,11 +3023,10 @@ func _discover_vehicles(chunk: Vector2i) -> bool:
 		vehicle_state[vid] = {"type": type, "seats": _new_seats(type), "hp": hp, "flipped": false,
 			"keyed": cid != "", "locked": cid != "", "pos": v["pos"], "rot": v["rot"], "fuel": fuel, "driver": 0, "touched": false}
 		fresh[vid] = vehicle_state[vid]
-		if cid != "" and not keys_placed:
+		if cid != "" and not keys_hidden.has(vid):
 			_hide_key(cid, VehicleDB.key_id(type, vid))
+			keys_hidden[vid] = true
 	_discovered[chunk] = true
-	if not found.is_empty():
-		vehicle_chunks[chunk] = true
 	if not fresh.is_empty():
 		for peer in _ready_peers:
 			_add_vehicles.rpc_id(peer, fresh)
@@ -3526,6 +3690,8 @@ func _arr_to_vec(a: Array) -> Vector3:
 func _norm_stacks(arr: Array) -> Array:
 	var out: Array = []
 	for s in arr:
+		if ItemDB.info(str(s["id"])).is_empty():
+			continue  # an item this version does not have
 		out.append({"id": str(s["id"]), "count": int(s["count"]), "dur": ItemDB.valid_dur(str(s["id"]), int(s["dur"])), "t": float(s.get("t", 0.0))})
 	return out
 
@@ -3570,17 +3736,17 @@ func _save_data() -> Dictionary:
 		if not st.get("touched", false):
 			continue
 		veh[vid] = {"type": st.get("type", "sedan"), "hp": st["hp"], "flipped": st["flipped"], "keyed": st["keyed"], "locked": st["locked"], "pos": _vec_to_arr(st["pos"]), "rot": st["rot"], "fuel": st["fuel"]}
-	var placed: Array = vehicle_chunks.keys().map(func(c: Vector2i): return [c.x, c.y])
 	var out := {
 		"game": Net.GAME_VERSION, "name": Net.player_name, "played": roundi(played),
-		"version": 5, "map": GameState.map_name, "map_rev": map.rev, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
+		"version": SaveSystem.SAVE_VERSION, "map": GameState.map_name, "map_rev": map.rev, "map_hash": map.data_hash, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
 		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
 		"doors_gone": door_gone, "windows_gone": window_gone,
 		"containers": container_state,
-		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "key_slots": key_slots, "vehicle_chunks": placed, "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "names": seen_names, "next_id": _next_id,
+		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "horde_at": horde.next_at, "key_slots": key_slots, "keys_hidden": keys_hidden.keys(), "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "names": seen_names, "next_id": _next_id,
 		"rules": Net.rules.duplicate(), "fallen": fallen, "last_bags": last_bags,
 		"starts": {}, "colors": player_colors,
+		"world_id": world_id, "rules_changed_by_admin": rules_by_admin, "recovery": recovery,
 	}
 	for uid in starts:
 		out["starts"][uid] = _vec_to_arr(starts[uid])
@@ -3594,6 +3760,10 @@ func _save_data() -> Dictionary:
 
 
 func _load_save(data: Dictionary) -> void:
+	# Every field added after 1.0 must have a default here, so that older saves keep loading (SaveSystem.SAVE_VERSION).
+	world_id = str(data.get("world_id", ""))
+	rules_by_admin = bool(data.get("rules_changed_by_admin", false))
+	recovery = data.get("recovery", {})
 	GameState.start_new(int(data["seed"]))
 	GameState.day = int(data.get("day", 1))
 	played = float(data.get("played", 0.0))
@@ -3658,6 +3828,7 @@ func _load_save(data: Dictionary) -> void:
 	key_slots = {}
 	for k in data.get("key_slots", {}):
 		key_slots[str(k)] = (data["key_slots"][k] as Array).duplicate()
+	horde.next_at = float(data.get("horde_at", -1.0))
 	pump_state = {}
 	for k in data.get("pumps", {}):
 		pump_state[str(k)] = float(data["pumps"][k])
@@ -3668,9 +3839,12 @@ func _load_save(data: Dictionary) -> void:
 	seen_cars = {}
 	for vid in data.get("seen_cars", []):
 		seen_cars[str(vid)] = true
-	vehicle_chunks = {}
-	for c in data.get("vehicle_chunks", []):
-		vehicle_chunks[Vector2i(int(c[0]), int(c[1]))] = true
+	keys_hidden = {}
+	for vid in data.get("keys_hidden", []):
+		keys_hidden[str(vid)] = true
+	_saved_cars = {}
+	for vid in vehicle_state:
+		_saved_cars[vid] = vehicle_state[vid]["pos"]
 	_discovered = {}
 	saved_players = data.get("players", {})
 	seen_names = data.get("names", {})
@@ -3933,6 +4107,9 @@ func _my_bag(bid: int) -> void:
 ## built over (a built object within BED_BLOCK_RADIUS of it). Returns {pos, bed}.
 func respawn_point(uid: String) -> Dictionary:
 	var b: Dictionary = beds.get(uid, {})
+	if not b.is_empty() and not _bed_there(str(b["id"])):
+		beds.erase(uid)  # the map has no bed there any more
+		b = {}
 	if not b.is_empty():
 		var at := Vector2(float(b["x"]), float(b["z"]))
 		var y: float = int(b.get("floor", 0)) * GEOM.STOREY
@@ -3947,6 +4124,18 @@ func respawn_point(uid: String) -> Dictionary:
 			return {"pos": Vector3(float(b.get("sx", at.x)), y, float(b.get("sz", at.y))), "bed": true}
 		beds.erase(uid)
 	return {"pos": start_of(uid), "bed": false}
+
+
+## False only for the id of a map container whose place holds no bed now.
+func _bed_there(cid: String) -> bool:
+	var spot: Variant = Settle.spot_of(cid)
+	if spot == null:
+		return true
+	var c: Vector2i = MAP.chunk_of(spot)
+	var there: bool = map.plan(c)["containers"].any(func(ct): return ct["id"] == cid and ct["kind"] == "bed")
+	if not _chunks.has(c) and not _wanted.has(c):
+		map.drop_plan(c)
+	return there
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -3966,18 +4155,21 @@ func _wake(peer: int, uid: String) -> void:
 	var r := respawn_point(uid)
 	if not bool(r["bed"]):
 		_bed_state.rpc_id(peer, false)
-	_respawn_at.rpc_id(peer, _apart(r["pos"], peer), r["bed"])
+	_respawn_at.rpc_id(peer, _apart(r["pos"], peer), r["bed"], start_of(uid))
 
 
 @rpc("authority", "call_local", "reliable")
-func _respawn_at(pos: Vector3, at_bed: bool) -> void:
+func _respawn_at(pos: Vector3, at_bed: bool, start: Vector3) -> void:
 	var p := local_player()
 	if p:
-		p.finish_respawn(pos, at_bed)
+		p.finish_respawn(pos, at_bed, start)
 
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server() or not _world_ready or loading:
+	if not multiplayer.is_server() or not _world_ready:
+		return
+	_settle_chunks()
+	if loading:
 		return
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
@@ -3991,7 +4183,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var zeds := get_tree().get_nodes_in_group("zombies")
 	var mult := float(Rules.DIFFICULTY[Net.rules["difficulty"]]["zombies"])
-	var cap := GameState.zombie_cap(mult)
+	var cap := _zone_cap(players, GameState.zombie_cap(mult), mult)
 	var positions: Array = []
 	for z in zeds:
 		positions.append(z.position)
@@ -4007,12 +4199,22 @@ func _physics_process(delta: float) -> void:
 		_add_zombie(pos, _rng.randf() < ZONES.LURK_SHARE)
 
 
+## The cap near a high-value zone: never under the zone's own number, so that it is crowded from the first day.
+func _zone_cap(at: Array, cap: int, mult: float) -> int:
+	for zone in map.high_value:
+		var near: Rect2 = zone["area"].grow(ZONES.VIEW_DIST)
+		if at.any(func(p): return near.has_point(Vector2(p.x, p.z))):
+			cap = maxi(cap, roundi(float(zone["zombies"]) * mult))
+	return cap
+
+
 ## Kicked, banned or refused: back to the menu, which shows Net.notice.
 func _on_rejected(_reason: String) -> void:
 	_to_menu.call_deferred()
 
 
 func _on_server_disconnected() -> void:
+	remember_world()
 	Net.notice = "The host disconnected."
 	_to_menu()
 
@@ -4027,6 +4229,7 @@ var _gone_ok := false  # client: the host has it
 func leave_game() -> void:
 	if _going:
 		return
+	remember_world()
 	var lp := local_player()
 	if not multiplayer.is_server() and lp != null and lp.created and not lp.dead and not loading:
 		_going = true

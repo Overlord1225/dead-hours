@@ -33,9 +33,9 @@ const ITEMS := {
 	# --- medical
 	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 24, "treat": "wound", "color": "#eeeeee"},
 	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 9, "treat": "fracture", "color": "#c8b08a"},
-	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "color": "#e9a8d0"},
+	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "cure_sick_too": true, "color": "#e9a8d0"},
 	"rehydration_salts": {"name": "Rehydration salts", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "thirst": 15.0, "color": "#9ad0e9"},
-	"penicillin": {"name": "Penicillin", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "color": "#b9d6a0"},
+	"penicillin": {"name": "Penicillin", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "cure_sick_too": true, "color": "#b9d6a0"},
 	"stomach_pills": {"name": "Stomach pills", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "color": "#d9c98a"},
 	"trauma_kit": {"name": "Trauma kit", "type": "medical", "weight": 1.0, "stack": 4, "treat_all": true, "color": "#7a3b35"},
 	# --- materials and tools
@@ -127,7 +127,7 @@ const ITEMS := {
 	"repair_kit": {"name": "Repair kit", "type": "tool", "weight": 0.8, "stack": 9, "color": "#4f6d7a"},
 	"first_aid_kit": {"name": "First aid kit", "type": "medical", "weight": 0.6, "stack": 9, "treat_all": true, "color": "#d9534f"},
 	"water_bottle_empty": {"name": "Empty bottle", "type": "material", "weight": 0.05, "stack": 9, "color": "#9fc4dd"},
-	"dirty_tap_water": {"name": "Dirty tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "sick": 0.1, "color": "#8a8456"},
+	"dirty_tap_water": {"name": "Dirty tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "sick": 0.05, "color": "#8a8456"},
 	"dirty_water": {"name": "Dirty water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "color": "#7a6a45"},
 	"kettle": {"name": "Kettle", "type": "tool", "weight": 1.2, "stack": 1, "durability": 30, "color": "#9aa0a6"},  # see kettle.gd
 	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
@@ -366,7 +366,7 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 		weights.append(int(entries[k][1]) * (1 if k < own else scale))
 		total += weights[k]
 	var picks: Array = LOOT_TABLES.BETTER_PICKS.get(table, LOOT_TABLES.PICKS)
-	var rolls := rng.randi_range(int(picks[0]), int(picks[1]))
+	var rolls := rng.randi_range(int(picks[0]), int(picks[1])) + (2 if "high_value" in tags else 0)
 	for i in rolls:
 		if rng.randf() < scarcity:
 			continue

@@ -1,5 +1,5 @@
 extends SceneTree
-## Villa Sampaguita (maps/suburb, made by tools/osm_convert.py): loads, passes the map checker, and its spawn
+## Sampaguita City (maps/suburb, made by tools/osm_convert.py): loads, passes the map checker, and its spawn
 ## points lie among buildings. Reads the whole 10 km map, so it takes a few minutes.
 
 const MapData := preload("res://scripts/map_data.gd")

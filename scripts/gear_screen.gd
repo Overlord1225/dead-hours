@@ -105,7 +105,7 @@ func _facts(s: Dictionary) -> String:
 	if not ItemText.figures(id).is_empty():
 		said += "\n" + ", ".join(ItemText.figures(id))
 	if ItemDB.info(id).has("durability"):
-		said += "\n%d of %d left" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
+		said += "\n%d/%d durability" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]
 	return said
 
 

@@ -129,7 +129,7 @@ func _several_entrances() -> void:
 	for d in doors:
 		ids[d["id"]] = true
 	check("door ids are different", ids.size() == 4, str(ids.keys()))
-	check("first door keeps the door_id", doors[0]["id"] == b["door_id"] and doors[1]["id"] == b["door_id"] + "_1")
+	check("the front door has the door_id, the others add side and place", doors[0]["id"] == b["door_id"] and doors[1]["id"] == b["door_id"] + "_n5")
 
 	var cells: Array = GEOM.wall_cells(b)
 	for c in [Vector2i(10, 10), Vector2i(11, 10), Vector2i(6, 14), Vector2i(6, 15), Vector2i(26, 14), Vector2i(26, 15)]:
@@ -247,12 +247,12 @@ func _across_chunks() -> void:
 		clipped = clipped and (not r.has_area() or chunk_rect.encloses(r))
 		for room in p[1]["rooms"]:
 			clipped = clipped and chunk_rect.encloses(room["rect"])
-		check("piece keeps id and full rect " + str(p[0]), p[1]["id"] == "b_L0" and p[1]["full"] == whole[0]["rect"])
+		check("piece keeps id and full rect " + str(p[0]), p[1]["id"] == "b_-32_-16" and p[1]["full"] == whole[0]["rect"])
 		for d in p[1]["doors"]:
 			doors[d["id"]] = doors.get(d["id"], []) + [p[0]]
 	check("piece rects cover 72 x 40", area == 72 * 40, str(area))
 	check("piece rects and rooms stay in their chunk", clipped)
-	check("each door is in exactly one piece", _sorted(doors.keys()) == ["d_L0", "d_L0_1", "d_L0_2"]
+	check("each door is in exactly one piece", _sorted(doors.keys()) == ["d_-32_-16", "d_-32_-16_n36", "d_-32_-16_w20"]
 		and doors.values().all(func(v): return v.size() == 1), str(doors))
 
 	var cells: Array = []
@@ -267,9 +267,9 @@ func _across_chunks() -> void:
 		for ct in m.plan(c)["containers"]:
 			found[ct["id"]] = found.get(ct["id"], 0) + 1
 			check("container in its own chunk " + str(ct["id"]), MapData.chunk_of(Vector3(ct["pos"].x, 0, ct["pos"].y)) == c)
-	check("each container appears once", found == {"c_L0_0": 1, "c_L0_1": 1}, str(found))
+	check("each container appears once", found == {"c_-300_-140_0": 1, "c_380_220_0": 1}, str(found))
 	var scanned: Array = m.scan_world()["containers"].map(func(ct): return ct["id"])
-	check("scan_world returns both containers", _sorted(scanned) == ["c_L0_0", "c_L0_1"], str(scanned))
+	check("scan_world returns both containers", _sorted(scanned) == ["c_-300_-140_0", "c_380_220_0"], str(scanned))
 
 	var c0 := Vector2i(0, 0)
 	var before: Dictionary = m.plan(c0).duplicate(true)
@@ -298,7 +298,7 @@ func _borders_on_walls() -> void:
 	# A pump stands in front of the building, in a chunk the building itself does not reach.
 	m = _large_map("pump", [{"template": "mall", "x": -32, "z": -12}], {}, {"pumps": [[10, 52]]})
 	var pumps: Array = m.plan(Vector2i(-1, 1))["containers"].filter(func(ct): return ct["kind"] == "pump")
-	check("pump beyond the building is in its chunk", pumps.size() == 1 and pumps[0]["id"] == "c_L0_2", str(pumps))
+	check("pump beyond the building is in its chunk", pumps.size() == 1 and pumps[0]["id"] == "c_-220_400_0", str(pumps))
 
 
 ## Builds every chunk of `m` with the chunk builder: chunk -> {node, rects}.
@@ -382,8 +382,8 @@ func _bad_large() -> void:
 	# Ordinary buildings keep their ids.
 	var city = MapData.load_map("city")
 	var houses: Array = city.plan(Vector2i(-6, -6))["buildings"]
-	check("city door ids unchanged", not houses.is_empty() and houses.all(func(b):
-		return b["door_id"].begins_with("d_-6_-6_") and b["full"] == b["rect"] and not b.has("large")), str(houses.size()))
+	check("city door ids come from the position", not houses.is_empty() and houses.all(func(b):
+		return b["door_id"] == "d_%d_%d" % [b["rect"].position.x, b["rect"].position.y] and b["full"] == b["rect"] and not b.has("large")), str(houses.size()))
 
 
 ## Loads with `load`, checking that no script error is printed on the way.
@@ -406,7 +406,7 @@ func _bad_entries_and_doors() -> void:
 		var m = _quietly(label, _large_map.bind("bad_entry", [entry, good]))
 		check(label + " reported", not m.ok() and _has(m.errors, "large 0"), str(m.errors))
 		var ids: Array = m.large_buildings().map(func(b): return b["id"])
-		check(label + " skipped", ids == ["b_L1"], str(ids))
+		check(label + " skipped", ids == ["b_40_40"], str(ids))
 	var ok = _large_map("rot_zero", [{"template": "mall", "x": -32.0, "z": -16, "rot": 0}])
 	check("rot 0 and whole x accepted", ok.ok() and ok.large_buildings().size() == 1, str(ok.errors))
 
@@ -434,8 +434,8 @@ func _no_front_wall_door() -> void:
 	check("door_x -1 loads", m.ok(), str(m.errors))
 	if m.ok():
 		var b: Dictionary = m.plan(Vector2i.ZERO)["buildings"][0]
-		check("door_x -1: one door, with the door_id", b["doors"].size() == 1 and b["doors"][0]["side"] == "n"
-			and b["doors"][0]["id"] == b["door_id"], str(b["doors"]))
+		check("door_x -1: one door, with side and place", b["doors"].size() == 1 and b["doors"][0]["side"] == "n"
+			and b["doors"][0]["id"] == b["door_id"] + "_n5", str(b["doors"]))
 		check("door_x -1: south wall is whole", Vector2i(6 + 2, 20) in GEOM.wall_cells(b)
 			and Vector2i(6, 20) in GEOM.wall_cells(b))
 		var p: Array = MapChecker.check(m)

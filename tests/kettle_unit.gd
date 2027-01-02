@@ -99,7 +99,7 @@ func _run() -> void:
 	p.pour_kettle(a)
 	check("boiled pours as a water bottle", p.inv.count_of("water_bottle") == 1 and Kettle.servings(a) == 1 and Kettle.boiled(a))
 	var facts: String = p.hud._facts(a)
-	check("the card shows servings, boiled and durability", facts.contains("1/3 servings of water bottle, boiled") and facts.contains("29/30 left") and not facts.contains("suppressor"), facts)
+	check("the card shows servings, boiled and durability", facts.contains("1/3 servings of water bottle, boiled") and facts.contains("29/30 durability") and not facts.contains("suppressor"), facts)
 
 	# Saves, containers, death, the ground
 	var copy = Inventory.new()

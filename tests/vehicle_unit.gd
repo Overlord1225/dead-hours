@@ -287,8 +287,8 @@ func _check_types_and_maths() -> void:
 	check("full cans are rare, and only in trunks, garages and warehouses", full_share.keys().all(
 		func(t): return t in ["trunk", "garage", "warehouse"] and full_share[t] <= 0.05), str(full_share))
 	# Keys (Phase 7.6b).
-	var kid := VehicleDB.key_id("jeepney", "v_1_2_3")
-	check("key ids round trip", VehicleDB.is_key_id(kid) and VehicleDB.key_info(kid)["name"] == "Jeepney key" and VehicleDB.key_info(kid)["key_for"] == "v_1_2_3")
+	var kid := VehicleDB.key_id("jeepney", "v_12_30")
+	check("key ids round trip", VehicleDB.is_key_id(kid) and VehicleDB.key_info(kid)["name"] == "Jeepney key" and VehicleDB.key_info(kid)["key_for"] == "v_12_30")
 	check("ordinary ids are not keys", not VehicleDB.is_key_id("fuel_can") and not VehicleDB.is_key_id("key:sedan") and VehicleDB.key_info("plank").is_empty())
 	check("about 4 in 5 vehicles need a key", VehicleDB.KEYED_SHARE == 0.8 and VehicleDB.KEY_RADIUS < VehicleDB.KEY_RADIUS_WIDE)
 	check("hotwire tools exist as items", VehicleDB.HOTWIRE_TOOLS.size() >= 3 and VehicleDB.HOTWIRE_CRAFTING == 2)
@@ -297,20 +297,20 @@ func _check_types_and_maths() -> void:
 func _check_key_container() -> void:
 	var containers: Array = []
 	for i in 12:
-		containers.append({"id": "c_0_0_%d" % i, "pos": Vector2(5.0 + i * 3.0, 5.0)})
+		containers.append({"id": "c_%d_50_0" % (50 + i * 30), "pos": Vector2(5.0 + i * 3.0, 5.0)})
 	var reversed := containers.duplicate()
 	reversed.reverse()
-	var v := {"id": "v_0_0_0", "pos": Vector3(0, 0, 0), "locked": true}
+	var v := {"id": "v_0_0", "pos": Vector3(0, 0, 0), "locked": true}
 	var cid: String = VehicleSpawn.key_container(1234, v, containers)
 	check("a locked vehicle gets a key container", cid != "")
 	check("the key container does not depend on the order of the containers", VehicleSpawn.key_container(1234, v, reversed) == cid)
 	check("no container in range leaves it unlocked", VehicleSpawn.key_container(1234, v, [{"id": "c", "pos": Vector2(500, 0)}]) == ""
 		and VehicleSpawn.key_container(1234, v, []) == "")
 	check("the wide radius is used when nothing is near", VehicleSpawn.key_container(1234, v, [{"id": "far", "pos": Vector2(100, 0)}]) == "far")
-	check("an authored unlocked vehicle gets no key", VehicleSpawn.key_container(1234, {"id": "v_0_0_0", "pos": Vector3.ZERO, "locked": false}, containers) == "")
+	check("an authored unlocked vehicle gets no key", VehicleSpawn.key_container(1234, {"id": "v_0_0", "pos": Vector3.ZERO, "locked": false}, containers) == "")
 	var keyed := 0
 	for i in 1000:
-		if VehicleSpawn.key_container(1234, {"id": "v_1_1_%d" % i, "pos": Vector3.ZERO}, containers) != "":
+		if VehicleSpawn.key_container(1234, {"id": "v_11_%d" % i, "pos": Vector3.ZERO}, containers) != "":
 			keyed += 1
 	check("about KEYED_SHARE of the other vehicles need a key", keyed > 740 and keyed < 860, str(keyed))
 
