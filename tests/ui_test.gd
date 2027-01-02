@@ -201,34 +201,10 @@ func _drag(from: Vector2, by: Vector2, mouse := false) -> void:
 
 
 func _scrolls() -> void:
-	menu._maps["solo"] = "suburb"
-	menu._show("maps")
-	await _settle()
-	var card: Control = menu._map_cards["solo"]["suburb"]
-	var list: ScrollContainer = card.get_parent().get_parent()
-	for mouse in [false, true]:
-		list.scroll_horizontal = 0
-		await _settle()
-		await _drag(card.get_global_rect().get_center(), Vector2(-300, 0), mouse)
-		check("a drag on a map card scrolls the maps and picks none, mouse %s" % mouse,
-			list.scroll_horizontal > 100 and menu._current == "maps", "%d %s" % [list.scroll_horizontal, menu._current])
-	list.scroll_horizontal = 0
-	var wheel := InputEventMouseButton.new()
-	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	wheel.pressed = true
-	wheel.position = card.get_global_rect().get_center()
-	await _push(wheel)
-	check("the wheel scrolls the maps", list.scroll_horizontal > 0)
 	menu._show("solo_slot")
-	menu._slot_pick["solo"] = 0
-	menu._show_slots("solo")
 	await _settle()
-	var slots: ScrollContainer = menu._slot_boxes["solo"].get_parent()
-	slots.scroll_vertical = 0
-	var second: Control = menu._slot_boxes["solo"].get_child(1).get_child(0)
-	await _drag(second.get_global_rect().get_center(), Vector2(0, -200))
-	check("a drag on a save slot scrolls the slots and picks none", slots.scroll_vertical > 0 and menu._slot_pick["solo"] == 0,
-		"%d %d" % [slots.scroll_vertical, menu._slot_pick["solo"]])
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
 	var pick: Control = menu._solo_difficulty
 	for mouse in [false, true]:
 		pick.selected = 1

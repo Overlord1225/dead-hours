@@ -19,8 +19,6 @@ const Recovery := preload("res://scripts/recovery.gd")
 const CONNECT_TIMEOUT := 10.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
-const CARD_W := 620  # a map card: wide enough that the third one is reached by scrolling
-const SLOT_H := 150.0  # a save slot: tall enough that the list of three scrolls
 const DIFFICULTIES := ["easy", "normal", "hardcore"]  # the order of the difficulty pickers
 const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
 const HIDDEN_MAPS := ["playtest"]  # kept for tests and dedicated servers, not offered to players
@@ -273,7 +271,7 @@ func _map_card(map: String) -> Button:
 	b.toggle_mode = true
 	for state in ["pressed", "hover_pressed"]:  # the chosen card is light
 		b.add_theme_stylebox_override(state, UI.plate("white", UI.INK, 0))
-	b.custom_minimum_size.x = CARD_W
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := UI.vbox(2)
 	_area(col, b, 8, 8, 8, 12)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -317,7 +315,7 @@ func _map_card(map: String) -> Button:
 	return b
 
 
-## Solo and Multiplayer, step 1: which map, tall cards side by side that scroll. Tapping one goes on to its save slots.
+## Solo and Multiplayer, step 1: which map, three tall cards side by side. Tapping one goes on to its save slots.
 func _map_screen(kind: String, title: String, subtitle: String) -> Control:
 	var s := _screen()
 	var veil := UI.shade(Color(0.05, 0.05, 0.04, 0.72))
@@ -339,13 +337,9 @@ func _map_screen(kind: String, title: String, subtitle: String) -> Control:
 	var words := UI.label(subtitle, 26, UI.DIM)
 	words.position = Vector2(48, 116)
 	s.add_child(words)
-	var across := DragScroll.new()
-	across.sideways()
-	across.mouse_drag = true
-	_area(across, s, 46, 160, 46, 36)
 	var row := UI.hbox(22)
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	across.add_child(row)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_area(row, s, 46, 160, 46, 36)
 	_map_cards[kind] = {}
 	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
 		var card := _map_card(map)
@@ -401,22 +395,13 @@ func _build_solo_slot() -> Control:
 	hint.offset_right = -48
 	hint.offset_top = 114
 	s.add_child(hint)
-	_slot_boxes["solo"] = _slot_list(s)
+	var slots := UI.vbox(12)
+	_area(slots, s, 260, 160, 260, 160)
+	_slot_boxes["solo"] = slots
 	_start_buttons(s, "solo", _start_solo)
 	_solo_go = _go["solo"]
 	_solo_continue = _continue["solo"]
 	return s
-
-
-## The box the save slots go in, inside a list that drags.
-func _slot_list(s: Control) -> VBoxContainer:
-	var scroll := DragScroll.new()
-	scroll.mouse_drag = true
-	_area(scroll, s, 260, 160, 260, 160)
-	var slots := UI.vbox(12)
-	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(slots)
-	return slots
 
 
 ## New and Continue in the bottom right corner. `start` takes whether to continue.
@@ -477,7 +462,7 @@ func _first_choice(kind: String, map: String, worlds: Array) -> int:
 
 func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 	var row := UI.hbox(12)
-	var h := SLOT_H
+	var h := 118.0
 	var card := UI.button("", 0, h, "Glass")
 	card.toggle_mode = true
 	card.button_pressed = on
@@ -625,7 +610,9 @@ func _build_host_map() -> Control:
 ## Hosting, step 2: which save slot of that map.
 func _build_host_slot() -> Control:
 	var s := _screen_titled("Save slot", _show.bind("host_map"))
-	_slot_boxes["host"] = _slot_list(s)
+	var slots := UI.vbox(12)
+	_area(slots, s, 260, 160, 260, 160)
+	_slot_boxes["host"] = slots
 	_go_button(s, "Next").pressed.connect(_show.bind("host"))
 	return s
 

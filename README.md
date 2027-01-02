@@ -4,7 +4,7 @@ An original isometric zombie-survival game for Android and Windows, inspired by 
 
 **Website, with gameplay and downloads: https://dead-hours-nine.vercel.app**
 
-**Latest version: 1.0.0, Day One.**
+**Latest version: 1.0.1.**
 
 - Android: [DeadHours.apk](https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours.apk)
 - Windows: [DeadHours-windows.zip](https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours-windows.zip)
