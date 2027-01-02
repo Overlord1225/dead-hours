@@ -13,15 +13,19 @@
 <div class="tape" aria-hidden="true"></div>
 <header><div class="wrap"><a class="brand" href="index.html"><img src="img/icon.png" alt="" width="36" height="36">Dead Hours</a><nav aria-label="Main"><a href="index.html" aria-current="page">Home</a><a href="host.html">Host a server</a><a href="support.html">Support</a></nav></div></header>
 <main id="main">
-<section class="hero"><div class="wrap">
+<section class="hero">
+<video id="hero-video" src="video/hero.mp4" poster="video/hero.webp" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+<div class="wrap">
 <h1><img src="img/logo.webp" alt="Dead Hours" width="560" height="533"></h1>
 <p class="lead">An original isometric zombie survival game for Android and Windows, inspired by the Philippines. Survive alone, or with others on servers the community hosts.</p>
-<p><a class="btn" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours.apk">Download for Android (APK)</a> <a class="btn" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours-windows.zip">Download for Windows (EXE)</a></p>
+<p class="downloads">
+<a class="btn btn-android" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours.apk"><span>Download for</span> Android <small>APK</small></a>
+<a class="btn btn-windows" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours-windows.zip"><span>Download for</span> Windows <small>EXE</small></a>
+</p>
 <p class="small">Android (64-bit ARM phones) and Windows.</p>
 <p class="small"><a href="#install">How to install</a></p>
+<button type="button" id="hero-toggle" class="tool" hidden>Play video</button>
 </div></section>
-
-<div class="view"><img src="img/view-suburb.webp" alt="The game world seen from above: suburb houses, shops and abandoned cars along worn roads" width="2000" height="300"></div>
 
 <section><div class="wrap">
 <h2>Stay alive</h2>
@@ -35,26 +39,33 @@
 </div>
 </div></section>
 
-<section><div class="wrap">
-<h2>See it played</h2>
-<div class="cards clips">
-<figure><video src="video/walk.mp4" poster="video/walk.webp" width="960" height="540" muted loop playsinline controls preload="none" aria-label="Gameplay video: a survivor walks a littered suburb road"></video><figcaption><strong>On foot</strong></figcaption></figure>
-<figure><video src="video/fight.mp4" poster="video/fight.webp" width="960" height="540" muted loop playsinline controls preload="none" aria-label="Gameplay video: a survivor with a bat fights a group of zombies"></video><figcaption><strong>Fight</strong></figcaption></figure>
-<figure><video src="video/drive.mp4" poster="video/drive.webp" width="960" height="540" muted loop playsinline controls preload="none" aria-label="Gameplay video: driving a car through the suburb"></video><figcaption><strong>Drive</strong></figcaption></figure>
-</div>
-</div></section>
+<div class="divider" aria-hidden="true"></div>
 
-<div class="view"><img src="img/view-city.webp" alt="The game world seen from above: weathered city apartment blocks, a pawnshop and derelict vehicles" width="2000" height="300"></div>
+<section id="screenshots"><div class="wrap">
+<h2>Screenshots</h2>
+<ul class="gallery">
+<li><a href="img/shot-night-city.webp" data-caption="Night falls"><img src="img/shot-night-city-sm.webp" alt="City street at night under a lamp, with zombies closing in" width="480" height="270" loading="lazy"><span>Night falls</span></a></li>
+<li><a href="img/shot-horde.webp" data-caption="The horde"><img src="img/shot-horde-sm.webp" alt="A survivor surrounded by a large horde on a city road" width="480" height="270" loading="lazy"><span>The horde</span></a></li>
+<li><a href="img/shot-zone-suburb.webp" data-caption="High-value zone"><img src="img/shot-zone-suburb-sm.webp" alt="A high-value zone with ambulances, tents and many zombies" width="480" height="270" loading="lazy"><span>High-value zone</span></a></li>
+<li><a href="img/shot-indoor-kitchen.webp" data-caption="Indoors"><img src="img/shot-indoor-kitchen-sm.webp" alt="Inside a suburb house, in a dim kitchen" width="480" height="270" loading="lazy"><span>Indoors</span></a></li>
+<li><a href="img/shot-night-mountain.webp" data-caption="Mountain night"><img src="img/shot-night-mountain-sm.webp" alt="Night in the mountain map, with zombies in the lamplight" width="480" height="270" loading="lazy"><span>Mountain night</span></a></li>
+<li><a href="img/shot-indoor-mountain.webp" data-caption="Shelter"><img src="img/shot-indoor-mountain-sm.webp" alt="Inside a dark house in the mountain map" width="480" height="270" loading="lazy"><span>Shelter</span></a></li>
+<li><a href="img/shot-zone-mountain.webp" data-caption="Water tank"><img src="img/shot-zone-mountain-sm.webp" alt="A mountain high-value zone with a water tank, a car and zombies" width="480" height="270" loading="lazy"><span>Water tank</span></a></li>
+<li><a href="img/shot-indoor-city.webp" data-caption="Behind walls"><img src="img/shot-indoor-city-sm.webp" alt="Inside a city house with the dark outside" width="480" height="270" loading="lazy"><span>Behind walls</span></a></li>
+</ul>
+</div></section>
 
 <section><div class="wrap">
 <h2>Three places to hold out</h2>
 <div class="cards maps">
-<figure><img src="img/map-suburb.webp" alt="Street map of Sampaguita City" width="600" height="600" loading="lazy"><figcaption><strong>Sampaguita City</strong> Suburb, 6 km</figcaption></figure>
-<figure><img src="img/map-city.webp" alt="Street map of Bayanihan Bay, with a river and coast" width="600" height="600" loading="lazy"><figcaption><strong>Bayanihan Bay</strong> City, 8 km</figcaption></figure>
-<figure><img src="img/map-ulap.webp" alt="Map of Hagdang Ulap, with mountain roads, rivers and forest" width="600" height="600" loading="lazy"><figcaption><strong>Hagdang Ulap</strong> Mountains, 8 km</figcaption></figure>
+<figure><a class="map-open" href="img/map-suburb-full.webp" data-map="suburb" data-name="Sampaguita City"><img src="img/map-suburb.webp" alt="Street map of Sampaguita City" width="600" height="600" loading="lazy"><span class="open-hint">Open map</span></a><figcaption><strong>Sampaguita City</strong> Suburb, 6 km</figcaption></figure>
+<figure><a class="map-open" href="img/map-city-full.webp" data-map="city" data-name="Bayanihan Bay"><img src="img/map-city.webp" alt="Street map of Bayanihan Bay, with a river and coast" width="600" height="600" loading="lazy"><span class="open-hint">Open map</span></a><figcaption><strong>Bayanihan Bay</strong> City, 8 km</figcaption></figure>
+<figure><a class="map-open" href="img/map-ulap-full.webp" data-map="ulap" data-name="Hagdang Ulap"><img src="img/map-ulap.webp" alt="Map of Hagdang Ulap, with mountain roads, rivers and forest" width="600" height="600" loading="lazy"><span class="open-hint">Open map</span></a><figcaption><strong>Hagdang Ulap</strong> Mountains, 8 km</figcaption></figure>
 </div>
 <p>The maps are built from real geography in OpenStreetMap data, under fictional names.</p>
 </div></section>
+
+<div class="divider" aria-hidden="true"></div>
 
 <section id="install"><div class="wrap narrow">
 <h2>How to install the APK</h2>
@@ -76,6 +87,26 @@
 <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Mountain heights: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (SRTM and others). Fonts under the <a href="fonts/OFL.txt">SIL Open Font License</a>.</p>
 <p><a href="https://github.com/Overlord1225/dead-hours">Source on GitHub</a></p>
 </div></footer>
+<div class="dock" id="dock" hidden>
+<a class="btn btn-android" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours.apk"><span>Download for</span> Android <small>APK</small></a>
+<a class="btn btn-windows" href="https://github.com/Overlord1225/dead-hours/releases/latest/download/DeadHours-windows.zip"><span>Download for</span> Windows <small>EXE</small></a>
+</div>
+<dialog id="map-view" aria-labelledby="map-name">
+<div class="bar"><h2 id="map-name"></h2>
+<button type="button" class="tool" data-zoom="in" aria-label="Zoom in">+</button>
+<button type="button" class="tool" data-zoom="out" aria-label="Zoom out">&minus;</button>
+<button type="button" class="tool" data-zoom="fit">Whole map</button>
+<button type="button" class="tool" data-close>Close</button></div>
+<div class="stage" id="stage" tabindex="0" aria-label="Map. Drag or use arrow keys to move, scroll or pinch to zoom."><div id="sheet"><img id="map-img" alt="" draggable="false"></div></div>
+<p class="legend"><i></i> High-value zone: better loot, far more zombies. Drag to move, pinch or scroll to zoom.</p>
+</dialog>
+<dialog id="shot-view" aria-label="Screenshot viewer">
+<div class="bar"><p id="shot-caption" aria-live="polite"></p><button type="button" class="tool" data-close>Close</button></div>
+<div class="shot"><img id="shot-img" alt=""></div>
+<div class="bar"><button type="button" class="tool" data-step="-1">&larr; Previous</button><button type="button" class="tool" data-step="1">Next &rarr;</button></div>
+</dialog>
 <script src="motion.js"></script>
+<script src="map-data.js"></script>
+<script src="viewer.js"></script>
 </body>
 </html>
