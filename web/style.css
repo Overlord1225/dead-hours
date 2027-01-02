@@ -13,7 +13,8 @@ a{color:#e4bc55;text-underline-offset:3px}
 a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:1rem;top:1rem;background:var(--ink);padding:.5rem;z-index:2}
-.tape{height:12px;background:repeating-linear-gradient(-45deg,var(--yellow) 0 16px,#14110e 16px 32px);opacity:.9}
+.tape{height:12px;overflow:hidden;opacity:.9}
+.tape::before{content:"";display:block;height:100%;margin-left:-46px;background:repeating-linear-gradient(-45deg,var(--yellow) 0 16px,#14110e 16px 32px)}
 header{background:var(--steel);border-bottom:2px solid var(--line)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;padding-block:.5rem}
 .brand,h1,h2,h3,.btn,nav,figcaption strong{font-family:Stencil,Impact,sans-serif;text-transform:uppercase;letter-spacing:.03em}
@@ -34,12 +35,14 @@ h3{font-size:1.4rem;margin:1.25rem 0 .4rem;color:#e4bc55}
 .hero .lead{max-width:38rem;margin-inline:auto}
 .btn{display:inline-block;background:var(--red);color:#f3ecda;border:3px solid var(--bone);padding:.75rem 1.6rem;font-size:1.6rem;font-weight:800;text-decoration:none;box-shadow:5px 5px 0 #000}
 .btn:hover{background:#b23034}
-.view{width:100%;height:clamp(170px,24vw,300px);object-fit:cover;border-block:4px solid #000}
+.view{overflow:hidden;border-block:4px solid #000}
+.view img{width:135%;max-width:none;height:clamp(170px,24vw,300px);object-fit:cover}
 .cards{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
 article,figure{margin:0;background:var(--steel);border:2px solid var(--line);padding:0 1rem}
 article{border-top:5px solid var(--yellow)}
 figure{padding:.4rem .4rem .8rem}
-figure img{width:100%}
+figure img,figure video{width:100%}
+video{display:block;height:auto;background:#000}
 figcaption{padding:.6rem .4rem 0}
 figcaption strong{display:block;font-size:1.5rem;line-height:1.1}
 li{margin:.35rem 0}
@@ -48,3 +51,15 @@ pre{background:#0e0d0b;border:1px solid var(--line);padding:.8rem;overflow-x:aut
 code{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 pre code{overflow-wrap:normal}
 footer{background:var(--steel);padding:1.25rem 0;font-size:.9rem;color:var(--dim);overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){
+ .view img{animation:pan 45s ease-in-out infinite alternate}
+ .hero h1 img{animation:float 6s ease-in-out infinite}
+ .tape::before{animation:slide 2s linear infinite}
+ .reveal{opacity:0;translate:0 2rem;transition:opacity .6s ease,translate .6s ease}
+ .reveal.shown{opacity:1;translate:none}
+}
+/* the picture is 135% wide, so 25.9% of its own width is the part off screen */
+@keyframes pan{to{transform:translateX(-25.9%)}}
+@keyframes float{50%{transform:translateY(-10px)}}
+/* 45.25px is one stripe pair measured along the strip */
+@keyframes slide{to{transform:translateX(45.25px)}}
