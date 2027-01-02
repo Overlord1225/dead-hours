@@ -74,7 +74,7 @@ func _check_use() -> void:
 	p.use_stack(_stack("crackers"))
 	await frames(5)
 	check("eating takes a while", p.hunger <= 20.0 and p.inv.count_of("crackers") == 2, str(p.hunger))
-	check("the ring is the eating state", p.Anim.STATES[p.pose_state] == "eat" and p.Anim.RING.has("eat"))
+	check("eating is the pose, and its percentage shows", p.Anim.STATES[p.pose_state] == "eat" and p.hud._vehicle.text.begins_with("Eating... "))
 	await seconds(p.Anim.seconds("eat") + 0.2)
 	check("eating feeds when the ring is full", p.hunger > 20.0 and p.inv.count_of("crackers") == 1)
 
@@ -99,11 +99,11 @@ func _check_use() -> void:
 	p.inv.add("raw_chicken", 1)
 	check("cooking takes 14 s, 35% faster", is_equal_approx(p.COOK_SECONDS, 14.0 / 1.35))
 	p.cook(idb.COOK[0])
-	await seconds(13.0)
+	await seconds(9.5)
 	check("nothing is cooked early", p.inv.count_of("raw_chicken") == 1 and p.inv.count_of("cooked_chicken") == 0
 		and p.Anim.STATES[p.pose_state] == "cook")
 	await seconds(1.3)
-	check("cooked after 14 s", p.inv.count_of("raw_chicken") == 0 and p.inv.count_of("cooked_chicken") == 1)
+	check("cooked after 10.4 s", p.inv.count_of("raw_chicken") == 0 and p.inv.count_of("cooked_chicken") == 1)
 
 	p.inv.add("raw_chicken", 1)
 	p.cook(idb.COOK[0])

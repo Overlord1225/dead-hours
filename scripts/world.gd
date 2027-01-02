@@ -60,6 +60,8 @@ const Mountain := preload("res://scripts/mountain.gd")
 const LIT_BUILDINGS := 4  # lit at once: the one the player is in and the three nearest
 const LIT_LIGHTS := 5  # with STREET_LIGHTS this makes the 8 that one mesh can take
 const LIGHT_KEEP := 3.0  # m
+const WET_DAY_REACH := 1.5  # m: in rain by day only a building the player is in, or at the door of, is lit
+const LOW_LIT_LIGHTS := 2  # low graphics: at night one building, and one street light
 const PEEK_RADIUS := 3.2  # m of the view around the player that trees do not cover
 const TREE_SHADE := 1.4  # m from a trunk that still counts as under its leaves
 const WALL_T := 0.3
@@ -78,6 +80,8 @@ const LIGHTNING_FLASH := 0.25  # seconds a lightning flash lasts
 const VEHICLE_ENTER_RANGE := 8.0  # metres from the vehicle centre to get in
 const GENERATOR_RANGE := 22.0
 const AUTOSAVE_SECONDS := 60.0
+const REFILL_HOURS := 7 * 24.0  # game hours an emptied container stays empty, with the "refill" rule on
+const REFILL_CLEAR := 100.0  # m: no refill while a player is this near
 
 const ROOM_COLORS := {
 	"kitchen": Color(0.45, 0.42, 0.38), "bedroom": Color(0.38, 0.3, 0.3), "living": Color(0.34, 0.28, 0.2),
@@ -100,6 +104,7 @@ var player_colors := {}  # host: uid -> index into PlayerColors.COLORS (saved)
 var peer_colors := {}  # peer id -> that index, on every peer, of those in the game
 var door_barricade := {}  # door id -> int barricade hp
 var door_locks := {}  # door id -> bool, over what the seed says
+var broken_locks := {}  # door id -> true: pried open, it can never be locked again
 var window_broken := {}  # window id (windows.gd) -> bool, only for windows someone changed
 var window_bars := {}  # window id -> int hp of the boards
 const STREET_LIGHTS := 3
@@ -109,7 +114,8 @@ var window_gone := {}  # window id -> true, frame smashed out for good
 var window_hp := {}  # window id -> blows its glass still takes from zombies (host only)
 var door_hp := {}  # door id -> int (host only)
 ## Host only. Container id -> {items: Array of stacks, and once the container has been opened: kind, table, tags,
-## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision).
+## pos [x, z]}. Nothing refills: a looted container stays empty (Phase 7 decision), unless the "refill" rule is on
+## (_refill_containers). Then also {stock, emptied: game hour it was found empty, fills: times refilled}.
 var container_state := {}
 var container_meta := {}  # id -> {kind, table, tags, pos, floor} of containers in loaded chunks (set by the chunk builder)
 var _empty_seen := {}  # client side: container id -> true once it was seen empty (it never refills, but a player can store in it)
@@ -211,6 +217,10 @@ var _walls_count := -1
 var _warmed := 0  # zombie looks made while loading (_warm_up)
 var _warm: Node3D
 var _leaving: Array = []  # chunks out of reach, unloaded one a frame
+var _fine := {}  # host only: [building, floor] -> the close path grid of it (_fine_path), dropped when chunks change
+const FINE := 0.5  # m, a cell of the close path grid
+const FINE_RADIUS := 0.32  # m, what a body takes up in it: a zombie's, less a little
+const FINE_REACH := 3.0  # m round a building that its close grid covers, to get to a door
 var _next_grid := {}  # the path grid being made for a player who crossed into another chunk (_sync_grids), empty when none
 var _was_gone := false  # a building was opened up at the last look
 var _looked := Vector2.ZERO  # _toward at the last look
@@ -367,7 +377,7 @@ func _build_environment() -> void:
 	add_child(we)
 
 	_sun = DirectionalLight3D.new()
-	_sun.shadow_enabled = Settings.shadows  # costly on phones, so off by default; see Settings
+	_sun.shadow_enabled = Settings.shadows and not Settings.low_graphics  # costly on phones, so off by default
 	add_child(_sun)
 
 	_rain = CPUParticles3D.new()
@@ -431,7 +441,7 @@ func _tick_lightning(delta: float) -> void:
 
 
 func _apply_settings() -> void:
-	_sun.shadow_enabled = Settings.shadows
+	_sun.shadow_enabled = Settings.shadows and not Settings.low_graphics
 
 
 func _mat(color: Color) -> StandardMaterial3D:
@@ -678,6 +688,7 @@ func _finish_chunk() -> void:
 	_set_weights(_work["weighted"], 4.0)
 	_set_upper(_work["upper"], true)
 	_chunks[c] = chunk
+	_fine.clear()
 	_built_at[c] = Engine.get_physics_frames()
 	chunk_stats["built"] += 1
 	if multiplayer.is_server():
@@ -744,11 +755,12 @@ func _haunt(c: Vector2i) -> void:
 	for b in buildings:  # a high-value building is never empty, and holds several
 		spots.append_array(ZONES.indoor_spots(GameState.world_seed, [b], c,
 			(1.0 if b.has("high_value") else ZONES.INDOOR_CHANCE) * mult, free, int(b.get("indoor", 1))))
-	var cap := GameState.zombie_cap(mult)
 	var count := get_tree().get_nodes_in_group("zombies").size()
 	var players := get_tree().get_nodes_in_group("players")
 	var at: Array = buildings.filter(func(b): return b.has("high_value")) \
 		.map(func(b): return Vector3(b["full"].position.x, 0.0, b["full"].position.y))
+	var areas := ZONES.areas(players.map(func(p): return p.position)).size()
+	var cap := mini(GameState.zombie_cap(mult) * maxi(areas, 1), GameState.ZOMBIE_LIMIT)
 	cap = _zone_cap(at, cap, mult)
 	for pos in spots:
 		if count >= cap:
@@ -773,6 +785,7 @@ func _add_zombie(pos: Vector3, lurking := false) -> Node:
 
 func _unload_chunk(c: Vector2i) -> void:
 	var chunk: Node3D = _chunks[c]
+	_fine.clear()
 	_set_cells(chunk.get_meta("solid"), false)
 	_set_weights(chunk.get_meta("weighted"), 1.0)
 	_set_upper(chunk.get_meta("upper"), false)
@@ -1030,7 +1043,14 @@ func _behind_building(pos: Vector3) -> bool:
 ## The phone renderer gives one mesh 8 real lights at most, and which ones changes as the view moves: pools of light
 ## would blink and be cut off. So only the building the local player is in and the nearest others are lit.
 func _update_building_lights() -> void:
-	var dark := GameState.daylight() < 0.55 or GameState.is_wet_weather()
+	var night := GameState.daylight() < 0.55
+	var dark := night or GameState.is_wet_weather()
+	var low: bool = Settings.low_graphics
+	# Real lights are what rain costs: by day they are kept to where the player is, and low graphics has none.
+	if low and not night:
+		dark = false
+	var most := LOW_LIT_LIGHTS if low else LIT_LIGHTS
+	var most_buildings := 1 if low else LIT_BUILDINGS
 	var lp := local_player()
 	var ranked: Array = []  # [distance, height apart, light]
 	for l in get_tree().get_nodes_in_group("bldg_lights"):
@@ -1045,6 +1065,9 @@ func _update_building_lights() -> void:
 		var far := at.distance_to(at.clamp(full.position, full.end))
 		if l.visible:
 			far -= LIGHT_KEEP  # a lit one stays until another is clearly nearer
+		if not night and far > WET_DAY_REACH:
+			l.visible = false
+			continue
 		ranked.append([far, absf(l.global_position.y - 2.0 - lp.position.y), l])
 	ranked.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	var buildings := {}  # those lit
@@ -1052,7 +1075,7 @@ func _update_building_lights() -> void:
 	for e in ranked:
 		var l: OmniLight3D = e[2]
 		var full: Rect2 = l.get_meta("full")
-		var lit: bool = on < LIT_LIGHTS and (buildings.has(full) or buildings.size() < LIT_BUILDINGS)
+		var lit: bool = on < most and (buildings.has(full) or buildings.size() < most_buildings)
 		l.visible = lit
 		if lit:
 			buildings[full] = true
@@ -1080,7 +1103,7 @@ func _update_street_lights() -> void:
 		add_child(light)
 		_street_lamps.append(light)
 	for i in _street_lamps.size():
-		_street_lamps[i].visible = lit and i < heads.size()
+		_street_lamps[i].visible = lit and i < heads.size() and (i == 0 or not Settings.low_graphics)
 		if _street_lamps[i].visible:
 			_street_lamps[i].position = heads[i] + Vector3(0, -1.4, 0)
 
@@ -1141,6 +1164,8 @@ func _grid_step(g: Dictionary) -> bool:
 			a.fill_solid_region(a.region, true)
 		floors.append(a)
 		if floors.size() == 3:
+			for b in built.values():  # what players built before this grid; later ones mark themselves (_add_built)
+				_mark_cells(floors[0], _built_cells(b["type"], b["pos"], b["rot"]), true)
 			g["todo"] = _chunks.keys()  # from now on _all_grids has it, so later ones are not missed
 		return false
 	if g["todo"].is_empty():
@@ -1254,15 +1279,15 @@ func find_path(from: Vector3, to: Vector3) -> Array:
 		var next := _best_flight(here if up else here - 1, up, pos, to)
 		if next.is_empty():
 			break
-		if not _leg(out, floors[here], pos, _flight_end(next, not up, floors)):
+		if not _leg(out, floors[here], here, pos, _flight_end(next, not up, floors)):
 			return out
 		pos = _flight_end(next, up, floors)
 		here += 1 if up else -1
 		out.append(pos)
 
 	if goal_flight.is_empty():
-		out.append_array(_floor_path(floors[here], _cell(pos), _cell(to)))
-	elif _leg(out, floors[here], pos, _flight_end(goal_flight, here > int(goal_flight["floor"]), floors)):
+		out.append_array(_way_across(floors[here], here, pos, to))
+	elif _leg(out, floors[here], here, pos, _flight_end(goal_flight, here > int(goal_flight["floor"]), floors)):
 		out.append(Vector3(to.x, 0.0, to.z))
 	return out
 
@@ -1280,6 +1305,17 @@ func _flight_end(s: Dictionary, top: bool, floors: Array) -> Vector3:
 		if a.is_in_boundsv(_cell(p)) and not a.is_point_solid(_cell(p)):
 			return p
 	return places[0]
+
+
+## Where one who falls down flight `s` comes to lie: a free place at its foot, at that floor's height.
+func stair_foot(s: Dictionary) -> Vector3:
+	var ends := _end_places(s, false)
+	var at: Vector3 = ends[0]
+	for id in _grids:
+		if _grids[id]["astar"][0].is_in_boundsv(_cell(at)):
+			at = _flight_end(s, false, _grids[id]["astar"])
+			break
+	return Vector3(at.x, int(s["floor"]) * GEOM.STOREY, at.z)
 
 
 ## The three cell centres across one end of flight `s`, the middle one first.
@@ -1321,10 +1357,10 @@ func _best_flight(low: int, up: bool, from: Vector3, to: Vector3) -> Dictionary:
 
 
 ## Appends the way across one floor to the flight end `end`. False if it cannot be reached.
-func _leg(out: Array, astar: AStarGrid2D, from: Vector3, end: Vector3) -> bool:
+func _leg(out: Array, astar: AStarGrid2D, f: int, from: Vector3, end: Vector3) -> bool:
 	var a := _cell(from)
 	var b := _cell(end)
-	var path := _floor_path(astar, a, b)
+	var path := _way_across(astar, f, from, end)
 	out.append_array(path)
 	if not path.is_empty() and path[-1] == end:
 		return true
@@ -1332,6 +1368,83 @@ func _leg(out: Array, astar: AStarGrid2D, from: Vector3, end: Vector3) -> bool:
 		out.append(end)
 		return true
 	return false
+
+
+## Waypoints across floor `f` from `from` to `to`. Furniture and stair walls can shut a gap on the 1 m grid that a
+## body gets through (a landing behind a counter), so a way that stops short of a place in a building is looked for
+## again on the close grid of that building.
+func _way_across(astar: AStarGrid2D, f: int, from: Vector3, to: Vector3) -> Array:
+	var b := _cell(to)
+	var path := _floor_path(astar, _cell(from), b)
+	var last := _cell(from) if path.is_empty() else _cell(path[-1])
+	if maxi(absi(last.x - b.x), absi(last.y - b.y)) <= 1:
+		return path
+	var close := _fine_path(f, from, to)
+	return path if close.is_empty() else close
+
+
+## Waypoints on the close grid of the building at `to`, ending at `to`. From inside a building `to` is not in, the
+## way is to the edge of its grid nearest `to`, so that one can get back out. Empty if neither, or there is no way.
+func _fine_path(f: int, from: Vector3, to: Vector3) -> Array:
+	var rect := building_at(to)
+	var goal := to
+	var leaving := not rect.has_area() or not rect.grow(FINE_REACH).has_point(Vector2(from.x, from.z))
+	if leaving:
+		rect = building_at(from)
+		if not rect.has_area():
+			return []
+		var edge := rect.grow(FINE_REACH - FINE)
+		goal = Vector3(clampf(to.x, edge.position.x, edge.end.x), to.y, clampf(to.z, edge.position.y, edge.end.y))
+	var key := [rect, f]
+	if not _fine.has(key):
+		_fine[key] = _make_fine(rect.grow(FINE_REACH), f)
+	var a: AStarGrid2D = _fine[key]
+	var ends: Array[Vector2i] = []
+	for p: Vector3 in [from, goal]:
+		var span := 4 if leaving and ends.size() == 1 else 1  # the edge may be taken by a wall next door
+		var at := Vector2i((Vector2(p.x, p.z) / FINE).floor())
+		var best := Vector2i.ZERO
+		var near := INF
+		for x in range(-span, span + 1):
+			for z in range(-span, span + 1):
+				var c := at + Vector2i(x, z)
+				var d := ((Vector2(c) + Vector2(0.5, 0.5)) * FINE).distance_to(Vector2(p.x, p.z))
+				if d < near and a.is_in_boundsv(c) and not a.is_point_solid(c):
+					near = d
+					best = c
+		if near == INF:
+			return []
+		ends.append(best)
+	var ids := a.get_id_path(ends[0], ends[1])
+	if ids.is_empty():
+		return []
+	var out: Array = []
+	for i in range(1, ids.size()):
+		out.append(Vector3((ids[i].x + 0.5) * FINE, 0.0, (ids[i].y + 0.5) * FINE))
+	if not leaving:
+		out.append(Vector3(to.x, 0.0, to.z))
+	return out
+
+
+## Solid where a body does not fit among the walls and furniture of floor `f`. What can be bashed is left open.
+func _make_fine(area: Rect2, f: int) -> AStarGrid2D:
+	var a := AStarGrid2D.new()
+	var low := Vector2i((area.position / FINE).floor())
+	a.region = Rect2i(low, Vector2i((area.end / FINE).ceil()) - low)
+	a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	a.update()
+	var shape := CapsuleShape3D.new()
+	shape.radius = FINE_RADIUS
+	shape.height = 1.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	var space := get_world_3d().direct_space_state
+	for x in range(a.region.position.x, a.region.end.x):
+		for z in range(a.region.position.y, a.region.end.y):
+			query.transform.origin = Vector3((x + 0.5) * FINE, f * GEOM.STOREY + 1.0, (z + 0.5) * FINE)
+			if space.intersect_shape(query).any(func(h): return h["collider"] is StaticBody3D and not h["collider"].has_meta("bash_id")):
+				a.set_point_solid(Vector2i(x, z), true)
+	return a
 
 
 ## Waypoints on one floor's grid, excluding the start cell.
@@ -1395,7 +1508,7 @@ func _client_ready(uid: String, player_name: String, code: String = "") -> void:
 	_gone_state.rpc_id(id, door_gone, window_gone)
 	_window_state.rpc_id(id, window_broken, window_bars)
 	_wrecks_opened.rpc_id(id, container_state.keys().filter(func(c): return str(c).begins_with("wreck_")))
-	_door_lock_state.rpc_id(id, door_locks)
+	_door_lock_state.rpc_id(id, door_locks, broken_locks)
 	for vid in _vehicle_nodes:
 		_stream_vehicle.rpc_id(id, vid, true)
 	var saved: Dictionary = saved_players.get(uid, {})
@@ -1804,6 +1917,7 @@ func request_break(id: String, how: String) -> void:
 	noise(d.global_position, BreakIn.NOISE[how])
 	match how:
 		"pry":
+			_apply_lock_broken.rpc(id)
 			_apply_door.rpc(id, true, 0)
 		"pick":
 			_apply_door_lock.rpc(id, false)
@@ -1855,11 +1969,16 @@ func request_lock(id: String, on: bool) -> void:
 		return
 	var p := entities.get_node_or_null(str(_sender()))
 	var d := _find_door(id)
-	if p == null or d == null or p.dead or door_info(id)["open"] or not is_indoors(p.position) \
+	if p == null or d == null or p.dead or door_info(id)["open"] or not is_indoors(p.position) or on and broken_locks.has(id) \
 			or not GEOM.same_level(p.position.y, d.global_position.y) \
 			or p.position.distance_to(d.global_position) > BreakIn.REACH + 1.0:
 		return
 	_apply_door_lock.rpc(id, on)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_lock_broken(id: String) -> void:
+	broken_locks[id] = true
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1873,8 +1992,9 @@ func _apply_door_lock(id: String, on: bool) -> void:
 
 
 @rpc("authority", "reliable")
-func _door_lock_state(locks: Dictionary) -> void:
+func _door_lock_state(locks: Dictionary, broken: Dictionary) -> void:
 	door_locks = locks
+	broken_locks = broken
 	for d in get_tree().get_nodes_in_group("doors"):
 		var info := door_info(d.id)
 		d.apply_state(info["open"], info["barricade"], true, info["locked"])
@@ -1949,6 +2069,7 @@ func noise(pos: Vector3, radius: float) -> void:
 	var mult := float(Rules.SENSE["hearing"][Net.rules["hearing"]])
 	var space := get_world_3d().direct_space_state
 	var ear := Vector3(0, 1.0, 0)
+	radius *= Senses.NOISE_DRAW
 	for z in get_tree().get_nodes_in_group("zombies"):
 		var d: float = z.position.distance_to(pos)
 		if not Senses.hears(d, radius, mult, false):
@@ -2400,12 +2521,11 @@ func open_container(cid: String, table: String) -> void:
 	if not meta.is_empty():
 		table = str(meta["table"])  # the host's data wins over what the client sent
 	if not container_state.has(cid):
-		var rng := RandomNumberGenerator.new()
-		rng.seed = absi(GameState.world_seed ^ cid.hash()) + 1
-		var items: Array = ItemDB.roll_loot(table, rng, _scarcity(), meta.get("tags", []))
+		var at := Vector3.INF
 		if not meta.is_empty():
-			var at: Vector2 = meta["pos"]
-			Medicine.apply(map, GameState.world_seed, cid, Vector3(at.x, int(meta["floor"]) * GEOM.STOREY, at.y), items)
+			var mp0: Vector2 = meta["pos"]
+			at = Vector3(mp0.x, int(meta["floor"]) * GEOM.STOREY, mp0.y)
+		var items := _fill(cid, table, meta.get("tags", []), meta.get("stock", []), at, 0)
 		for kid in key_slots.get(cid, []):
 			items.append(ItemDB.make_stack(str(kid), 1))  # a vehicle key hidden here
 		key_slots.erase(cid)
@@ -2421,9 +2541,52 @@ func open_container(cid: String, table: String) -> void:
 		st["table"] = meta["table"]
 		st["tags"] = meta["tags"]
 		st["pos"] = [mp.x, mp.y]
+		if not meta.get("stock", []).is_empty():
+			st["stock"] = meta["stock"]
 	if str(meta.get("kind", st.get("kind", ""))) in CONTAINER_SCRIPT.STORABLE:
 		st["cap"] = CONTAINER_SCRIPT.FURNITURE_CAP  # also one searched before furniture could hold things
 	_send_container(_sender(), cid)
+
+
+## What container `cid` is filled with: a roll of its table, then what it must hold. `at` is Vector3.INF if not
+## known, `fills` counts the refills so that each one rolls anew.
+func _fill(cid: String, table: String, tags: Array, stock: Array, at: Vector3, fills: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = absi(GameState.world_seed ^ (cid if fills == 0 else "%s#%d" % [cid, fills]).hash()) + 1
+	var items: Array = ItemDB.roll_loot(table, rng, _scarcity(), tags)
+	if at != Vector3.INF:
+		Medicine.apply(map, GameState.world_seed, cid, at, items)
+	for want in stock:
+		ItemDB.add_to_stacks(items, str(want[0]), int(want[1]), 0)
+	return items
+
+
+## Host, with the "refill" rule on: a searched container of the map that has been emptied fills up again, never
+## while a player is near. One that still holds something is left alone: it may be what a player stored.
+func _refill_containers() -> void:
+	if not Net.rules["refill"]:
+		return
+	var now := GameState.abs_hours()
+	for cid: String in container_state:
+		var st: Dictionary = container_state[cid]
+		if cid.begins_with("s_") or str(st.get("table", "")) == "" or not st.has("pos"):
+			continue
+		if not st["items"].is_empty():
+			st.erase("emptied")
+			continue
+		if not st.has("emptied"):
+			st["emptied"] = now
+		if now - float(st["emptied"]) < REFILL_HOURS or _player_within(Vector2(st["pos"][0], st["pos"][1]), REFILL_CLEAR):
+			continue
+		st.erase("emptied")
+		st["fills"] = int(st.get("fills", 0)) + 1
+		st["items"] = _fill(cid, st["table"], st.get("tags", []), st.get("stock", []),
+			Vector3(st["pos"][0], 0.0, st["pos"][1]), st["fills"])
+		_forget_empty.rpc(cid)
+
+
+func _player_within(at: Vector2, radius: float) -> bool:
+	return get_tree().get_nodes_in_group("players").any(func(p): return Vector2(p.position.x, p.position.z).distance_to(at) <= radius)
 
 
 ## Sends a container's contents to one player. `cap` is the carrying capacity in kg of player storage and searchable furniture, 0 otherwise.
@@ -2491,6 +2654,42 @@ func take_from_container(cid: String, idx: int, count: int = -1, expect_id: Stri
 	_send_container(who, cid)
 	_share_container(who, cid)
 	_after_take(cid)
+
+
+## A player eats, drinks or takes one out of a storage without carrying it. If someone else got it first, nothing happens.
+@rpc("any_peer", "call_local", "reliable")
+func use_from_container(cid: String, item_id: String, t: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var who := _sender()
+	if not _can_reach_container(who, cid) or str(ItemDB.info(item_id).get("type", "")) not in ["food", "drink", "medical"]:
+		return
+	var arr: Array = container_state.get(cid, {}).get("items", [])
+	for i in arr.size():
+		var s: Dictionary = arr[i]
+		if str(s["id"]) != item_id or not is_equal_approx(float(s.get("t", 0.0)), t):
+			continue
+		var dur := int(s["dur"])
+		s["count"] = int(s["count"]) - 1
+		if int(s["count"]) <= 0:
+			arr.remove_at(i)
+		if item_id in ["water_bottle", "dirty_water", "dirty_tap_water"]:  # the empty takes its place
+			if int(s["count"]) <= 0:
+				arr.insert(i, ItemDB.make_stack("water_bottle_empty", 1))
+			else:
+				ItemDB.add_to_stacks(arr, "water_bottle_empty", 1, 0)
+		_used_from_container.rpc_id(who, item_id, dur, t)
+		_show_container.rpc_id(who, cid, arr, float(container_state[cid].get("cap", 0.0)), true)  # redrawn only if open
+		_share_container(who, cid)
+		_after_take(cid)
+		return
+
+
+@rpc("authority", "call_local", "reliable")
+func _used_from_container(item_id: String, dur: int, t: float) -> void:
+	var p := local_player()
+	if p:
+		p.used_from_storage(item_id, dur, t)
 
 
 ## Take everything that fits in `free` kg (the player's spare carrying weight), optionally one category only.
@@ -3708,6 +3907,12 @@ func _norm_container(v) -> Dictionary:
 		d["kind"] = str(v.get("kind", ""))
 		d["table"] = str(v.get("table", ""))
 		d["tags"] = (v.get("tags", []) as Array).map(func(t): return str(t))
+	if v.has("stock"):
+		d["stock"] = (v["stock"] as Array).map(func(s): return [str(s[0]), int(s[1])])
+	if v.has("emptied"):
+		d["emptied"] = float(v["emptied"])
+	if v.has("fills"):
+		d["fills"] = int(v["fills"])
 	return d
 
 
@@ -3740,7 +3945,7 @@ func _save_data() -> Dictionary:
 		"game": Net.GAME_VERSION, "name": Net.player_name, "played": roundi(played),
 		"version": SaveSystem.SAVE_VERSION, "map": GameState.map_name, "map_rev": map.rev, "map_hash": map.data_hash, "seed": GameState.world_seed, "day": GameState.day, "time": GameState.time,
 		"weather": GameState.weather, "weather_until": GameState.weather_until, "beds": beds, "bag_owners": bag_owners,
-		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "windows": window_broken, "window_bars": window_bars,
+		"doors": door_state, "barricades": door_barricade, "locks": door_locks, "broken_locks": broken_locks, "windows": window_broken, "window_bars": window_bars,
 		"doors_gone": door_gone, "windows_gone": window_gone,
 		"containers": container_state,
 		"ground": g, "built": bl, "corpses": bodies, "vehicles": veh, "pumps": pump_state, "horde_at": horde.next_at, "key_slots": key_slots, "keys_hidden": keys_hidden.keys(), "stone_chunks": stone_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "haunted_chunks": haunted_chunks.keys().map(func(c: Vector2i): return [c.x, c.y]), "seen_cars": seen_cars.keys(), "players": saved_players, "names": seen_names, "next_id": _next_id,
@@ -3786,6 +3991,7 @@ func _load_save(data: Dictionary) -> void:
 		last_bags[str(k)] = int(data["last_bags"][k])
 	door_state = data.get("doors", {})
 	door_locks = data.get("locks", {})
+	broken_locks = data.get("broken_locks", {})
 	door_barricade = {}
 	for k in data.get("barricades", {}):
 		door_barricade[k] = int(data["barricades"][k])
@@ -3805,6 +4011,8 @@ func _load_save(data: Dictionary) -> void:
 	ground = {}
 	for k in data.get("ground", {}):
 		var e: Dictionary = data["ground"][k]
+		if ItemDB.info(str(e["id"])).is_empty():
+			continue  # an item this version does not have
 		ground[int(k)] = {"id": str(e["id"]), "count": int(e["count"]), "dur": ItemDB.valid_dur(str(e["id"]), int(e["dur"])), "pos": _arr_to_vec(e["pos"]), "t": float(e.get("t", 0.0))}
 	built = {}
 	for k in data.get("built", {}):
@@ -3921,7 +4129,7 @@ func _build_splashes() -> void:
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.09
 	ring.outer_radius = 0.105
-	ring.rings = 10
+	ring.rings = 6
 	ring.ring_segments = 3
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -3935,14 +4143,17 @@ func _build_splashes() -> void:
 
 ## Only on a change: setting the amount restarts every drop, so none would fall far.
 func _update_rain() -> void:
-	if GameState.weather == _rain_weather:
+	var low: bool = Settings.low_graphics
+	var now := GameState.weather + (" low" if low else "")
+	if now == _rain_weather:
 		return
-	_rain_weather = GameState.weather
+	_rain_weather = now
 	var wet: bool = GameState.is_wet_weather()
 	if wet:
-		_rain.amount = 350 if _rain_weather == "rain" else 700
+		var drops := 350 if GameState.weather == "rain" else 700
+		_rain.amount = drops / 2 if low else drops
 	_rain.emitting = wet
-	_splashes.emitting = wet
+	_splashes.emitting = wet and not low
 
 func _process(delta: float) -> void:
 	_tick_lightning(delta)
@@ -3990,6 +4201,7 @@ func _process(delta: float) -> void:
 	if _tick_timer <= 0.0:
 		_tick_timer = 5.0
 		_world_tick()
+		_refill_containers()
 	_autosave_timer -= delta
 	if _autosave_timer <= 0.0:
 		_autosave_timer = AUTOSAVE_SECONDS
@@ -4183,7 +4395,11 @@ func _physics_process(delta: float) -> void:
 		return
 	var zeds := get_tree().get_nodes_in_group("zombies")
 	var mult := float(Rules.DIFFICULTY[Net.rules["difficulty"]]["zombies"])
-	var cap := _zone_cap(players, GameState.zombie_cap(mult), mult)
+	var limits := _area_limits(players, mult)
+	var cap := 0
+	for area in limits:
+		cap += int(area["cap"])
+	cap = mini(cap, GameState.ZOMBIE_LIMIT)
 	var positions: Array = []
 	for z in zeds:
 		positions.append(z.position)
@@ -4194,9 +4410,23 @@ func _physics_process(delta: float) -> void:
 			zeds[far].queue_free()
 			positions.remove_at(far)
 	var spots: Array = ZONES.plan(map, players, positions, cap, GameState.is_night(), _rng, 2,
-		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell), mult)
+		func(cell: Vector2i) -> bool: return _chunks.has(MAP.chunk_of(Vector3(cell.x, 0, cell.y))) and not is_solid_cell(cell), mult, limits)
 	for pos in spots:
 		_add_zombie(pos, _rng.randf() < ZONES.LURK_SHARE)
+
+
+## Each separated player area gets its own cap; together they stay within the limit, shared evenly when over it.
+func _area_limits(players: Array, mult: float) -> Array:
+	var out: Array = []
+	var total := 0
+	for group in ZONES.areas(players):
+		var cap := _zone_cap(group, GameState.zombie_cap(mult), mult)
+		out.append({"players": group, "cap": cap})
+		total += cap
+	if total > GameState.ZOMBIE_LIMIT:
+		for area in out:
+			area["cap"] = mini(area["cap"], GameState.ZOMBIE_LIMIT / out.size())
+	return out
 
 
 ## The cap near a high-value zone: never under the zone's own number, so that it is crowded from the first day.
@@ -4205,7 +4435,7 @@ func _zone_cap(at: Array, cap: int, mult: float) -> int:
 		var near: Rect2 = zone["area"].grow(ZONES.VIEW_DIST)
 		if at.any(func(p): return near.has_point(Vector2(p.x, p.z))):
 			cap = maxi(cap, roundi(float(zone["zombies"]) * mult))
-	return cap
+	return mini(cap, GameState.ZOMBIE_LIMIT)
 
 
 ## Kicked, banned or refused: back to the menu, which shows Net.notice.
@@ -4213,7 +4443,25 @@ func _on_rejected(_reason: String) -> void:
 	_to_menu.call_deferred()
 
 
+## Client: leaves the host and has the menu join it again, for a link that went stale in the background.
+func rejoin() -> void:
+	if _going:
+		return
+	_going = true
+	remember_world()
+	Net.rejoin = true
+	process_mode = Node.PROCESS_MODE_DISABLED  # no more frames for this world: its link is gone
+	if multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()  # tells a host that still holds the old link
+	_to_menu.call_deferred()
+
+
 func _on_server_disconnected() -> void:
+	if guard.was_away():
+		rejoin()
+		return
+	if _going and Net.rejoin:
+		return
 	remember_world()
 	Net.notice = "The host disconnected."
 	_to_menu()

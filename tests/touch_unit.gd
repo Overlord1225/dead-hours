@@ -100,9 +100,10 @@ func _run() -> void:
 	root.get_node("/root/GameState").map_name = "lab"
 	settings = root.get_node("/root/Settings")
 	for key in ["button_pos", "button_size", "left_handed", "joystick_size", "stick_shown", "attack_shown", "view_yaw",
-			"lock_stick", "drive_swapped"]:
+			"lock_stick", "drive_swapped", "stick_pos"]:
 		kept[key] = settings.get(key)
 	settings.button_pos = {}
+	settings.stick_pos = []
 	settings.button_size = 1.0
 	settings.left_handed = false
 	settings.joystick_size = 1.0
@@ -325,8 +326,14 @@ func _run() -> void:
 ## ring, and nothing on a place the HUD keeps, at any button size, right or left handed.
 func _check_places() -> void:
 	var view: Vector2 = c.get_viewport_rect().size
-	var want := {"attack": Vector2(130, 130), "use": Vector2(422, 290), "reload": Vector2(335, 130),
-		"weapon": Vector2(275, 275), "sneak": Vector2(130, 335)}
+	var want := {"attack": Vector2(200, 175), "use": Vector2(476, 267), "reload": Vector2(370, 163),
+		"weapon": Vector2(325, 300), "sneak": Vector2(188, 345)}
+	for pair in [["attack", "reload"], ["attack", "sneak"], ["attack", "weapon"], ["reload", "weapon"], ["weapon", "sneak"],
+			["weapon", "use"], ["reload", "use"]]:
+		var a: Dictionary = c.button_at(pair[0], view)
+		var b: Dictionary = c.button_at(pair[1], view)
+		var space: float = a["pos"].distance_to(b["pos"]) - a["r"] - b["r"]
+		check("%s and %s are evenly spaced" % pair, absf(space - 30.0) <= 2.0, "%.0f" % space)
 	for name in want:
 		check("%s is in its default place" % name, c.button_at(name, view)["pos"] == view - want[name], str(c.button_at(name, view)))
 	var editor = load("res://scripts/layout_editor.gd")
@@ -336,14 +343,15 @@ func _check_places() -> void:
 				settings.left_handed = left
 				settings.button_size = size
 				var run: Dictionary = c.button_at("run", screen)
-				var at := Vector2(screen.x - 110.0 if left else 110.0, screen.y - 400.0)
+				# Left handed it stands left of the pause, chat and menu column.
+				var at := Vector2(minf(screen.x - 110.0, screen.x + editor.PAUSE_AT.position.x - run["r"] - 6.0) if left else 110.0, screen.y - 405.0)
 				var bad: Array = []
-				if run["pos"] != at:
+				if not run["pos"].is_equal_approx(at):
 					bad.append("RUN at %s" % run["pos"])
-				if run["pos"].distance_to(Vector2(screen.x - 200.0 if left else 200.0, screen.y - 200.0)) < run["r"] + 100.0:
+				if run["pos"].distance_to(Vector2(screen.x - 260.0 if left else 260.0, screen.y - 230.0)) < run["r"] + 100.0:
 					bad.append("RUN on the stick")
 				var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(screen.x, 0), r.size))
-				taken.append_array([editor.CHAT_AT, editor.BARS_AT])
+				taken.append_array([Rect2(editor.CHAT_AT.position + Vector2(screen.x, 0), editor.CHAT_AT.size), editor.BARS_AT])
 				for name in c.BUTTONS:
 					var b: Dictionary = c.button_at(name, screen)
 					for r: Rect2 in taken:
@@ -409,7 +417,7 @@ func _check_layouts() -> void:
 	var lost: Array = []
 	for view: Vector2 in views:
 		var taken: Array = [editor.PAUSE_AT, editor.BAG_AT, editor.MAP_AT].map(func(r): return Rect2(r.position + Vector2(view.x, 0), r.size))
-		taken.append_array([editor.CHAT_AT, editor.BARS_AT])
+		taken.append_array([Rect2(editor.CHAT_AT.position + Vector2(view.x, 0), editor.CHAT_AT.size), editor.BARS_AT])
 		for left in [false, true]:
 			for size in [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]:
 				for moved: Dictionary in moves:
@@ -659,9 +667,20 @@ func _check_world() -> void:
 func _check_eye() -> void:
 	var eye = c.get_node("Eye")
 	eye.set_process(false)
-	check("the eye sits beside the bars, clear of the chat button",
-		eye.AT.x - eye.HALF.x >= 362.0 and eye.AT.x + eye.HALF.x <= load("res://scripts/layout_editor.gd").CHAT_AT.position.x,
-		str(eye.AT))
+	var needs_were: bool = settings.always_needs
+	var view_was: Vector2i = root.size
+	for size: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720)]:
+		root.size = size
+		for on in [true, false]:
+			settings.always_needs = on
+			await frames(3)
+			var seen := Rect2(eye.spot() - eye.HALF, eye.HALF * 2.0)
+			var under: Array = [p.hud._health, p.hud._stamina, p.hud._needs, p.hud._chat_btn, p.hud._clock.get_parent().get_parent(),
+				p.hud.minimap.small].filter(func(n): return seen.intersects(n.get_global_rect()))
+			check("the eye is clear of the status bars, %s, needs %s" % [size, on], under.is_empty(),
+				"%s over %s" % [seen, under.map(func(n): return n.get_global_rect())])
+	root.size = view_was
+	settings.always_needs = needs_were
 	var run := func(seconds: float, notice: float):
 		for i in roundi(seconds * 20.0):
 			eye.step(0.05, notice)
@@ -711,7 +730,7 @@ func _check_locks() -> void:
 	settings.button_size = 1.0
 	settings.joystick_size = 1.0
 	settings.lock_stick = true
-	var rest := Vector2(200, c.get_viewport_rect().size.y - 200)
+	var rest := Vector2(260, c.get_viewport_rect().size.y - 230)
 	touch(0, rest + Vector2(0, -80), true)
 	await frames(3)
 	check("a locked stick pushes at once, from its own middle", c.move_vector.y < -0.7 and absf(c.move_vector.x) < 0.05, str(c.move_vector))
@@ -882,7 +901,16 @@ func _check_hud() -> void:
 	hud.set_vehicle_text("Repairing 100%")
 	await frames(2)
 	check("the task sign does not shift as it counts", hud._vehicle.get_global_rect() == card_at, "%s %s" % [card_at, hud._vehicle.get_global_rect()])
+	hud.set_action("Prying", 40)
+	hud.toast("Picked up stones")
+	await frames(3)
+	check("an action reads Verbing... NN%", hud._vehicle.text == "Prying... 40%", hud._vehicle.text)
+	var line: Control = hud._vehicle_card
+	check("a message steps below the action line", hud._toast_card.get_global_rect().position.y >= line.get_global_rect().end.y
+		and line.offset_top == hud.ACTION_TOP, "%s %s" % [line.get_global_rect(), hud._toast_card.get_global_rect()])
 	hud.set_vehicle_text("")
+	await frames(2)
+	check("and takes the same place without one", hud._toast_card.offset_top == hud.ACTION_TOP)
 
 	var a = UI.plate("red", UI.BONE)
 	var b = UI.plate("red", UI.BONE)
@@ -924,7 +952,7 @@ func _check_hud() -> void:
 		var said: Array = hud._action.find_children("*", "Label", true, false).filter(func(l): return not l.is_queued_for_deletion()) \
 			.map(func(l): return l.text)
 		var id: String = p.inv.stacks[i]["id"]
-		var want := "100 g each" if id == "cloth" else "%d damage, 500 g, 100/100 left" % root.get_node("/root/ItemDB").info(id)["damage"]
+		var want := "0.1 kg each" if id == "cloth" else "%d damage, 0.5 kg, 100/100 durability" % root.get_node("/root/ItemDB").info(id)["damage"]
 		check("the %s card is its name, one sentence and its figures" % id,
 			said.size() == 3 and said[1] == ItemText.about(id) and said[2] == want, str(said))
 		hud.toggle_panel(false)

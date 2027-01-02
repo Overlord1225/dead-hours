@@ -186,8 +186,8 @@ func _check_locked() -> void:
 	door.interact(p)
 	await frames(60)
 	check("the first blow does not open it", not door.open and p._break_door != null)
-	check("and bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing ")
-		and p.hud._vehicle.text.to_int() > 0, p.hud._vehicle.text)
+	check("and bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing... ")
+		and int(p.hud._vehicle.text.get_slice(" ", 1)) > 0, p.hud._vehicle.text)
 	for i in 3600:
 		await physics_frame
 		p.stamina = 100.0
@@ -260,6 +260,11 @@ func _check_locked() -> void:
 	door.interact(p)
 	await frames(192)
 	check("a crowbar opens it within 3.2 s", door.open and not door.locked)
+	world.request_door(door.id)
+	p.position = inside
+	world.request_lock(door.id, true)
+	check("a pried lock is broken for good", not door.open and not door.locked and not door.can_lock(p))
+	p.position = outside
 
 	reset(BreakIn.LOCKED, ["bat"])
 	p.inv.equipped = p.inv.stacks[0]
@@ -278,7 +283,7 @@ func _check_locked() -> void:
 		if door.open:
 			break
 	var lost: int = dur - db.dur_now(int(p.inv.equipped["dur"]))
-	check("a bat gets through in 16 hits", door.open and lost == 16, "open=%s lost=%d" % [door.open, lost])
+	check("a bat gets through and the kicks do not wear it", door.open and lost == 0, "open=%s lost=%d" % [door.open, lost])
 	check("a zombie 25 m away hears it", z._investigate_t > 0.0)
 	z.free()
 
@@ -297,10 +302,10 @@ func _check_boarded() -> void:
 	p.inv.add("crowbar", 1)  # without one the planks may split
 	door.interact(p)
 	await frames(240)
-	check("the boards come off and give 2 planks", door.barricade == 0 and not door.open and p.inv.count_of("plank") == 2,
+	check("the boards come off and give 1 plank", door.barricade == 0 and not door.open and p.inv.count_of("plank") == 1,
 		"bar=%d planks=%d" % [door.barricade, p.inv.count_of("plank")])
 	world.request_break(door.id, "planks")
-	check("a second pull gives nothing", p.inv.count_of("plank") == 2)
+	check("a second pull gives nothing", p.inv.count_of("plank") == 1)
 	door.interact(p)
 	await frames(3)
 	check("then the door opens by hand", door.open)
@@ -309,9 +314,9 @@ func _check_boarded() -> void:
 func _check_stopping() -> void:
 	reset(BreakIn.LOCKED, ["crowbar"])
 	door.interact(p)
-	await frames(84)
+	await frames(62)  # half of a 2.07 s pry
 	var said: String = p.hud._vehicle.text
-	check("prying says how far it is", p.hud._vehicle_card.visible and said.begins_with("Prying ") and absi(said.to_int() - 50) < 8, said)
+	check("prying says how far it is", p.hud._vehicle_card.visible and said.begins_with("Prying... ") and absi(int(said.get_slice(" ", 1)) - 50) < 8, said)
 	p.controls.move_vector = Vector2(0, -1)
 	await frames(3)
 	p.controls.move_vector = Vector2.ZERO

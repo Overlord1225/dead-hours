@@ -1,4 +1,5 @@
-// Dims everything but the rooms in sight and the ground seen through open outer doors (indoor_view.gd). The plane
+// Dims everything but the rooms in sight and the ground seen through open outer doors and windows, and the rooms in
+// sight a little (indoor_view.gd). The plane
 // lies on the ground; a pixel is judged by what the view towards the camera passes through from there.
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, fog_disabled, cull_disabled, shadows_disabled;
@@ -18,6 +19,7 @@ uniform vec3 open_doors[8];  // open outer doors of the rooms in sight: x, z, an
 uniform int open_door_count = 0;
 uniform float near_share = 1.0;  // of `amount` close to the eye
 uniform float dim_far = 10.0;  // m from the eye where the dark is full
+uniform float inside_dim = 0.0;  // of `amount` over the rooms in sight
 
 const float DOOR_LIT = 3.5;  // m around an open outer door that stay lit
 const float DOOR_FADE = 8.0;  // m from it where only the sight lines count
@@ -43,10 +45,12 @@ bool through(vec4 rect, float low, float high) {
 void fragment() {
 	float open = 0.0;
 	bool found = false;
+	bool under_roof = false;  // what is seen here is inside the building
 	for (int i = 0; i < lit_count && !found; i++) {
 		if (through(lit_rooms[i], base, lift + 0.1)) {
 			open = 1.0;
 			found = true;
+			under_roof = true;
 		}
 	}
 	for (int i = 0; i < dark_count && !found; i++) {
@@ -55,6 +59,7 @@ void fragment() {
 	if (!found && through(lit, 0.0, lift)) {  // stairs, gaps between rooms and the storeys below
 		open = 1.0;
 		found = true;
+		under_roof = true;
 	}
 	if (!found) {
 		vec2 d = ground - eye;
@@ -74,5 +79,5 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	// Like a lamp in a room: the farther from the player, the darker. Judged about 1 m above the player's floor.
 	float deep = smoothstep(DIM_FROM, dim_far, distance(ground + toward * (base + 1.0), eye));
-	ALPHA = amount * (1.0 - open) * mix(near_share, 1.0, deep);
+	ALPHA = amount * (under_roof ? inside_dim : (1.0 - open) * mix(near_share, 1.0, deep));
 }

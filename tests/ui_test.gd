@@ -60,7 +60,7 @@ func _process(_delta: float) -> bool:
 	# Menu screens.
 	check("menu scene is the main menu", menu != null and menu.get_script() != null)
 	var screens: Dictionary = menu._screens
-	check("the ten screens exist", screens.keys() == ["main", "maps", "solo_slot", "host_map", "host_slot", "host", "servers", "password", "settings", "credits"], str(screens.keys()))
+	check("the eleven screens exist", screens.keys() == ["main", "maps", "solo_slot", "host_map", "host_slot", "host", "servers", "password", "characters", "settings", "credits"], str(screens.keys()))
 	var offered: Array = screens["main"].find_children("*", "Button", true, false).map(func(b): return b.text)
 	check("the main menu offers solo, multiplayer, settings and credits, and no Continue",
 		offered.has("Solo") and offered.has("Multiplayer") and offered.has("Credits") and offered.has("Settings") and not offered.has("Character")
@@ -142,13 +142,150 @@ func _misplaced(under: Node) -> Array:
 	var screen: Rect2 = menu.get_viewport_rect()
 	var all := _controls(under)
 	for i in all.size():
-		var r: Rect2 = all[i].get_global_rect()
+		var r := _seen(all[i])
+		if not r.has_area():
+			continue  # scrolled out of its list
 		if not screen.encloses(r):
 			out.append("off screen: %s %s %s" % [all[i].get_class(), all[i].get("text"), r])
 		for j in range(i + 1, all.size()):
-			if r.grow(-1).intersects(all[j].get_global_rect().grow(-1)):
+			if _seen(all[j]).has_area() and r.grow(-1).intersects(_seen(all[j]).grow(-1)):
 				out.append("overlap: %s %s and %s %s" % [all[i].get("text"), r, all[j].get("text"), all[j].get_global_rect()])
 	return out
+
+
+## The part of a control that shows: a scrolling list cuts off the rest.
+func _seen(c: Control) -> Rect2:
+	var r := c.get_global_rect()
+	var up := c.get_parent()
+	while up is Control:
+		if up is ScrollContainer:
+			r = r.intersection(up.get_global_rect())
+		up = up.get_parent()
+	return r
+
+
+func _push(e: InputEvent) -> void:
+	root.push_input(e, true)
+	await process_frame
+
+
+## A finger, or the mouse, held at `from` and pulled by `by`.
+func _drag(from: Vector2, by: Vector2, mouse := false) -> void:
+	for pressed in [true, false]:
+		var at := from if pressed else from + by
+		if mouse:
+			var b := InputEventMouseButton.new()
+			b.button_index = MOUSE_BUTTON_LEFT
+			b.pressed = pressed
+			b.position = at
+			b.global_position = at
+			await _push(b)
+		else:
+			var t := InputEventScreenTouch.new()
+			t.pressed = pressed
+			t.position = at
+			await _push(t)
+		if not pressed:
+			break
+		for i in range(1, 5):
+			if mouse:
+				var m := InputEventMouseMotion.new()
+				m.button_mask = MOUSE_BUTTON_MASK_LEFT
+				m.position = from + by * i / 4.0
+				m.global_position = m.position
+				await _push(m)
+			else:
+				var d := InputEventScreenDrag.new()
+				d.position = from + by * i / 4.0
+				await _push(d)
+
+
+func _scrolls() -> void:
+	menu._maps["solo"] = "suburb"
+	menu._show("maps")
+	await _settle()
+	var card: Control = menu._map_cards["solo"]["suburb"]
+	var list: ScrollContainer = card.get_parent().get_parent()
+	for mouse in [false, true]:
+		list.scroll_horizontal = 0
+		await _settle()
+		await _drag(card.get_global_rect().get_center(), Vector2(-300, 0), mouse)
+		check("a drag on a map card scrolls the maps and picks none, mouse %s" % mouse,
+			list.scroll_horizontal > 100 and menu._current == "maps", "%d %s" % [list.scroll_horizontal, menu._current])
+	list.scroll_horizontal = 0
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = card.get_global_rect().get_center()
+	await _push(wheel)
+	check("the wheel scrolls the maps", list.scroll_horizontal > 0)
+	menu._show("solo_slot")
+	menu._slot_pick["solo"] = 0
+	menu._show_slots("solo")
+	await _settle()
+	var slots: ScrollContainer = menu._slot_boxes["solo"].get_parent()
+	slots.scroll_vertical = 0
+	var second: Control = menu._slot_boxes["solo"].get_child(1).get_child(0)
+	await _drag(second.get_global_rect().get_center(), Vector2(0, -200))
+	check("a drag on a save slot scrolls the slots and picks none", slots.scroll_vertical > 0 and menu._slot_pick["solo"] == 0,
+		"%d %d" % [slots.scroll_vertical, menu._slot_pick["solo"]])
+	var pick: Control = menu._solo_difficulty
+	for mouse in [false, true]:
+		pick.selected = 1
+		var easy: Control = pick.get_child(0)
+		await _drag(easy.get_global_rect().get_center(), Vector2(pick.size.x / 3.0, 0), mouse)
+		check("a swipe moves the difficulty on, and does not pick what was under it, mouse %s" % mouse, pick.selected == 2, str(pick.selected))
+	wheel.position = pick.get_global_rect().get_center()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	await _push(wheel)
+	check("the wheel steps the difficulty", pick.selected == 1, str(pick.selected))
+
+
+func _servers_screen() -> void:
+	var net = root.get_node("/root/Net")
+	var ui = load("res://scripts/ui.gd")
+	menu._show("servers")
+	await _settle()
+	menu._address_fields.visible = true
+	menu._address_edit.text = "not an address"
+	menu._on_add_server()
+	check("a bad address closes the address box and says why", not menu._address_fields.visible
+		and menu._status.text == "That is not a valid address and port.", menu._status.text)
+	menu._join("10.255.255.1", 8910)
+	await _settle()
+	var at: Rect2 = menu._cancel_btn.get_global_rect()
+	var screen: Rect2 = menu.get_viewport_rect()
+	check("Cancel connection sits bottom right", menu._cancel_btn.visible and screen.end.x - at.end.x <= 60
+		and screen.end.y - at.end.y <= 60, "%s %s" % [at, screen])
+	var peer: WeakRef = weakref(net.multiplayer.multiplayer_peer)
+	menu._process(9.0)
+	check("still trying after 9 s", menu._connecting)
+	menu._process(1.5)
+	check("a join gives up after 10 s and says so", not menu._connecting and menu._status.text.contains("timed out")
+		and not menu._cancel_btn.visible, menu._status.text)
+	check("and leaves no live peer", net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer and peer.get_ref() == null)
+	menu._join("10.255.255.1", 8910)
+	check("joining works again", menu._connecting and net.multiplayer.multiplayer_peer is ENetMultiplayerPeer)
+	menu._cancel_btn.pressed.emit()
+	check("cancel drops the peer", not menu._connecting and net.multiplayer.multiplayer_peer is not ENetMultiplayerPeer)
+	menu._show("characters")
+	for c in menu._character_list.get_children():
+		c.queue_free()
+	var row: Control = menu._character_row({"name": "Ann", "profession": "nurse", "server": "Home", "map": "suburb", "day": 3,
+		"code": "ABCD-EFGH-JKLM", "host": "10.255.255.1", "port": 8910, "id": "x"})
+	menu._character_list.add_child(row)
+	await _settle()
+	check("a character entry is about half as tall", row.size.y <= 92.0, str(row.size.y))
+	var copy: Array = row.find_children("*", "Button", true, false).filter(func(b): return b.text == "Copy")
+	check("its recovery code has a Copy button", copy.size() == 1)
+	if copy.size() == 1:
+		copy[0].pressed.emit()
+		check("which says it copied", menu._status.text == "Recovery code copied.", menu._status.text)
+	var slot: Control = menu._slot_row("solo", 0, {"day": 2}, false)
+	var del: Button = slot.get_child(1)
+	check("deleting a save is a red trash can", del.icon == ui.icon("trash", 44) and ui.ICONS.has("trash")
+		and del.has_theme_stylebox_override("normal"))
+	slot.free()
 
 
 func _menu_layouts() -> void:
@@ -195,8 +332,16 @@ func _menu_layouts() -> void:
 		check("the question's buttons sit inside its box, " + at, out.is_empty(),
 			"%s %s" % [inside, out.map(func(b): return b.get_global_rect())])
 		menu._close_ask()
+	root.size = Vector2i(1600, 720)
+	menu._show("main")
+	await _settle()
+	check("the main menu has an Exit button", _controls(menu._screens["main"]).any(func(b): return b.text == "Exit"))
+	await _scrolls()
+	await _servers_screen()
 	root.size = was
 	menu._maps["host"] = "suburb"
+	menu._maps["solo"] = "suburb"
+	menu._slot_pick = {"solo": -1, "host": -1}
 	menu._show("main")
 
 

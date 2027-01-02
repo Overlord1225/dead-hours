@@ -147,8 +147,6 @@ func _times(e: Dictionary) -> int:
 		return 0
 	if e["kind"] == "recipe" and not player.can_craft(e["data"]):
 		return 0
-	if e["kind"] == "cook" and e["data"].get("boil", false):
-		return player.cook_count(e["data"])
 	var n := 999
 	var ins := _ins(e)
 	for id in ins:
@@ -171,8 +169,6 @@ func _lacks(e: Dictionary) -> String:
 	var r: Dictionary = e["data"]
 	if e["kind"] == "recipe" and not player.has_station(str(r.get("station", ""))):
 		return "Needs a %s" % r["station"]
-	if e["kind"] == "cook" and r.get("boil", false) and player.cook_count(r) <= 0:
-		return "Fill a kettle at a tap"
 	var ins := _ins(e)
 	for id in ins:
 		var short: int = int(ins[id]) - player.inv.count_of(id)
@@ -193,9 +189,14 @@ func _chosen(e: Dictionary) -> bool:
 	return _pick["data"]["out"] == e["data"]["out"] if e["kind"] == "recipe" else is_same(_pick["data"], e["data"])
 
 
+## Cooking starts at all there is (cut to that where it is drawn), anything else at one.
+static func _first_amount(e: Dictionary) -> int:
+	return 999 if e["kind"] == "cook" else 1
+
+
 func _choose(e: Dictionary) -> void:
 	_pick = e
-	_amount = 1
+	_amount = _first_amount(e)
 	refresh()
 
 
@@ -236,8 +237,6 @@ func _row(e: Dictionary) -> Button:
 	var called := ItemDB.item_name(_out(e))
 	if e["kind"] == "repair":
 		called = "Repair " + called.to_lower()
-	elif e["data"].get("boil", false):
-		called = "Boil kettle"
 	var name_label := UI.label(called, 26, ink)
 	name_label.position = Vector2(72, 12)
 	b.add_child(name_label)
@@ -264,7 +263,7 @@ func refresh() -> void:
 	var rest: Array = entries.filter(func(e): return _times(e) == 0)
 	if _pick.is_empty() and not entries.is_empty():
 		_pick = ready[0] if not ready.is_empty() else rest[0]
-		_amount = 1
+		_amount = _first_amount(_pick)
 	_clear(_list)
 	for group in [["Can make now (%d)" % ready.size(), ready], ["Missing something (%d)" % rest.size(), rest]]:
 		if group[1].is_empty():
@@ -300,8 +299,7 @@ func _draw_detail() -> void:
 	var made := ""
 	match kind:
 		"recipe": made = "Makes %d. You have %d." % [int(_pick["data"]["count"]) * _amount, player.inv.count_of(id)]
-		"cook": made = "Boils the water in the kettle." if _pick["data"].get("boil", false) \
-			else "Cooks %d. You have %d." % [_amount, player.inv.count_of(id)]
+		"cook": made = "Cooks %d. You have %d." % [_amount, player.inv.count_of(id)]
 		"repair":
 			var s: Dictionary = _pick["data"]
 			made = "%d/%d durability." % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))]

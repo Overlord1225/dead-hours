@@ -1,5 +1,5 @@
 extends HBoxContainer
-## Settings, shared by the main menu and the in-game pause menu: four pages, and a fifth listing the keys. Every change is applied at once
+## Settings, shared by the main menu and the in-game pause menu: four pages, and on a PC a fifth to change the keys. Every change is applied at once
 ## and saved through the Settings autoload.
 
 const UI := preload("res://scripts/ui.gd")
@@ -8,20 +8,12 @@ const DragScroll := preload("res://scripts/drag_scroll.gd")
 const VIEW_NAMES := ["Near", "Medium", "Far"]
 const BLOOD_NAMES := ["Off", "Reduced", "Full"]
 const PAGES := [["Sound", "sound"], ["Graphics", "screen"], ["Controls", "pad"], ["Game", "gear"]]
-## The keyboard and mouse shortcuts, in two columns: [group, [[what, key], ...]].
-const KEYS := [
-	[["Moving", [["Move", "W A S D or arrows"], ["Run", "Shift"], ["Sneak", "C"]]],
-		["Fighting", [["Aim", "Mouse"], ["Take aim", "Right button"], ["Attack", "Left click"], ["Shove", "Space"],
-			["Reload", "R"], ["Last weapon", "Q"], ["All weapons", "Hold Q"]]],
-		["Doors and things", [["Use, search, open", "E"], ["Lock or unlock a door", "Hold E"], ["Climb or break a window", "Hold E"]]]],
-	[["View", [["Zoom", "Mouse wheel"], ["Turn the view", "Middle button drag"], ["Map", "M"]]],
-		["Screens", [["Bag", "Tab or I"], ["Chat", "Enter"], ["Pause or back", "Esc"]]],
-		["Driving", [["Gas", "W"], ["Brake and reverse", "S"], ["Steer", "A and D"], ["Horn", "H"], ["Lights", "L"], ["Get out", "E"]]]],
-]
-
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
 var _page: VBoxContainer
+var _binding := []  # [action, slot] waiting for a key, [] when not
+var _key_buttons := {}  # [action, slot] -> Button
+var _key_note: Label
 
 
 func _ready() -> void:
@@ -42,6 +34,8 @@ func _ready() -> void:
 	_slider("Music", Settings.music, 0.0, 1.0, func(v): Settings.music = v)
 
 	_new_page()
+	_toggle("Low graphics", Settings.low_graphics, func(on): Settings.low_graphics = on)
+	_hint("For a slow phone: fewer lights and raindrops, no shadows, softer picture.")
 	_toggle("Shadows", Settings.shadows, func(on): Settings.shadows = on)
 	var view := UI.Segmented.new()
 	view.setup(VIEW_NAMES, Settings.view_distance, 64)
@@ -85,41 +79,86 @@ func _ready() -> void:
 	_page.add_child(UI.label("Version " + Net.GAME_VERSION, 24, UI.DIM))
 	_keys_page()
 	show_page(0)
-	_show_keys()
-	Settings.device_changed.connect(_show_keys)
 
 
+## Only a PC has the page. Each action has a key and another: press one of the two, then the new key or button.
 func _keys_page() -> void:
-	var b := UI.button("Keyboard", 340, 84, "", "pad", 36)
-	b.toggle_mode = true
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.pressed.connect(show_page.bind(_pages.size()))
-	_tabs[0].get_parent().add_child(b)
-	_tabs.append(b)
+	var tab := UI.button("Keyboard", 340, 84, "", "pad", 36)
+	tab.toggle_mode = true
+	tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tab.pressed.connect(show_page.bind(_pages.size()))
+	tab.visible = OS.has_feature("pc")
+	_tabs[0].get_parent().add_child(tab)
+	_tabs.append(tab)
 	_new_page()
-	var columns := UI.hbox(40)
-	_page.add_child(columns)
-	for groups: Array in KEYS:
-		var column := UI.vbox(0)
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		columns.add_child(column)
-		for group: Array in groups:
-			column.add_child(UI.label(group[0], 24, UI.YELLOW, true))
-			for line: Array in group[1]:
-				var row := UI.hbox(8)
-				var what := UI.label(line[0], 20)
-				what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(what)
-				row.add_child(UI.label(line[1], 20, UI.BONE))
-				column.add_child(row)
+	var reset := UI.button("Reset to default", 360, 72)
+	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	reset.pressed.connect(func():
+		_end_binding()
+		Settings.reset_binds()
+		Settings.apply()
+		_show_binds())
+	_page.add_child(reset)
+	_key_note = UI.label("", 24, UI.YELLOW)
+	_page.add_child(_key_note)
+	for group: Array in Settings.ACTIONS:
+		_page.add_child(UI.label(group[0], 28, UI.YELLOW, true))
+		for a: Array in group[1]:
+			var row := UI.hbox(8)
+			var what := UI.label(a[1], 24)
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			what.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(what)
+			for slot in 2:
+				var key := UI.button("", 210, 56, "", "", 24)
+				key.focus_mode = Control.FOCUS_NONE  # Space and Enter are keys to be bound
+				key.pressed.connect(_wait_for.bind(a[0], slot))
+				row.add_child(key)
+				_key_buttons[[a[0], slot]] = key
+			_page.add_child(row)
+	_show_binds()
 
 
-## The keys are listed on a PC, and on anything once a keyboard or mouse is used.
-func _show_keys() -> void:
-	var last := _tabs.size() - 1
-	_tabs[last].visible = OS.has_feature("pc") or not Settings.touch
-	if not _tabs[last].visible and _pages[last].visible:
-		show_page(2)
+func _show_binds() -> void:
+	for at: Array in _key_buttons:
+		_key_buttons[at].text = "Press..." if at == _binding else Settings.code_name(Settings.binds[at[0]][at[1]])
+
+
+func _wait_for(action: String, slot: int) -> void:
+	_binding = [action, slot]
+	Settings.capturing = true
+	_key_note.text = "Press a key or mouse button. Esc cancels."
+	_show_binds()
+
+
+func _end_binding(note := "") -> void:
+	_binding = []
+	Settings.capturing = false
+	if _key_note != null:
+		_key_note.text = note
+		_show_binds()
+
+
+## The next key or mouse button is the answer. Escape cancels, on its release: held, it would also close the menu.
+func _input(e: InputEvent) -> void:
+	if _binding.is_empty():
+		return
+	if not is_visible_in_tree():
+		_end_binding()
+		return
+	if not (e is InputEventKey or e is InputEventMouseButton) or e.device == InputEvent.DEVICE_ID_EMULATION or e.is_echo():
+		return
+	get_viewport().set_input_as_handled()
+	if e is InputEventKey and (e.keycode == KEY_ESCAPE or e.physical_keycode == KEY_ESCAPE):
+		if not e.pressed:
+			_end_binding()
+	elif e.is_pressed():
+		var why := Settings.bind(_binding[0], _binding[1], Settings.code_of(e))
+		_end_binding(why)
+
+
+func _exit_tree() -> void:
+	Settings.capturing = false
 
 
 func _name_row() -> void:

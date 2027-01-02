@@ -70,13 +70,13 @@ func _run() -> void:
 	# ---- healing
 	p.set_physics_process(false)
 	p.wounds = [{"part": "torso", "type": "bite", "treated": false, "age": 0.0, "heal": 0.0}]
-	check("health comes back while bleeding, the bleeding still counts", is_equal_approx(after(80, 80, 80), 50.0 - 0.1 + 0.12),
+	check("health comes back while bleeding, the bleeding still counts", is_equal_approx(after(80, 80, 80), 50.0 - 0.1 + 0.36),
 		str(p.health))
 	p.wounds.clear()
 	p.infected = true
 	p.infection_t = 0.0
 	p.sick = 30.0
-	check("and while infected and sick", is_equal_approx(after(80, 80, 80), 50.0 - 0.02 - 0.05 + 0.12), str(p.health))
+	check("none while infected and sick", is_equal_approx(after(80, 80, 80), 50.0 - 0.02 - 0.05), str(p.health))
 	p.clear_infection()
 	p.sick = 0.0
 	check("not without food", is_equal_approx(after(0, 80, 80), 49.8), str(p.health))

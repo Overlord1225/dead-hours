@@ -28,7 +28,7 @@ func _rules() -> void:
 	check("sanitize fills in the defaults", Rules.sanitize({}) == Rules.DEFAULTS)
 	var s := Rules.sanitize({"pvp": "on", "difficulty": "HARD", "respawn": "maybe", "password": "x", "junk": 1})
 	check("sanitize keeps only valid rules", s == {"respawn": false, "difficulty": "hardcore", "keep_inventory": false, "pvp": true, "whitelist": false,
-		"sight": "normal", "hearing": "normal", "memory": "normal"}, str(s))
+		"hordes": true, "sight": "normal", "hearing": "normal", "memory": "normal"}, str(s))
 	check("sanitize refuses a bad difficulty", Rules.sanitize({"difficulty": "brutal"})["difficulty"] == "normal")
 	var file := Rules.DEFAULTS.duplicate()
 	var saved := Rules.sanitize({"pvp": true, "difficulty": "hard"})
@@ -146,7 +146,7 @@ func _process(_delta: float) -> bool:
 	check("request round trip", ServerQuery.parse_request(req) == "abc123")
 	check("garbage request ignored", ServerQuery.parse_request("hello".to_utf8_buffer()).is_empty())
 	check("oversized request ignored", ServerQuery.parse_request(("DHQ1" + "x".repeat(100)).to_utf8_buffer()).is_empty())
-	var info := {"name": "S", "description": "d", "map": "town", "players": 2, "max_players": 8, "version": "0.2.0", "protocol": 1, "locked": true}
+	var info := {"name": "S", "description": "d", "map": "town", "players": 2, "max_players": 8, "version": "0.2.0", "protocol": 1, "locked": true, "world": "", "day": 0}
 	var rep := ServerQuery.parse_reply(ServerQuery.make_reply(info, "n1"), "n1")
 	check("reply round trip", rep == info, str(rep))
 	check("reply with wrong nonce rejected", ServerQuery.parse_reply(ServerQuery.make_reply(info, "n1"), "n2").is_empty())

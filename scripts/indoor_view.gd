@@ -1,17 +1,21 @@
 extends Node3D
 ## What the local player sees while indoors, client side and drawing only. The room they are in and the rooms
-## through open doors stay lit; the other rooms of the building are dimmed, and so is everything outside it
-## except the ground along sight lines through open outer doors. Nobody is drawn where the player cannot see.
+## through open doors stay lit, if darker than outdoors; the other rooms of the building are dimmed more, and so is
+## everything outside it except the ground along sight lines through open outer doors and unboarded windows. Nobody
+## is drawn where the player cannot see. A heartbeat sounds while a zombie is near and unseen.
 
 const SHADER := preload("res://scripts/indoor_dark.gdshader")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const Exterior := preload("res://scripts/exterior.gd")
+const Windows := preload("res://scripts/windows.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 const WALL_T := 0.3
 const WALL_H := 2.4
 const STOREY := 2.8
 const DIM_ALPHA := 0.96  # far from the player
 const DIM_NEAR_ALPHA := 0.75  # close to them
 const DIM_FAR := 10.0  # m from the player where the dark is full
+const INSIDE_DIM := 0.3  # the dark over the rooms in sight
 const DARK_FADE := 0.2  # s
 const SIGHT_BINS := 256
 const SIGHT_RANGE := 25.0  # m
@@ -44,6 +48,7 @@ func _ready() -> void:
 	_mat.render_priority = 100  # over everything but the local player's own name and speech
 	_mat.set_shader_parameter("sight", _texture)
 	_mat.set_shader_parameter("dim_far", DIM_FAR)
+	_mat.set_shader_parameter("inside_dim", INSIDE_DIM)
 	_plane = MeshInstance3D.new()
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(120.0, 120.0)
@@ -72,12 +77,14 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 		if _timer <= 0.0:
 			_timer = SIGHT_EVERY
 			_look(player)
+			Sfx.heartbeat(not player.dead and _lurks_unseen(player))
 		var grown := building.grow(WALL_T * 0.5)
 		for mat in [_mat, Exterior.tree_material()]:
 			mat.set_shader_parameter("lit", _vec(grown))
 			mat.set_shader_parameter("lift", floor_no * STOREY + WALL_H)
 			mat.set_shader_parameter("toward", GEOM.toward(player.cam_yaw))
 	else:
+		Sfx.heartbeat(false)
 		if _building.has_area():
 			Exterior.tree_material().set_shader_parameter("lit", Vector4())
 		_building = Rect2()
@@ -88,6 +95,12 @@ func update(delta: float, player: Node3D, building: Rect2, floor_no: int) -> voi
 		_plane.position = Vector3(player.position.x, 0.0, player.position.z)
 	_mat.set_shader_parameter("amount", _amount * DIM_ALPHA)
 	_mat.set_shader_parameter("near_share", DIM_NEAR_ALPHA / DIM_ALPHA)
+
+
+## True with a zombie near that is out of sight. One lying as dead is not given away.
+func _lurks_unseen(player: Node3D) -> bool:
+	return get_tree().get_nodes_in_group("zombies").any(func(z): return not z.visible and z.get("lurking") != true \
+		and z.position.distance_to(player.position) <= Zombie.OUTLINE_NEAR)
 
 
 ## True if someone at `pos` is in sight.
@@ -137,30 +150,49 @@ func _look(player: Node3D) -> void:
 				near.append(Vector3(at.x, at.y, 1.0 - smoothstep(3.0, 7.0, at.distance_to(_eye))))
 		var space := get_world_3d().direct_space_state
 		var from := Vector3(_eye.x, player.position.y + SIGHT_EYE, _eye.y)
-		var rays := 0
-		var done := {}
+		var done := {}  # bins a ray has been cast for
 		for door in doors:
 			var half: Vector3 = door.global_transform.basis.x * (door.SIZE.x * 0.5)
-			var a: Vector3 = door.global_position - half
-			var b: Vector3 = door.global_position + half
-			var a0 := (Vector2(a.x, a.z) - _eye).angle()
-			var turn := wrapf((Vector2(b.x, b.z) - _eye).angle() - a0, -PI, PI)
-			var first := _bin(a0 + minf(turn, 0.0))
-			for k in ceili(absf(turn) / TAU * SIGHT_BINS) + 1:
-				var i := (first + k) % SIGHT_BINS
-				if rays >= MAX_RAYS:
-					break
-				if done.has(i):
-					continue
-				done[i] = true
-				rays += 1
-				var dir := Vector2.from_angle((i + 0.5) * TAU / SIGHT_BINS)
-				_bins[i] = _reach(space, from, Vector3(dir.x, 0.0, dir.y))
+			_cast(space, from, door.global_position - half, door.global_position + half, done)
+		for pane in _panes():
+			_cast(space, from, pane[0], pane[1], done)
 	_mat.set_shader_parameter("open_door_count", near.size())
 	near.resize(MAX_DOORS)
 	_mat.set_shader_parameter("open_doors", near)
 	_texture.update(_image())
 	_mat.set_shader_parameter("eye", _eye)
+
+
+## Casts the sight rays of the opening from `a` to `b` into the bins it covers, MAX_RAYS at most in all.
+func _cast(space: PhysicsDirectSpaceState3D, from: Vector3, a: Vector3, b: Vector3, done: Dictionary) -> void:
+	var a0 := (Vector2(a.x, a.z) - _eye).angle()
+	var turn := wrapf((Vector2(b.x, b.z) - _eye).angle() - a0, -PI, PI)
+	var first := _bin(a0 + minf(turn, 0.0))
+	for k in ceili(absf(turn) / TAU * SIGHT_BINS) + 1:
+		var i := (first + k) % SIGHT_BINS
+		if done.size() >= MAX_RAYS:
+			break
+		if done.has(i):
+			continue
+		done[i] = true
+		var dir := Vector2.from_angle((i + 0.5) * TAU / SIGHT_BINS)
+		_bins[i] = _reach(space, from, Vector3(dir.x, 0.0, dir.y))
+
+
+## The two sides of every unboarded window in the outer walls of the rooms in sight, the nearest first.
+func _panes() -> Array:
+	var world := get_tree().current_scene
+	var spots: Array = []
+	for w in get_tree().get_nodes_in_group("windowed_walls"):
+		if w.outward == Vector2.ZERO or w.global_position.y > STOREY:
+			continue
+		var along := Vector3.RIGHT if w.size.x >= w.size.z else Vector3.BACK
+		for spot: Vector2 in Windows.spots(w.global_position, w.size):
+			var at := Vector3(spot.x, 0.0, spot.y)
+			if _outer(at) and _in(_lit, spot) and Windows.look(world.window_info(Windows.id_of(spot, 0))) != Windows.BOARDED:
+				spots.append([at - along * Windows.HALF_GLASS, at + along * Windows.HALF_GLASS, spot.distance_squared_to(_eye)])
+	spots.sort_custom(func(a, b): return a[2] < b[2])
+	return spots
 
 
 ## Sorts the rooms of the player's floor into those in sight and the others, and tells the shader.
@@ -225,7 +257,7 @@ static func _open_between(a: Rect2i, b: Rect2i, segments: Array, shut: Array) ->
 	return false
 
 
-## How far sight goes from `from` along `dir`: only walls and shut doors stop it.
+## How far sight goes from `from` along `dir`: only walls and shut doors stop it, and not at a see-through window.
 func _reach(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> float:
 	var query := PhysicsRayQueryParameters3D.create(from, from + dir * SIGHT_RANGE)
 	var skip: Array[RID] = []
@@ -234,7 +266,8 @@ func _reach(space: PhysicsDirectSpaceState3D, from: Vector3, dir: Vector3) -> fl
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
 			break
-		if hit["collider"].is_in_group("barriers"):
+		var body: Node = hit["collider"]
+		if body.is_in_group("barriers") and not (body.is_in_group("windowed") and body.lets_through(hit["position"], false)):
 			return from.distance_to(hit["position"])
 		skip.append(hit["rid"])
 	return SIGHT_RANGE

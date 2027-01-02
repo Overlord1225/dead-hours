@@ -97,11 +97,11 @@ func _check_body() -> void:
 	await create_timer(0.5).timeout  # game time: 30 frames are too short for the arm without --fixed-fps
 	check("eating takes the hand to the mouth", model._joints[1].rotation.x < -1.5 and model._arm_r.rotation.x < -1.0,
 		"%s %s" % [model._joints[1].rotation.x, model._arm_r.rotation.x])
-	check("a ring fills over the head", model._ring != null and model._ring.visible)
+	check("no ring over the head", model.find_children("*", "MultiMeshInstance3D", false, false).is_empty())
 	for i in 30:
 		body.position.x += 4.0 / 60.0
 		await process_frame
-	check("walking off stops it", not model.playing("eat") and not model._ring.visible)
+	check("walking off stops it", not model.playing("eat"))
 	model.set_dead(true, true)
 	await create_timer(3.0).timeout  # game time, not frames: without --fixed-fps frames are much shorter
 	check("death lays the body down", model.rotation.x < -1.5, str(model.rotation.x))

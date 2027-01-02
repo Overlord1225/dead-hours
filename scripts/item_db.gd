@@ -32,12 +32,12 @@ const ITEMS := {
 	"energy_drink": {"name": "Energy drink", "type": "drink", "weight": 0.35, "stack": 6, "thirst": 28.0, "color": "#3d8f5a"},
 	# --- medical
 	"bandage": {"name": "Bandage", "type": "medical", "weight": 0.1, "stack": 24, "treat": "wound", "color": "#eeeeee"},
-	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 9, "treat": "fracture", "color": "#c8b08a"},
+	"splint": {"name": "Splint", "type": "medical", "weight": 0.3, "stack": 9, "treat": "fracture", "seconds": 6.0, "color": "#c8b08a"},
 	"antibiotics": {"name": "Antibiotics", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "cure_sick_too": true, "color": "#e9a8d0"},
 	"rehydration_salts": {"name": "Rehydration salts", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "thirst": 15.0, "color": "#9ad0e9"},
 	"penicillin": {"name": "Penicillin", "type": "medical", "weight": 0.1, "stack": 8, "cure_infection": true, "cure_sick_too": true, "color": "#b9d6a0"},
 	"stomach_pills": {"name": "Stomach pills", "type": "medical", "weight": 0.1, "stack": 10, "cure_sick": true, "color": "#d9c98a"},
-	"trauma_kit": {"name": "Trauma kit", "type": "medical", "weight": 1.0, "stack": 4, "treat_all": true, "color": "#7a3b35"},
+	"trauma_kit": {"name": "Trauma kit", "type": "medical", "weight": 1.0, "stack": 4, "treat_all": true, "seconds": 15.0, "color": "#7a3b35"},
 	# --- materials and tools
 	"cloth": {"name": "Cloth", "type": "material", "weight": 0.1, "stack": 20, "color": "#9aa0a6"},
 	"plank": {"name": "Plank", "type": "material", "weight": 1.0, "stack": 20, "color": "#a47148"},
@@ -125,11 +125,10 @@ const ITEMS := {
 	"campfire_kit": {"name": "Campfire kit", "type": "kit", "weight": 2.0, "stack": 1, "action": "campfire", "color": "#d35400"},
 	"workbench_kit": {"name": "Workbench kit", "type": "kit", "weight": 12.0, "stack": 1, "action": "workbench", "color": "#8b5a2b"},
 	"repair_kit": {"name": "Repair kit", "type": "tool", "weight": 0.8, "stack": 9, "color": "#4f6d7a"},
-	"first_aid_kit": {"name": "First aid kit", "type": "medical", "weight": 0.6, "stack": 9, "treat_all": true, "color": "#d9534f"},
+	"first_aid_kit": {"name": "First aid kit", "type": "medical", "weight": 0.6, "stack": 9, "treat_all": true, "seconds": 10.0, "color": "#d9534f"},
 	"water_bottle_empty": {"name": "Empty bottle", "type": "material", "weight": 0.05, "stack": 9, "color": "#9fc4dd"},
 	"dirty_tap_water": {"name": "Dirty tap water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "sick": 0.05, "color": "#8a8456"},
 	"dirty_water": {"name": "Dirty water", "type": "drink", "weight": 0.5, "stack": 9, "thirst": 35.0, "dirty": true, "color": "#7a6a45"},
-	"kettle": {"name": "Kettle", "type": "tool", "weight": 1.2, "stack": 1, "durability": 30, "color": "#9aa0a6"},  # see kettle.gd
 	"crate_kit": {"name": "Storage crate kit", "type": "kit", "weight": 4.0, "stack": 1, "action": "crate", "color": "#8b5a2b"},
 	"locker_kit": {"name": "Locker kit", "type": "kit", "weight": 10.0, "stack": 1, "action": "locker", "color": "#6b7b8c"},
 	"generator": {"name": "Generator", "type": "kit", "weight": 8.0, "stack": 1, "action": "generator", "color": "#e67e22"},
@@ -175,32 +174,33 @@ const TAG_LOOT := LOOT_TABLES.TAG_LOOT
 
 ## Recipes. "tool" is required in the inventory but not consumed ("" = none).
 ## Optional "skill": {skill name: minimum level}. "xp": skill that gains xp when crafted.
+## "seconds": time to make one; a recipe without it takes the length of the "craft" move.
 const RECIPES := [
-	{"out": "sibat", "count": 1, "ins": {"plank": 2, "cloth": 1, "knife": 1}, "tool": "", "xp": "crafting"},
-	{"out": "sumpit", "count": 1, "ins": {"plank": 2, "cloth": 1}, "tool": "knife", "skill": {"crafting": 1}, "xp": "crafting"},
-	{"out": "dart", "count": 5, "ins": {"nails": 5, "cloth": 1}, "tool": "", "xp": "crafting"},
-	{"out": "suppressor", "count": 1, "ins": {"water_bottle_empty": 1, "cloth": 3, "nails": 4}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
-	{"out": "bolt", "count": 4, "ins": {"plank": 1, "nails": 4}, "tool": "knife", "xp": "crafting"},
-	{"out": "crossbow", "count": 1, "ins": {"plank": 4, "wire": 3, "rope": 1, "nails": 4}, "tool": "saw", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
-	{"out": "improvised_rifle", "count": 1, "ins": {"pipe": 2, "scrap_metal": 8, "duct_tape": 2, "wire": 3, "plank": 2}, "tool": "hammer", "skill": {"crafting": 3}, "xp": "crafting", "station": "workbench"},
-	{"out": "improvised_mg", "count": 1, "ins": {"pipe": 3, "scrap_metal": 12, "duct_tape": 3, "wire": 5, "plank": 3}, "tool": "screwdriver", "skill": {"crafting": 4}, "xp": "crafting", "station": "workbench"},
-	{"out": "gun_sling", "count": 1, "ins": {"cloth": 4}, "tool": "", "xp": "crafting"},
-	{"out": "bandage", "count": 1, "ins": {"cloth": 2}, "tool": ""},
-	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": ""},
-	{"out": "campfire_kit", "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
-	{"out": "barricade_kit", "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "crafting"},
-	{"out": "first_aid_kit", "count": 1, "ins": {"bandage": 3, "cloth": 2, "water_bottle": 1}, "tool": "", "skill": {"survival": 1}, "xp": "survival"},
-	{"out": "workbench_kit", "count": 1, "ins": {"plank": 8, "nails": 12}, "tool": "hammer", "xp": "crafting"},
-	{"out": "wall_kit", "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting", "station": "workbench"},
-	{"out": "rain_barrel_kit", "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
-	{"out": "crate_kit", "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
-	{"out": "locker_kit", "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
-	{"out": "repair_kit", "count": 1, "ins": {"cloth": 2, "nails": 6, "plank": 1}, "tool": "", "xp": "crafting", "station": "workbench"},
-	{"out": "repair_kit", "count": 1, "ins": {"duct_tape": 2, "scrap_metal": 1}, "tool": "screwdriver", "xp": "crafting"},
-	{"out": "nails", "count": 10, "ins": {"scrap_metal": 1}, "tool": "hammer", "xp": "crafting"},
-	{"out": "lockpick", "count": 1, "ins": {"wire": 2}, "tool": "", "xp": "crafting"},
-	{"out": "sling_bag", "count": 1, "ins": {"rope": 1, "cloth": 3}, "tool": "", "xp": "crafting"},
-	{"out": "crate_kit", "count": 1, "ins": {"plank": 4, "nails": 6}, "tool": "saw", "xp": "crafting", "station": "workbench"},
+	{"out": "sibat", "count": 1, "ins": {"plank": 2, "cloth": 1, "knife": 1}, "tool": "", "xp": "crafting", "seconds": 20.0},
+	{"out": "sumpit", "count": 1, "ins": {"plank": 2, "cloth": 1}, "tool": "knife", "skill": {"crafting": 1}, "xp": "crafting", "seconds": 20.0},
+	{"out": "dart", "seconds": 3.0, "count": 5, "ins": {"nails": 5, "cloth": 1}, "tool": "", "xp": "crafting"},
+	{"out": "suppressor", "count": 1, "ins": {"water_bottle_empty": 1, "cloth": 3, "nails": 4}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench", "seconds": 8.0},
+	{"out": "bolt", "seconds": 3.0, "count": 4, "ins": {"plank": 1, "nails": 4}, "tool": "knife", "xp": "crafting"},
+	{"out": "crossbow", "count": 1, "ins": {"plank": 4, "wire": 3, "rope": 1, "nails": 4}, "tool": "saw", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench", "seconds": 20.0},
+	{"out": "improvised_rifle", "count": 1, "ins": {"pipe": 2, "scrap_metal": 8, "duct_tape": 2, "wire": 3, "plank": 2}, "tool": "hammer", "skill": {"crafting": 3}, "xp": "crafting", "station": "workbench", "seconds": 20.0},
+	{"out": "improvised_mg", "count": 1, "ins": {"pipe": 3, "scrap_metal": 12, "duct_tape": 3, "wire": 5, "plank": 3}, "tool": "screwdriver", "skill": {"crafting": 4}, "xp": "crafting", "station": "workbench", "seconds": 20.0},
+	{"out": "gun_sling", "count": 1, "ins": {"cloth": 4}, "tool": "", "xp": "crafting", "seconds": 8.0},
+	{"out": "bandage", "seconds": 3.0, "count": 1, "ins": {"cloth": 2}, "tool": ""},
+	{"out": "splint", "count": 1, "ins": {"plank": 1, "cloth": 2}, "tool": "", "seconds": 8.0},
+	{"out": "campfire_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 2, "cloth": 2}, "tool": ""},
+	{"out": "barricade_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 3, "nails": 6}, "tool": "hammer", "xp": "crafting"},
+	{"out": "first_aid_kit", "seconds": 15.0, "count": 1, "ins": {"bandage": 3, "cloth": 2, "water_bottle": 1}, "tool": "", "skill": {"survival": 1}, "xp": "survival"},
+	{"out": "workbench_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 8, "nails": 12}, "tool": "hammer", "xp": "crafting"},
+	{"out": "wall_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 4, "nails": 8}, "tool": "hammer", "skill": {"crafting": 1}, "xp": "crafting", "station": "workbench"},
+	{"out": "rain_barrel_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 3, "nails": 4}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
+	{"out": "crate_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 6, "nails": 8}, "tool": "hammer", "xp": "crafting", "station": "workbench"},
+	{"out": "locker_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 10, "nails": 16}, "tool": "hammer", "skill": {"crafting": 2}, "xp": "crafting", "station": "workbench"},
+	{"out": "repair_kit", "count": 1, "ins": {"cloth": 2, "nails": 6, "plank": 1}, "tool": "", "xp": "crafting", "station": "workbench", "seconds": 8.0},
+	{"out": "repair_kit", "count": 1, "ins": {"duct_tape": 2, "scrap_metal": 1}, "tool": "screwdriver", "xp": "crafting", "seconds": 8.0},
+	{"out": "nails", "seconds": 3.0, "count": 10, "ins": {"scrap_metal": 1}, "tool": "hammer", "xp": "crafting"},
+	{"out": "lockpick", "seconds": 8.0, "count": 1, "ins": {"wire": 2}, "tool": "", "xp": "crafting"},
+	{"out": "sling_bag", "count": 1, "ins": {"rope": 1, "cloth": 3}, "tool": "", "xp": "crafting", "seconds": 8.0},
+	{"out": "crate_kit", "seconds": 15.0, "count": 1, "ins": {"plank": 4, "nails": 6}, "tool": "saw", "xp": "crafting", "station": "workbench"},
 ]
 
 ## Cooking at a campfire or powered stove: input item becomes output item.
@@ -211,7 +211,6 @@ const COOK := [
 	{"in": "canned_beans", "out": "warm_beans"},
 	{"in": "dirty_water", "out": "water_bottle"},
 	{"in": "dirty_tap_water", "out": "water_bottle"},
-	{"in": "kettle", "out": "kettle", "boil": true},  # boils the water in it
 ]
 
 ## How near (metres) a workbench must be to count as the "workbench" station.
@@ -355,6 +354,8 @@ func roll_loot(table: String, rng: RandomNumberGenerator, scarcity: float, tags:
 	var entries: Array = (LOOT.get(table, []) as Array).duplicate()
 	for tag in tags:
 		entries.append_array(TAG_LOOT.get(str(tag), []))
+	if table in LOOT_TABLES.NO_GUNS:  # the tags add after the table's own entries, so `own` below still holds
+		entries = entries.filter(func(e): return info(str(e[0])).get("type", "") != "firearm")
 	var out: Array = []
 	if entries.is_empty():
 		return out

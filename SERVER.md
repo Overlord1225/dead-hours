@@ -12,11 +12,15 @@ You can also run the server straight from the source with Godot 4.8: replace `De
 
 ## 2. Start it
 
-Windows:
+Windows: put `start-server.bat` (in `tools/` in the source) in the same folder as `DeadHours.exe` and `DeadHours.console.exe`, and double-click it. It starts the server and asks the router to open the two UDP ports with UPnP (see section 4). The console says "The router opened UDP ports ..." or "COULD NOT OPEN PORTS: ...". Type `/stop` to save and shut down; the server then closes the ports it opened. Closing the console window or ending the process may leave them open.
+
+The same by hand, without UPnP:
 
 ```
-DeadHours.exe --headless -- --server --config server.cfg
+DeadHours.console.exe --headless -- --server --config server.cfg
 ```
+
+Add `--upnp` at the end to open the ports as the start script does.
 
 Linux:
 
@@ -68,6 +72,7 @@ whitelist="off"
 | `keep_inventory` | `off` (default): a dead player's things drop in a loot bag. `on`: they keep them. |
 | `pvp` | `off` (default) or `on`: whether players can hurt each other. |
 | `hordes` | `on` (default) or `off`: every two to three game days a horde of 15 to 30 zombies crosses near the players. |
+| `refill` | `off` (default) or `on`: emptied containers fill up again, never while a player is near. This undermines the self-sustainability (farming and so on) planned for later. It cannot be changed in game. |
 | `password` | Players must type this to join. Empty (default) means no password. 32 characters at most. |
 | `whitelist` | `off` (default) or `on`: only listed players and admins can join. |
 
@@ -87,7 +92,7 @@ The server uses **two UDP ports**: the game port (`port`, default 8910) and the 
 
 **Same Wi-Fi or LAN.** Nothing to open. Players tap "Found on this Wi-Fi" in the server list, or add `your-pc-ip:8910`. A phone hotspot works.
 
-**Over the internet, with a router you control (port forwarding).**
+**Over the internet, with a router you control (port forwarding).** The Windows start script tries this for you with UPnP. If it says it could not, do it by hand:
 1. Give the server machine a fixed local address (a DHCP reservation in the router).
 2. In the router's admin page, forward UDP 8910 and 8911 to that machine.
 3. Allow them in the machine's firewall. Windows: `New-NetFirewallRule -DisplayName "Dead Hours" -Direction Inbound -Protocol UDP -LocalPort 8910,8911 -Action Allow`. Linux (ufw): `sudo ufw allow 8910:8911/udp`.

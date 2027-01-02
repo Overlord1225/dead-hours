@@ -5,11 +5,11 @@ extends Node3D
 
 const SWING := 0.25  # s to open or shut
 const LOW := ["cupboard", "toolbox", "crate", "workbench", "campfire", "generator"]
-const HIGH := ["wardrobe", "locker", "shelf", "rack"]
+const HIGH := ["wardrobe", "locker", "armoury", "shelf", "rack"]
 const DARK := Color("#14100d")
 const STEEL := Color("#aab4b9")
 const WATER := Color("#6fb6d6")
-const SOUNDING := ["fridge", "cupboard", "wardrobe", "cabinet", "locker", "toolbox", "crate", "trunk", "generator", "workbench"]
+const SOUNDING := ["fridge", "cupboard", "wardrobe", "cabinet", "locker", "armoury", "toolbox", "crate", "trunk", "generator", "workbench"]
 
 static var _mats := {}
 
@@ -156,9 +156,9 @@ func _build(kind: String, size: Vector3) -> void:
 			_inside(w - 0.1, 0.08, top, front)
 			_leaf(-w * 0.5, w * 0.5, 0.05, top + 0.03, front, color)
 			_leaf(w * 0.5, w * 0.5, 0.05, top + 0.03, front, color)
-		"cabinet", "locker":
+		"cabinet", "locker", "armoury":
 			_inside(w - 0.08, 0.08, h - 0.08, front)
-			_leaf(-w * 0.5, w, 0.04, h - 0.04, front, Color("#cfd3d4") if kind == "cabinet" else Color("#667a8f"))
+			_leaf(-w * 0.5, w, 0.04, h - 0.04, front, Color("#cfd3d4") if kind == "cabinet" else Color("#49523f") if kind == "armoury" else Color("#667a8f"))
 		"toolbox":
 			_lid(Vector3(w, 0.62, size.z), Color("#8e2a20"))
 		"crate":

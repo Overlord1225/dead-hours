@@ -152,7 +152,7 @@ func open() -> void:
 	if is_open() or hud.is_panel_open() or hud.player.dead or world.loading:
 		return
 	big.visible = true
-	_hint.text = Settings.words("Drag to move, pinch to zoom, X to close", "Drag to move, scroll to zoom, X or M to close")
+	_hint.text = Settings.words("Drag to move, pinch to zoom, X to close", "Drag to move, scroll to zoom, X or %s to close" % Settings.key_name("map"))
 	_fingers.clear()
 	hud.controls.enabled = false
 	_big_view.ppm = minf(ZOOM_MAX, maxf(OPEN_PPM, _fit() * 2.0))
@@ -237,8 +237,8 @@ func _on_big_input(e: InputEvent) -> void:
 func marks() -> Array:
 	var out: Array = []
 	var me = hud.player
-	for at in world.map.fuel:
-		out.append(["fuel", at, ""])
+	for zone in world.map.high_value:
+		out.append(["skull", zone["area"].get_center(), ""])
 	for p in get_tree().get_nodes_in_group("players"):
 		if p != me and not p.dead:
 			out.append(["mate", Vector2(p.position.x, p.position.z), p.display_name, world.color_of(p.name.to_int())])
@@ -317,8 +317,8 @@ class View extends Control:
 						draw_string(font, at + Vector2(-100, -r - 6), m[2], HORIZONTAL_ALIGNMENT_CENTER, 200, 24, UI.BONE)
 				"bag":
 					_bag(at)
-				"fuel":
-					_pump(at)
+				"skull":
+					_skull(at)
 				"car":
 					if full:
 						_car(at)
@@ -359,14 +359,18 @@ class View extends Control:
 		for x in [-6.0, 6.0]:
 			draw_circle(at + Vector2(x, 6), 3.0, UI.BONE)
 
-	## A fuel station: a white pump on a red plate.
-	func _pump(at: Vector2) -> void:
-		var k := 1.0 if full else 0.75
-		draw_rect(Rect2(at - Vector2(13, 13) * k, Vector2(26, 26) * k), UI.INK)
-		draw_rect(Rect2(at - Vector2(11, 11) * k, Vector2(22, 22) * k), UI.RED)
-		draw_rect(Rect2(at + Vector2(-6, -7) * k, Vector2(9, 15) * k), UI.BONE)
-		draw_rect(Rect2(at + Vector2(-4, -5) * k, Vector2(5, 4) * k), UI.RED)
-		draw_polyline(PackedVector2Array([at + Vector2(3, -2) * k, at + Vector2(7, -2) * k, at + Vector2(7, 6) * k]), UI.BONE, 2.0 * k)
+	## A high-value zone: a red skull.
+	func _skull(at: Vector2) -> void:
+		var k := 1.0 if full else 0.8
+		for edge in [[3.0, UI.INK], [0.0, UI.HEALTH]]:  # a dark rim, then the red
+			var out: float = edge[0]
+			draw_circle(at + Vector2(0, -3) * k, 11.0 * k + out, edge[1])
+			draw_rect(Rect2(at + Vector2(-7, 2) * k, Vector2(14, 10) * k).grow(out), edge[1])
+		for x in [-4.5, 4.5]:
+			draw_circle(at + Vector2(x, -2) * k, 3.2 * k, UI.INK)
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, 2) * k, at + Vector2(2, 6) * k, at + Vector2(-2, 6) * k]), UI.INK)
+		for x in [-2.5, 2.5]:
+			draw_line(at + Vector2(x, 8) * k, at + Vector2(x, 12) * k, UI.INK, 1.5 * k)
 
 	## The bag sign; off the minimap it waits at the edge with a point towards where the bag is.
 	func _bag(at: Vector2) -> void:

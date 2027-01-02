@@ -1,5 +1,6 @@
 extends PanelContainer
-## Chat lines, text box and emoji picker. It sits in the top half so a phone keyboard cannot cover it.
+## Chat lines, text box and emoji picker. It sits in the top half so a phone keyboard cannot cover it. On a touch
+## screen it opens beside the health bars, where the layout editor puts it.
 
 signal closed
 signal line_added(text: String)
@@ -8,6 +9,7 @@ const EMOJI := ["😀", "😂", "😊", "😍", "😎", "😢", "😭", "😡", 
 	"👋", "🙏", "💪", "👀", "❤", "💀", "🧟", "🔫", "🔪", "🍞", "💧", "🚗"]
 const HISTORY := 50
 const PlayerBadge := preload("res://scripts/player_badge.gd")
+const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const BADGE_PX := 24
 
 var chat: Node  # World/Chat
@@ -20,10 +22,6 @@ var _lines: VBoxContainer
 func setup(chat_node: Node) -> void:
 	chat = chat_node
 	visible = false
-	anchor_left = 0.15
-	anchor_right = 0.85
-	offset_top = 96
-	offset_bottom = 356
 
 	var box := VBoxContainer.new()
 	add_child(box)
@@ -50,7 +48,7 @@ func setup(chat_node: Node) -> void:
 	box.add_child(row)
 	input = LineEdit.new()
 	input.max_length = 200  # room for commands; the server cuts chat to 120
-	input.placeholder_text = "Say something, or /help"
+	input.placeholder_text = "Chat or /help"
 	input.keep_editing_on_text_submit = true
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	input.add_theme_font_size_override("font_size", 22)
@@ -68,6 +66,29 @@ func setup(chat_node: Node) -> void:
 
 	chat.message.connect(func(speaker, peer, text): add_line(text, speaker, chat.world.color_of(peer)))
 	chat.notice.connect(add_line)
+	Settings.changed.connect(_place)
+	Settings.device_changed.connect(_place)
+	_place()
+
+
+func _place() -> void:
+	if Settings.touch:
+		var r := LayoutEditor.chat_at(get_viewport_rect().size)
+		emoji_grid.columns = int((r.size.x - 40.0) / (emoji_grid.get_child(0).get_combined_minimum_size().x + 4.0))  # the emoji must not widen it
+		anchor_left = 0.0
+		anchor_right = 0.0
+		offset_left = r.position.x
+		offset_right = r.end.x
+		offset_top = r.position.y
+		offset_bottom = r.end.y
+	else:
+		emoji_grid.columns = 12
+		anchor_left = 0.15
+		anchor_right = 0.85
+		offset_left = 0
+		offset_right = 0
+		offset_top = 96
+		offset_bottom = 356
 
 
 func _button(text: String, w: float) -> Button:
@@ -138,6 +159,7 @@ func text() -> String:
 
 
 func open() -> void:
+	_place()
 	visible = true
 	input.grab_focus()
 	_to_bottom()

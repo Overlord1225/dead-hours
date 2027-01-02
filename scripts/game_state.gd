@@ -7,9 +7,10 @@ const NIGHT_START := 22.0
 const NIGHT_END := 4.0
 const TWILIGHT := 1.0  # game hours of dusk before the night and of dawn after it
 const WET_HOURS := [3.0, 6.0]  # game hours a rain or storm spell lasts, shortest and longest
-const ZOMBIE_BASE := 3  # zombie cap on day 1 (daytime). Raise for normal play.
+const ZOMBIE_BASE := 23  # zombie cap on day 1 (daytime), before Zones.MORE: 35
 const ZOMBIE_PER_DAY := 1
-const ZOMBIE_MAX := 40  # before Zones.MORE
+const ZOMBIE_NIGHT_STEP := 0.05  # night N has this much more than its day, N - 1 times
+const ZOMBIE_LIMIT := 80  # most zombies near players, on every difficulty and in high-value zones
 const Zones := preload("res://scripts/zone_spawner.gd")
 const POWER_DAYS := 7  # the grid fails after this many days
 const WATER_DAYS := 6  # the water supply fails after this many days
@@ -97,13 +98,15 @@ static func next_weather(current: String, r: float) -> String:
 	return WEATHERS[0]
 
 
-## The most zombies at once. `mult` is the difficulty's; ZOMBIE_MAX holds on every difficulty, for phones. Both take Zones.MORE.
+## The most zombies at once. `mult` is the difficulty's; ZOMBIE_LIMIT holds on every difficulty.
 func zombie_cap(mult: float = 1.0) -> int:
-	var cap := ZOMBIE_BASE + (day - 1) * ZOMBIE_PER_DAY
-	if is_night():
-		cap = int(cap * 1.5)
+	var night := is_night()
+	var from := maxi(day - 1, 1) if night and time < NIGHT_END else day  # after midnight it is still that day's night
+	var cap := float(ZOMBIE_BASE + (from - 1) * ZOMBIE_PER_DAY)
+	if night:
+		cap *= 1.0 + (from - 1) * ZOMBIE_NIGHT_STEP
 	var more: float = Zones.MORE
-	return mini(roundi(mini(cap, ZOMBIE_MAX) * mult * more), roundi(ZOMBIE_MAX * more))
+	return mini(roundi(minf(cap, ZOMBIE_LIMIT / more) * mult * more), ZOMBIE_LIMIT)
 
 
 func clock_text() -> String:

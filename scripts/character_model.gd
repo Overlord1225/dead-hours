@@ -93,7 +93,7 @@ const GAITS := {
 }
 
 const LINE_COLOR := Color(0.55, 0.75, 0.95)  # for one without a colour of their own
-const SPOTTED := Color(1.0, 0.62, 0.05)
+const SPOTTED := Color(1.0, 0.5, 0.05)  # orange
 const MASK_CODE := """
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
@@ -181,7 +181,6 @@ var _lowers: Array = []  # forearms left and right, then shins
 var _joints: Array = []
 var _whole := {}  # limb mesh instance -> its mesh in one piece
 var _base: Array = []  # where torso, head, arms and legs stand at rest
-var _ring: MultiMeshInstance3D
 var shift := Vector3.ZERO  # m the body is drawn away from where it stands, set by player.gd
 var bed: Node3D  # lain on while asleep, set by player.gd
 var _turned := false  # turned to lie along a bed
@@ -369,7 +368,7 @@ func set_outline(on: bool) -> void:
 	_overlay()
 
 
-## An amber rim on a zombie that has seen the local player. The attack's red goes over it.
+## An orange rim on a zombie near the local player (zombie.gd OUTLINE_NEAR). The attack's red goes over it.
 func set_spotting(on: bool) -> void:
 	if on != spotting:
 		spotting = on
@@ -510,7 +509,7 @@ func act(kind: int) -> void:
 
 ## Plays a move once (anim.gd CLIPS).
 func play(clip: String) -> void:
-	if Anim.CLIPS.has(clip):
+	if Anim.CLIPS.has(clip) and not _rising:  # a blow on one getting up must not start the getting up over
 		_act = -1
 		_start(clip)
 
@@ -837,17 +836,6 @@ func _reached(mark: String, t: float, at: float) -> bool:
 
 
 func _effects(name: String, delta: float) -> void:
-	var ring_on: bool = Anim.RING.has(name)
-	if ring_on:
-		if _ring == null:
-			_ring = Fx.ring()
-			add_child(_ring)
-		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-		var over := global_position + Vector3(0, 1.58 if Anim.KNEELING.has(name) else 1.98, 0)
-		var part := _held_t / held_seconds if held == name else _clip_t / Anim.seconds(name)
-		Fx.fill_ring(_ring, over, cam.global_basis if cam else Basis.IDENTITY, part)
-	if _ring != null:
-		_ring.visible = ring_on
 	_props(name)
 	if _far or not is_visible_in_tree():
 		return

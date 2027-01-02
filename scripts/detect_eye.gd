@@ -10,16 +10,25 @@ const FILL_SPEED := 2.5  # of the whole eye a second
 const FADE_SPEED := 2.0
 const RED_SECONDS := 1.0
 const HALF := Vector2(26, 15)
-const AT := Vector2(400, 48)  # right of the bars (hud.gd), left of the chat button
+const AT := Vector2(400, 48)  # where it is with no HUD to stand beside
 
 var level := 0.0  # how full it is drawn, 0..1
 var alpha := 0.0
 var _red_for := 0.0
+var _at := AT
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Just right of the bars, which are as wide as whatever the HUD shows under them.
+func spot() -> Vector2:
+	var p := get_tree().get_first_node_in_group("local_player")
+	if p == null or p.hud == null:
+		return AT
+	return Vector2(p.hud._health.get_global_rect().end.x + 14.0 + HALF.x, AT.y)
 
 
 func _process(delta: float) -> void:
@@ -29,7 +38,8 @@ func _process(delta: float) -> void:
 
 ## `notice` is player.notice: 0 nobody, 1 seen.
 func step(delta: float, notice: float) -> void:
-	var before := [level, alpha, visible, position]
+	var before := [level, alpha, visible, _at]
+	_at = spot()
 	if notice > 0.0:  # with nobody noticing it fades at the fill it had
 		level = move_toward(level, notice, FILL_SPEED * delta)
 	_red_for = _red_for + delta if notice >= 1.0 and level >= 1.0 else 0.0
@@ -38,7 +48,7 @@ func step(delta: float, notice: float) -> void:
 	if alpha <= 0.0 and notice <= 0.0:
 		level = 0.0
 	visible = not get_parent().vehicle_mode
-	if before != [level, alpha, visible, position]:
+	if before != [level, alpha, visible, _at]:
 		queue_redraw()
 
 
@@ -51,7 +61,7 @@ func color() -> Color:
 func _draw() -> void:
 	if alpha <= 0.0:
 		return
-	var at := AT
+	var at := _at
 	var eye := PackedVector2Array()
 	for i in 24:
 		var x := cos(TAU * i / 24.0)

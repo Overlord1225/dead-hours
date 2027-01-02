@@ -263,9 +263,9 @@ func _check_types_and_maths() -> void:
 		kinds[v["type"]] = int(kinds.get(v["type"], 0)) + 1
 		fuel_sum += float(v["fuel"])
 		check("vehicle %s has a known type and hp within it" % v["id"], VehicleDB.has_type(v["type"]) and float(v["hp"]) > 0.0 and float(v["hp"]) <= float(VehicleDB.stats(v["type"])["hp"]) + 0.01 and float(v["fuel"]) <= float(VehicleDB.stats(v["type"])["max_fuel"])) if count <= 5 else null
-	check("the City has about 2,560 vehicles", count > 2400 and count < 2700, str(count))
+	check("the City has about 3,840 vehicles", count > 3650 and count < 4050, str(count))
 	check("the City mixes all five vehicle types", kinds.size() == 5, str(kinds))
-	check("parked vehicles hold about 3,200 L", fuel_sum > 2600.0 and fuel_sum < 3800.0, str(fuel_sum))
+	check("parked vehicles hold about 4,700 L", fuel_sum > 4000.0 and fuel_sum < 5500.0, str(fuel_sum))
 	check("the City fuel budget is about 6,000 L in pumps", float(in_city) * 100.0 > 5000.0 and float(in_city) * 100.0 < 7000.0)
 	var db_items = load("res://scripts/loot_tables.gd")
 	var ok_items := true

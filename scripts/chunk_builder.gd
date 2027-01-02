@@ -765,7 +765,7 @@ func _build_container(parent: Node3D, ct: Dictionary, solid: Array, buildings: A
 		node.out = -signf(along.rotated(pose["yaw"]).x)
 	var p: Vector2 = pose["pos"]
 	node.on_outer_wall = _on_far_outer_wall(ct, pose, buildings)
-	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "pos": p, "floor": int(ct["floor"])}
+	world.container_meta[ct["id"]] = {"kind": ct["kind"], "table": ct["table"], "tags": ct.get("tags", []), "stock": ct.get("stock", []), "pos": p, "floor": int(ct["floor"])}
 	node.position = Vector3(p.x, int(ct["floor"]) * GEOM.STOREY, p.y)
 	node.rotation.y = pose["yaw"]
 	for b in buildings:

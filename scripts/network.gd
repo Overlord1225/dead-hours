@@ -16,8 +16,8 @@ const GAME_PORT := 8910
 const DISCOVERY_PORT := 8899  # LAN broadcast. Not the server query port (game port + 1)
 const MAGIC := "DEADHOURS1"
 const MAX_PLAYERS := 4
-const GAME_VERSION := "0.28.0"
-const PROTOCOL := 28  # raise when the network messages change in a way old clients cannot understand
+const GAME_VERSION := "1.0.0"
+const PROTOCOL := 29  # raise when the network messages change in a way old clients cannot understand
 const AUTH_TIMEOUT := 10.0  # a peer that has not given the password by then loses its slot
 
 var games := {}  # ip -> {name, port, seen (msec)}
@@ -35,6 +35,7 @@ var character: Dictionary = {}  # look and profession chosen in the Character sc
 var last_ip := ""  # last joined host, for "Rejoin"
 var last_port := GAME_PORT
 var recovery_code := ""  # client: sent once with the next join, "" = none
+var rejoin := false  # client: the menu is to join the last host again at once
 var notice := ""  # one-shot message for the menu (e.g. "Host disconnected")
 var pending_load: Dictionary = {}  # save data the world should load when hosting
 var client_version := GAME_VERSION  # what this client announces; tests override it

@@ -4,7 +4,6 @@ extends CharacterBody3D
 ## HUD exist only on the owning peer. World units are meters; the body origin is at the feet.
 
 const CORPSE := preload("res://scripts/corpse.gd")
-const Kettle := preload("res://scripts/kettle.gd")
 const Settle := preload("res://scripts/settle.gd")
 const BreakIn := preload("res://scripts/break_in.gd")
 const Windows := preload("res://scripts/windows.gd")
@@ -12,6 +11,7 @@ const InventoryScript := preload("res://scripts/inventory.gd")
 const SkillsScript := preload("res://scripts/skills.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const ModelScript := preload("res://scripts/character_model.gd")
+const Smooth := preload("res://scripts/smooth.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 const Combat := preload("res://scripts/combat.gd")
@@ -58,8 +58,8 @@ const THIRST_RATE := 100.0 / (35.0 * 60.0)  # in 35
 const FATIGUE_RATE := 100.0 / (75.0 * 60.0)  # in 75
 const REST_SECONDS := 12.0  # enough to get from empty to full at REST_RATE
 const REST_RATE := 9.0  # fatigue regained per second while resting
-# Health comes back slowly by itself, faster when well fed, also while bleeding. Not while infected or sick, so
-# illness kills if ignored. It does not come back while food, water or rest is at 0, so each of those kills.
+# Health comes back slowly by itself, faster when well fed. Not while a wound bleeds, nor while infected or sick, so
+# bleeding and illness kill if ignored. It does not come back while food, water or rest is at 0, so each of those kills.
 const REGEN_RATE := 0.09  # health per second
 const REGEN_FED_RATE := 0.36  # with food at REGEN_FED or more
 const REGEN_FED := 75.0
@@ -69,7 +69,16 @@ const SLEEP_SECONDS := 3.0  # the least a sleeper lies there; longer until reste
 
 const FALL_SECONDS := 1.3  # going down and lying there; getting up takes Anim.seconds("getup") more
 const FALL_IMMUNE := 5.0  # s after getting up in which nothing knocks them down again
+const FALL_HURT_CHANCE := 0.4  # that a fall costs health and leaves a bleeding scratch on a leg
+const FALL_HURT_MIN := 5.0
+const FALL_HURT_MAX := 10.0
 const HEAVY_HIT := 20.0  # damage of one blow that floors
+# Bare hands keep a zombie at arm's length: while fighting with them a bite does this part of its damage, and wounds
+# this part as often, so that one zombie costs about 3% of health on Normal. Only the zombies that were hit are held off.
+const FIST_GUARD := 0.08
+const FIST_GUARD_SECONDS := 1.0  # after a punch, shove or stomp that met a zombie
+const STONE_SWAP_NEAR := 2.0  # m: a standing zombie this near takes the stones out of the hand
+const STONE_SWAP_CLEAR := 3.0  # m: they come back once no zombie is this near
 const CROWD := 3  # zombies this near make a hit floor them, sometimes
 const CROWD_REACH := 1.6  # m
 const CROWD_FALL := 0.3  # chance of it, also for the blow of a heavily built zombie
@@ -77,7 +86,9 @@ const CLIMB_FALL := 0.15  # chance of coming down badly from a window; certain w
 const RUN_OVER_SPEED := 3.0  # m/s of a vehicle that knocks down one on foot
 const THROWN_IMPACT := 9.0  # of a crash that throws a rider off two wheels
 const COOK_SECONDS := 14.0 / 1.35
+const FULL := 99.0  # food, water or rest at this or more: no more eating, drinking or sleeping
 const BARRICADE_SECONDS := 4.0
+const BANDAGE_SECONDS := 4.0  # one bandage on one wound
 const TAP_SAFE := 6  # drinks and fills from taps in a game day; then the tap gives nothing
 const TAP_FULL := 95.0  # water at which a tap fills a bottle; under it they drink first
 const SICK_ROTTEN := 60.0  # seconds sick after rotten food
@@ -91,11 +102,11 @@ const SICK_THIRST := 1.5  # thirst multiplier while sick
 const STARVE_DRAIN := 0.2  # health per second with no food left
 const PARCHED_DRAIN := 0.4  # with no water
 const SPENT_DRAIN := 0.05  # with no rest
-const INFECTION_SERIOUS_AFTER := 600.0  # s an untreated infection takes to turn serious
+const INFECTION_SERIOUS_AFTER := 450.0  # s an untreated infection takes to turn serious
 const INFECTION_DRAIN_EARLY := 0.02  # health per second, early or half cured
 const INFECTION_DRAIN_SERIOUS := 0.1
 const INFECTION_SERIOUS_DOSES := 2  # doses of antibiotics a serious infection needs; an early one needs 1
-const INFECT_CHANCE := 0.07  # that a bite wound infects
+const INFECT_CHANCE := 0.1  # that a bite wound infects
 const RECOVER_EVERY := 30.0  # s between the body's chances to get over things by itself
 const BLEED_STOP_CHANCE := 0.25  # each time, that an unbandaged scratch or laceration stops bleeding
 const SCRATCH_HEAL_CHANCE := 0.2  # each time, that a scratch is healed
@@ -104,7 +115,7 @@ const SICK_CLEAR_CHANCE := 0.2  # each time, that sickness passes early
 const SPLINT_MEND_CHANCE := 0.05  # each time, that a splinted bone has knit early
 const BONE_MEND_CHANCE := 0.02  # and one without a splint
 const SCRATCH_FESTERS_AT := 60.0  # s an unbandaged scratch is left before it may turn bad
-const SCRATCH_INFECT_CHANCE := 0.04  # and the chance that it does then
+const SCRATCH_INFECT_CHANCE := 0.06  # and the chance that it does then
 const BANDAGES_TWO := 0.35  # chance a laceration or bite needs two bandages
 const BANDAGES_THREE := 0.15  # and three; else one does
 const HEAVY_FRACTION := 0.75
@@ -119,7 +130,7 @@ const BUBBLE_SECONDS := 5.0
 const BARRICADE_HP := 15
 
 # Wounds: bleed rate per second while untreated, and seconds of treated time until healed.
-const WOUND_BLEED := {"scratch": 0.02, "laceration": 0.06, "bite": 0.1, "fracture": 0.0}
+const WOUND_BLEED := {"scratch": 0.08, "laceration": 0.25, "bite": 0.4, "fracture": 0.0}
 const WOUND_CLOTS := {"scratch": 30.0, "laceration": 90.0}  # s until an untreated wound stops bleeding by itself
 const WOUND_HEAL := {"scratch": 40.0, "laceration": 200.0, "bite": 300.0, "fracture": 500.0}
 const PART_SLOTS := {"head": ["head"], "torso": ["torso", "mid", "outer"], "arms": ["torso", "mid", "outer"], "legs": ["legs", "feet"]}
@@ -193,8 +204,11 @@ var fatigue := 100.0
 var stamina := 100.0
 var exhausted := false  # out of breath: no sprinting until stamina recovers
 var aiming := false  # aim stick or mouse is active this frame
-var _throwing := false  # what is in hand is for throwing just now, see _wants_throw
 var aim_dir := Vector3(0, 0, 1)
+var _guards := {}  # zombie name -> s left of FIST_GUARD against it
+var _melee_last := {}  # the melee weapon last in hand
+var _stones_away := {}  # the stones swapped out of the hand by a close zombie
+var _own_choice := false  # a weapon picked while swapped: no swapping until no zombie is near
 var readying := false  # in the stance: ATTACK dragged, or the right mouse button
 var on_target := false  # in the stance with something to hit
 var crosshair := Vector3.ZERO  # flat offset from the player, while a gun is aimed in the stance
@@ -237,7 +251,6 @@ var controls: Control
 var cam: Camera3D
 var _glow: OmniLight3D
 var cam_yaw := CAM_YAW  # where the camera looks from; everything that depends on the view reads this
-var _spin_held := false  # the middle mouse button
 var _yaw_save_t := 0.0  # above 0 while a turned or zoomed view is not yet saved
 var near_prompt := ""
 var near_verb := ""  # short word for the USE button, "" when nothing is in reach
@@ -276,14 +289,11 @@ var _lock_hinted := false  # told once how to turn a lock
 var asleep := false  # in bed until rested, or until they move or are hurt. The world goes on
 var _sleep_t := 0.0  # s of SLEEP_SECONDS left
 var _e_was := false
-var _i_was := false
 var _h_was := false
 var _l_was := false
 var _m_was := false
 var _tab_was := false
 var _mouse_pos := Vector2.ZERO  # of the real mouse, see _input
-var _mouse_held := false  # its left button
-var _right_held := false
 var _space_was := false
 var _r_was := false
 var mouse_aim := false  # a mouse is in use: the cursor aims, left click fires, right button takes the stance
@@ -301,6 +311,8 @@ var _bubble: Label3D
 var _bubble_t := 0.0
 var _enter_was := false
 var _model
+var _draw: Node3D  # holds all that is seen, drawn smoothly for other players (smooth.gd)
+var _smooth := Smooth.new()
 var _light: OmniLight3D
 var _applied_look := ""
 var _stealth_t := 0.0
@@ -311,6 +323,9 @@ var notice := 0.0  # 0..1, how much a zombie has noticed this player; the host t
 var _recoil := 0.0
 var _moving := false
 var _c_was := false
+var _f_was := false
+var _weapon_keys_was := {}  # number key -> true while it is down
+var lamp_off := false  # replicated: the gun's flashlight is switched off
 
 
 func _enter_tree() -> void:
@@ -335,7 +350,7 @@ func _ready() -> void:
 			^".:look_top_style", ^".:look_legs_style", ^".:look_shoes", ^".:look_shoe_color", ^".:look_beard",
 			^".:look_beard_color", ^".:look_extra", ^".:look_held",
 			^".:stealth_level", ^".:crouching", ^".:sprinting", ^".:profession",
-			^".:stance", ^".:action", ^".:emote", ^".:pose_state", ^".:limping", ^".:opened"]:
+			^".:stance", ^".:action", ^".:emote", ^".:pose_state", ^".:limping", ^".:opened", ^".:lamp_off"]:
 		cfg.add_property(prop)
 		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
 	var sync := MultiplayerSynchronizer.new()
@@ -345,6 +360,7 @@ func _ready() -> void:
 	# Children added after _enter_tree do not inherit authority; default is host (1).
 	sync.set_multiplayer_authority(name.to_int())
 	Net.gate_sync(sync)
+	sync.synchronized.connect(func(): _smooth.push(position, rotation.y, int(in_car) + 2 * int(dead)))
 	add_child(sync)
 
 	if is_multiplayer_authority():
@@ -407,8 +423,11 @@ func _build_body() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
+	_draw = Node3D.new()
+	_draw.name = "Draw"
+	add_child(_draw)
 	_model = ModelScript.new()
-	add_child(_model)
+	_draw.add_child(_model)
 	_model.setup(Color(look_top), Color(look_legs))
 	_model.step.connect(_on_step)
 	_apply_look_to_model()
@@ -419,7 +438,7 @@ func _build_body() -> void:
 	_label.font_size = 40
 	_label.position.y = 2.4
 	_label.no_depth_test = true
-	add_child(_label)
+	_draw.add_child(_label)
 
 	# Above the darkness indoors (indoor_view.gd), as friends are seen through walls.
 	_label.render_priority = 110
@@ -438,7 +457,7 @@ func _build_body() -> void:
 	_bubble.visible = false
 	_bubble.render_priority = 113  # over the darkness indoors and over names: what is said is read
 	_bubble.outline_render_priority = 112
-	add_child(_bubble)
+	_draw.add_child(_bubble)
 
 	# Night light so the area around each survivor stays readable.
 	_light = OmniLight3D.new()
@@ -446,7 +465,7 @@ func _build_body() -> void:
 	_light.light_energy = 1.4
 	_light.position.y = 2.5
 	_light.visible = false
-	add_child(_light)
+	_draw.add_child(_light)
 
 
 func _look_key() -> String:
@@ -517,6 +536,7 @@ func _ease_view(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	_place_drawn()
 	if cam:
 		zoom_view(controls.take_zoom())
 		turn_view(controls.take_turn())
@@ -562,7 +582,19 @@ func _process(_delta: float) -> void:
 		if mods > 0:
 			look_held += ":%d" % mods
 	_model.hold("" if dead or in_car else look_held)
-	_model.lamp(GameState.daylight() < 0.5)
+	_model.lamp(GameState.daylight() < 0.5 and not lamp_off)
+
+
+## Another player is drawn a little behind, gliding (smooth.gd). One in a car sits in the car as it is drawn.
+func _place_drawn() -> void:
+	var at := _smooth.sample(self)
+	if in_car and not is_multiplayer_authority():
+		for car in get_tree().get_nodes_in_group("vehicles"):
+			var seat: int = car.seats.find(name.to_int())
+			if seat >= 0:
+				at = Transform3D(Basis(Vector3.UP, car.drawn().basis.get_euler().y), car.seat_world_pos(seat))
+				break
+	_draw.global_transform = at
 
 
 ## True for another player who is seen through walls and floors: friends are, unless players can hurt each other.
@@ -698,22 +730,19 @@ func _physics_process(delta: float) -> void:
 	if controls and controls.move_vector != Vector2.ZERO:
 		input = controls.move_vector
 	_poll_menu_keys()
+	_poll_gear_keys()
 	var typing := _typing()
-	var e_down := Input.is_key_pressed(KEY_E) and not typing
+	var e_down := _key("use") and not typing
 	var interact: bool = (e_down and not _e_was) or (controls and controls.take_interact())
 	_e_was = e_down
-	var r_down: bool = Input.is_key_pressed(KEY_R) and not typing and not hud.is_panel_open()
+	var r_down: bool = _key("reload") and not typing and not hud.is_panel_open()
 	var reload_tap: bool = controls != null and controls.take_reload()
 	var reload_asked: bool = (r_down and not _r_was) or reload_tap
 	_r_was = r_down
 	if controls:
 		var cls: String = weapon_stats()["class"]
 		controls.gun_mode = Combat.is_ranged(cls) and cls != "throw"
-	var i_down := Input.is_key_pressed(KEY_I) and not typing
-	if i_down and not _i_was and hud.bag_key_allowed():
-		hud.toggle_panel()
-	_i_was = i_down
-
+	
 	if _tick_fall(delta):
 		return
 	_tick_use(delta, input)
@@ -724,7 +753,7 @@ func _physics_process(delta: float) -> void:
 			stop_sleeping("You get up")
 		else:
 			_sleep_t -= delta
-			hud.set_vehicle_text("Sleeping... zombies can still break in")
+			hud.set_action("Sleeping", _done_percent(fatigue, 100.0))
 			fatigue = minf(100.0, fatigue + REST_RATE * delta)
 			if _sleep_t <= 0.0 and fatigue >= 100.0:
 				stop_sleeping("You slept well")
@@ -763,7 +792,6 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, cam_yaw)
 	_moving = dir.length() > 0.1
 	var click := _read_aim()  # before the stance: it sets the walking speed
-	_throwing = _wants_throw()
 	_tick_stance(delta)
 	velocity = dir * _move_speed()
 	move_and_slide()
@@ -794,9 +822,14 @@ func _physics_process(delta: float) -> void:
 	_tick_outlines(delta)
 	_attack_cd -= delta
 	_shove_cd -= delta
+	for id in _guards.keys():
+		_guards[id] -= delta
+		if _guards[id] <= 0.0:
+			_guards.erase(id)
+	_tick_stone_swap()
 	_recoil = maxf(0.0, _recoil - RECOIL_DECAY * delta)
 	on_target = readying and _next_action(aim_dir) != ""
-	var space: bool = Input.is_key_pressed(KEY_SPACE) and not _typing() and not hud.is_panel_open()
+	var space: bool = _key("shove") and not _typing() and not hud.is_panel_open()
 	if space and not _space_was and _shove_cd <= 0.0 and _attack_cd <= 0.0 and not exhausted:
 		_shove()
 	_space_was = space
@@ -833,12 +866,12 @@ func _stealth_tick(delta: float) -> void:
 
 ## Sprint, crouch and stamina for this frame. Needs _moving set.
 func _tick_stance(delta: float) -> void:
-	var c_down: bool = Input.is_key_pressed(KEY_C) and not _typing() and not hud.is_panel_open()
+	var c_down: bool = _key("sneak") and not _typing() and not hud.is_panel_open()
 	if (c_down and not _c_was) or (controls and controls.take_crouch()):
 		crouching = not crouching
 		toast("Sneaking" if crouching else "Standing")
 	_c_was = c_down
-	var want_sprint: bool = (Input.is_key_pressed(KEY_SHIFT) and not _typing()) or (controls != null and controls.sprint_held)
+	var want_sprint: bool = (_key("run") and not _typing()) or (controls != null and controls.sprint_held)
 	if exhausted and stamina >= STAMINA_RECOVER:
 		exhausted = false
 	sprinting = want_sprint and _moving and not readying and not crouching and not exhausted and stamina > 0.0
@@ -910,33 +943,52 @@ func _typing() -> bool:
 	return f is LineEdit or f is TextEdit
 
 
-## WASD and the arrow keys as a movement vector (x right, y down). Zero while a menu is open or a text field has focus.
+## The movement keys (WASD and the arrows unless changed) as a movement vector (x right, y down). Zero while a menu is open or a text field has focus.
 func _keyboard_vector() -> Vector2:
 	if hud != null and hud.is_panel_open() or _typing():
 		return Vector2.ZERO
 	var v := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if _key("right"):
 		v.x += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if _key("left"):
 		v.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if _key("down"):
 		v.y += 1.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if _key("up"):
 		v.y -= 1.0
 	return v.limit_length(1.0)
 
 
-## Enter chats, Tab opens and closes the bag, M the map. Escape is the HUD's: it must work while the game is paused.
+## A PC's number keys: 1 picks fists, 2 to 6 carried weapons; its flashlight key turns the light of a gun in hand off and on.
+func _poll_gear_keys() -> void:
+	if not OS.has_feature("pc"):
+		return
+	for n in range(1, 7):
+		var down := _key("weapon%d" % n) and not _typing()
+		if down and not _weapon_keys_was.has(n):
+			controls.pick_weapon(n - 1)  # 0 is fists. The HUD takes it, as a pick on the wheel
+		if down:
+			_weapon_keys_was[n] = true
+		else:
+			_weapon_keys_was.erase(n)
+	var f := _key("flashlight") and not _typing()
+	if f and not _f_was and not dead and not hud.is_panel_open() \
+			and ItemDB.mods_of(int(inv.equipped.get("dur", 0))) & Combat.ATTACHMENT_BITS["flashlight"]:
+		lamp_off = not lamp_off
+	_f_was = f
+
+
+## The chat, bag and map keys (Enter, Tab or I, M unless changed). Escape is the HUD's: it must work while the game is paused.
 func _poll_menu_keys() -> void:
-	var enter := Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
+	var enter := _key("chat")
 	if enter and not _enter_was and not dead and not _typing() and not hud.is_panel_open():
 		hud.toggle_chat(true)
 	_enter_was = enter
-	var tab := Input.is_key_pressed(KEY_TAB) and not _typing()
+	var tab := _key("bag") and not _typing()
 	if tab and not _tab_was and hud.bag_key_allowed():
 		hud.toggle_panel()
 	_tab_was = tab
-	var m := Input.is_physical_key_pressed(KEY_M) and not _typing() and not dead
+	var m: bool = _key("map") and not _typing() and not dead and not hud.is_pause_open()
 	if m and not _m_was:
 		hud.minimap.toggle()
 	_m_was = m
@@ -950,13 +1002,26 @@ func zoom_view(factor: float) -> void:
 		_yaw_save_t = YAW_SAVE_S
 
 
-## The wheel zooms, unless a list or panel under the mouse took it.
+## True while a key or button of `action` is down. A mouse button does nothing over a HUD button, nor the left, right
+## or wheel over a menu: those are the click's own.
+func _key(action: String) -> bool:
+	var mouse := true
+	if (Settings.binds[action] as Array).any(func(code): return code < 0):
+		var at := get_viewport().get_mouse_position()
+		if controls and (controls.on_weapon(at) or controls.blocked.any(func(r: Rect2): return r.has_point(at))):
+			mouse = false
+		elif hud != null and hud.is_panel_open() and (Settings.binds[action] as Array).any(func(code): return code < 0 and -code <= MOUSE_BUTTON_WHEEL_RIGHT):
+			mouse = false
+	return Settings.down(action, mouse)
+
+
+## The zoom keys (the wheel unless changed), unless a list or panel under the mouse took the event.
 func _unhandled_input(e: InputEvent) -> void:
-	if not is_multiplayer_authority() or not e is InputEventMouseButton or not e.pressed or not controls.enabled:
+	if not is_multiplayer_authority() or not controls.enabled:
 		return
-	if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+	if Settings.pressed_by(e, "zoom_in"):
 		zoom_view(1.0 / WHEEL_STEP)
-	elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+	elif Settings.pressed_by(e, "zoom_out"):
 		zoom_view(WHEEL_STEP)
 
 
@@ -968,17 +1033,12 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		_mouse_pos = e.position
 		mouse_aim = true
-		if _spin_held and controls.enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		if controls.enabled and Settings.down("turn"):
 			turn_view(e.relative.x)
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
-		_spin_held = e.pressed
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+	elif e is InputEventMouseButton:
 		_mouse_pos = e.position
-		_mouse_held = e.pressed
-	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
-		_mouse_pos = e.position
-		_right_held = e.pressed
-		mouse_aim = true
+		if e.pressed and Settings.pressed_by(e, "aim"):
+			mouse_aim = true
 
 
 ## Reads the ATTACK stick and the mouse. Sets aiming, aim_dir, readying and crosshair; true while the left
@@ -986,7 +1046,7 @@ func _input(e: InputEvent) -> void:
 func _read_aim() -> bool:
 	aiming = false
 	readying = false
-	var reach: float = weapon_stats(true)["range"]
+	var reach: float = weapon_stats()["range"]
 	if controls and controls.aiming and not hud.is_panel_open():
 		var v: Vector2 = controls.aim_vector
 		aim_dir = Vector3(v.x, 0.0, v.y).rotated(Vector3.UP, cam_yaw).normalized()
@@ -1002,19 +1062,10 @@ func _read_mouse(reach: float) -> bool:
 	var mp := _mouse_pos
 	if controls and (controls.move_vector != Vector2.ZERO or controls.aiming):
 		mouse_aim = false
-	# Input is asked too: a release that never reached us (focus lost) must not leave a button held.
-	var click := _mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	var right := _right_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if cam == null or hud.is_panel_open():
 		return false
-	if (click or right) and controls:
-		if controls.on_weapon(mp):
-			click = false
-			right = false
-		for r in controls.blocked:  # a click on a HUD button is not a shot
-			if (r as Rect2).has_point(mp):
-				click = false
-				right = false
+	var click: bool = _key("attack") and not _typing()  # a click on a HUD button is not a shot
+	var right: bool = _key("aim") and not _typing()
 	if not (mouse_aim or click or right):
 		return false
 	var from := cam.project_ray_origin(mp)
@@ -1081,7 +1132,6 @@ func _lockable(t: Node3D, reach: float) -> bool:
 ## Out of the stance: a menu, a vehicle, resting or death.
 func _stand_down() -> void:
 	readying = false
-	_throwing = false
 	stance = 0
 	aiming = false
 	on_target = false
@@ -1102,10 +1152,11 @@ func aim_sight() -> float:
 	return float(st["range"]) + 1.0 if Combat.is_ranged(st["class"]) else 0.0
 
 
-## The stance attacks by itself. A shot waits for the lock; shoves and stomps do not.
+## The stance attacks by itself. A shot waits for the lock; shoves and stomps do not. A stone is not thrown by itself
+## in a close fight.
 func _auto_attack() -> void:
 	if _next_action(aim_dir) == "weapon" and Combat.is_ranged(weapon_stats()["class"]) \
-			and not (locked != null and _lock_t >= Combat.LOCK_SECONDS):
+			and (not (locked != null and _lock_t >= Combat.LOCK_SECONDS) or _holds_stone_back()):
 		var down := _stomp_target()
 		if down != null:
 			_stomp(down)
@@ -1193,7 +1244,7 @@ func _tick_reload(delta: float, asked: bool) -> void:
 	if controls:
 		controls.reload_part = reload_part
 	if _reload_t < total:
-		hud.set_vehicle_text("Reloading %d%%" % _done_percent(_reload_t, total))
+		hud.set_action("Reloading", _done_percent(_reload_t, total))
 		return
 	var gun := _reload_gun
 	_cancel_reload()
@@ -1231,20 +1282,20 @@ func _gather_stones() -> void:
 		toast("Picked up stones")
 
 
-func weapon_stats(throwing: bool = false) -> Dictionary:
-	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", ""))), throwing or _throwing),
+func weapon_stats() -> Dictionary:
+	return Combat.attached(Combat.stats(ItemDB.info(str(inv.equipped.get("id", "")))),
 		ItemDB.mods_of(int(inv.equipped.get("dur", 0))))
 
 
-## A thing that can be thrown is, in the stance with no zombie near enough to hit with it.
-func _wants_throw() -> bool:
-	if not readying or not ItemDB.info(str(inv.equipped.get("id", ""))).get("throwable", false):
+## True with a stone in hand and a standing zombie near enough that this is a close fight, not a throw.
+func _holds_stone_back() -> bool:
+	if not ItemDB.info(str(inv.equipped.get("id", ""))).get("throwable", false):
 		return false
-	var reach: float = Combat.stats(Combat.STONE_STRIKE)["range"]
 	for t in _targets():
-		if t.visible and not _is_down(t) and _flat_to(t.position).length() <= reach and _line_clear(t.position):
-			return false
-	return true
+		if t.is_in_group("zombies") and t.visible and not _is_down(t) and _flat_to(t.position).length() <= Combat.STONE_HOLD \
+				and _line_clear(t.position):
+			return true
+	return false
 
 
 ## Fits an attachment from the bag to the gun in hand.
@@ -1304,6 +1355,10 @@ func teleport(pos: Vector3) -> void:
 # ---------------------------------------------------------------- vehicles
 
 func enter_vehicle(car: Node3D, seat: int = 0) -> void:
+	if _task_car != null:  # moving stops it: it starts from zero next time
+		_task_car = null
+		if hud:
+			hud.set_vehicle_text("")
 	stop_use()
 	seat_idx = seat
 	in_car = true
@@ -1311,10 +1366,11 @@ func enter_vehicle(car: Node3D, seat: int = 0) -> void:
 	_resting = 0.0
 	if seat == 0:
 		driving = car
-		toast(Settings.words("Up is gas, down brakes, then reverses. Left and right steer.", "W is gas, S brakes, then reverses. A and D steer."))
+		if not Settings.desktop:  # a PC shows no key hints
+			toast(Settings.words("Up is gas, down brakes, then reverses. Left and right steer.", "%s is gas, %s brakes, then reverses. %s and %s steer." % [Settings.key_name("up"), Settings.key_name("down"), Settings.key_name("left"), Settings.key_name("right")]))
 	else:
 		riding = car
-		toast(Settings.words("You are riding. USE to get out.", "You are riding. Press E to get out."))
+		toast("You are riding." if Settings.desktop else Settings.words("You are riding. USE to get out.", "You are riding. Press %s to get out." % Settings.key_name("use")))
 
 
 func _drive(input: Vector2, delta: float, interact: bool) -> void:
@@ -1323,11 +1379,11 @@ func _drive(input: Vector2, delta: float, interact: bool) -> void:
 		if impact > 0.0:
 			take_crash(impact)
 		return
-	var h_down := Input.is_key_pressed(KEY_H) and not _typing()
+	var h_down := _key("horn") and not _typing()
 	if (h_down and not _h_was) or (controls and controls.take_horn()):
 		_world().request_horn.rpc_id(1, driving.id)
 	_h_was = h_down
-	var l_down := Input.is_key_pressed(KEY_L) and not _typing()
+	var l_down := _key("lights") and not _typing()
 	if (l_down and not _l_was) or (controls and controls.take_lights()):
 		driving.toggle_lights()
 	_l_was = l_down
@@ -1444,7 +1500,6 @@ func start_task(car: Node3D, kind: String) -> void:
 	_task_car = car
 	_task_kind = kind
 	_task_t = 0.0
-	toast({"repair": "Repairing... stand still", "hotwire": "Hotwiring... stand still, it is noisy"}.get(kind, "Turning it back over... stand still"))
 
 
 func _tick_task(delta: float, input: Vector2) -> void:
@@ -1457,7 +1512,7 @@ func _tick_task(delta: float, input: Vector2) -> void:
 		toast("You stopped")
 		return
 	_task_t += delta
-	hud.set_vehicle_text("%s %d%%" % [{"repair": "Repairing", "hotwire": "Hotwiring"}.get(_task_kind, "Righting"), int(_task_t / _task_total * 100.0)])
+	hud.set_action({"repair": "Repairing", "hotwire": "Hotwiring"}.get(_task_kind, "Righting"), _done_percent(_task_t, _task_total))
 	if _task_t < _task_total:
 		return
 	var car := _task_car
@@ -1702,7 +1757,7 @@ func _tick_wounds_and_survival(delta: float) -> void:
 	var still := position.distance_squared_to(_idle_at) < 0.0001 and _attack_cd <= 0.0 and not in_car
 	_idle_t = _idle_t + delta if still else 0.0
 	_idle_at = position
-	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0 and not infected and sick <= 0.0:
+	if health > 0.0 and health < max_health and hunger > 0.0 and thirst > 0.0 and fatigue > 0.0 and not bleeding and not infected and sick <= 0.0:
 		var rate := REGEN_FED_RATE if hunger >= REGEN_FED else REGEN_RATE
 		health = minf(max_health, health + rate * (IDLE_REGEN_MULT if idle else 1.0) * delta)
 
@@ -1798,7 +1853,7 @@ func hurt_cry() -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func take_damage(amount: float, bite: bool, where: String = "") -> void:
+func take_damage(amount: float, bite: bool, where: String = "", by: String = "") -> void:
 	if multiplayer.get_remote_sender_id() > 1:  # only the host deals damage
 		return
 	if not is_multiplayer_authority() or dead or not created or invulnerable or _world().loading or _world().guard.safe > 0.0:
@@ -1808,6 +1863,8 @@ func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	if PART_SLOTS.has(where):  # one on the ground reaches only the legs
 		part = where
 	var prot := _protection(part)
+	var guard := FIST_GUARD if bite and _guards.has(by) and _bare_handed() else 1.0
+	amount *= guard
 	health -= amount * (1.0 - prot * 0.5)
 	_resting = 0.0
 	_idle_t = 0.0
@@ -1817,7 +1874,9 @@ func take_damage(amount: float, bite: bool, where: String = "") -> void:
 	hurt_cry.rpc()
 	if bite:
 		show_emote("grab")
-		if randf() >= prot:
+		if randf() < prot:
+			toast("Your clothes stopped the bite")
+		elif guard >= 1.0 or randf() < guard:
 			var r := randf()
 			var t := "scratch" if r < 0.65 else ("laceration" if r < 0.8 else "bite")
 			if where != "":  # from the ground: a scratch or a bite
@@ -1825,23 +1884,22 @@ func take_damage(amount: float, bite: bool, where: String = "") -> void:
 			_add_wound(part, t)
 			if t == "bite" and not infected and randf() < INFECT_CHANCE:
 				infect(part)
-		else:
-			toast("Your clothes stopped the bite")
 	if health <= 0.0:
 		_die()
 	elif _floored_by(amount):
 		fall()
 
 
-func treat_wound(wd: Dictionary) -> void:
+## `supplied`: the splint or bandage came out of a storage, so none is taken from the bag.
+func treat_wound(wd: Dictionary, supplied: bool = false) -> void:
 	if wd["treated"]:
 		return
 	if wd["type"] == "fracture":
-		if not inv.remove("splint", 1):
+		if not supplied and not inv.remove("splint", 1):
 			toast("You need a splint")
 			return
 	else:
-		if not inv.remove("bandage", 1):
+		if not supplied and not inv.remove("bandage", 1):
 			toast("You need a bandage")
 			return
 		wd["need"] = int(wd.get("need", 1)) - 1
@@ -1854,6 +1912,26 @@ func treat_wound(wd: Dictionary) -> void:
 	show_emote("bandage")
 	skills.add_xp("survival", 6.0)
 	inv.changed.emit()
+
+
+## Bandages a wound once the percentage is full; the bandage is taken only then, so stopping loses nothing.
+func start_bandage(wd: Dictionary) -> void:
+	if wd["treated"]:
+		return
+	if inv.count_of("bandage") <= 0:
+		toast("You need a bandage")
+		return
+	_start_use("craft", BANDAGE_SECONDS, {"wound": wd})
+
+
+## Splints a broken bone once the percentage is full, like start_bandage.
+func start_splint(wd: Dictionary) -> void:
+	if wd["treated"]:
+		return
+	if inv.count_of("splint") <= 0:
+		toast("You need a splint")
+		return
+	_start_use("craft", float(ItemDB.info("splint")["seconds"]), {"wound": wd})
 
 
 func _die() -> void:
@@ -1948,6 +2026,9 @@ func create_character(choice: Dictionary) -> void:
 	profession = c["profession"]
 	skills.reset()
 	inv.clear()
+	_melee_last = {}
+	_stones_away = {}
+	_own_choice = false
 	var data: Dictionary = CharData.PROFESSIONS[profession]
 	skills.grant_level(CharData.starting_skill(c), 1)  # "" (Unemployed) grants nothing
 	_apply_modifiers()  # before the items: the profession sets how much the bag holds
@@ -2056,7 +2137,8 @@ func _update_near() -> void:
 	near_verb = _near.verb(self) if _near else ""
 	if not _lock_hinted and _near and _near.is_in_group("doors") and _near.can_lock(self):
 		_lock_hinted = true  # the prompt is not drawn on a touch screen, so say it once
-		toast(Settings.words("Hold USE at a shut door to lock or unlock it", "Hold E at a shut door to lock or unlock it"))
+		if not Settings.desktop:  # a PC shows no key hints
+			toast(Settings.words("Hold USE at a shut door to lock or unlock it", "Hold %s at a shut door to lock or unlock it" % Settings.key_name("use")))
 	if _near == null:  # nothing else in reach: a window will do
 		_window = _world().window_near(self)
 		if not _window.is_empty():
@@ -2116,10 +2198,8 @@ func window_force(w: Dictionary) -> void:
 		var how := "planks" if _has_pry_tool() or not has_melee() else "bash"
 		_window_task = {"how": how, "window": w, "t": 0.0, "from": position,
 			"of": maxi(BreakIn.BOARD_HP, int(info["barricade"]))}
-		toast("Bashing the boards... stand still, it is very loud" if how == "bash" else "Pulling the planks off... stand still")
 	elif not info["broken"]:
 		_window_task = {"how": "break", "window": w, "t": 0.0, "from": position}
-		toast("Breaking the window... stand still")
 	else:
 		var to := _climb_to(w)
 		if not to.is_finite():
@@ -2127,7 +2207,6 @@ func window_force(w: Dictionary) -> void:
 			return
 		_window_task = {"how": "climb", "window": w, "t": 0.0, "from": position, "to": to}
 		sprinting = false
-		toast("Climbing through...")
 
 
 ## Where the climber lands on the other side of the window, or Vector3.INF if there is no room.
@@ -2158,7 +2237,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		return
 	rotation.y = atan2(w["at"].x - position.x, w["at"].z - position.z)
 	if how == "bash":
-		hud.set_vehicle_text("Bashing %d%%" % _done_percent(_window_task["of"] - info["barricade"], _window_task["of"]))
+		hud.set_action("Bashing", _done_percent(_window_task["of"] - info["barricade"], _window_task["of"]))
 		_window_task["t"] -= delta
 		if _window_task["t"] > 0.0:
 			return
@@ -2166,13 +2245,10 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 			stop_window_task("You stopped")
 			return
 		_window_task["t"] = BreakIn.BASH_PERIOD
-		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BASH_STAMINA)
 		_show_bash()
 		_world().play_fx.rpc("swing", position)
 		_world().request_window.rpc_id(1, w["id"], "bash")
-		if _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
-			stop_window_task()
 		return
 	_window_task["t"] += delta
 	var total: float = Windows.CLIMB_SECONDS
@@ -2182,7 +2258,7 @@ func _tick_window_task(delta: float, input: Vector2) -> void:
 		total = BreakIn.SECONDS["break"]
 	var t: float = _window_task["t"]
 	var doing: String = {"climb": "Climbing", "break": "Breaking", "planks": "Pulling planks"}[how]
-	hud.set_vehicle_text("%s %d%%" % [doing, _done_percent(t, total)])
+	hud.set_action(doing, _done_percent(t, total))
 	if t < total:
 		return
 	if how == "climb":
@@ -2213,9 +2289,13 @@ func cut_on_glass() -> void:
 
 ## In bed: lie down and sleep. It gives back rest only: no food or water paid, and no time skipped.
 func sleep() -> void:
+	if fatigue >= FULL:
+		toast("You are not tired")
+		return
 	stop_use()
 	asleep = true
 	_sleep_t = SLEEP_SECONDS
+	toast("Zombies can still break in")
 	_resting = 0.0
 
 
@@ -2372,13 +2452,9 @@ func _show_move(kind: int) -> void:
 	action = (action / 8 + 1) * 8 + kind
 
 
-var _bash_blows := 0
-
-
-## Breaking in is done with the body: a kick, then a shoulder, and so on.
+## Breaking in is done with the body: a kick.
 func _show_bash() -> void:
-	_bash_blows += 1
-	_show_move(4 + _bash_blows % 2)
+	_show_move(4)
 
 
 ## Pushes every standing zombie around the player away, without harm.
@@ -2396,6 +2472,7 @@ func _shove() -> void:
 			continue
 		var push := away.normalized() if away.length() > 0.01 else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		z.shove.rpc_id(1, push * Combat.SHOVE_PUSH, Combat.SHOVE_KNOCK)
+		_guard(z)
 	_show_move(3)
 	w.play_fx.rpc("swing", position)
 	w.noise.rpc_id(1, position, Combat.SHOVE_NOISE * (1.0 - 0.06 * skills.lvl("combat")))
@@ -2409,11 +2486,63 @@ func _stomp(z: Node3D) -> void:
 	_spend_stamina(Combat.STOMP_STAMINA)
 	_attack_cd = Combat.STOMP_COOLDOWN * _tired()
 	_hit(z, int(Combat.STOMP_DAMAGE * (1.0 + 0.12 * combat) * _mod("melee_damage")), 0.0)
+	_guard(z)
 	var w := _world()
 	_show_move(2)
 	w.play_fx.rpc("hit", z.position)
 	skills.add_xp("combat", 4.0)
 	w.noise.rpc_id(1, position, Combat.STOMP_NOISE * (1.0 - 0.06 * combat))
+
+
+func _bare_handed() -> bool:
+	return not ItemDB.is_weapon(str(inv.equipped.get("id", "")))
+
+
+func _guard(z: Node3D) -> void:
+	if _bare_handed() and z.is_in_group("zombies"):
+		_guards[String(z.name)] = FIST_GUARD_SECONDS
+
+
+## Stones are no use up close: a standing zombie swaps them for the last melee weapon, or fists, until none is near.
+func _tick_stone_swap() -> void:
+	var held: Dictionary = inv.equipped
+	if ItemDB.info(str(held.get("id", ""))).get("type", "") == "melee":
+		_melee_last = held
+	if dead or in_car or _attack_cd > 0.0:  # a throw or a swing finishes first
+		return
+	var stones: bool = held.get("id", "") == "stone"
+	if not (stones or _own_choice or not _stones_away.is_empty()):
+		return
+	var standing_near := false
+	var any_near := false
+	for t in _targets():
+		if not t.is_in_group("zombies") or not t.visible or not _line_clear(t.position):
+			continue
+		var d := _flat_to(t.position).length()
+		any_near = any_near or d <= STONE_SWAP_CLEAR
+		standing_near = standing_near or (d <= STONE_SWAP_NEAR and not _is_down(t))
+	if not any_near:
+		_own_choice = false
+		if not _stones_away.is_empty():
+			var back: Array = inv.stacks.filter(func(s): return is_same(s, _stones_away))
+			if back.is_empty():
+				back = inv.stacks.filter(func(s): return s["id"] == "stone")
+			_stones_away = {}
+			if not back.is_empty():
+				inv.equipped = back[0]
+				inv.changed.emit()
+	elif stones and standing_near and not _own_choice:
+		_stones_away = held
+		var melee: Array = inv.stacks.filter(func(s): return is_same(s, _melee_last))
+		inv.equipped = {} if melee.is_empty() else melee[0]
+		inv.changed.emit()
+
+
+## The player picked what is in the hand: while the stones are swapped out, that choice holds.
+func choose_weapon() -> void:
+	if not _stones_away.is_empty():
+		_stones_away = {}
+		_own_choice = true
 
 
 ## Shoves a pressing zombie, stomps a downed one, else fires or swings the equipped weapon (fists when none),
@@ -2463,6 +2592,7 @@ func _use_weapon(dir: Vector3) -> void:
 			_hit(z, int(_headed(z, dmg * near, Combat.headshot_chance(false, combat))), chance)
 			w.play_fx.rpc("hit", z.position)
 			landed = landed or z.is_in_group("zombies")  # hitting players teaches nothing
+			_guard(z)
 		_show_move(0)
 		w.play_fx.rpc("swing", position)
 		if landed:
@@ -2588,7 +2718,6 @@ func start_dispose(body: Node3D, how: String) -> void:
 	_body = body
 	_body_how = how
 	_body_t = 0.0
-	toast("Setting it alight... stand still" if how == "burn" else "Digging a grave... stand still")
 
 
 func _stop_dispose(said: String = "") -> void:
@@ -2615,7 +2744,7 @@ func _tick_dispose(delta: float, input: Vector2) -> void:
 		return
 	_body_t += delta
 	var total: float = CORPSE.SECONDS[_body_how]
-	hud.set_vehicle_text("%s %d%%" % ["Burning" if _body_how == "burn" else "Burying", int(minf(_body_t / total, 1.0) * 100.0)])
+	hud.set_action("Burning" if _body_how == "burn" else "Burying", _done_percent(_body_t, total))
 	if _body_t < total:
 		return
 	report_state()  # the host checks the tool against this, before it is used up
@@ -2644,10 +2773,6 @@ func start_break(door: Node3D, how: String) -> void:
 	_break_door = door
 	_break_how = how
 	_break_t = 0.0
-	toast({"pry": "Prying... stand still", "pick": "Picking the lock... stand still",
-		"planks": "Pulling the planks off... stand still",
-		"trunk": "Prying the trunk... stand still",
-		"bash": "Bashing the door... stand still, it is very loud"}[how])
 	if how == "bash":
 		_break_from = maxi(BreakIn.BOARD_HP, int(_world().door_info(door.id)["barricade"]))
 
@@ -2672,7 +2797,7 @@ func _tick_break(delta: float, input: Vector2) -> void:
 	var w := _world()
 	if _break_how == "trunk":
 		_break_t += delta
-		hud.set_vehicle_text("Prying %d%%" % _done_percent(_break_t, BreakIn.SECONDS["pry"]))
+		hud.set_action("Prying", _done_percent(_break_t, BreakIn.SECONDS["pry"]))
 		if _break_t >= BreakIn.SECONDS["pry"]:
 			_break_door.open_lid(self)
 			_stop_break()
@@ -2687,7 +2812,7 @@ func _tick_break(delta: float, input: Vector2) -> void:
 	if _break_how == "bash":
 		# Boards say what is left of them; a lock only the host knows, so its blows are counted here.
 		var blows: int = _break_from - info["barricade"] if boarded else _bashed.get(_break_door.id, 0)
-		hud.set_vehicle_text("Bashing %d%%" % _done_percent(blows, _break_from if boarded else BreakIn.LOCKED_HP))
+		hud.set_action("Bashing", _done_percent(blows, _break_from if boarded else BreakIn.LOCKED_HP))
 		_break_t -= delta
 		if _break_t > 0.0:
 			return
@@ -2696,25 +2821,21 @@ func _tick_break(delta: float, input: Vector2) -> void:
 			return
 		var bare := not has_melee()  # a shoulder and a boot
 		_break_t = BreakIn.BARE_BASH_PERIOD if bare else BreakIn.BASH_PERIOD
-		var weapon: Dictionary = inv.equipped
 		_spend_stamina(BreakIn.BARE_BASH_STAMINA if bare else BreakIn.BASH_STAMINA)
 		_show_bash()
 		w.play_fx.rpc("swing", position)
 		if not boarded:
 			_bashed[_break_door.id] = _bashed.get(_break_door.id, 0) + 1
 		w.request_break.rpc_id(1, _break_door.id, "bash")
-		if bare:
-			if randf() < BreakIn.BARE_BASH_HURT:
-				_hurt_prying()
-		elif _wear_weapon(weapon, ItemDB.info(str(weapon["id"]))):
-			_stop_break()
+		if bare and randf() < BreakIn.BARE_BASH_HURT:  # a kick wears no weapon
+			_hurt_prying()
 		return
 	_break_t += delta
 	var total: float = BreakIn.SECONDS[_break_how]
 	if _break_how == "planks" and not _has_pry_tool():
 		total = BreakIn.BARE_PLANK_SECONDS
 	var doing: String = {"pry": "Prying", "pick": "Picking", "planks": "Pulling planks"}[_break_how]
-	hud.set_vehicle_text("%s %d%%" % [doing, int(minf(_break_t / total, 1.0) * 100.0)])
+	hud.set_action(doing, _done_percent(_break_t, total))
 	if _break_t < total:
 		return
 	if _break_how == "pick":
@@ -2812,10 +2933,19 @@ func use_stack(s: Dictionary) -> void:
 	var info: Dictionary = ItemDB.info(s["id"])
 	match str(info.get("type", "")):
 		"food", "drink":
+			if _is_full(info):
+				return
 			var kind := "drink" if info["type"] == "drink" else "eat"
 			_start_use(kind, Anim.seconds(kind), {"stack": s})
 		"medical":
-			_use_medical(s, info)
+			if not info.has("seconds"):
+				_use_medical(s, info)
+				return
+			var why := _no_use_for(info)
+			if why != "":
+				toast(why)
+				return
+			_start_use("craft", float(info["seconds"]), {"stack": s, "medicine": true})
 		"kit":
 			_use_kit(s, info)
 		"seed":
@@ -2827,10 +2957,77 @@ func use_stack(s: Dictionary) -> void:
 		"fuel":
 			toast("Use it on a car or a generator")
 		"key":
-			toast(Settings.words("Walk up to its vehicle and press USE", "Walk up to its vehicle and press E"))
+			toast("Walk up to its vehicle" if Settings.desktop else Settings.words("Walk up to its vehicle and press USE", "Walk up to its vehicle and press %s" % Settings.key_name("use")))
 
 
-func _eat(s: Dictionary, info: Dictionary) -> void:
+## Says so, and true, when what food or drink gives is already full.
+func _is_full(info: Dictionary) -> bool:
+	if info["type"] == "drink":
+		if thirst < FULL:
+			return false
+		toast("You are not thirsty")
+	else:
+		if hunger < FULL:
+			return false
+		toast("You are not hungry")
+	return true
+
+
+## Eat, drink or take `s` out of the open storage `cid` without carrying it. The host takes it out of the storage once
+## it is used: eating, drinking and medicine that takes time when the percentage is full, other medicine at once.
+## Weapons are never used this way.
+func use_from_storage(cid: String, s: Dictionary) -> void:
+	var info: Dictionary = ItemDB.info(s["id"])
+	match str(info.get("type", "")):
+		"food", "drink":
+			if _is_full(info):
+				return
+			var kind := "drink" if info["type"] == "drink" else "eat"
+			_start_use(kind, Anim.seconds(kind), {"stack": s.duplicate(), "cont": cid})
+		"medical":
+			var why := _no_use_for(info)
+			if why != "":
+				toast(why)
+				return
+			if info.get("treat", "") == "wound":  # the host takes it out only once it is on
+				_start_use("craft", BANDAGE_SECONDS, {"stack": s.duplicate(), "cont": cid, "wound": true})
+				return
+			if info.has("seconds"):
+				_start_use("craft", float(info["seconds"]), {"stack": s.duplicate(), "cont": cid, "medicine": true})
+				return
+			_world().use_from_container.rpc_id(1, cid, str(s["id"]), float(s.get("t", 0.0)))
+
+
+## The host has taken one out of the storage for this player.
+func used_from_storage(id: String, dur: int, t: float) -> void:
+	if dead:
+		return
+	var s := {"id": id, "count": 1, "dur": dur, "t": t}
+	var info: Dictionary = ItemDB.info(id)
+	if str(info.get("type", "")) == "medical":
+		_use_medical(s, info)
+	else:
+		_eat(s, info, true)
+	report_state()
+
+
+## Why this medicine would do nothing now, "" when it would help.
+func _no_use_for(info: Dictionary) -> String:
+	if info.get("treat_all", false):
+		return "" if wounds.any(func(w): return not w["treated"]) else "No wounds to treat"
+	if info.get("cure_sick", false):
+		return "" if sick > 0.0 or (float(info.get("thirst", 0.0)) > 0.0 and thirst < 100.0) else "You are not sick"
+	if info.get("cure_infection", false):
+		return "" if infected or (info.get("cure_sick_too", false) and sick > 0.0) else "You are not infected"
+	match str(info.get("treat", "")):
+		"fracture":
+			return "" if wounds.any(func(w): return w["type"] == "fracture" and not w["treated"]) else "No broken bones to splint"
+		"wound":
+			return "" if wounds.any(func(w): return w["type"] != "fracture" and not w["treated"]) else "No wounds to bandage"
+	return "You cannot use that from here"
+
+
+func _eat(s: Dictionary, info: Dictionary, from_storage := false) -> void:
 	var fresh := ItemDB.freshness(s)
 	var bonus: float = 1.0 + 0.16 * skills.lvl("survival") if _is_cooked(s["id"]) else 1.0
 	var h := float(info.get("hunger", 0.0)) * bonus
@@ -2855,62 +3052,12 @@ func _eat(s: Dictionary, info: Dictionary) -> void:
 	hunger = minf(100.0, hunger + h)
 	thirst = minf(100.0, thirst + t)
 	inv.remove_ref(s, 1)
-	if s["id"] in ["water_bottle", "dirty_water", "dirty_tap_water", "soda", "juice_box", "energy_drink"]:
-		inv.add("water_bottle_empty", 1)
+	if s["id"] in ["water_bottle", "dirty_water", "dirty_tap_water"] and not from_storage:  # only water comes in a bottle worth keeping
+		inv.add("water_bottle_empty", 1)  # from a storage, the host leaves the empty there
 
 
-func _fill_kettle(s: Dictionary) -> void:
-	var n := mini(Kettle.SERVINGS - Kettle.servings(s), TAP_SAFE - tap_uses)
-	tap_uses += n
-	Kettle.set_water(s, Kettle.servings(s) + n, false)
-	inv.changed.emit()
-	toast("You fill the kettle with dirty water. Boil it first.")
-	if tap_uses == TAP_SAFE:
-		toast("That is all the tap gives today.")
-	Sfx.play("pickup")
-
-
-func drink_kettle(s: Dictionary) -> void:
-	if Kettle.servings(s) > 0:
-		_start_use("drink", Anim.seconds("drink"), {"kettle": s})
-
-
-func _drink_kettle(s: Dictionary) -> void:
-	if not inv.stacks.any(func(o): return is_same(o, s)) or Kettle.servings(s) <= 0:
-		return
-	var water: Dictionary = ItemDB.info(Kettle.water_id(s))
-	if water.get("dirty", false):
-		if randf() < float(water.get("sick", DIRTY_SICK)):
-			toast("Dirty water... you feel sick. Boil it first.")
-			sick = maxf(sick, SICK_RISKY)
-		else:
-			toast("Dirty water. You got away with it. Boil it first.")
-	thirst = minf(100.0, thirst + float(water["thirst"]))
-	Kettle.set_water(s, Kettle.servings(s) - 1, Kettle.boiled(s))
-	inv.changed.emit()
-
-
-## One serving into an empty bottle.
-func pour_kettle(s: Dictionary) -> void:
-	if not inv.stacks.any(func(o): return is_same(o, s)) or Kettle.servings(s) <= 0:
-		return
-	if inv.count_of("water_bottle_empty") <= 0:
-		toast("You need an empty bottle")
-		return
-	var out := Kettle.water_id(s)
-	var more := float(ItemDB.info(out)["weight"]) - float(ItemDB.info("water_bottle_empty")["weight"])
-	if inv.weight() + more > inv.max_weight + 0.0001:
-		toast("Too heavy to carry a full bottle")
-		return
-	Kettle.set_water(s, Kettle.servings(s) - 1, Kettle.boiled(s))
-	inv.remove("water_bottle_empty", 1)
-	inv.add(out, 1)
-	toast("You pour a bottle of " + ItemDB.item_name(out).to_lower())
-	Sfx.play("pickup")
-
-
-## The tap runs: they drink from their hands first, and only when not thirsty fill a kettle or else an empty bottle,
-## if they carry one. A kettle takes one use a serving. After TAP_SAFE uses in a game day it gives nothing until the next.
+## The tap runs: they drink from their hands first, and only when not thirsty fill an empty bottle, if they carry one.
+## After TAP_SAFE uses in a game day it gives nothing until the next.
 func use_tap() -> void:
 	if tap_day != GameState.day:
 		tap_day = GameState.day
@@ -2920,10 +3067,6 @@ func use_tap() -> void:
 		return
 	if thirst < TAP_FULL:
 		_start_use("drink", Anim.seconds("drink"), {"tap": true})
-		return
-	var kettle: Dictionary = Kettle.to_fill(inv.stacks)
-	if not kettle.is_empty():
-		_fill_kettle(kettle)
 		return
 	if inv.count_of("water_bottle_empty") <= 0:
 		toast("You are not thirsty")
@@ -2976,6 +3119,9 @@ func fall() -> bool:
 	Sfx.play("fall", position)
 	hurt_cry.rpc()
 	toast("You fall down")
+	if wound_luck and randf() < FALL_HURT_CHANCE:
+		health -= randf_range(FALL_HURT_MIN, FALL_HURT_MAX)  # the next tick sees to a death
+		_add_wound("legs", "scratch")
 	return true
 
 
@@ -3033,7 +3179,7 @@ func _start_use(kind: String, total: float, what: Dictionary) -> void:
 	if kind in ["eat", "drink"]:
 		_world().play_fx.rpc(kind, position)
 	if hud:
-		hud.toggle_panel(false)  # the ring is over the head, and walking off stops it
+		hud.toggle_panel(false)  # the percentage shows in the world, and walking off stops it
 
 
 func stop_use(said: String = "") -> void:
@@ -3054,8 +3200,13 @@ func _tick_use(delta: float, input: Vector2) -> void:
 		stop_use("You stopped")
 		return
 	_use["t"] += delta
-	var doing: String = "Repairing" if _use.has("mend") else "Barricading" if _use.has("board") else {"eat": "Eating", "drink": "Drinking", "craft": "Crafting", "cook": "Cooking"}[_use["kind"]]
-	hud.set_vehicle_text("%s %d%%" % [doing, _done_percent(_use["t"], _use["total"])])
+	var doing: String = "Repairing" if _use.has("mend") else "Barricading" if _use.has("board") else "Treating" if _use.has("medicine") or _use.get("wound") is Dictionary and _use["wound"]["type"] == "fracture" else "Bandaging" if _use.has("wound") else {"eat": "Eating", "drink": "Drinking", "craft": "Crafting", "cook": "Cooking"}[_use["kind"]]
+	if doing == "Cooking":
+		var nth := int(_use.get("nth", 1))
+		var of := nth + int(_use.get("more", 0))
+		if of > 1:
+			doing = "Cooking %d/%d" % [nth, of]
+	hud.set_action(doing, _done_percent(_use["t"], _use["total"]))
 	if _use["t"] >= _use["total"]:
 		finish_use()
 
@@ -3068,8 +3219,6 @@ func finish_use() -> void:
 	stop_use()
 	if done.has("tap"):
 		_drink_from_tap()
-	elif done.has("kettle"):
-		_drink_kettle(done["kettle"])
 	elif done.has("make"):
 		craft(done["make"])
 		if int(done.get("more", 0)) > 0 and can_craft(done["make"]):
@@ -3079,12 +3228,25 @@ func finish_use() -> void:
 	elif done.has("mend"):
 		if inv.stacks.any(func(s): return is_same(s, done["mend"])):
 			repair_stack(done["mend"])
+	elif done.has("cont"):
+		_world().use_from_container.rpc_id(1, done["cont"], str(done["stack"]["id"]), float(done["stack"].get("t", 0.0)))
+	elif done.has("wound"):
+		if wounds.any(func(w): return is_same(w, done["wound"])):  # it may have healed meanwhile
+			treat_wound(done["wound"])
+	elif done.has("medicine"):
+		if _carried(done["stack"]):
+			_use_medical(done["stack"], ItemDB.info(done["stack"]["id"]))
 	elif done.has("recipe"):
 		_cooked(done["recipe"])
 		if int(done.get("more", 0)) > 0 and cook_count(done["recipe"]) > 0:
-			_start_use("cook", COOK_SECONDS, {"recipe": done["recipe"], "more": int(done["more"]) - 1})
+			_start_use("cook", COOK_SECONDS, {"recipe": done["recipe"], "more": int(done["more"]) - 1,
+				"nth": int(done.get("nth", 1)) + 1})
 	elif inv.stacks.any(func(s): return is_same(s, done["stack"])):
 		_eat(done["stack"], ItemDB.info(done["stack"]["id"]))
+
+
+func _carried(s: Dictionary) -> bool:
+	return inv.stacks.any(func(o): return is_same(o, s))
 
 
 func _use_medical(s: Dictionary, info: Dictionary) -> void:
@@ -3137,13 +3299,16 @@ func _use_medical(s: Dictionary, info: Dictionary) -> void:
 	if kind == "fracture":
 		for wd in wounds:
 			if wd["type"] == "fracture" and not wd["treated"]:
-				treat_wound(wd)
+				treat_wound(wd, not _carried(s))
 				return
 		toast("No broken bones to splint")
 	elif kind == "wound":
 		for wd in wounds:
 			if wd["type"] != "fracture" and not wd["treated"]:
-				treat_wound(wd)
+				if _carried(s):
+					start_bandage(wd)
+				else:  # out of a storage: the time has passed already
+					treat_wound(wd, true)
 				return
 		toast("No wounds to bandage")
 
@@ -3278,6 +3443,7 @@ func _barricade(s: Dictionary) -> void:
 
 
 func equip_stack(s: Dictionary) -> void:
+	choose_weapon()
 	inv.equipped = {} if inv.is_equipped(s) else s
 	var st := weapon_stats()  # a long gun takes a moment to bring up, less on a sling
 	if st["class"] in Combat.LONG_GUNS:
@@ -3349,17 +3515,17 @@ func craft(r: Dictionary) -> void:
 	toast("Crafted " + ItemDB.item_name(r["out"]))
 
 
-## Makes one once the ring over the head is full, as eating does. Asked again meanwhile, one more follows it.
+## Makes one once the percentage is full, as eating does. Asked again meanwhile, one more follows it.
 func start_craft(r: Dictionary) -> void:
 	if not can_craft(r):
 		return
 	if _use.get("make", {}) == r:
 		_use["more"] = int(_use.get("more", 0)) + 1
 		return
-	_start_use("craft", Anim.seconds("craft"), {"make": r})
+	_start_use("craft", float(r.get("seconds", Anim.seconds("craft"))), {"make": r})
 
 
-## Repairs once the ring over the head is full, as crafting does.
+## Repairs once the percentage is full, as crafting does.
 func start_repair(s: Dictionary) -> void:
 	if ItemDB.can_repair(str(s["id"]), int(s["dur"])) and inv.count_of("repair_kit") > 0:
 		_start_use("craft", Anim.seconds("craft"), {"mend": s})
@@ -3384,38 +3550,23 @@ func repair_stack(s: Dictionary) -> void:
 
 ## How many times `r` could be cooked with what is in the bag.
 func cook_count(r: Dictionary) -> int:
-	return Kettle.to_boil(inv.stacks).size() if r.get("boil", false) else inv.count_of(r["in"])
+	return inv.count_of(r["in"])
 
 
-## All the servings turn clean at once, and the kettle wears by one. The boil that wears it out takes the water too.
-func _boil_kettle(s: Dictionary) -> void:
-	Kettle.set_water(s, Kettle.servings(s), true)
-	s["dur"] = int(s["dur"]) - 1
-	skills.add_xp("survival", 8.0)
-	Sfx.play("craft")
-	if ItemDB.dur_now(int(s["dur"])) <= 0:
-		inv.remove_ref(s, 1)
-		toast("The kettle burns through. The water is lost.")
-		return
-	inv.changed.emit()
-	toast("The water in the kettle is boiled")
-
-
-## Cook one item at the campfire/stove the HUD opened. Asked again while it cooks, one more follows it.
+## Cook one item at the campfire/stove the HUD opened. Asked again while it cooks, one more follows it, up to what
+## is in the bag: they cook one after another until done, or until they move.
 func cook(r: Dictionary) -> void:
 	if cook_count(r) <= 0:
 		return
 	if _use.get("recipe", {}) == r:
-		_use["more"] = int(_use.get("more", 0)) + 1
+		if 1 + int(_use.get("more", 0)) < cook_count(r):
+			_use["more"] = int(_use.get("more", 0)) + 1
 		return
 	_start_use("cook", COOK_SECONDS, {"recipe": r})
 
 
 func _cooked(r: Dictionary) -> void:
 	if cook_count(r) <= 0:
-		return
-	if r.get("boil", false):
-		_boil_kettle(Kettle.to_boil(inv.stacks)[0])
 		return
 	inv.remove(r["in"], 1)
 	var added: int = inv.add(r["out"], 1)

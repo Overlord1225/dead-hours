@@ -357,7 +357,8 @@ func interact(player: Node) -> void:
 
 ## Whether `player` can turn its lock: a shut outer door, from inside.
 func can_lock(player: Node) -> bool:
-	return not open and not id.contains("_r") and get_tree().current_scene.is_indoors(player.position)
+	var world := get_tree().current_scene
+	return not open and not id.contains("_r") and not world.broken_locks.has(id) and world.is_indoors(player.position)
 
 
 func toggle_lock(player: Node) -> void:

@@ -13,15 +13,19 @@ const UI := preload("res://scripts/ui.gd")
 const LayoutEditor := preload("res://scripts/layout_editor.gd")
 const STICK_R := 100.0  # the ring: full walking speed
 const DRAG_PIXELS := 24.0  # a thumb this near to where it went down is not aiming
-const AIM_TRAVEL := 130.0  # pixels of drag for full reach: ATTACK is this far from the screen edges
+const AIM_TRAVEL := 130.0  # pixels of drag for full reach
+const LEAST_TRAVEL := 45.0  # full reach near a screen edge, where there is no room for the whole drag
+const EDGE_STRIP := 200.0  # a control this near an edge also takes the thumb between it and the edge
+const STICK_AT := Vector2(260, 230)  # the move stick: from its side's edge, from the bottom
 const ATTACK_SLACK := 15.0  # a thumb this far outside the ATTACK circle still counts
 const PINCH_TOGETHER := 250  # ms: a finger on the stick side and a second one this soon after are a pinch
 const HOLD := 300  # ms on WEAPON before the wheel opens
 const WHEEL := 170.0  # from the wheel's middle to each weapon
 ## name -> [from the right edge, from the bottom, radius], mirrored when left handed. RUN's first number is from the
 ## edge on the stick's side, so that it stays by the stick on a screen of any width.
-const BUTTONS := {"attack": [130.0, 130.0, 86.0], "use": [422.0, 290.0, 64.0], "reload": [335.0, 130.0, 54.0], "sneak": [130.0, 335.0, 54.0],
-	"weapon": [275.0, 275.0, 60.0], "run": [110.0, 400.0, 54.0]}
+## SNEAK, WEAPON and RELOAD ring ATTACK, and USE sits outside them: every gap between neighbours is about 30.
+const BUTTONS := {"attack": [200.0, 175.0, 86.0], "use": [476.0, 267.0, 64.0], "reload": [370.0, 163.0, 54.0], "sneak": [188.0, 345.0, 54.0],
+	"weapon": [325.0, 300.0, 60.0], "run": [110.0, 405.0, 54.0]}  # RUN: 150 out from the stick and 175 above it
 ## Driving: name -> [from its side's edge, from the bottom]. "up" and "down" are on the pedal side, the rest on the
 ## other; the two sides are the left and the right, or the other way round with Settings.drive_swapped.
 const DRIVE := {"up": [130.0, 280.0], "down": [130.0, 130.0], "left": [280.0, 130.0], "right": [130.0, 130.0],
@@ -140,7 +144,7 @@ func _radius() -> float:
 
 ## Where a button sits and how large it is, on a screen of `view`. Also used by the layout editor.
 static func button_at(button: String, view: Vector2) -> Dictionary:
-	var key := [view, Settings.left_handed, Settings.button_size, Settings.joystick_size, Settings.button_pos.hash()]
+	var key := [view, Settings.left_handed, Settings.button_size, Settings.joystick_size, Settings.button_pos.hash(), Settings.stick_pos.hash()]
 	if key != _placed_for:
 		_placed_for = key
 		_placed = _place(view)
@@ -171,11 +175,21 @@ static func _wanted(button: String, view: Vector2) -> Vector2:
 	if moved.size() != 2 and button == "run":
 		# A larger stick ring pushes RUN up, as far as the menu button allows.
 		var r := _size_of(button)
-		var clear := 200.0 + STICK_R * Settings.joystick_size + r
-		from = Vector2(view.x - float(d[0]), minf(maxf(d[1], clear), view.y - 232.0 - r))
+		var stick := stick_rest(view)
+		var from_side := view.x - stick.x if Settings.left_handed else stick.x
+		var up := view.y - stick.y
+		var clear := up + STICK_R * Settings.joystick_size + r
+		from = Vector2(view.x - maxf(r, from_side - (STICK_AT.x - float(d[0]))), minf(maxf(up + float(d[1]) - STICK_AT.y, clear), view.y - 232.0 - r))
 	var x := view.x - from.x
 	if Settings.left_handed:
 		x = view.x - x
+		if moved.size() != 2 and button == "run":
+			x = minf(x, view.x + LayoutEditor.PAUSE_AT.position.x - _size_of(button) - 6.0)  # left of pause, chat and menu
+			var stick := stick_rest(view)
+			var need := STICK_R * Settings.joystick_size + _size_of(button)
+			var dy := absf(stick.y - (view.y - from.y))
+			if dy < need and Vector2(x, view.y - from.y).distance_to(stick) < need:
+				x = stick.x - sqrt(need * need - dy * dy)  # past a large stick ring
 	return Vector2(x, view.y - from.y)
 
 
@@ -241,6 +255,17 @@ func _pad_rect(a: String, b: String) -> Rect2:
 	return Rect2(drive_at(a) - half, half * 2.0).merge(Rect2(drive_at(b) - half, half * 2.0))
 
 
+## A pair of arrows takes the thumb on it and between it and the screen edges beside it.
+func _on_pad(at: Vector2, a: String, b: String) -> bool:
+	var r := _pad_rect(a, b)
+	var view := get_viewport_rect().size
+	if r.position.x <= EDGE_STRIP:
+		r = r.expand(Vector2(-1.0, r.position.y))
+	if view.x - r.end.x <= EDGE_STRIP:
+		r = r.expand(Vector2(view.x + 1.0, r.position.y))
+	return r.expand(Vector2(r.position.x, view.y + 1.0)).has_point(at)
+
+
 ## move_vector from the fingers on the arrows: x steers, y is -1 for gas and 1 for brake.
 func _update_drive() -> void:
 	var v := Vector2.ZERO
@@ -254,10 +279,38 @@ func _update_drive() -> void:
 	move_vector = v.clamp(-Vector2.ONE, Vector2.ONE)
 
 
-## Where the stick rests, and stays when locked.
+## Where the stick rests, and stays when locked, on a screen of `view`. Also used by the layout editor.
+static func stick_rest(view: Vector2) -> Vector2:
+	var put: Array = Settings.stick_pos
+	var from := STICK_AT if put.size() != 2 else Vector2(put[0], put[1])
+	return Vector2(view.x - from.x if Settings.left_handed else from.x, view.y - from.y)
+
+
 func _stick_rest() -> Vector2:
+	return stick_rest(get_viewport_rect().size)
+
+
+## True if `at` is on the square of half side `r` around `centre`, or between it and a screen edge close by: a thumb
+## there has nothing else to want, and must not be lost in the gap.
+func _reaches(at: Vector2, centre: Vector2, r: float) -> bool:
 	var view := get_viewport_rect().size
-	return Vector2(view.x - 200.0 if Settings.left_handed else 200.0, view.y - 200.0)
+	var box := Rect2(centre - Vector2.ONE * r, Vector2.ONE * r * 2.0)
+	if box.position.x <= EDGE_STRIP:
+		box = box.expand(Vector2(-1.0, centre.y))
+	if view.x - box.end.x <= EDGE_STRIP:
+		box = box.expand(Vector2(view.x + 1.0, centre.y))
+	if view.y - box.end.y <= EDGE_STRIP:
+		box = box.expand(Vector2(centre.x, view.y + 1.0))
+	return box.has_point(at)
+
+
+## The drag `off` from `from` as -1..1 of `travel` pixels. Toward an edge closer than that, the room there is to the
+## edge is the whole of it: a thumb that went down near an edge can still push all the way.
+func _deflect(off: Vector2, from: Vector2, travel: float) -> Vector2:
+	var view := get_viewport_rect().size
+	var room := Vector2(from.x if off.x < 0.0 else view.x - from.x, from.y if off.y < 0.0 else view.y - from.y)
+	var full := room.clamp(Vector2.ONE * minf(LEAST_TRAVEL, travel), Vector2.ONE * travel)
+	return (off / full).limit_length(1.0)
 
 
 func _attack_pos() -> Vector2:
@@ -332,6 +385,11 @@ func take_reload() -> bool:
 	var f := _reload_flag
 	_reload_flag = false
 	return f
+
+
+## A number key: the nth carried weapon, as the wheel numbers them (0 is fists).
+func pick_weapon(n: int) -> void:
+	_weapon_flag = n
 
 
 ## The weapon asked for since the last call: -2 none, -1 the last one, else an index into weapons.
@@ -469,7 +527,7 @@ func _reset() -> void:
 
 func _process(delta: float) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
-	var q := Input.is_physical_key_pressed(KEY_Q) and not focus is LineEdit
+	var q := Settings.down("weapon") and not focus is LineEdit and not _mouse_on_ui()
 	if q and not _q_was and enabled and not vehicle_mode and _holder == -3:
 		_hold_weapon(-2, get_viewport().get_mouse_position())
 	elif _holder == -2:
@@ -491,10 +549,21 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## A weapon key that is a mouse button does not fire over a menu or a HUD button.
+func _mouse_on_ui() -> bool:
+	if not (Settings.binds["weapon"] as Array).any(func(code): return code < 0):
+		return false
+	var mp := get_viewport().get_mouse_position()
+	return not enabled or blocked.any(func(r: Rect2): return r.has_point(mp))
+
+
 func _input(e: InputEvent) -> void:
 	if not enabled:
 		if _stick_id != -1 or _aim_id != -1 or _holder != -3 or not _free.is_empty() or not _pads.is_empty():
 			_reset()
+		return
+	# A PC has no touch buttons, so a finger on its screen presses none.
+	if Settings.desktop and (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		return
 	# A real mouse (a PC) can use WEAPON too.
 	if e is InputEventMouseButton:
@@ -535,14 +604,15 @@ func _input(e: InputEvent) -> void:
 			_update_drive()
 		elif e.index == _stick_id:
 			_pos = e.position
-			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
+			move_vector = _deflect(_pos - _origin, _origin, _radius())
 		elif e.index == _aim_id:
 			_aim_pos = e.position
 			var off := _aim_pos - _aim_origin
 			var pixels := off.length()
 			# A finger that only wobbles on the button is not aiming.
 			aim_vector = Vector2.ZERO if pixels <= DRAG_PIXELS \
-				else off / pixels * clampf((pixels - DRAG_PIXELS) / (AIM_TRAVEL - DRAG_PIXELS), 0.05, 1.0)
+				else off / pixels * clampf(_deflect(off, _aim_origin, AIM_TRAVEL).length() * (pixels - DRAG_PIXELS) / pixels \
+					* AIM_TRAVEL / (AIM_TRAVEL - DRAG_PIXELS), 0.05, 1.0)
 		queue_redraw()
 
 
@@ -559,20 +629,21 @@ func _press_on_foot(id: int, at: Vector2, on_stick_side: bool) -> void:
 		sprint_held = not sprint_held
 	elif at.distance_to(_crouch_pos()) < _r("sneak"):
 		_crouch_flag = true
-	elif _aim_id == -1 and at.distance_to(_attack_pos()) < _r("attack") + ATTACK_SLACK:
+	elif _aim_id == -1 and (at.distance_to(_attack_pos()) < _r("attack") + ATTACK_SLACK \
+			or _reaches(at, _attack_pos(), _r("attack")) and (at - _attack_pos()).dot(get_viewport_rect().size * 0.5 - _attack_pos()) < 0.0):
 		_aim_id = id
 		_aim_origin = at
 		_aim_pos = at
 	else:
 		var stick := on_stick_side and _stick_id == -1 \
-			and (not Settings.lock_stick or at.distance_to(_stick_rest()) < _radius() * LOCKED_REACH)
+			and (not Settings.lock_stick or at.distance_to(_stick_rest()) < _radius() * LOCKED_REACH or _reaches(at, _stick_rest(), _radius()))
 		if stick and not _pinch_down(id, at, true):
 			_stick_id = id
 			_stick_at = Time.get_ticks_msec()
 			_stick_down = at
 			_origin = _stick_rest() if Settings.lock_stick else at
 			_pos = at
-			move_vector = ((_pos - _origin) / _radius()).limit_length(1.0)
+			move_vector = _deflect(_pos - _origin, _origin, _radius())
 		elif not _free.has(id) and _stick_id != id:
 			_pinch_down(id, at, stick)
 
@@ -585,10 +656,10 @@ func _press_driving(id: int, at: Vector2) -> void:
 		_horn_flag = true
 	elif at.distance_to(drive_at("lights")) < horn:
 		_lights_flag = true
-	elif _pad_rect("left", "right").has_point(at):
+	elif _on_pad(at, "left", "right"):
 		_pads[id] = ["steer", at]
 		_update_drive()
-	elif _pad_rect("up", "down").has_point(at):
+	elif _on_pad(at, "up", "down"):
 		_pads[id] = ["pedal", at]
 		_update_drive()
 	else:
@@ -702,7 +773,7 @@ func _draw_weapon() -> void:
 		_text(ammo_text, wp + Vector2(0, wr * 0.52), int(maxf(22.0, wr * 0.48)), UI.INK)
 
 
-## Keyboard and mouse: the weapon with its key, sneaking, and what the keys do here.
+## Keyboard and mouse: the weapon with its key, sneaking, and what the keys do here. A PC shows the weapon and the action, no keys.
 func _draw_keys() -> void:
 	var view := get_viewport_rect().size
 	if not vehicle_mode:
@@ -711,14 +782,18 @@ func _draw_keys() -> void:
 		_draw_weapon()
 		if gun_mode and reload_part > 0.0:
 			draw_arc(wp, wr + 8.0, -PI * 0.5, -PI * 0.5 + TAU * reload_part, 48, UI.YELLOW, 7.0, true)
-		_key_card(Vector2(wp.x, wp.y - wr - 30.0), "Q  R" if gun_mode else "Q", "")
-		if crouch_on:
-			_round(wp - Vector2(wr * 2.4, 0), wr * 0.7, "sneak", "", true)
-	if vehicle_mode:
-		_key_card(Vector2(view.x * 0.5, view.y - 150.0), "", "W gas   S brake   A D steer   H horn   L lights")
+		if not Settings.desktop:
+			var held := Settings.key_name("weapon")
+			_key_card(Vector2(minf(wp.x, view.x - 90.0), wp.y - wr - 30.0), held + "  " + Settings.key_name("reload") if gun_mode else held, "")
+			if crouch_on:
+				_round(wp - Vector2(wr * 2.4, 0), wr * 0.7, "sneak", "", true)
+	if vehicle_mode and not Settings.desktop:
+		var k := func(action: String) -> String: return Settings.key_name(action)
+		_key_card(Vector2(view.x * 0.5, view.y - 150.0), "", "%s gas   %s brake   %s %s steer   %s horn   %s lights" % [
+			k.call("up"), k.call("down"), k.call("left"), k.call("right"), k.call("horn"), k.call("lights")])
 	if use_active:
 		var said := use_prompt if use_prompt != "" else use_label.capitalize()
-		_key_card(Vector2(view.x * 0.5, view.y - (210.0 if vehicle_mode else 60.0)), "Press E", said)
+		_key_card(Vector2(view.x * 0.5, view.y - (210.0 if vehicle_mode else 60.0)), "" if Settings.desktop else "Press " + Settings.key_name("use"), said)  # a PC shows the action, no key
 	if wheel_open:
 		_draw_wheel()
 

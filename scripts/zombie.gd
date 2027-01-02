@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## that is the shorter way: it beats the glass and boards in, and climbs through a torn out one (world.window_way).
 
 const ModelScript := preload("res://scripts/character_model.gd")
+const Smooth := preload("res://scripts/smooth.gd")
 const GEOM := preload("res://scripts/building_geometry.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const Anim := preload("res://scripts/anim.gd")
@@ -12,6 +13,20 @@ const Combat := preload("res://scripts/combat.gd")
 const MOVES := ["", "lunge", "stagger", "flinch"]  # seen once, see `moves`
 
 const SPEED := 2.2
+const FAST_SPEED := 3.6  # near a player's walking speed (4.0)
+const NIGHT_SPEED := 5.5  # by night, after someone or a noise: a player sprinting (6.4) barely gets away
+const NIGHT_FAST_SPEED := 6.8  # a fast one by night cannot be outrun
+const DAY_BASH_EVERY := 0.8  # s between blows on a door, window or wall
+const NIGHT_BASH_EVERY := 1.0
+const DAY_NOISE_SECONDS := 18.0  # s it makes for a noise before it gives up
+const NIGHT_NOISE_SECONDS := 12.0  # does not run down until morning
+const FAST_SHARE := 0.1  # of zombies are that fast by day
+const FAST_SHARE_NIGHT := 0.25
+const NIGHT_BITE := 1.25  # times the damage by night
+const NIGHT_BLOW := 2  # damage of one blow on a door, window or wall by night (1 by day)
+const DRIFT_DIST := 40.0  # m: an idle one drifts toward a player this near
+const GROUP_SPREAD := 1.5  # m off the middle of a group that each makes for
+const LOW_TICKS := 2  # on low graphics a far one moves on every this many physics frames
 const Senses := preload("res://scripts/senses.gd")
 const SEEK_MAX := 20.0  # s it walks to where it lost a player, before it gives up
 const REACH := 1.0
@@ -41,6 +56,10 @@ const SEEN_KEEP := 2.0  # s a zombie seen lying stays in sight, at any distance
 const SIGHT_SLACK := 1.5  # m
 const ARM_CHECK := 0.15  # s between looks for a wall in the way of the arms
 const ARM_PROBE := 0.75  # m, a little past the reach of an outstretched arm
+const OUTLINE_NEAR := 12.0  # m: this near it is rimmed orange (red in attack reach, player.gd)
+const STAIR_FALL_CHANCE := 0.03  # of each flight it takes, up or down: it falls and dies
+const STAIR_FALL_DROP := 0.7  # m of height it has gained or lost on the flight when it falls
+static var stair_fall_chance := STAIR_FALL_CHANCE  # tests make it sure to happen or not
 
 const MAX_HP := 100
 
@@ -66,6 +85,9 @@ var _climb_t := 0.0  # s into the climb
 var _climb_from := Vector3.ZERO
 var _climb_to := Vector3.ZERO
 var _climb_id := ""  # the window being climbed
+var _stair := {}  # the flight it is on (world.flight_at)
+var _stair_from := 0.0  # height it came onto the flight at
+var _stair_fall := false  # whether this flight is the one that kills it
 var _way := {}  # the window it is making for (world.window_way)
 var _way_t := 0.0
 var _rise_t := 0.0  # s left of getting up
@@ -78,7 +100,13 @@ var _push_t := 0.0
 var _seen_t := 0.0
 var _arm_t := randf() * ARM_CHECK  # spread, so a horde does not all look in one frame
 var _model: Node3D
+var _draw: Node3D  # holds the model, drawn smoothly away from the host (smooth.gd)
+var _smooth := Smooth.new()
 
+var _pace_roll := 1.0  # below the share, it is one of the fast ones
+var _tick := 0  # physics frames since a far one last moved (low graphics)
+var _owed := 0.0  # s since then
+var _roam_any := false  # the last spot drifted or grouped to could not be walked to
 var _bite_cd := 0.0
 var _bash_cd := 0.0
 var _wander := Vector3.ZERO
@@ -109,6 +137,7 @@ var _groan_t := randf_range(4.0, 12.0)
 func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	_build_body()
+	_pace_roll = float(posmod(hash([GameState.world_seed, String(name), "pace"]), 1000)) / 1000.0
 	_heard_move = multiplayer.is_server()
 
 	var cfg := SceneReplicationConfig.new()
@@ -120,6 +149,7 @@ func _ready() -> void:
 	sync.replication_config = cfg
 	sync.root_path = ^".."
 	Net.gate_sync(sync)
+	sync.synchronized.connect(func(): _smooth.push(position, rotation.y))
 	add_child(sync)
 
 
@@ -132,13 +162,17 @@ func _build_body() -> void:
 	col.position.y = 0.85
 	add_child(col)
 
+	_draw = Node3D.new()
+	_draw.name = "Draw"
+	add_child(_draw)
 	_model = ModelScript.new()
-	add_child(_model)
+	_draw.add_child(_model)
 	_model.setup_dead(name)
-	_model.step.connect(func(): Sfx.play("step", global_position, -5.0))
+	_model.step.connect(func(): Sfx.play("step", global_position, -5.0, Sfx.ZOMBIE_HEAR))
 
 
 func _process(delta: float) -> void:
+	_draw.global_transform = _smooth.sample(self)
 	# The model shows it on every peer: down on its back, up again, or crawling.
 	_model.set_crawler(crawler)
 	_model.set_downed(downed)
@@ -158,7 +192,7 @@ func _process(delta: float) -> void:
 	_near = d < (reach + SIGHT_SLACK if _near else reach)
 	visible = (_near or _seen_t > 0.0) and position.y - lp.position.y <= GEOM.STOREY * 0.5 \
 		and (climbing or get_tree().current_scene.can_see(position))  # half through a window it shows
-	_model.set_spotting(visible and not lp.dead and hunting == String(lp.name))
+	_model.set_spotting(visible and not lurking and not lp.dead and d <= OUTLINE_NEAR)  # one lying as dead is not given away
 	_arm_t -= delta
 	if visible and _arm_t <= 0.0:
 		_arm_t = ARM_CHECK
@@ -166,8 +200,18 @@ func _process(delta: float) -> void:
 	_groan_t -= delta
 	if _groan_t <= 0.0 and not lurking:
 		_groan_t = randf_range(6.0, 14.0)
-		if d < 22.0:
-			Sfx.play("groan", position, 1.0)
+		if d < Sfx.ZOMBIE_HEAR:
+			Sfx.play("groan", position, 1.0, Sfx.ZOMBIE_HEAR)
+			if _at_the_walls(lp):
+				Sfx.play("bang" if randf() < 0.5 else "scratch", position, 0.0, Sfx.ZOMBIE_HEAR)
+
+
+## Outside, against the building the local player is in.
+func _at_the_walls(lp: Node3D) -> bool:
+	var home: Rect2 = get_tree().current_scene.building_at(lp.position)
+	var at := Vector2(position.x, position.z)
+	return home.has_area() and not home.has_point(at) and home.grow(REACH).has_point(at) \
+		and GEOM.floor_of(position.y) == 0
 
 
 ## Free space ahead of the shoulders up to a wall or a shut door, INF with none near. Looks only.
@@ -190,7 +234,7 @@ func _arm_room() -> float:
 func hear(pos: Vector3) -> void:
 	if _investigate_t <= 0.0 or randf() < 0.5:
 		_investigate = pos
-		_investigate_t = 12.0
+		_investigate_t = NIGHT_NOISE_SECONDS if GameState.is_night() else DAY_NOISE_SECONDS
 		_path_t = 0.0
 		_forget()
 
@@ -245,10 +289,7 @@ func _look() -> Node3D:
 		var to: Vector3 = p.position - position
 		to.y = 0.0
 		var d := to.length()
-		var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
-		sm *= CharData.mod(p.profession, "notice")
-		if p.crouching:
-			sm *= 0.5  # a crouched player is harder to see
+		var sm := _seen_mult(p)
 		var reach := Senses.sight_range(daylight, _lit(p), sm, mult)
 		var level := Senses.notice(d, reach, Senses.NEAR_SENSE * sm, forward.angle_to(to) < Senses.SIGHT_CONE)
 		if level <= 0.0 or not _sees_past(p):
@@ -257,7 +298,26 @@ func _look() -> Node3D:
 		if level >= 1.0 and d < best:
 			best = d
 			found = p
+	if found:
+		# With one in sight it is not blind to a nearer one behind it: the closest is the one it goes for.
+		for p in get_tree().get_nodes_in_group("players"):
+			if p == found or p.dead or not GEOM.same_level(p.position.y, position.y) or _guarded(p):
+				continue
+			var d := Vector2(p.position.x - position.x, p.position.z - position.z).length()
+			if d < best and d <= Senses.sight_range(daylight, _lit(p), _seen_mult(p), mult) and _sees_past(p):
+				_noticed[String(p.name)] = 1.0
+				best = d
+				found = p
 	return found
+
+
+## How far off `p` is noticed, as a part of the usual: stealth, the profession and crouching shrink it.
+func _seen_mult(p: Node) -> float:
+	var sm: float = 1.0 - 0.1 * float(p.stealth_level)  # stealth skill shrinks how far you are noticed
+	sm *= CharData.mod(p.profession, "notice")
+	if p.crouching:
+		sm *= 0.5  # a crouched player is harder to see
+	return sm
 
 
 func _physics_process(delta: float) -> void:
@@ -300,6 +360,17 @@ func _physics_process(delta: float) -> void:
 		_noticed.clear()
 		_target = null
 		return
+
+	var steps := 1
+	if Settings.low_graphics and nearest_any > FAR_DIST:
+		_tick += 1
+		_owed += delta
+		if _tick < LOW_TICKS:
+			return
+		steps = _tick
+		delta = _owed
+	_tick = 0
+	_owed = 0.0
 
 	_sense_t -= delta
 	if _sense_t <= 0.0:
@@ -350,11 +421,13 @@ func _physics_process(delta: float) -> void:
 		_investigate_t = 0.0
 	elif _search_t > 0.0:
 		searching = true
-		_search_t -= delta
+		if not GameState.is_night():  # by night it does not give up until morning
+			_search_t -= delta
 		if _search_t <= 0.0:
 			_forget()
 	elif _investigate_t > 0.0:
-		_investigate_t -= delta
+		if not GameState.is_night():
+			_investigate_t -= delta
 		goal = _investigate
 		has_goal = true
 		var flat_i := goal - position
@@ -412,15 +485,17 @@ func _physics_process(delta: float) -> void:
 		if best < reach_to(target) and _bite_cd <= 0.0 and _sees_past(target):
 			_bite_cd = 1.0
 			_show("lunge")
-			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
+			var hard := _hard()
 			if not world.bite_car(target.name.to_int(), hard):
-				target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true)
+				target.take_damage.rpc_id(target.name.to_int(), BITE * hard, true, "", String(name))
 
 	if climbing:
 		return
-	velocity = dir * SPEED * (Combat.CRAWL_SPEED if crawler else 1.0)
+	velocity = dir * (Combat.CRAWL_SPEED * SPEED if crawler else _pace(has_goal)) * steps
 	move_and_slide()
 	position.y = world.height_at(position)
+	if _falls_on_stairs(world):
+		return
 	if dir.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 0.2)
 
@@ -429,9 +504,46 @@ func _physics_process(delta: float) -> void:
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i).get_collider()
 			if c and c.has_meta("bash_id"):
-				_bash_cd = 1.0
-				world.bash(c.get_meta("bash_id"), 1, position)
+				_bash_cd = _bash_every()
+				world.bash(c.get_meta("bash_id"), _blow(), position)
 				break
+
+
+## `after`: it is going for someone or a noise, not ambling.
+func _pace(after: bool) -> float:
+	var night := GameState.is_night()
+	var fast := _pace_roll < (FAST_SHARE_NIGHT if night else FAST_SHARE)
+	if night and after:
+		return NIGHT_FAST_SPEED if fast else NIGHT_SPEED
+	return FAST_SPEED if fast else SPEED
+
+
+func _bash_every() -> float:
+	return NIGHT_BASH_EVERY if GameState.is_night() else DAY_BASH_EVERY
+
+
+func _hard() -> float:
+	var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
+	return hard * (NIGHT_BITE if GameState.is_night() else 1.0)
+
+
+func _blow() -> int:
+	return NIGHT_BLOW if GameState.is_night() else 1
+
+
+## Rolled once as it comes onto a flight. One that falls tumbles to the foot of it and dies there, where the body
+## can be got at: nothing lies on a flight itself.
+func _falls_on_stairs(world: Node) -> bool:
+	var flight: Dictionary = world.flight_at(position)
+	if flight != _stair:
+		_stair = flight
+		_stair_from = position.y
+		_stair_fall = not flight.is_empty() and randf() < stair_fall_chance
+	if not _stair_fall or absf(position.y - _stair_from) < STAIR_FALL_DROP:
+		return false
+	position = world.stair_foot(flight)
+	damage(hp)
+	return true
 
 
 ## One of a horde walks on towards `march`, a stretch at a time.
@@ -494,9 +606,9 @@ func _take_way(delta: float, world: Node) -> Vector3:
 	else:
 		_bash_cd -= delta
 		if _bash_cd <= 0.0:
-			_bash_cd = 1.0
+			_bash_cd = _bash_every()
 			_show("lunge")
-			world.bash("w:" + str(_way["id"]), 1, position)
+			world.bash("w:" + str(_way["id"]), _blow(), position)
 	return Vector3.ZERO
 
 
@@ -556,17 +668,51 @@ func _roam(delta: float, world: Node) -> Vector3:
 	var a := randf() * TAU
 	var far := randf_range(ROAM_MIN, ROAM_MAX)
 	var spot := position + Vector3(cos(a), 0.0, sin(a)) * far
+	var drawn: Vector3 = Vector3.INF if _roam_any else _drawn_to(far)
+	if drawn != Vector3.INF:
+		spot = drawn
+		far = Vector2(spot.x - position.x, spot.z - position.z).length()
+	_roam_any = drawn != Vector3.INF  # cleared again below once there is a way
 	# A blocked spot is left alone: looking for a way to one goes through the whole grid.
 	if world.is_solid_cell(Vector2i(floori(spot.x), floori(spot.z)), GEOM.floor_of(position.y)):
 		return Vector3.ZERO
 	var path: Array = world.find_path(position, Vector3(spot.x, position.y, spot.z))
 	if path.is_empty():
 		return Vector3.ZERO
+	_roam_any = false
 	_path = path
 	_path_t = 0.0
 	_roam_to = path[-1]
 	_roam_t = far / (SPEED * ROAM_SPEED) * 2.0
 	return Vector3.ZERO
+
+
+## Where an idle one would sooner go: toward a player within DRIFT_DIST, else to the other idle ones about it.
+## INF with neither.
+func _drawn_to(far: float) -> Vector3:
+	var best := DRIFT_DIST
+	var to := Vector3.INF
+	for p in get_tree().get_nodes_in_group("players"):
+		var d := Vector2(p.position.x - position.x, p.position.z - position.z).length()
+		if not p.dead and d < best and not _guarded(p):
+			best = d
+			to = p.position
+	if to != Vector3.INF:
+		var flat := to - position
+		flat.y = 0.0
+		return position + flat.limit_length(far)
+	var sum := position
+	var count := 1
+	for z in get_tree().get_nodes_in_group("zombies"):
+		if z != self and not z.lurking and not z.downed and z.hunting == "" and GEOM.same_level(z.position.y, position.y) \
+				and z.position.distance_to(position) < ROAM_MAX:
+			sum += z.position
+			count += 1
+	if count == 1:
+		return Vector3.INF
+	var middle := sum / count
+	return Vector3(middle.x + randf_range(-GROUP_SPREAD, GROUP_SPREAD), position.y,
+		middle.z + randf_range(-GROUP_SPREAD, GROUP_SPREAD))
 
 
 ## How near it has to be to bite. A rider sits inside a body that keeps it further off.
@@ -603,8 +749,8 @@ func _claw_legs(delta: float, world: Node) -> void:
 			continue
 		_bite_cd = PIN_BITE_EVERY
 		if randf() < PIN_BITE_CHANCE:
-			var hard: float = Rules.DIFFICULTY[Net.rules["difficulty"]]["bite"]
-			p.take_damage.rpc_id(p.name.to_int(), PIN_BITE * hard, true, "legs")
+			var hard := _hard()
+			p.take_damage.rpc_id(p.name.to_int(), PIN_BITE * hard, true, "legs", String(name))
 		return
 
 
@@ -683,7 +829,8 @@ func _follow_path(goal: Vector3) -> Vector3:
 		var wp: Vector3 = _path[0]
 		var to := wp - position
 		to.y = 0.0
-		if to.length() < 0.6:
+		# The close grid's waypoints (world._fine_path) are rounded no wider than they lie apart.
+		if to.length() < (0.6 if fposmod(wp.x, 1.0) == 0.5 and fposmod(wp.z, 1.0) == 0.5 else 0.2):
 			_path.pop_front()
 		else:
 			return to.normalized()

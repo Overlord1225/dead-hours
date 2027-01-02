@@ -77,7 +77,7 @@ func _make_some() -> void:
 		return
 	var made := 0
 	for i in PER_TICK * 6:
-		if made >= PER_TICK or _left <= 0:
+		if made >= PER_TICK or _left <= 0 or _awake() >= GameState.ZOMBIE_LIMIT:
 			break
 		var off := Vector3(randf_range(-SPREAD, SPREAD), 0.0, randf_range(-SPREAD, SPREAD))
 		if not _room(_from + off):
@@ -88,6 +88,12 @@ func _make_some() -> void:
 		z.add_to_group("horde")
 		made += 1
 		_left -= 1
+
+
+## Zombies near enough to some player to be up and about.
+func _awake() -> int:
+	var players := _players()
+	return get_tree().get_nodes_in_group("zombies").filter(func(z): return not ZONES.asleep(players, z.position)).size()
 
 
 ## Loaded open ground out of every player's view.

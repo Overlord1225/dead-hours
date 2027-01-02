@@ -123,6 +123,16 @@ func _run() -> void:
 	await frames(3)
 	check("the mark goes with the bag", not "bag" in kinds())
 	check("the player is marked", kinds().back() == "me")
+	check("no gas station signs", not "fuel" in kinds(), str(kinds()))
+	var zones: Array = w.map.high_value
+	w.map.high_value = [{"id": "t", "indoor": 0, "things": [], "area": Rect2(0, 0, 128, 128)}]
+	var skulls: Array = map.marks().filter(func(m): return m[0] == "skull")
+	check("a red skull marks each high-value zone", skulls.size() == 1 and skulls[0][1] == Vector2(64, 64), str(skulls))
+	w.map.high_value = zones
+	var plain = MapData.load_map("town")
+	var marked = MapData.load_map("town")
+	marked.high_value = [{"id": "t", "indoor": 0, "things": [], "area": Rect2(marked.world_rect().position, marked.world_rect().size * 0.5)}]
+	check("and the picture has no darkened patch", MapRenderer.render_mini(plain).get_data() == MapRenderer.render_mini(marked).get_data())
 
 	# ---- opening and closing
 	await frames(20)
@@ -209,7 +219,7 @@ func _run() -> void:
 						hit += button + " "
 				for r in [Rect2(LayoutEditor.PAUSE_AT.position + Vector2(width, 0), LayoutEditor.PAUSE_AT.size),
 						Rect2(LayoutEditor.BAG_AT.position + Vector2(width, 0), LayoutEditor.BAG_AT.size),
-						LayoutEditor.CHAT_AT, LayoutEditor.BARS_AT, p.hud._clock.get_parent().get_parent().get_global_rect()]:
+						Rect2(LayoutEditor.CHAT_AT.position + Vector2(width, 0), LayoutEditor.CHAT_AT.size), LayoutEditor.BARS_AT, p.hud._clock.get_parent().get_parent().get_global_rect()]:
 					if at.intersects(r):
 						hit += str(r)
 				check("minimap is clear at %d, left-handed %s, buttons %.1f" % [width, left, size], hit == "" and view.x >= at.end.x, hit)

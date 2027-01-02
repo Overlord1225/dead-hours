@@ -94,9 +94,34 @@ func remove_ref(s: Dictionary, count: int) -> void:
 	changed.emit()
 
 
+## Tops `stack` up from other stacks of the same item and freshness, dropping those that run out. Durable things
+## never stack, and what is in hand or worn is left alone.
+func restock(stack: Dictionary) -> void:
+	var inf := ItemDB.info(stack["id"])
+	if inf.has("durability") or not stacks.any(func(o): return is_same(o, stack)):
+		return
+	var room: int = int(inf.get("stack", 1)) - int(stack["count"])
+	for i in range(stacks.size() - 1, -1, -1):
+		if room <= 0:
+			break
+		var o: Dictionary = stacks[i]
+		if is_same(o, stack) or is_equipped(o) or is_worn(o) or o["id"] != stack["id"] or int(o["dur"]) != int(stack["dur"]) \
+				or ItemDB.freshness(o) != ItemDB.freshness(stack):
+			continue
+		var n := mini(room, int(o["count"]))
+		stack["count"] = int(stack["count"]) + n
+		stack["t"] = ItemDB.older(float(stack.get("t", 0.0)), float(o.get("t", 0.0)))
+		o["count"] = int(o["count"]) - n
+		room -= n
+		if int(o["count"]) <= 0:
+			stacks.remove_at(i)
+
+
 func _take_from(s: Dictionary, count: int) -> void:
 	s["count"] = int(s["count"]) - count
-	if int(s["count"]) <= 0:
+	if int(s["count"]) > 0:
+		restock(s)
+	else:
 		if is_equipped(s):
 			equipped = {}
 		for slot in worn.keys():
@@ -135,18 +160,22 @@ func load_save(d: Dictionary) -> void:
 	stacks.clear()
 	equipped = {}
 	worn = {}
-	for s in d.get("stacks", []):
+	var kept := {}  # index in the save -> stack
+	var saved: Array = d.get("stacks", [])
+	for n in saved.size():
+		var s: Dictionary = saved[n]
 		if ItemDB.info(str(s["id"])).is_empty():
 			continue
 		stacks.append({"id": str(s["id"]), "count": int(s["count"]), "dur": ItemDB.valid_dur(str(s["id"]), int(s["dur"])), "t": float(s.get("t", 0.0))})
+		kept[n] = stacks.back()
 	var idx := int(d.get("equipped", -1))
-	if idx >= 0 and idx < stacks.size():
-		equipped = stacks[idx]
+	if kept.has(idx):
+		equipped = kept[idx]
 	var w: Dictionary = d.get("worn", {})
 	for slot in w:
 		var i := int(w[slot])
-		if i >= 0 and i < stacks.size():
+		if kept.has(i):
 			# A save from before 0.28 has every top in "torso": a hoodie or a jacket moves to its own layer.
-			var own: String = ItemDB.wear_slot(str(stacks[i]["id"]))
-			worn[own if str(slot) == "torso" and own != "" else str(slot)] = stacks[i]
+			var own: String = ItemDB.wear_slot(str(kept[i]["id"]))
+			worn[own if str(slot) == "torso" and own != "" else str(slot)] = kept[i]
 	changed.emit()

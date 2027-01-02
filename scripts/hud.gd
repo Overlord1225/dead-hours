@@ -4,7 +4,6 @@ extends CanvasLayer
 ## Built in code and sized for touch. Colours and shapes come from ui.gd.
 
 const UI := preload("res://scripts/ui.gd")
-const Kettle := preload("res://scripts/kettle.gd")
 const Combat := preload("res://scripts/combat.gd")
 const CharData := preload("res://scripts/character_data.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
@@ -29,6 +28,9 @@ const CHIP_ICONS := {"bleeding": "blood", "fracture": "hp", "infected": "blood",
 	"hungry": "food", "thirsty": "water", "tired": "moon"}
 const NEEDS := [["hunger", "food", UI.FOOD], ["thirst", "water", UI.WATER], ["fatigue", "moon", UI.REST]]
 const WEATHER_ICONS := {"clear": "sun", "overcast": "cloud", "rain": "rain", "storm": "storm"}
+
+const ACTION_TOP := 100.0  # where action and message signs sit, under the clock
+const TOAST_STEP := 64.0  # a message steps this far down while an action line is showing
 
 var player
 var controls
@@ -81,6 +83,7 @@ var _filter_row: HBoxContainer
 var _pause_menu: Control
 var _pause_map: Label  # which map this is
 var _pause_code: Label  # joiners: the recovery code of this character
+var _pause_copy: Button
 var _pause_settings: Control
 
 var _death: Control
@@ -99,6 +102,8 @@ var _held := {}
 
 
 var _esc_was := false
+var _controls_card: PanelContainer  # a PC: every action and its key
+var _f1_was := false
 
 
 func setup(p, c: Control) -> void:
@@ -122,6 +127,7 @@ func setup(p, c: Control) -> void:
 	Net.rules_changed.connect(_on_rules_changed)
 	_build_pause_menu()
 	_build_death()
+	_build_controls_card()
 	player.inv.changed.connect(_refresh)
 	player.skills.leveled.connect(func(_s, _l): _refresh())
 	_refresh()
@@ -202,12 +208,12 @@ func _build_overlays() -> void:
 		_clock.get_theme_font_size("font_size")).x
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var toast_pill := _pill(28)
-	_top_center(toast_pill[0], 100)
+	_top_center(toast_pill[0], ACTION_TOP)
 	_toast_card = toast_pill[0]
 	_toast = toast_pill[2]
 	_toast_card.visible = false
 	var task := _pill(28)
-	_top_center(task[0], 164)
+	_top_center(task[0], ACTION_TOP)
 	_vehicle_card = task[0]
 	_vehicle = task[2]
 	_vehicle_card.visible = false
@@ -238,6 +244,8 @@ func _build_overlays() -> void:
 	# Pause alone in the corner, Bag down the right edge: neither is hit while going for the other.
 	_pause_btn = _corner_button("pause", LayoutEditor.PAUSE_AT, true, func(): toggle_pause())
 	_bag_btn = _corner_button("menu", LayoutEditor.BAG_AT, true, func(): toggle_panel())
+	_pause_btn.visible = not Settings.desktop  # a PC has Escape and the bag key
+	_bag_btn.visible = not Settings.desktop
 
 
 func _corner_button(icon_name: String, at: Rect2, from_right: bool, action: Callable) -> Button:
@@ -253,8 +261,41 @@ func _corner_button(icon_name: String, at: Rect2, from_right: bool, action: Call
 	return b
 
 
+## Over everything else, and takes no clicks: the game goes on under it.
+func _build_controls_card() -> void:
+	_controls_card = UI.card(UI.GLASS, 14)
+	_controls_card.set_anchors_preset(Control.PRESET_CENTER)
+	_controls_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_controls_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_controls_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_card.visible = false
+	_root.add_child(_controls_card)
+
+
+## Every action with its keys as they are now, in two columns.
+func _fill_controls_card() -> void:
+	_clear(_controls_card)
+	var columns := UI.hbox(48)
+	_controls_card.add_child(columns)
+	var column: VBoxContainer
+	for i in Settings.ACTIONS.size():
+		if i == 0 or i == 2:
+			column = UI.vbox(2)
+			columns.add_child(column)
+		var group: Array = Settings.ACTIONS[i]
+		column.add_child(UI.label(group[0], 24, UI.YELLOW, true))
+		for a: Array in group[1]:
+			var keys: Array = Settings.binds[a[0]].filter(func(code): return code != 0).map(Settings.code_name)
+			var row := UI.hbox(24)
+			var what := UI.label(a[1], 20)
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(what)
+			row.add_child(UI.label(", ".join(keys) if not keys.is_empty() else "-", 20, UI.YELLOW))
+			column.add_child(row)
+
+
 func _build_chat() -> void:
-	_chat_btn = _corner_button("chat", LayoutEditor.CHAT_AT, false, func(): toggle_chat())
+	_chat_btn = _corner_button("chat", LayoutEditor.CHAT_AT, true, func(): toggle_chat())
 	chat_panel = ChatPanelScript.new()
 	_root.add_child(chat_panel)
 	chat_panel.setup(get_tree().current_scene.get_node("Chat"))
@@ -275,6 +316,7 @@ func toggle_chat(force = null) -> void:
 		if _panel.visible:
 			toggle_panel(false)
 		chat_panel.open()
+		_toast_t = 0.0  # a message just shown is in the list: its pill would lie under the chat
 	else:
 		chat_panel.shut()
 	if player.dead:
@@ -437,6 +479,11 @@ func _build_pause_menu() -> void:
 	_pause_code = UI.wrapped("", 24, UI.TEXT)
 	_pause_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_pause_code)
+	_pause_copy = _button("Copy code", 0, 64, "Glass", "", 28)
+	_pause_copy.pressed.connect(func():
+		DisplayServer.clipboard_set(get_tree().current_scene.my_code())
+		_pause_copy.text = "Recovery code copied")
+	box.add_child(_pause_copy)
 	var resume := _button("Resume", 0, 84, "Primary", "play", 36)
 	resume.pressed.connect(func(): toggle_pause(false))
 	box.add_child(resume)
@@ -518,8 +565,8 @@ func _build_creation() -> void:
 # ---------------------------------------------------------------- public API
 
 func toast(text: String) -> void:
-	# Long lines wrap, so that they stay clear of the minimap.
-	var limit := maxf(240.0, _root.size.x - 2.0 * (Minimap.FROM_RIGHT + 24.0))
+	# Long lines wrap, so that they stay clear of the minimap and of the health bars.
+	var limit := maxf(240.0, _root.size.x - 2.0 * maxf(Minimap.FROM_RIGHT + 24.0, LayoutEditor.STATUS_AT.end.x + 40.0))
 	var font := _toast.get_theme_font("font")
 	var px := _toast.get_theme_font_size("font_size")
 	var lines: Array[String] = [""]
@@ -532,6 +579,11 @@ func toast(text: String) -> void:
 	_toast.text = "\n".join(lines)
 	_toast_t = 3.0
 	_toast_card.reset_size()
+
+
+## The one line for what the player is busy with: "Prying... 40%". Toasts step below it meanwhile.
+func set_action(verb: String, percent: int) -> void:
+	set_vehicle_text("%s... %d%%" % [verb, percent])
 
 
 func set_vehicle_text(text: String) -> void:
@@ -551,7 +603,9 @@ func escape() -> void:
 	if _create.visible:
 		get_tree().current_scene.leave_game()
 		return
-	if minimap.is_open():
+	if _controls_card.visible:
+		_controls_card.visible = false
+	elif minimap.is_open():
 		minimap.close()
 	elif chat_panel.visible:
 		toggle_chat(false)
@@ -729,6 +783,8 @@ func toggle_pause(force = null) -> void:
 		_pause_map.text = str(UI.MAPS.get(GameState.map_name, [GameState.map_name])[0])
 		var code: String = get_tree().current_scene.my_code()
 		_pause_code.visible = code != ""
+		_pause_copy.visible = code != ""
+		_pause_copy.text = "Copy code"
 		_pause_code.text = "Recovery code %s\nNote it: it brings this character back after a reinstall." % code
 	_pause_menu.visible = want
 	_pause_settings.visible = false
@@ -984,10 +1040,8 @@ func _facts(s: Dictionary) -> String:
 		parts.append("%d/%d durability" % [ItemDB.dur_now(int(s["dur"])), ItemDB.dur_max(id, int(s["dur"]))])
 	if info.get("type", "") == "firearm" and int(info["mag"]) > 0:
 		parts.append("%d/%d loaded" % [ItemDB.loaded(int(s["dur"])), int(Combat.attached(Combat.stats(info), ItemDB.mods_of(int(s["dur"])))["mag"])])
-	if id == Kettle.ID:
-		parts.append(Kettle.holds(s))
 	for part: String in Combat.ATTACHMENT_BITS:
-		if id != Kettle.ID and ItemDB.mods_of(int(s["dur"])) & int(Combat.ATTACHMENT_BITS[part]):
+		if ItemDB.mods_of(int(s["dur"])) & int(Combat.ATTACHMENT_BITS[part]):
 			parts.append(ItemDB.item_name(part).to_lower())
 	var fresh := ItemDB.freshness(s)
 	if fresh != "":
@@ -1027,12 +1081,11 @@ func _refresh_action(held: Dictionary) -> void:
 	var acts: Array = []  # [text, call]
 	if from_cont >= 0:
 		acts.append(["Take", _take.bind(from_cont)])
+		if t in ["food", "drink", "medical"]:
+			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_from_storage.bind(_cont_id, s)])
 	else:
 		if t in ["food", "drink", "medical", "kit", "seed", "attachment"]:
 			acts.append(["Eat" if t == "food" else ("Drink" if t == "drink" else "Use"), player.use_stack.bind(s)])
-		if id == Kettle.ID and Kettle.servings(s) > 0:
-			acts.append(["Drink", player.drink_kettle.bind(s)])
-			acts.append(["Pour", player.pour_kettle.bind(s)])
 		if t == "clothing":
 			acts.append(["Remove" if player.inv.is_worn(s) else "Wear", player.wear_stack.bind(s)])
 			if int(ItemDB.info(id).get("tear", 0)) > 0 and not player.inv.is_worn(s):
@@ -1221,7 +1274,7 @@ func _tick_controls() -> void:
 	controls.ammo_text = "" if eq.is_empty() else _rounds(eq)
 	var carried := _weapons()
 	var wheel: Array = [{"id": "", "text": "", "held": eq.is_empty()}]
-	for s in carried.slice(0, 7):
+	for s in carried.slice(0, 5):
 		wheel.append({"id": str(s["id"]), "text": _rounds(s), "held": player.inv.is_equipped(s)})
 	controls.weapons = wheel
 	controls.set_use(player.near_verb if not _panel.visible and not player.dead else "", player.near_prompt)
@@ -1229,6 +1282,8 @@ func _tick_controls() -> void:
 	var playing: bool = not is_panel_open() and not player.dead
 	var weapon: int = controls.take_weapon()
 	if playing and player.driving == null and player.riding == null:
+		if weapon >= 0:
+			player.choose_weapon()  # also when what is picked is already in hand
 		if weapon == -1:
 			swap_weapon()
 		elif weapon == 0 and not player.inv.equipped.is_empty():
@@ -1236,7 +1291,10 @@ func _tick_controls() -> void:
 		elif weapon > 0 and weapon - 1 < carried.size() and not player.inv.is_equipped(carried[weapon - 1]):
 			player.equip_stack(carried[weapon - 1])
 
-	controls.blocked = [_bag_btn.get_global_rect(), _pause_btn.get_global_rect()]
+	controls.blocked = []
+	for b: Button in [_bag_btn, _pause_btn]:
+		if b.visible:
+			controls.blocked.append(b.get_global_rect())
 	if minimap.small.visible:
 		controls.blocked.append(minimap.small.get_global_rect())
 	if _chat_btn.visible:
@@ -1245,8 +1303,24 @@ func _tick_controls() -> void:
 		controls.blocked.append(chip.get_global_rect())
 
 
+## F1 unless changed, on a PC: shows and hides the list of controls.
+func _poll_controls_key() -> void:
+	if not OS.has_feature("pc"):
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var down: bool = Settings.capturing or Settings.down("controls")
+	if down and not _f1_was and not Settings.capturing and not (focus is LineEdit or focus is TextEdit):
+		_controls_card.visible = not _controls_card.visible
+		if _controls_card.visible:
+			_fill_controls_card()
+	_f1_was = down
+
+
 ## Escape pauses and resumes. Polled here: a paused player does not run, the HUD does.
 func _poll_escape() -> void:
+	if Settings.capturing:  # the rebinding page takes Escape to cancel
+		_esc_was = true
+		return
 	var esc := Input.is_key_pressed(KEY_ESCAPE)
 	if esc and not _esc_was and (player.created or _create.visible) and not player._world().loading and (not player.dead or is_chat_open()):
 		escape()
@@ -1256,6 +1330,7 @@ func _poll_escape() -> void:
 func _process(delta: float) -> void:
 	if player != null:
 		_poll_escape()
+		_poll_controls_key()
 	if player == null:
 		return
 	_health.max_value = player.max_health
@@ -1280,10 +1355,14 @@ func _process(delta: float) -> void:
 		_fuel.max_value = car.max_fuel
 		_fuel.value = car.fuel
 	_vehicle_card.visible = car == null and _vehicle.text != ""
+	var top := ACTION_TOP + (TOAST_STEP if _vehicle_card.visible else 0.0)
+	if _toast_card.offset_top != top:
+		_toast_card.offset_top = top
+		_toast_card.reset_size()
 	# Only in the world and with others: not over the bag, a menu, the big map or the death screen.
 	var full_screen: bool = _panel.visible or _create.visible or _pause_menu.visible or minimap.is_open() \
 		or player.dead or player._world().loading
-	_chat_btn.visible = not Net.solo and Settings.chat_enabled and not full_screen
+	_chat_btn.visible = not Settings.desktop and not Net.solo and Settings.chat_enabled and not full_screen
 	_place_action()
 	_tick_controls()
 	_respawn_btn.disabled = player.respawning

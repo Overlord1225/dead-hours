@@ -29,11 +29,12 @@ func _process(_delta: float) -> bool:
 	for t in ["kitchen", "bedroom", "living", "garage", "trunk"]:
 		var got: Array = seen.call(t)
 		var rare: bool = db.LOOT[t].any(func(e): return db.ITEMS[e[0]].has("rare"))
-		check("2 to 4 picks: " + t, got[1] == 4 and (got[0] == 2 or rare and got[0] < 2), str(got))
+		var want: Array = [2, 4] if t == "trunk" else [3, 6]
+		check("%d to %d picks: %s" % [want[0], want[1], t], got[1] == want[1] and (got[0] == want[0] or rare and got[0] < want[0]), str(got))
 	for t in BETTER:
 		var got: Array = seen.call(t)
 		var rare: bool = db.LOOT[t].any(func(e): return db.ITEMS[e[0]].has("rare"))
-		check("3 to 5 picks: " + t, got[1] == 5 and (got[0] == 3 or rare and got[0] < 3), str(got))
+		check("4 to 8 picks: " + t, got[1] == 8 and (got[0] == 4 or rare and got[0] < 4), str(got))
 
 	# Share of a table's weight that is of these item types.
 	var share := func(table: String, types: Array) -> float:
@@ -44,9 +45,9 @@ func _process(_delta: float) -> bool:
 			if db.ITEMS[e[0]]["type"] in types:
 				themed += e[1]
 		return themed / total
-	for row in [["police", ["ammo", "attachment", "firearm"], 0.65], ["pharmacy", ["medical"], 0.85], ["ward", ["medical"], 0.85],
+	for row in [["police", ["ammo", "attachment", "firearm"], 0.6], ["pharmacy", ["medical"], 0.85], ["ward", ["medical"], 0.85],
 			["warehouse", ["tool", "material", "kit"], 0.65], ["hardware", ["tool", "material", "kit"], 0.7],
-			["store", ["food", "drink"], 0.55], ["supermarket", ["food", "drink"], 0.92]]:
+			["store", ["food", "drink"], 0.5], ["supermarket", ["food", "drink"], 0.92]]:
 		var got: float = share.call(row[0], row[1])
 		check("the %s leans to its theme" % row[0], got >= row[2], "%.3f" % got)
 	for t in ["police", "warehouse"]:

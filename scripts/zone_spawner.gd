@@ -12,18 +12,34 @@ const CHUNK_AREA := 1024.0
 const LURK_SHARE := 0.12  # of zombies lie as if dead until someone is near
 const MORE := 1.5  # times the zombies the zone densities and the cap were first set for (playtest 0.26)
 const INDOOR_CHANCE := 0.2 * MORE  # a building has a zombie waiting inside, before the difficulty's multiplier
+const SPRINKLE := 3.0  # times more zombies spread over the ordinary zones (high-value zones already hold their own number)
 
 
 ## Zombies the zone wants within COUNT_RADIUS of a spot.
 static func local_target(zone: Dictionary, night: bool) -> float:
 	var mult: float = float(zone["night"] if night else zone["day"])
+	if not str(zone.get("id", "")).begins_with("highvalue"):
+		mult *= SPRINKLE
 	return float(zone["density"]) * MORE * mult * PI * COUNT_RADIUS * COUNT_RADIUS / CHUNK_AREA
+
+
+## Players grouped into separated areas (Array of Arrays): players whose surroundings touch share one area.
+static func areas(players: Array) -> Array:
+	var out: Array = []
+	for p in players:
+		var joined: Array = [p]
+		for i in range(out.size() - 1, -1, -1):
+			if _near_any(p, out[i], SLEEP_DIST * 2.0):
+				joined.append_array(out[i])
+				out.remove_at(i)
+		out.append(joined)
+	return out
 
 
 ## Up to max_new spawn positions (Vector3, y = 0).
 ## players, zombies: Array of Vector3. is_free(cell: Vector2i) -> bool says the cell is loaded and walkable.
 static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng: RandomNumberGenerator,
-		max_new: int, is_free: Callable, density_mult: float = 1.0) -> Array:
+		max_new: int, is_free: Callable, density_mult: float = 1.0, limits: Array = []) -> Array:
 	var out: Array = []
 	if players.is_empty():
 		return out
@@ -51,9 +67,24 @@ static func plan(map, players: Array, zombies: Array, cap: int, night: bool, rng
 				local += 1
 		if float(local) >= local_target(zone, night) * density_mult:
 			continue
+		if _area_full(target, limits, zombies + out):
+			continue
 		out.append(pos)
 		count += 1
 	return out
+
+
+## `limits`: Array of {"players": Array, "cap": int}, one per separated area. True if the target's area holds its share.
+static func _area_full(target: Vector3, limits: Array, zombies: Array) -> bool:
+	for area in limits:
+		if not (area["players"] as Array).has(target):
+			continue
+		var awake := 0
+		for z in zombies:
+			if _near_any(z, area["players"], SLEEP_DIST):
+				awake += 1
+		return awake >= int(area["cap"])
+	return false
 
 
 ## Where zombies wait inside the buildings that start in `chunk` (Vector3, y = 0): each building has `chance` of one,

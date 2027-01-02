@@ -35,6 +35,9 @@ keep_inventory="off"
 pvp="off"
 ; "on": every two to three days a horde of 15 to 30 zombies crosses near the players.
 hordes="on"
+; "on": emptied containers fill up again, never near a player. This undermines the self-sustainability (farming
+; and so on) planned for later. It cannot be changed in game.
+refill="off"
 ; Players must type this to join. Empty means no password.
 password=""
 ; "on": only players on the whitelist can join.
@@ -79,7 +82,7 @@ static func parse(text: String) -> Dictionary:
 	out["admins"] = admins
 	var dir := str(cf.get_value("server", "save_dir", out["save_dir"])).strip_edges()
 	out["save_dir"] = dir if not dir.is_empty() else out["save_dir"]
-	for key in ["respawn", "keep_inventory", "pvp", "whitelist", "hordes"]:
+	for key in ["respawn", "keep_inventory", "pvp", "whitelist", "hordes", "refill"]:
 		var v: Variant = cf.get_value("server", key, out[key])
 		var b: Variant = Rules.on_off(v)
 		if b == null:
@@ -129,7 +132,7 @@ static func load_file(path: String) -> Dictionary:
 ## Puts quotes round bare values of the newer settings: Godot rejects the whole file on pvp=on, and reads
 ## password=0123 as the number 123.
 static func _quote_bare(text: String) -> String:
-	var re := RegEx.create_from_string('(?m)^([ \\t]*(respawn|difficulty|sight|hearing|memory|keep_inventory|pvp|whitelist|hordes|password)[ \\t]*=[ \\t]*)([^"\\s][^\\r\\n]*?)[ \\t\\r]*$')
+	var re := RegEx.create_from_string('(?m)^([ \\t]*(respawn|difficulty|sight|hearing|memory|keep_inventory|pvp|whitelist|hordes|refill|password)[ \\t]*=[ \\t]*)([^"\\s][^\\r\\n]*?)[ \\t\\r]*$')
 	var out := ""
 	var from := 0
 	for m in re.search_all(text):

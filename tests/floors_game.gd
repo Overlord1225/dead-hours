@@ -66,6 +66,7 @@ func _storey(rect_point: Vector2, f: int) -> Node3D:
 func _run() -> void:
 	await process_frame
 	load("res://scripts/break_in.gd").forced = 0  # OPEN: no locked or boarded doors
+	load("res://scripts/zombie.gd").stair_fall_chance = 0.0  # the follow checks need them to arrive
 	var saves = root.get_node("/root/SaveSystem")
 	saves.dir = SAVE_DIR
 	var gs = root.get_node("/root/GameState")
@@ -392,7 +393,7 @@ func _check_visibility() -> void:
 	other.show_bubble("up here")
 	await _frames(3)
 	check("on the ground a zombie upstairs is not drawn", not zed.visible)
-	check("on the ground a player upstairs is not drawn", not other.visible)
+	check("on the ground a friend upstairs is still seen through the floor", other.visible and other.shows_through())
 	check("on the ground an item upstairs is not drawn", not item.visible)
 	check("the storey above is hidden inside its building", not _storey(house, 1).visible)
 	check("storeys of another building stay shown", _storey(tower, 1).visible and _storey(tower, 2).visible)
@@ -646,7 +647,7 @@ func _check_reach() -> void:
 		return
 	var above = world.DOOR_SCRIPT.new()
 	above.id = "test_above"
-	above.position = Vector3(12, 2.8, 18)
+	above.position = Vector3(12, 2.8, 17.7)  # short of the wall, which has no door upstairs
 	world.add_child(above)
 	world._apply_door(outer.id, false, 5)  # already barricaded, so only the one above is free
 	player.inv.add("hammer", 1)

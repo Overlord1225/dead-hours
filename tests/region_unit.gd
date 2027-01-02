@@ -5,8 +5,8 @@ extends SceneTree
 const MapData := preload("res://scripts/map_data.gd")
 const MapChecker := preload("res://scripts/map_checker.gd")
 const BASE := "user://region_maps"
-## data_hash of the City before region files existed: maps without "region" must keep loading as they did.
-const CITY_HASH := "70149a7bf9dddcfd2602d28328c7ad9d8783f6bd085baaab19c5ca66793bcfc1"
+## data_hash of the City: maps without "region" must keep loading as they did. Update when the map is changed on purpose.
+const CITY_HASH := "9120d1fbd713673c1cce70af90359153e3f43dc5ee60695b2ad4bf8bebe49ac5"
 
 var fails := 0
 var _maps_done := false

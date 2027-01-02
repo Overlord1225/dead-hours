@@ -1,0 +1,13 @@
+Dead Hours server for Windows
+
+1. Unzip all files into one folder. Keep them together.
+2. Double-click start-server.bat. Allow it through the Windows firewall if asked.
+3. The server asks your router to open UDP ports 8910 and 8911 (UPnP).
+   "The router opened UDP ports ..." means players outside your network can join.
+   "COULD NOT OPEN PORTS" means you must forward UDP 8910 and 8911 on the router yourself.
+4. Type /help for admin commands.
+5. Type /stop to save and shut down. The server then closes the ports it opened.
+   Closing the window instead may leave them open.
+
+Settings are in server.cfg, in the same folder.
+The server and every player must use the same game version.

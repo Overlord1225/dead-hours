@@ -1,12 +1,12 @@
 extends RefCounted
 ## The colours players are told apart by, and which one a joiner gets. The host alone picks (world.gd).
-## Never red: red marks the zombies in attack reach.
+## Never red or orange: those rim the zombies in attack reach and near by.
 
 const COLORS: Array[Color] = [
 	Color("#4484fa"),  # blue
 	Color("#36a845"),  # green
 	Color("#f2d23a"),  # yellow
-	Color("#f0861f"),  # orange
+	Color("#a6e22e"),  # lime
 	Color("#b066ea"),  # purple
 	Color("#25c6d6"),  # cyan
 	Color("#f577b8"),  # pink

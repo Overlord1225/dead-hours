@@ -1,7 +1,7 @@
 extends RefCounted
 ## Where antibiotics are sure to be. Every pharmacy and ward room has at least one, and one home in three has one
 ## somewhere; homes get none by chance. From the world seed and the map alone, so nothing has to be saved. Containers
-## never refill, so this counts once.
+## never refill, so this counts once. With the "refill" rule on they do, and this counts again at each refill.
 
 const CONTAINER := preload("res://scripts/container.gd")
 

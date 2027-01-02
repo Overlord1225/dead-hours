@@ -14,8 +14,6 @@ const ACTS := ["swing", "shot", "stomp", "shove", "kick", "ram"]  # the last two
 const EMOTES := ["", "eat", "drink", "craft", "bandage", "search", "door", "car", "grab", "reach", "reach_up", "crouch"]
 ## Things that last while they are done (player.pose_state). The order is part of the protocol.
 const STATES := ["", "sleep", "climb", "pry", "reload", "work", "ride", "eat", "drink", "cook", "fall", "getup", "craft"]
-## The hands-only actions: a ring fills over the head.
-const RING := ["eat", "drink", "craft", "bandage", "cook"]
 ## Those down on one knee.
 const KNEELING := ["craft", "bandage", "work", "cook"]
 ## Moves that move the arms only, so that the legs keep walking under them.
@@ -37,7 +35,7 @@ const CLIPS := {
 const RATE := {"walk": 2.4, "run": 1.6, "sneak": 1.8, "limp": 2.4, "zombie": 1.7, "crawl": 4.4}
 const CRAWL_SECONDS := 1.8
 const ZOMBIE_CLIMB_SECONDS := 2.4  # through a torn out window
-const ZOMBIE_GETUP_SECONDS := 2.6 * 1.5  # the dead are slower off the ground than the "getup" clip of the living
+const ZOMBIE_GETUP_SECONDS := 2.6 * 1.5 * 1.5  # the dead are slower off the ground than the "getup" clip of the living
 
 
 ## The seconds a clip takes in the game.

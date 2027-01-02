@@ -725,17 +725,52 @@ func _check_pinned() -> void:
 	z.free()
 
 
-## A stone in hand hits what is near, and is thrown, and lost, at what is farther off.
+## A stone in hand is only thrown, and not by itself while a zombie is close.
 func _check_stones() -> void:
 	await rest_with("stone", 3)
-	check("a stone is a weapon", root.get_node("/root/ItemDB").is_weapon("stone") and p.weapon_stats()["class"] == "fist")
+	check("a stone is a thrown weapon", root.get_node("/root/ItemDB").is_weapon("stone") and p.weapon_stats()["class"] == "throw")
 	var z := zombie(SPOT + EAST * 1.2)
 	z.hp = 1000
 	await frames(2)
 	hold(EAST, pixels_for(1.2, 8.0))
 	await frames(60)
-	check("up close it hits and keeps the stone", z.hp < 1000 and p.inv.count_of("stone") == 3, "%d %d" % [z.hp, p.inv.count_of("stone")])
+	check("up close the hand goes to fists and nothing is thrown", p.inv.equipped.is_empty() and p.inv.count_of("stone") == 3, str(p.inv.equipped))
 	z.free()
+	touch(0, attack, false)
+	await frames(90)
+	check("the stones come back with nothing near", p.inv.equipped.get("id", "") == "stone", str(p.inv.equipped))
+	z = zombie(SPOT + EAST * 1.2)
+	z.hp = 1000
+	await frames(90)
+	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "stone")[0])  # picked by hand
+	await frames(30)
+	check("stones picked by hand stay", p.inv.equipped.get("id", "") == "stone", str(p.inv.equipped))
+	z.free()
+	await rest_with("stone", 1)
+	p.inv.add("bat", 1)
+	var tool: Dictionary = p.inv.stacks.filter(func(s): return s["id"] == "bat")[0]
+	p.equip_stack(tool)
+	await frames(5)
+	p.equip_stack(p.inv.stacks.filter(func(s): return s["id"] == "stone")[0])
+	z = zombie(SPOT + EAST * 1.8)
+	await frames(30)
+	check("the swap takes the last melee weapon", is_same(p.inv.equipped, tool), str(p.inv.equipped))
+	z.position = SPOT + EAST * 2.5
+	z.set_physics_process(false)
+	await frames(30)
+	check("and stays until no zombie is within 3 m", is_same(p.inv.equipped, tool), str(p.inv.equipped))
+	z.free()
+	# Bare hands hold off only the zombie that was hit.
+	await rest_with()
+	p.invulnerable = false
+	var took: Array = []
+	for by in ["hit_one", "another"]:
+		p._guards = {"hit_one": 1.0}
+		p.health = p.max_health
+		p.take_damage(10.0, true, "torso", by)
+		took.append(p.max_health - p.health)
+	p.invulnerable = true
+	check("a bite of another zombie is not held off", took[0] < took[1] * 0.2, str(took))
 	await rest_with("stone", 2)
 	z = zombie(SPOT + EAST * 5.0)
 	z.hp = 1000
@@ -743,6 +778,7 @@ func _check_stones() -> void:
 	hold(EAST, pixels_for(5.0, 8.0))
 	await frames(40)
 	check("farther off it is thrown and lost", p.inv.count_of("stone") == 1 and not p.inv.equipped.is_empty(), str(p.inv.stacks))
+	z.get_up()  # a stone may have floored it, and one down is not aimed at
 	await frames(90)
 	check("the last one thrown leaves the hand empty", p.inv.count_of("stone") == 0 and p.inv.equipped.is_empty())
 	z.free()

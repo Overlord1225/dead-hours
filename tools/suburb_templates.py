@@ -191,8 +191,9 @@ SIZES = {"dining": (1.6, 1.4), "fridge": (0.9, 0.8), "cupboard": (1.0, 0.65), "w
          "pump": (0.7, 0.6), "table": (1.4, 0.8), "sofa": (1.8, 0.8), "chair": (0.5, 0.5), "toilet": (0.5, 0.7),
          "tv": (1.2, 0.4), "counter": (1.6, 0.6), "desk": (1.0, 0.6), "bench": (1.8, 0.5), "box": (0.8, 0.6),
          "board": (1.8, 0.12), "drum": (0.6, 0.6), "altar": (1.4, 0.6), "sack": (0.6, 0.45), "monobloc": (0.5, 0.5),
-         "gondola": (2.4, 0.9), "counter_plain": (1.6, 0.6), "rack": (2.4, 1.0), "pallet": (1.1, 1.1), "retablo": (3.6, 0.5), "lectern": (0.6, 0.5)}
-SEARCHABLE = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack")
+         "gondola": (2.4, 0.9), "counter_plain": (1.6, 0.6), "rack": (2.4, 1.0), "pallet": (1.1, 1.1), "retablo": (3.6, 0.5), "lectern": (0.6, 0.5),
+         "locker": (0.9, 0.5), "armoury": (1.0, 0.55)}
+SEARCHABLE = ("fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "locker", "armoury")
 MAX_SEARCHABLE = 6  # in a home, so that bigger houses do not mean much more loot
 
 # letter: room type.

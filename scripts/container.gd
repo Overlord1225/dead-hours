@@ -36,14 +36,16 @@ const SIZES := {
 	"lectern": Vector3(0.6, 1.15, 0.5),
 	"sack": Vector3(0.6, 0.7, 0.45),
 	"monobloc": Vector3(0.5, 0.9, 0.5),
+	"locker": Vector3(0.9, 1.9, 0.5),
+	"armoury": Vector3(1.0, 1.9, 0.55),
 }
 const FURNITURE := ["dining", "table", "sofa", "chair", "toilet", "tv", "counter", "desk", "bench", "box", "board", "drum", "altar", "counter_plain", "pallet", "retablo", "lectern", "sack", "monobloc"]  # only there to look at
 # What the screen and the search prompt call a kind; player storage, bodies and trunks too.
 const TITLES := {"fridge": "Fridge", "cupboard": "Cupboard", "wardrobe": "Wardrobe", "cabinet": "Cabinet",
 	"toolbox": "Tool chest", "shelf": "Shelf", "gondola": "Store shelf", "rack": "Warehouse rack", "cart": "Vendor cart",
-	"crate": "Crate", "locker": "Locker", "lootbag": "Backpack", "body": "Body", "trunk": "Trunk"}
+	"crate": "Crate", "locker": "Locker", "armoury": "Armoury cabinet", "lootbag": "Backpack", "body": "Body", "trunk": "Trunk"}
 # The searchable furniture that also takes what a player puts in it, as much as a crate does.
-const STORABLE := ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart"]
+const STORABLE := ["fridge", "cupboard", "wardrobe", "cabinet", "toolbox", "shelf", "gondola", "rack", "cart", "locker", "armoury"]
 const MEDICAL := ["bathroom", "pharmacy", "ward"]  # the loot tables that make a cabinet a medicine cabinet
 const FURNITURE_CAP := 40.0  # kg
 const WOOD := Color("#8a6a45")
@@ -251,6 +253,17 @@ static func _parts(kind: String, variant := 0) -> Array:
 				out.append_array([[0, 0.26, 0.25, 0.02, 0.95, 1.02, Color("#c0392b")],
 					[0, 0.26, 0.08, 0.025, 0.88, 1.1, Color("#c0392b")]])
 			return out
+		"locker":  # three steel doors side by side, dented and rusting at the foot
+			var out := [[0, 0, 0.9, 0.48, 0.0, 1.9, Color("#56666f")], [0, 0.245, 0.9, 0.012, 0.0, 0.14, Color("#6b4a33")]]
+			for x: float in [-0.3, 0.0, 0.3]:
+				out.append_array([[x, 0.245, 0.27, 0.014, 0.16, 1.84, Color("#6d7f88")],
+					[x, 0.256, 0.16, 0.01, 1.6, 1.63, BLACK], [x, 0.256, 0.16, 0.01, 1.53, 1.56, BLACK],
+					[x + 0.09, 0.262, 0.03, 0.02, 0.95, 1.1, STEEL]])
+			return out
+		"armoury":  # a heavy dark green steel cabinet with two doors, a bar and a padlock
+			return [[0, 0, 1.0, 0.52, 0.0, 1.9, Color("#333a2e")], [-0.245, 0.265, 0.46, 0.014, 0.08, 1.82, Color("#49523f")],
+				[0.245, 0.265, 0.46, 0.014, 0.08, 1.82, Color("#49523f")], [0, 0.285, 0.9, 0.03, 1.0, 1.08, BLACK],
+				[0, 0.3, 0.1, 0.03, 0.86, 0.99, Color("#b08d3c")], [0, 0.275, 0.5, 0.01, 1.45, 1.6, Color("#c9c3ac")]]
 		"toolbox":
 			return [[0, 0, 0.9, 0.5, 0.0, 0.55, Color("#c0392b")], [0, 0, 0.9, 0.5, 0.55, 0.62, Color("#8e2a20")],
 				[0, 0, 0.5, 0.08, 0.62, 0.75, BLACK]]

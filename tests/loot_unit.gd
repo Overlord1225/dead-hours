@@ -319,9 +319,11 @@ func _clothing_durability() -> void:
 	var ground := {}
 	for i in saved.size():
 		ground[str(i + 1)] = {"id": saved[i]["id"], "count": 1, "dur": saved[i]["dur"], "pos": [0, 0, 0]}
+	w.horde = load("res://scripts/horde.gd").new()  # _load_save sets its next date
 	w._load_save({"seed": 1, "ground": ground})
 	var got: Array = durs.call(w.ground.values())
 	check("and ground items", got == want, str(got))
+	w.horde.free()
 	w.free()
 	var added = load("res://scripts/inventory.gd").new()
 	added.add("jacket", 1, 0)

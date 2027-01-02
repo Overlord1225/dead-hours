@@ -6,10 +6,12 @@ extends Node
 const SAFE_SECONDS := 5.0
 const SILENT_SECONDS := 3.0  # a player not heard from this long is away
 const BEAT := 1.0  # s between a client's signs of life
+const AWAY_REJOIN := 5.0  # s in the background after which a client joins again: ENet never drops a link sooner
 
 var safe := 0.0  # the local player's seconds of safety left
 var _paused := false  # this app is in the background
 var _joined := false  # the local player has been in the loaded world
+var _paused_at := 0.0  # unix time, which also counts while the phone sleeps
 var _beat := 0.0
 var _heard := {}  # host: peer -> msec of its last sign of life, none before it has loaded
 var _away := {}  # host: peer -> true once it said it was leaving the screen
@@ -46,9 +48,15 @@ func _process(delta: float) -> void:
 		_alive.rpc_id(1)
 
 
+## Client: whether this app is, or just was, in the background too long for the host to have kept it.
+func was_away() -> bool:
+	return _paused_at > 0.0 and Time.get_unix_time_from_system() - _paused_at > AWAY_REJOIN
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_paused = true
+		_paused_at = Time.get_unix_time_from_system()
 		if _joined and not multiplayer.is_server():
 			_gone.rpc_id(1)
 			get_parent()._flush_net()  # the app may be frozen before the next frame
@@ -56,6 +64,9 @@ func _notification(what: int) -> void:
 		_paused = false
 		safe = SAFE_SECONDS  # before the damage that queued up meanwhile arrives
 		_beat = 0.0
+		if not multiplayer.is_server() and was_away():
+			get_parent().rejoin()
+		_paused_at = 0.0
 
 
 @rpc("any_peer", "reliable")

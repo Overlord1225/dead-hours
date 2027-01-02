@@ -315,7 +315,7 @@ func _check_drinks() -> void:
 	for id in ["soda", "juice_box", "energy_drink"]:
 		var s := held(id)
 		p._eat(s, db.info(id))
-		check("drinking %s leaves an empty bottle" % id, p.inv.count_of("water_bottle_empty") == 1, str(p.inv.stacks))
+		check("drinking %s leaves no bottle" % id, p.inv.count_of("water_bottle_empty") == 0, str(p.inv.stacks))
 	p.inv.clear()
 
 

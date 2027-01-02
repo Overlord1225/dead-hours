@@ -187,7 +187,6 @@ const MINI_WATER := Color("#2f5468")
 const MINI_ROAD := Color("#a9a291")
 const MINI_BUILDING := Color("#c59b34")
 const MINI_EDGE := Color("#171411")
-const MINI_ZONE := Color("#1f201b")  # the ground of a high-value zone
 
 
 ## Pixels per meter of a map's minimap picture.
@@ -208,8 +207,6 @@ static func render_mini(map) -> Image:
 	var scale := mini_scale(map)
 	var img := Image.create(ceili(world.size.x * scale), ceili(world.size.y * scale), false, Image.FORMAT_RGB8)
 	img.fill(MINI_GROUND)
-	for zone in map.high_value:
-		_mini_blob(img, world, scale, zone["area"], str(zone["id"]))
 	var buildings := {}  # whole footprint -> true: a large building comes in pieces
 	var roads: Array = []
 	for c in map.data_chunks():
@@ -237,33 +234,6 @@ static func render_mini(map) -> Image:
 		else:
 			img.fill_rect(at, MINI_BUILDING)
 	return img
-
-
-## The darker ground of a high-value zone: a soft, uneven patch that covers all of its rect, the same every time
-## for the same zone. No line round it.
-static func _mini_blob(img: Image, world: Rect2, scale: float, area: Rect2, id: String) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = id.hash()
-	var waves: Array = []  # [times round, phase, share]
-	for w in [[2, 0.45], [3, 0.3], [5, 0.17], [9, 0.08]]:
-		waves.append([w[0], rng.randf() * TAU, w[1]])
-	var middle := (area.get_center() - world.position) * scale
-	# A rounded shape this much wider than the rect still holds its corners.
-	var half := area.size * 0.5 * 1.19 * scale
-	var reach := Vector2i((half * 1.5).ceil())
-	var from := Vector2i(middle) - reach
-	var box := Rect2i(from, reach * 2).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
-	for y in range(box.position.y, box.end.y):
-		for x in range(box.position.x, box.end.x):
-			var p := (Vector2(x + 0.5, y + 0.5) - middle) / half
-			var far := pow(pow(absf(p.x), 4.0) + pow(absf(p.y), 4.0), 0.25)
-			var angle := p.angle()
-			var edge := 1.17
-			for w in waves:
-				edge += 0.16 * w[2] * sin(w[0] * angle + w[1])
-			var soft := 1.0 - smoothstep(edge - 0.16, edge + 0.08, far)
-			if soft > 0.0:
-				img.set_pixel(x, y, img.get_pixel(x, y).lerp(MINI_ZONE, soft))
 
 
 static func _mini_rect(img: Image, world: Rect2, scale: float, r: Rect2i, color: Color) -> Rect2i:

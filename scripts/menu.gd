@@ -16,20 +16,23 @@ const CreditsRoll := preload("res://scripts/credits_roll.gd")
 const CharacterEditor := preload("res://scripts/character_editor.gd")
 const MyWorlds := preload("res://scripts/my_worlds.gd")
 const Recovery := preload("res://scripts/recovery.gd")
-const CONNECT_TIMEOUT := 12.0
+const CONNECT_TIMEOUT := 10.0
 const REFRESH_SECONDS := 10.0
 const GO_W := 300  # Continue and Start: the two of them are as wide as the slot list
+const CARD_W := 620  # a map card: wide enough that the third one is reached by scrolling
+const SLOT_H := 150.0  # a save slot: tall enough that the list of three scrolls
 const DIFFICULTIES := ["easy", "normal", "hardcore"]  # the order of the difficulty pickers
 const MAP_IDS := ["suburb", "city", "ulap", "playtest"]  # in the order shown
 const HIDDEN_MAPS := ["playtest"]  # kept for tests and dedicated servers, not offered to players
 # The "respawn" box is worded the other way round: ticked is permadeath, which is "respawn" off.
 const SWITCHES := [["respawn", "Permadeath"], ["keep_inventory", "Keep items after death"],
 	["pvp", "Players can hurt each other"], ["whitelist", "Whitelist only"],
-	["hordes", "Zombie hordes"]]
+	["hordes", "Zombie hordes"], ["refill", "Loot refill"]]
 const SENSES := [["sight", "Zombie sight"], ["hearing", "Zombie hearing"], ["memory", "Zombie memory"]]
 const BACK := {"solo_slot": "maps", "host_slot": "host_map", "host": "host_slot", "servers": "host_map", "password": "servers", "characters": "servers"}  # else main
 const SWITCH_HINTS := {"respawn": "Gone for good on death. Cannot be changed later.",
-	"whitelist": "Only the players on your list can join."}
+	"whitelist": "Only the players on your list can join.",
+	"refill": "Undermines the planned self-sustainability."}
 
 static var _passwords := {}  # "host:port" -> password that worked, until the app closes
 static var save_root := "user://"  # tests point this elsewhere so that they never touch real saves
@@ -146,6 +149,12 @@ func _ready() -> void:
 		_end_connecting()
 		_status.text = "Could not connect. Check the address and that the server is running.")
 	_show("main")
+	if Net.rejoin:
+		Net.rejoin = false
+		_show("servers")
+		_join(Net.last_ip, Net.last_port, Net.join_password)
+		if _connecting:
+			_status.text = "You were away. Rejoining %s:%d ..." % [Net.last_ip, Net.last_port]
 	# The world scene and its scripts load on a thread while the menu is used.
 	ResourceLoader.load_threaded_request.call_deferred(WORLD_SCENE)
 
@@ -210,12 +219,12 @@ func _go_button(parent: Control, text: String, place := 0) -> Button:
 
 
 func _menu_item(text: String, icon_name: String, w: float, kind: String, action: Callable) -> Button:
-	var b := UI.button(text, w, 72 if OS.has_feature("pc") else 84, kind, icon_name, 36)  # PC has a row more: Quit
+	var b := UI.button(text, w, 76, kind, icon_name, 36)  # five of them fit a 720 high screen
 	b.pressed.connect(action)
 	return b
 
 
-## The logo and the four ways on, stacked down the middle; Quit on a PC.
+## The logo, the four ways on and Exit, stacked down the middle.
 func _fill_main() -> void:
 	var root: Control = _screens["main"]
 	for c in root.get_children():
@@ -249,8 +258,7 @@ func _fill_main() -> void:
 	col.add_child(_menu_item("Multiplayer", "", 440, "", _open_host))
 	col.add_child(_menu_item("Settings", "", 440, "", _show.bind("settings")))
 	col.add_child(_menu_item("Credits", "", 440, "", _show.bind("credits")))
-	if OS.has_feature("pc"):
-		col.add_child(_menu_item("Quit", "", 440, "", func(): get_tree().quit()))
+	col.add_child(_menu_item("Exit", "", 440, "", func(): get_tree().quit()))
 
 	var version := UI.label(Net.GAME_VERSION, 24, UI.TEXT)
 	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 28)
@@ -265,7 +273,7 @@ func _map_card(map: String) -> Button:
 	b.toggle_mode = true
 	for state in ["pressed", "hover_pressed"]:  # the chosen card is light
 		b.add_theme_stylebox_override(state, UI.plate("white", UI.INK, 0))
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.x = CARD_W
 	var col := UI.vbox(2)
 	_area(col, b, 8, 8, 8, 12)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -309,7 +317,7 @@ func _map_card(map: String) -> Button:
 	return b
 
 
-## Solo and Multiplayer, step 1: which map, three tall cards side by side. Tapping one goes on to its save slots.
+## Solo and Multiplayer, step 1: which map, tall cards side by side that scroll. Tapping one goes on to its save slots.
 func _map_screen(kind: String, title: String, subtitle: String) -> Control:
 	var s := _screen()
 	var veil := UI.shade(Color(0.05, 0.05, 0.04, 0.72))
@@ -331,9 +339,13 @@ func _map_screen(kind: String, title: String, subtitle: String) -> Control:
 	var words := UI.label(subtitle, 26, UI.DIM)
 	words.position = Vector2(48, 116)
 	s.add_child(words)
+	var across := DragScroll.new()
+	across.sideways()
+	across.mouse_drag = true
+	_area(across, s, 46, 160, 46, 36)
 	var row := UI.hbox(22)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_area(row, s, 46, 160, 46, 36)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	across.add_child(row)
 	_map_cards[kind] = {}
 	for map in MAP_IDS.filter(func(m): return not HIDDEN_MAPS.has(m)):
 		var card := _map_card(map)
@@ -363,6 +375,7 @@ func _difficulty_pick(w := 500.0, h := 76.0) -> Control:
 	var pick := UI.Segmented.new()
 	pick.setup(DIFFICULTIES.map(func(d): return d.capitalize()), DIFFICULTIES.find(Rules.DEFAULTS["difficulty"]), h)
 	pick.custom_minimum_size = Vector2(w, 0)
+	pick.swipe = true
 	return pick
 
 
@@ -388,13 +401,22 @@ func _build_solo_slot() -> Control:
 	hint.offset_right = -48
 	hint.offset_top = 114
 	s.add_child(hint)
-	var slots := UI.vbox(12)
-	_area(slots, s, 260, 160, 260, 160)
-	_slot_boxes["solo"] = slots
+	_slot_boxes["solo"] = _slot_list(s)
 	_start_buttons(s, "solo", _start_solo)
 	_solo_go = _go["solo"]
 	_solo_continue = _continue["solo"]
 	return s
+
+
+## The box the save slots go in, inside a list that drags.
+func _slot_list(s: Control) -> VBoxContainer:
+	var scroll := DragScroll.new()
+	scroll.mouse_drag = true
+	_area(scroll, s, 260, 160, 260, 160)
+	var slots := UI.vbox(12)
+	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(slots)
+	return slots
 
 
 ## New and Continue in the bottom right corner. `start` takes whether to continue.
@@ -455,7 +477,7 @@ func _first_choice(kind: String, map: String, worlds: Array) -> int:
 
 func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 	var row := UI.hbox(12)
-	var h := 118.0
+	var h := SLOT_H
 	var card := UI.button("", 0, h, "Glass")
 	card.toggle_mode = true
 	card.button_pressed = on
@@ -489,7 +511,9 @@ func _slot_row(kind: String, slot: int, data: Dictionary, on: bool) -> Control:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		text.add_child(l)
 	if not data.is_empty():
-		var del := UI.button("", 116, h, "Glass", "x")
+		var del := UI.button("", 116, h, "Glass", "trash")
+		for state in ["normal", "hover"]:
+			del.add_theme_stylebox_override(state, UI.plate("red", UI.BONE, 0))
 		del.pressed.connect(_ask_delete.bind(kind, slot, data))
 		row.add_child(del)
 	return row
@@ -601,9 +625,7 @@ func _build_host_map() -> Control:
 ## Hosting, step 2: which save slot of that map.
 func _build_host_slot() -> Control:
 	var s := _screen_titled("Save slot", _show.bind("host_map"))
-	var slots := UI.vbox(12)
-	_area(slots, s, 260, 160, 260, 160)
-	_slot_boxes["host"] = slots
+	_slot_boxes["host"] = _slot_list(s)
 	_go_button(s, "Next").pressed.connect(_show.bind("host"))
 	return s
 
@@ -653,6 +675,14 @@ func _build_host() -> Control:
 		permadeath.button_pressed = true
 		_ask("Turn permadeath off?", "Players who die will come back. This cannot be changed after the world is created.", "Turn it off",
 			func(): permadeath.button_pressed = false))
+	# ticking refill asks first, the same way
+	var refill: Button = _host_rules["refill"]
+	refill.pressed.connect(func():
+		if not refill.button_pressed:
+			return
+		refill.button_pressed = false
+		_ask("Turn loot refill on?", "Emptied containers fill up again. This undermines the self-sustainability (farming and so on) planned for later.", "Turn it on",
+			func(): refill.button_pressed = true))
 	for e in SENSES:  # below the password
 		var l := UI.label(e[1], 28)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -681,6 +711,7 @@ func _build_servers() -> Control:
 	var col := UI.vbox(10)
 	_area(col, s, 48, 150, 48, 40)
 	var scroll := DragScroll.new()
+	scroll.mouse_drag = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
 	_server_list = UI.vbox(8)
@@ -725,7 +756,7 @@ func _build_servers() -> Control:
 		Net.leave()
 		_end_connecting()
 		_status.text = "Connection cancelled.")
-	_address_row.add_child(_cancel_btn)
+	_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END  # the bottom right corner
 	_code_button = UI.button("Recovery code", 280, 80, "Glass")
 	_address_row.add_child(_code_button)
 	_code_edit = LineEdit.new()
@@ -735,6 +766,7 @@ func _build_servers() -> Control:
 	_code_edit.visible = false
 	_code_edit.text_changed.connect(func(_t): _status.text = "")
 	_address_row.add_child(_code_edit)
+	_address_row.add_child(_cancel_btn)  # last, so that it ends the row
 	_code_button.pressed.connect(func():
 		_code_edit.visible = not _code_edit.visible
 		_add_button.visible = not _code_edit.visible
@@ -779,7 +811,9 @@ func _show_characters() -> void:
 
 
 func _character_row(e: Dictionary) -> Control:
-	var card := UI.button("", 0, 132, "Glass")
+	var row := UI.hbox(8)
+	var card := UI.button("", 0, 86, "Glass")
+	row.add_child(card)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.pressed.connect(func():
 		_show("servers")
@@ -792,25 +826,37 @@ func _character_row(e: Dictionary) -> Control:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(text)
 	var when := Time.get_date_string_from_unix_time(int(e.get("played", 0)) + int(Time.get_time_zone_from_system()["bias"]) * 60)
-	var lines := [
-		["%s, %s, %s" % [e.get("name", "?"), e.get("profession", "?"), "alive" if e.get("alive", true) else "dead"], 32, UI.TEXT, true],
+	# two lines of two: who and where, then the code and whether the host is up
+	var lines := [[
+		["%s, %s, %s" % [e.get("name", "?"), e.get("profession", "?"), "alive" if e.get("alive", true) else "dead"], 26, UI.TEXT, true],
 		["%s (%s), day %d, last played %s" % [e.get("server", "?"), UI.MAPS.get(e.get("map", ""), [e.get("map", "?")])[0],
-			int(e.get("day", 1)), when], 26, UI.TEXT, false],
-		["Recovery code %s" % e.get("code", "?"), 26, UI.YELLOW, false],
-		["Checking the host...", 24, UI.DIM, false]]
+			int(e.get("day", 1)), when], 22, UI.TEXT, false]],
+		[["Recovery code %s" % e.get("code", "?"), 22, UI.YELLOW, false],
+		["Checking the host...", 22, UI.DIM, false]]]
 	var status: Label
-	for part in lines:
-		var l := UI.label(part[0], part[1], part[2], part[3])
-		l.clip_text = true
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		text.add_child(l)
-		status = l
-	card.custom_minimum_size.y = 164
+	for pair in lines:
+		var line := UI.hbox(24)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.add_child(line)
+		for i in pair.size():
+			var part: Array = pair[i]
+			var l := UI.label(part[0], part[1], part[2], part[3])
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if i == 1:  # the second takes the rest of the line, cut off if it is long
+				l.clip_text = true
+				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(l)
+			status = l
+	var copy := UI.button("Copy", 150, 86, "Glass")
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(str(e.get("code", "")))
+		_status.text = "Recovery code copied.")
+	row.add_child(copy)
 	var key: String = QueryProbe.key_of(str(e["host"]), int(e["port"]))
 	if not _character_status.has(key):
 		_character_status[key] = []
 	_character_status[key].append({"label": status, "id": str(e["id"])})
-	return card
+	return row
 
 
 static func live_words(info: Dictionary, id: String) -> String:
@@ -977,7 +1023,7 @@ func _process(delta: float) -> void:
 		if _connect_timer <= 0.0:
 			Net.leave()
 			_end_connecting()
-			_status.text = "Connection timed out. Check the address and that the server is running."
+			_status.text = "Connection timed out after 10 s. Check the address."
 	elif _current == "servers":
 		_refresh_timer -= delta
 		if _refresh_timer <= 0.0:
@@ -1099,6 +1145,7 @@ func _on_add_server() -> void:
 	var parsed := ServerStore.parse_address(address, Net.GAME_PORT)
 	if parsed.is_empty():
 		_status.text = "That is not a valid address and port."
+		_address_fields.visible = false
 		return
 	ServerStore.add(_servers, parsed["host"], parsed["host"], parsed["port"])
 	ServerStore.save_all(_servers)

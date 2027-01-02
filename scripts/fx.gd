@@ -264,29 +264,3 @@ func _process(delta: float) -> void:
 				var p := _from + _vel[i] * (0.6 + f * 2.0) + Vector3(0, f * size, 0)
 				_multi.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size * (0.6 + f)), p))
 				_multi.set_instance_color(i, Color(_color, 0.65 * (1.0 - f)))
-
-
-## The ring over the head, as a node of its own that a body keeps while it works.
-static func ring() -> MultiMeshInstance3D:
-	_meshes()
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.mesh = _puff_mesh
-	multi.instance_count = 16
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
-	node.material_override = _glow
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.top_level = true
-	return node
-
-
-## Puts the ring round `at`, filled up to `part`, facing a camera whose basis is `view`.
-static func fill_ring(node: MultiMeshInstance3D, at: Vector3, view: Basis, part: float) -> void:
-	node.global_transform = Transform3D(Basis.IDENTITY, at)
-	for i in 16:
-		var a := i * TAU / 16.0
-		var p := view.x * sin(a) * 0.11 + view.y * cos(a) * 0.11
-		node.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.022), p))
-		node.multimesh.set_instance_color(i, Color("#e8c547") if i <= part * 16.0 else Color("#2b2a26"))

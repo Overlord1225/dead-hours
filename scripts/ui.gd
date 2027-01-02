@@ -49,6 +49,7 @@ const ICONS := {
 	"storm": "M7 14a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1.5A3.3 3.3 0 0 1 17 14zM12 14l-3 5h4l-2 4",
 	"gear": "M12 9a3 3 0 1 0 .1 0M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", "user": "M12 4a4 4 0 1 0 .1 0M4 21c0-5 3-7 8-7s8 2 8 7", "play": "M7 4l12 8-12 8z",
 	"people": "M8 5a3.5 3.5 0 1 0 .1 0M2 20c0-4 2-6 6-6s6 2 6 6M17 7a2.5 2.5 0 1 0 .1 0M16 14c4 0 6 2 6 5", "back": "M15 4l-8 8 8 8", "next": "M9 4l8 8-8 8", "x": "M5 5l14 14M19 5L5 19",
+	"trash": "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
 	"lock": "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4", "horn": "M4 10v4h4l7 5V5L8 10zM18 9a4 4 0 0 1 0 6", "light": "M10 5c-8 0-8 14 0 14zM14 7h7M14 12h7M14 17h7",
 	"exit": "M14 4H5v16h9M10 12h11M17 8l4 4-4 4", "fuel": "M5 21V4h9v17M4 21h11M7 8h5M14 10h3v7a1.5 1.5 0 0 0 3 0V8l-3-3",
 	"craft": "M14 5l5 5-3 3-5-5zM12.5 9.5L4 18l2 2 8.5-8.5M14 5l-3-2", "skill": "M5 20v-6M12 20V9M19 20V4", "hp": "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
@@ -472,6 +473,12 @@ static func title_bar(text: String, back: Callable) -> HBoxContainer:
 class Segmented extends HBoxContainer:
 	signal picked(i: int)
 
+	const DEADZONE := 20.0
+	var swipe := false  # a sideways drag or the wheel steps through the choices
+	var _finger := -1
+	var _from := Vector2.ZERO
+	var _start := 0
+	var _dragging := false
 	var selected := 0:
 		set(v):
 			selected = v
@@ -492,6 +499,54 @@ class Segmented extends HBoxContainer:
 				picked.emit(i))
 			add_child(b)
 		selected = at
+
+	## The choice follows a dragged finger or mouse, one step for each button's width.
+	func _input(e: InputEvent) -> void:
+		if not swipe:
+			return
+		if e is InputEventScreenTouch:
+			if e.pressed:
+				_press(e.index, e.position)
+			elif e.index == _finger:
+				_finger = -1
+		elif e is InputEventScreenDrag and e.index == _finger:
+			_move(e.position)
+		elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION:
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				if e.pressed:
+					_press(-2, e.position)
+				elif _finger == -2:
+					_finger = -1
+			elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and _takes(e.position):
+				_step(selected + (1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1))
+				get_viewport().set_input_as_handled()
+		elif e is InputEventMouseMotion and _finger == -2:
+			_move(e.position)
+
+	func _takes(at: Vector2) -> bool:
+		return is_visible_in_tree() and get_global_rect().has_point(at) \
+			and (get_child(0) as Button).mouse_filter != Control.MOUSE_FILTER_IGNORE
+
+	func _press(index: int, at: Vector2) -> void:
+		if _finger == -1 and _takes(at):
+			_finger = index
+			_from = at
+			_start = selected
+			_dragging = false
+
+	func _move(at: Vector2) -> void:
+		var moved := at.x - _from.x
+		if not _dragging and absf(moved) > DEADZONE:
+			_dragging = true
+			propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)  # lets go of the button under the finger
+		if _dragging:
+			_step(_start + roundi(moved / (size.x / get_child_count())))
+
+	func _step(to: int) -> void:
+		var i := clampi(to, 0, get_child_count() - 1)
+		if i != selected:
+			selected = i
+			picked.emit(i)
 
 	## Shows the choice but takes no taps.
 	func lock(on: bool) -> void:

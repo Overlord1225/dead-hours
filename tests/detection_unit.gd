@@ -95,7 +95,10 @@ func _run() -> void:
 	world._spawn_timer = 1.0e9
 	clear_zombies()
 	await frames(5)
+	world.guard._joined = true  # no safety of one just joined: zombies would leave the player alone
+	world.guard.safe = 0.0
 	await _sight()
+	await _closest()
 	await _memory()
 	await _noise()
 	await _footsteps()
@@ -149,6 +152,31 @@ func _sight() -> void:
 	p.invulnerable = true
 	z.free()
 	w.free()
+
+
+## A zombie looking at a far player takes a nearer one behind it, unless a wall or the guard protects that one.
+func _closest() -> void:
+	state.time = 12.0
+	var near = load("res://scenes/player.tscn").instantiate()
+	near.name = "999"
+	near.position = SPOT - EAST * 4.5
+	world.entities.add_child(near)
+	p.position = SPOT + EAST * 8.0
+	await frames(2)
+	var z = zombie(SPOT)
+	world.guard._heard[999] = Time.get_ticks_msec()  # heard from, so not guarded
+	world.guard._until.erase(999)
+	check("a nearer player behind it is the target", z._look() == near)
+	var w = wall(SPOT - EAST * 2.0)
+	await frames(2)
+	world.guard._heard[999] = Time.get_ticks_msec()
+	check("not through a wall", z._look() == p)
+	w.free()
+	await frames(2)
+	world.guard._heard.erase(999)
+	check("not while the nearer one is guarded", z._look() == p)
+	z.free()
+	near.free()
 
 
 func _memory() -> void:

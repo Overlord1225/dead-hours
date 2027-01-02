@@ -106,19 +106,17 @@ const VIEW_SPEED := 5.0  # per second, how fast the view follows
 const FIST := {"class": "fist", "damage": 10, "range": 1.5, "arc": 0.8, "cooldown": 0.5, "noise": 4.0, "targets": 1, "stamina": 5}
 
 
-## A stone in the hand: a blow with it up close, and thrown, when it is lost.
-const STONE_STRIKE := {"type": "melee", "class": "fist", "damage": 16, "range": 1.5, "arc": 0.7, "cooldown": 0.45, "noise": 3.0,
-	"stamina": 5}
+## A stone in the hand is only thrown, when it is lost. It is never struck with.
+const STONE_HOLD := 1.7  # m: with a zombie this near, the stance does not throw by itself
 const STONE_THROW := {"type": "firearm", "class": "throw", "damage": 18, "range": 8.0, "cooldown": 1.0, "spread": 0.08,
 	"move_spread": 0.12, "recoil": 0.02, "noise": 2.0, "lure": 8.0, "ammo": "stone", "mag": 0, "settle_spread": 0.08,
 	"settle": 0.6, "full_to": 4.0, "far_damage": 0.6}
 
 
-## Normalised stats for an item info dictionary. Empty or unknown input means bare fists. `throwing` is of a thing
-## that can be both.
-static func stats(info: Dictionary, throwing: bool = false) -> Dictionary:
+## Normalised stats for an item info dictionary. Empty or unknown input means bare fists.
+static func stats(info: Dictionary) -> Dictionary:
 	if info.get("throwable", false):
-		return stats(STONE_THROW if throwing else STONE_STRIKE)
+		return stats(STONE_THROW)
 	var t: String = str(info.get("type", ""))
 	if t != "melee" and t != "firearm":
 		var bare := FIST.duplicate()

@@ -160,7 +160,7 @@ func _check_windows() -> void:
 	p.controls._interact_flag = true
 	await frames(10)
 	check("a tap breaks a whole window", not p._window_task.is_empty() and p._window_task["how"] == "break"
-		and p.hud._vehicle.text.begins_with("Breaking "), p.hud._vehicle.text)
+		and p.hud._vehicle.text.begins_with("Breaking... "), p.hud._vehicle.text)
 	await frames(100)
 	check("and the glass goes", world.window_info(win["id"])["broken"])
 	check("a broken one lets noise through", not Senses.blocked(space, outside + low, inside + low, true))
@@ -173,8 +173,8 @@ func _check_windows() -> void:
 	p.position = outside
 
 	p.window_force(win)
-	check("climbing takes 2 s", not p._window_task.is_empty())
-	await frames(100)
+	check("climbing takes 1.5 s", not p._window_task.is_empty())
+	await frames(70)
 	check("still outside before that", not world.is_indoors(p.position))
 	await frames(40)
 	check("then inside", p._window_task.is_empty() and world.is_indoors(p.position), str(p.position))
@@ -201,7 +201,7 @@ func _check_windows() -> void:
 	check("a weapon bashes the boards", p.near_verb == "BASH", p.near_verb)
 	p.window_force(win)
 	await frames(3)
-	check("bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing "), p.hud._vehicle.text)
+	check("bashing says how far it is", p.hud._vehicle.text.begins_with("Bashing... "), p.hud._vehicle.text)
 	for i in 1800:
 		await physics_frame
 		if world.window_info(win["id"])["barricade"] == 0:
@@ -218,6 +218,7 @@ func _check_windows() -> void:
 	reset(Windows.WHOLE, ["barricade_kit", "hammer"])
 	await frames(3)
 	p.use_stack(p.inv.stacks.filter(func(s): return s["id"] == "barricade_kit")[0])
+	await frames(250)  # barricading is a 4 s action
 	var info: Dictionary = world.window_info(win["id"])
 	check("a kit boards a window up", info["barricade"] > 0 and info["placed"] and p.inv.count_of("barricade_kit") == 0)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(world._save_data()))

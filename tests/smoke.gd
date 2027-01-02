@@ -550,7 +550,7 @@ func _process(_delta: float) -> bool:
 			root.get_node("/root/Net").rules["respawn"] = false  # hardcore needs a permadeath world
 			var said: String = world._chat.run_command("/difficulty hard", 1, false)
 			var rules: Dictionary = root.get_node("/root/Net").rules
-			check("the host changes the difficulty", said == "Difficulty is hardcore." and rules["difficulty"] == "hardcore", said)
+			check("the host changes the difficulty", said.begins_with("Difficulty is hardcore.") and rules["difficulty"] == "hardcore", said)
 			var saved: Dictionary = SaveSystemHelper.read("%s/world_%d.json" % [SAVE_DIR, gs.world_seed])
 			check("the save holds the rules", saved.get("rules", {}).get("difficulty") == "hardcore" and not saved.has("rules_file"), str(saved.get("rules")))
 			world.set_rule("difficulty", "normal")

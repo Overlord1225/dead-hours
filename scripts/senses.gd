@@ -12,6 +12,7 @@ const SEARCH_SECONDS := 8.0  # spent searching where a player was last seen
 const EDGE := 1.3  # up to this multiple of the sight range a zombie half notices
 const EDGE_LEVEL := 0.6  # the most it half notices
 const SEARCH_LEVEL := 0.75  # how noticed a player is while still being looked for
+const NOISE_DRAW := 1.25  # zombies are drawn by noise from this many times its radius
 const EYE := 1.6  # m, a zombie's eyes and a standing player's head
 const LOW_HEAD := 1.2  # m, a crouched or seated player's head
 const LOW_WINDOW_HEAD := 1.25  # m: a head lower than this is below a window sill

@@ -10,7 +10,11 @@
 
 ## Graphics Update (small, after 1.0)
 
-- Better and smoother models: guns, held weapons, items, props, furniture and more
+- Better and smoother models: guns, held weapons, items, props, furniture, vehicles (including wrecks) and more
+
+## Combat Update (small, after 1.0)
+
+- Combat optimization
 
 ## 1.1 Crafting and Buildings Update
 

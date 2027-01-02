@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## The car faces +Z (like players), so heading = (sin(rotation.y), 0, cos(rotation.y)).
 
 const TrunkScript := preload("res://scripts/vehicle_trunk.gd")
+const Smooth := preload("res://scripts/smooth.gd")
 const VehicleDB := preload("res://scripts/vehicle_db.gd")
 const VehicleModel := preload("res://scripts/vehicle_model.gd")
 const VehicleSim := preload("res://scripts/vehicle_sim.gd")
@@ -34,6 +35,8 @@ var _rolled := 0.0  # rad the wheels have turned, by a metre of radius
 var _steer := 0.0
 var _last_yaw := 0.0
 var _model: Node3D
+var _draw: Node3D  # holds all that is seen, drawn smoothly for all but the driver (smooth.gd)
+var _smooth := Smooth.new()
 var _smoke: CPUParticles3D
 var _lights_override := -1  # -1 automatic (on when dark), 0 off, 1 on: the driver chose
 var _lamps_lit := false
@@ -60,6 +63,7 @@ func _ready() -> void:
 	sync.replication_config = cfg
 	sync.root_path = ^".."
 	Net.gate_sync(sync)
+	sync.synchronized.connect(func(): _smooth.push(position, rotation.y))
 	add_child(sync)
 
 	var trunk := Node3D.new()
@@ -91,8 +95,11 @@ func _build_body() -> void:
 	add_child(col)
 	# Whole and each its own colour, however worn: nothing like the burnt and rusted wrecks at the roadsides.
 	var paint := Color.from_hsv(float(id.hash() % 360) / 360.0, 0.75, 0.9)
+	_draw = Node3D.new()
+	_draw.name = "Draw"
+	add_child(_draw)
 	_model = VehicleModel.build(type, paint, VehicleModel.wear_of(id))
-	add_child(_model)
+	_draw.add_child(_model)
 	_wheels = _model.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("wheel"))
 	for lamp_name in ["LampL", "LampR"]:
 		var spot := SpotLight3D.new()
@@ -127,7 +134,7 @@ func _build_body() -> void:
 	_smoke.mesh = puff
 	_smoke.position = Vector3(0, size.y + 0.1, size.z * 0.5 - 0.7)
 	_smoke.emitting = false
-	add_child(_smoke)
+	_draw.add_child(_smoke)
 
 
 ## Host/authority hands the wheel to `peer` (0 = nobody drives, the host owns the car).
@@ -154,9 +161,14 @@ func free_seats() -> int:
 	return seats.count(0)
 
 
+## Where the car is drawn: where it is for its driver, a little behind and gliding for everyone else.
+func drawn() -> Transform3D:
+	return _smooth.sample(self)
+
+
 ## World position of a seat, a little below the seat surface so a standing model sits in the car.
 func seat_world_pos(seat: int) -> Vector3:
-	return global_transform * ((stats["seat_pos"][seat] as Vector3) - Vector3(0.0, 0.55, 0.0))
+	return drawn() * ((stats["seat_pos"][seat] as Vector3) - Vector3(0.0, 0.55, 0.0))
 
 
 ## The driver flips the headlights. This overrides the automatic setting until the driver leaves.
@@ -247,13 +259,13 @@ func drive(input: Vector2, delta: float) -> float:
 	return impact
 
 
-func _turn_wheels(delta: float) -> void:
-	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	var rolled := (position - _last).dot(ahead)
+func _turn_wheels(delta: float, at: Vector3, yaw: float) -> void:
+	var ahead := Vector3(sin(yaw), 0.0, cos(yaw))
+	var rolled := (at - _last).dot(ahead)
 	if absf(rolled) > 3.0:
 		rolled = 0.0  # put somewhere, not driven there
-	var turned := angle_difference(_last_yaw, rotation.y)
-	_last_yaw = rotation.y
+	var turned := angle_difference(_last_yaw, yaw)
+	_last_yaw = yaw
 	_rolled = fposmod(_rolled + rolled, 1000.0)
 	var lock := clampf(turned / rolled * 2.5, -0.5, 0.5) if absf(rolled) > 0.01 else 0.0
 	_steer = lerpf(_steer, lock, minf(1.0, delta * 8.0))
@@ -262,10 +274,13 @@ func _turn_wheels(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var seen := drawn()
+	_draw.global_transform = seen
+	var at := seen.origin  # the parent of the cars is not moved, so this is their position
 	if delta > 0.0:
-		_est_speed = lerpf(_est_speed, (position - _last).length() / delta, 0.2)
-		_turn_wheels(delta)  # from how the car has moved, so that every player sees it
-	_last = position
+		_est_speed = lerpf(_est_speed, (at - _last).length() / delta, 0.2)
+		_turn_wheels(delta, at, seen.basis.get_euler().y)  # from how the car has moved, so that every player sees it
+	_last = at
 	if lights != _lamps_lit:
 		_set_lamps(lights)
 	var spots_on := lights and _spot_allowed()
@@ -291,6 +306,7 @@ func _process(delta: float) -> void:
 			_engine.play()
 		_engine.pitch_scale = 0.6 + clampf(_est_speed / float(stats["max_speed"]), 0.0, 1.0) * 1.2
 		_engine.volume_db = Sfx.volume_db_for(position) - 8.0
+		_engine.bus = Sfx.bus_for(position)
 	elif _engine.playing:
 		_engine.stop()
 

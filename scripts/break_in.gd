@@ -13,7 +13,7 @@ const BOARDED_SHARE := 0.10  # of all buildings
 const LOCKED_SHARE := 0.33
 const LOCKED_HP := 16  # weapon hits a locked door takes
 const BOARD_HP := 16
-const PLANKS := 2  # got back from pulling boards off; a carpenter's kit costs no less
+const PLANKS := 1  # got back from pulling boards off, fewer than any kit costs
 const REACH := 3.5
 ## Of a door bashed in, a window broken, or the last board bashed off one: torn out for good.
 const DESTROY_CHANCE := 0.4

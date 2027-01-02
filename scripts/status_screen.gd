@@ -417,7 +417,10 @@ func _use(id: String) -> void:
 
 
 func _treat(w: Dictionary) -> void:
-	player.treat_wound(w)
+	if w["type"] == "fracture":
+		player.start_splint(w)
+	else:
+		player.start_bandage(w)
 	_after_treating()
 
 

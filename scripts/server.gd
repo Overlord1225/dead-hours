@@ -1,6 +1,7 @@
 extends Node
 ## Autoload "Server": dedicated server mode. Starts only when the game is run with `-- --server`:
 ##   godot --headless --path . -- --server --config server.cfg
+## With `--upnp` (tools/start-server.bat passes it) it also asks the router to open the two UDP ports.
 ## It loads the config, opens the port and the info query, loads the world, logs to server_data/server.log,
 ## reads admin commands from the console (stdin) and saves on shutdown.
 
@@ -14,6 +15,9 @@ var active := false
 var config: Dictionary = {}
 var _log_file: FileAccess
 var _thread: Thread
+var _upnp_thread: Thread
+var _upnp: UPNP  # set with _mapped by the thread; read only after it has finished
+var _mapped: Array = []  # UDP ports the router opened for us, closed again on stop
 var _mutex := Mutex.new()
 var _lines: Array = []
 var _stopping := false
@@ -85,6 +89,9 @@ func _start(args: PackedStringArray) -> void:
 	log_line("Loaded %s." % ("saved world" if not Net.pending_load.is_empty() else "a new world"))
 	GameState.map_name = str(config["map"])
 	_start_console()
+	if args.has("--upnp"):
+		_upnp_thread = Thread.new()
+		_upnp_thread.start(_open_ports.bind(int(config["port"])))
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
 	log_line("Ready. Type /help for admin commands.")
 
@@ -102,6 +109,45 @@ func log_line(msg: String) -> void:
 	if _log_file:
 		_log_file.store_line(line)
 		_log_file.flush()
+
+
+# ---------------------------------------------------------------- router ports
+
+## Runs on its own thread: looking for the router blocks for a few seconds.
+func _open_ports(port: int) -> void:
+	var ports := [port, ServerQuery.query_port(port)]
+	var by_hand := "Players outside your network cannot join until you forward UDP %d and %d on the router yourself (see SERVER.md)." % ports
+	log_line.call_deferred("Asking the router to open UDP ports %d and %d (UPnP)..." % ports)
+	var upnp := UPNP.new()
+	var err := upnp.discover()
+	var gateway := upnp.get_gateway() if err == UPNP.UPNP_RESULT_SUCCESS else null
+	if gateway == null or not gateway.is_valid_gateway():
+		log_line.call_deferred("COULD NOT OPEN PORTS: no router with UPnP answered (error %d). %s" % [err, by_hand])
+		return
+	for p in ports:
+		err = upnp.add_port_mapping(p, p, "Dead Hours", "UDP")
+		if err != UPNP.UPNP_RESULT_SUCCESS:
+			log_line.call_deferred("COULD NOT OPEN PORTS: the router refused UDP %d (error %d). %s" % [p, err, by_hand])
+			return
+		_upnp = upnp
+		_mapped.append(p)
+	log_line.call_deferred("The router opened UDP ports %d and %d." % ports)
+
+
+func _exit_tree() -> void:
+	if _upnp_thread:
+		_upnp_thread.wait_to_finish()
+		_close_ports()
+
+
+func _close_ports() -> void:
+	for p in _mapped:
+		var err := _upnp.delete_port_mapping(p, "UDP")
+		if err == UPNP.UPNP_RESULT_SUCCESS:
+			log_line("The router closed UDP port %d." % p)
+		else:
+			log_line("COULD NOT CLOSE UDP port %d on the router (error %d). Remove it in the router's admin page." % [p, err])
+	_mapped.clear()
 
 
 # ---------------------------------------------------------------- console and admin

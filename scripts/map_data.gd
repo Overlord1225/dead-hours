@@ -613,7 +613,35 @@ func _make_containers(tpl: Dictionary, ox: int, oz: int) -> Array:
 				"id": container_id(Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])), f + 1),
 				"pos": Vector2(ox + float(ct["pos"][0]), oz + float(ct["pos"][1])),
 				"kind": ct["kind"], "table": ct.get("table", ""), "tags": tpl.get("tags", []), "turn": int(ct.get("turn", 0)), "back": str(ct.get("back", "")), "face": str(ct.get("face", "")), "rug": int(ct.get("rug", 0)), "slide": float(ct.get("slide", 0.0)), "floor": f + 1})
+	_give_identity(tpl, out)
 	return out
+
+
+## A pharmacy, a hardware store and a school hold their own loot in every room, and a house is never without the
+## basics (ITEM_DB.HOUSE_STOCK).
+static func _give_identity(tpl: Dictionary, containers: Array) -> void:
+	var kind := str(tpl.get("kind", ""))
+	var tags: Array = tpl.get("tags", [])
+	var swap := {}  # table in the template -> table this building uses instead
+	if kind == "school":
+		swap = {"office": "classroom"}
+	elif "hardware" in tags:
+		swap = {"warehouse": "hardware", "garage": "hardware", "office": "hardware"}
+	elif kind == "store" and "medical" in tags:
+		swap = {"warehouse": "pharmacy"}
+	var searched: Array = []
+	for ct in containers:
+		ct["table"] = swap.get(ct["table"], ct["table"])
+		if str(ct["table"]) != "" and str(ct["table"]) != "bed":
+			searched.append(ct)
+	if kind not in ["house", "rowhouse", "apartment", "shack"] or searched.is_empty():
+		return
+	var i := 0
+	for want in ITEM_DB.HOUSE_STOCK:
+		for n in int(want[1]):
+			var ct: Dictionary = searched[i % searched.size()]
+			ct["stock"] = ct.get("stock", []) + [[want[0], 1]]
+			i += 1
 
 
 static func _is_container(ct: Variant) -> bool:
